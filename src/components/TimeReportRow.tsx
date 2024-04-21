@@ -11,6 +11,7 @@ import moment from 'moment'
 import IconButton from './IconButton'
 import { faPersonDigging } from '@fortawesome/free-solid-svg-icons'
 import { useCallback } from 'react'
+import XView from './layout/XView'
 
 interface TimeReportRowProps {
   report: ServiceReport
@@ -77,6 +78,7 @@ const TimeReportRow = ({ report }: TimeReportRowProps) => {
         <View
           style={{
             flexDirection: 'row',
+            justifyContent: 'space-between',
             flexGrow: 1,
           }}
         >
@@ -89,58 +91,24 @@ const TimeReportRow = ({ report }: TimeReportRowProps) => {
               {`${moment(report.date).format('ddd L')}`}
             </Text>
           </View>
-          <View
-            style={{
-              flexDirection: 'row',
-              gap: 10,
-              flexGrow: 1,
-              justifyContent: 'flex-end',
-              alignItems: 'center',
-            }}
-          >
-            <View
-              style={{
-                position: 'relative',
-                paddingLeft: 20,
-              }}
-            >
-              <Text style={{ fontSize: 12 }}>{i18n.t('hours')}</Text>
-              <Text
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  fontSize: 12,
-                }}
-              >
+          <XView style={{ gap: 15 }}>
+            <XView style={{ gap: 5 }}>
+              <Text style={{ fontSize: theme.fontSize('sm') }}>
                 {report.hours}
               </Text>
-            </View>
-            <View
-              style={{
-                position: 'relative',
-                paddingLeft: 20,
-                alignItems: 'center',
-              }}
-            >
-              <Text
-                style={{
-                  flexDirection: 'row',
-                  fontSize: 12,
-                }}
-              >
-                {i18n.t('minutes')}
+              <Text style={{ fontSize: theme.fontSize('sm') }}>
+                {i18n.t('hours')}
               </Text>
-              <Text
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  fontSize: 12,
-                }}
-              >
+            </XView>
+            <XView style={{ gap: 5 }}>
+              <Text style={{ fontSize: theme.fontSize('sm') }}>
                 {report.minutes}
               </Text>
-            </View>
-          </View>
+              <Text style={{ fontSize: theme.fontSize('sm') }}>
+                {i18n.t('minutes')}
+              </Text>
+            </XView>
+          </XView>
         </View>
         {(report.ldc || report.tag) && (
           <View>

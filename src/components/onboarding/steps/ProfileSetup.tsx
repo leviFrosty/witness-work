@@ -8,9 +8,7 @@ import Wrapper from '../../layout/Wrapper'
 import ActionButton from '../../ActionButton'
 import useTheme from '../../../contexts/theme'
 import ProfileCard from '../../ProfileCard'
-import DateTimePicker from '../../DateTimePicker'
 import { usePreferences } from '../../../stores/preferences'
-import { isPioneer } from '../../../constants/publisher'
 
 interface Props {
   goBack: () => void
@@ -19,7 +17,7 @@ interface Props {
 
 const ProfileSetup = ({ goBack, goNext }: Props) => {
   const theme = useTheme()
-  const { publisher, pioneerStartDate, set } = usePreferences()
+  const { set } = usePreferences()
 
   const handleContinue = () => {
     set({ hasCompletedProfileSetup: true })
@@ -59,38 +57,6 @@ const ProfileSetup = ({ goBack, goNext }: Props) => {
             {i18n.t('profileSetupDesc')}
           </Text>
           <ProfileCard editable />
-          {isPioneer(publisher) && (
-            <View style={{ marginTop: 20, gap: 6 }}>
-              <Text
-                style={{
-                  fontFamily: theme.fonts.semiBold,
-                  color: theme.colors.text,
-                }}
-              >
-                {i18n.t('pioneerStartDate')}
-              </Text>
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: theme.colors.textAlt,
-                  marginBottom: 4,
-                }}
-              >
-                {i18n.t('pioneerStartDate_description')}
-              </Text>
-              <DateTimePicker
-                value={
-                  pioneerStartDate ? new Date(pioneerStartDate) : new Date()
-                }
-                onChange={(_e, date) => {
-                  if (date) set({ pioneerStartDate: date })
-                }}
-                maximumDate={new Date()}
-                iOSMode='date'
-                androidFirstPickerMode='date'
-              />
-            </View>
-          )}
         </View>
       </KeyboardAwareScrollView>
       <ActionButton onPress={handleContinue}>{i18n.t('continue')}</ActionButton>

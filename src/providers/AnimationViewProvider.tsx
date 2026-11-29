@@ -13,7 +13,8 @@ import {
   AnimationViewCtx,
 } from '@/contexts/AnimationView'
 import useReduceMotionEnabled from '@/hooks/useReduceMotionEnabled'
-import { useLazySound } from '@/lib/audio'
+import { prepareSound, useLazySound } from '@/lib/audio'
+import { beginConfettiBeat, completeConfettiBeat } from '@/lib/celebrationCue'
 
 interface Props {}
 
@@ -32,6 +33,7 @@ const AnimationViewProvider: React.FC<PropsWithChildren<Props>> = ({
   const [overlayMounted, setOverlayMounted] = useState(false)
   const pendingPlayRef = useRef(false)
   const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const beatActiveRef = useRef(false)
 
   const clearSafety = useCallback(() => {
     if (safetyTimerRef.current) {
@@ -57,6 +59,9 @@ const AnimationViewProvider: React.FC<PropsWithChildren<Props>> = ({
   }, [playSound])
 
   const playConfetti = useCallback(() => {
+    beatActiveRef.current = true
+    beginConfettiBeat()
+    prepareSound('successChime')
     if (reduceMotion) {
       setTimeout(playSound, CONFETTI_DELAY_MS)
       return
@@ -77,9 +82,19 @@ const AnimationViewProvider: React.FC<PropsWithChildren<Props>> = ({
     playSequence()
   }, [overlayMounted, playSequence])
 
-  useEffect(() => () => clearSafety(), [clearSafety])
+  useEffect(
+    () => () => {
+      clearSafety()
+      if (beatActiveRef.current) {
+        beatActiveRef.current = false
+        completeConfettiBeat()
+      }
+    },
+    [clearSafety]
+  )
 
   const handleAnimationFinish = useCallback(() => {
+    beatActiveRef.current = false
     clearSafety()
     lottieViewRef.current?.reset()
     setOverlayMounted(false)

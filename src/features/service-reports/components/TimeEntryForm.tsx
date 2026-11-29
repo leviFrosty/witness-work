@@ -67,6 +67,7 @@ import {
 } from '@/lib/serviceReport'
 import { getServiceYearReports } from '@/lib/serviceYear'
 import useAnimation from '@/hooks/useAnimation'
+import { prepareRewardSounds, prepareSound } from '@/lib/audio'
 import Haptics from '@/lib/haptics'
 import { CONFETTI_DELAY_MS } from '@/providers/AnimationViewProvider'
 import useCelebrationQueue from '@/features/service-reports/stores/celebrationQueue'
@@ -186,6 +187,11 @@ const TimeEntryForm = (props: Props) => {
   } = usePreferences()
   const { playConfetti } = useAnimation()
   const { categories } = useCategories()
+
+  useEffect(() => {
+    prepareSound('successChime')
+    prepareRewardSounds()
+  }, [])
 
   const {
     addServiceReport,

@@ -8,6 +8,11 @@ import {
   semitones,
 } from '@/lib/audio'
 import { analytics } from '@/lib/analytics'
+import {
+  afterConfetti,
+  confettiRemainingMs,
+  onConfettiBegin,
+} from '@/lib/celebrationCue'
 import Haptics from '@/lib/haptics'
 import { usePreferences } from '@/stores/preferences'
 
@@ -36,7 +41,7 @@ export type RewardRunInput = {
   announcement: string
 }
 
-export type RewardPhase = 'play' | 'hold' | 'slam' | 'fly' | 'count'
+export type RewardPhase = 'waiting' | 'play' | 'hold' | 'slam' | 'fly' | 'count'
 
 export type RewardRun = Omit<RewardRunInput, 'slot'> & {
   id: number
@@ -81,6 +86,7 @@ const RELEASE_SOUNDS_MS = 30_000
 let nextId = 1
 let timers: ReturnType<typeof setTimeout>[] = []
 let releaseTimer: ReturnType<typeof setTimeout> | null = null
+let cancelConfettiWait: (() => void) | null = null
 let celebration: { leave: () => void; at: number } | null = null
 
 export type RewardTargetKey = 'toast' | 'card' | 'cardScene'
@@ -116,6 +122,35 @@ const update = (patch: Partial<RewardRun>) => {
   if (run) useRewardStack.setState({ run: { ...run, ...patch } })
 }
 
+const clearTimers = () => {
+  for (const timer of timers) clearTimeout(timer)
+  timers = []
+}
+
+const clearConfettiWait = () => {
+  cancelConfettiWait?.()
+  cancelConfettiWait = null
+}
+
+function waitForConfetti(runId: number) {
+  clearTimers()
+  clearConfettiWait()
+  update({ phase: 'waiting' })
+  cancelConfettiWait = afterConfetti(() => {
+    cancelConfettiWait = null
+    const current = useRewardStack.getState().run
+    if (current?.id !== runId || current.phase !== 'waiting') return
+    update({ phase: 'play' })
+    next()
+  })
+}
+
+onConfettiBegin(() => {
+  const { run } = useRewardStack.getState()
+  if (run && run.home === 'toast' && run.played === 0 && run.phase === 'play')
+    waitForConfetti(run.id)
+})
+
 export function startReward(input: RewardRunInput): number | null {
   if (!input.lines.length) return null
   if (!rewardStackPlays()) {
@@ -128,7 +163,7 @@ export function startReward(input: RewardRunInput): number | null {
     run &&
     input.slot === 'toast' &&
     run.home === 'toast' &&
-    (run.phase === 'play' || run.phase === 'hold')
+    (run.phase === 'waiting' || run.phase === 'play' || run.phase === 'hold')
   ) {
     update({
       lines: [...run.lines, ...input.lines],
@@ -144,6 +179,7 @@ export function startReward(input: RewardRunInput): number | null {
     input.lines.length === 1 &&
     input.lines[0].tone === 'base' &&
     input.lines[0].amount < 4
+  const waiting = input.slot === 'toast' && confettiRemainingMs() > 0
   const id = nextId++
   useRewardStack.setState({
     run: {
@@ -151,13 +187,14 @@ export function startReward(input: RewardRunInput): number | null {
       id,
       slot: input.slot,
       home: input.slot,
-      phase: 'play',
+      phase: waiting ? 'waiting' : 'play',
       played: 0,
       shown: input.count.from,
       soft,
     },
   })
-  later(input.slot === 'card' ? 250 : 0, next)
+  if (waiting) waitForConfetti(id)
+  else later(input.slot === 'card' ? 250 : 0, next)
   return id
 }
 
@@ -266,12 +303,25 @@ function countUp() {
 }
 
 function endRun() {
-  for (const timer of timers) clearTimeout(timer)
-  timers = []
+  clearTimers()
+  clearConfettiWait()
   if (!useRewardStack.getState().run) return
   useRewardStack.setState({ run: null })
   if (releaseTimer) clearTimeout(releaseTimer)
   releaseTimer = setTimeout(releaseRewardSounds, RELEASE_SOUNDS_MS)
+}
+
+export function afterReward(callback: () => void): () => void {
+  if (!useRewardStack.getState().run) {
+    callback()
+    return () => {}
+  }
+  const unsubscribe = useRewardStack.subscribe((state) => {
+    if (state.run) return
+    unsubscribe()
+    callback()
+  })
+  return unsubscribe
 }
 
 export function skipReward() {

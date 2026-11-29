@@ -74,6 +74,13 @@ export function useSound(name: SoundName) {
   }
 }
 
+const soundKey = (name: SoundName) => `sound-${name}`
+
+export function prepareSound(name: SoundName) {
+  if (!isAudioEnabled() || !soundEffectsAvailable()) return
+  void loadEffect(soundKey(name), SOUNDS[name])
+}
+
 export function useLazySound(name: SoundName) {
   const playerRef = useRef<AudioPlayer | null>(null)
   useEffect(
@@ -87,6 +94,9 @@ export function useLazySound(name: SoundName) {
   return () => {
     if (!canPlaySound()) return
     try {
+      const key = soundKey(name)
+      if (effects.get(key) === 'loaded') return playSoundEffect(key, 1, 1)
+      if (soundEffectsAvailable() && !effects.has(key)) prepareSound(name)
       playFromStart(playerRef, name)
     } catch {}
   }
@@ -228,7 +238,8 @@ export function prepareRewardSounds(set: RewardSoundSet = rewardSoundSet()) {
   if (!isAudioEnabled() || set === 'off') return
   const roles = Object.keys(REWARD_SOUNDS[set]) as RewardSoundRole[]
   if (soundEffectsAvailable()) {
-    for (const role of roles) void loadRewardEffect(set, role)
+    for (const role of roles)
+      void loadEffect(rewardKey(set, role), REWARD_SOUNDS[set][role])
     return
   }
   try {
@@ -236,16 +247,12 @@ export function prepareRewardSounds(set: RewardSoundSet = rewardSoundSet()) {
   } catch {}
 }
 
-async function loadRewardEffect(
-  set: Exclude<RewardSoundSet, 'off'>,
-  role: RewardSoundRole
-) {
-  const key = rewardKey(set, role)
+async function loadEffect(key: string, moduleId: number) {
   if (effects.has(key)) return
   effects.set(key, 'loading')
   let loaded = false
   try {
-    const asset = Asset.fromModule(REWARD_SOUNDS[set][role])
+    const asset = Asset.fromModule(moduleId)
     await asset.downloadAsync()
     loaded = !!asset.localUri && (await loadSoundEffect(key, asset.localUri))
   } catch {}

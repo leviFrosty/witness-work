@@ -33,6 +33,9 @@ export default function ToastHost() {
   const { hasBottomBar } = useAdaptiveLayout()
   const tabBarHidden = useTabBarHidden()
   const rewarding = useRewardStack((s) => s.run !== null)
+  const holdingToast = useRewardStack(
+    (s) => s.run !== null && s.run.home === 'toast' && s.run.phase !== 'count'
+  )
   const dock = useToastDockHeight((s) => s.height)
 
   useEffect(() => {
@@ -79,6 +82,7 @@ export default function ToastHost() {
             placement='bottom'
             items={bottom}
             hidden={false}
+            holdDismiss={holdingToast}
             inset={bottomInset}
             reduceMotion={reduceMotion}
             screenReader={screenReader}

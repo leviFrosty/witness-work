@@ -19,6 +19,7 @@ export default function ToastStack({
   placement,
   items,
   hidden,
+  holdDismiss = false,
   inset,
   reduceMotion,
   screenReader,
@@ -28,6 +29,8 @@ export default function ToastStack({
   items: Toast[]
 
   hidden: boolean
+
+  holdDismiss?: boolean
 
   inset: number
   reduceMotion: boolean
@@ -135,7 +138,7 @@ export default function ToastStack({
                 y={index === null ? 0 : stackY(index, item.id)}
                 height={heights[item.id]}
                 hidden={hidden}
-                paused={expanded || touching || hovering}
+                paused={expanded || touching || hovering || holdDismiss}
                 reduceMotion={reduceMotion}
                 screenReader={screenReader}
                 leaving={leaving[item.id] ?? null}

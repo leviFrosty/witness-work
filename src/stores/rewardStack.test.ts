@@ -43,6 +43,12 @@ vi.mock('@/stores/preferences', () => ({
 }))
 
 import {
+  beginConfettiBeat,
+  CONFETTI_HANDOFF_MS,
+  resetCelebrationCue,
+} from '@/lib/celebrationCue'
+import {
+  afterReward,
   claimRewardSlot,
   resetRewardStack,
   skipReward,
@@ -85,6 +91,7 @@ describe('the reward stack', () => {
   })
   afterEach(() => {
     resetRewardStack()
+    resetCelebrationCue()
     vi.useRealTimers()
   })
 
@@ -182,5 +189,58 @@ describe('the reward stack', () => {
     runtime.prefs.rewardAnimations = false
     expect(startReward(input([line(1), line(1)]))).toBeNull()
     expect(run()).toBeNull()
+  })
+
+  it('waits for an active confetti beat before starting a toast reward', () => {
+    beginConfettiBeat()
+    const id = startReward(input([line(10)]))
+    expect(id).not.toBeNull()
+    expect(run()).toMatchObject({ phase: 'waiting', played: 0 })
+
+    advance(CONFETTI_HANDOFF_MS - 1)
+    expect(run()).toMatchObject({ phase: 'waiting', played: 0 })
+    expect(runtime.sounds).toEqual([])
+    expect(runtime.haptics).toEqual([])
+
+    advance(1)
+    expect(run()).toMatchObject({ phase: 'play', played: 1 })
+    advance(200)
+    expect(runtime.sounds).toEqual(['hit'])
+  })
+
+  it('steps back into waiting when confetti starts later in the same tick', () => {
+    const id = startReward(input([line(10)]))
+    expect(id).not.toBeNull()
+    beginConfettiBeat()
+    expect(run()).toMatchObject({ phase: 'waiting', played: 0 })
+
+    advance(CONFETTI_HANDOFF_MS - 1)
+    expect(run()).toMatchObject({ phase: 'waiting', played: 0 })
+    expect(runtime.sounds).toEqual([])
+
+    advance(1)
+    expect(run()).toMatchObject({ phase: 'play', played: 1 })
+  })
+
+  it('merges another save into a waiting run and notifies afterReward when done', () => {
+    beginConfettiBeat()
+    const first = startReward(input([line(10)], 40))
+    const done = vi.fn()
+    afterReward(done)
+
+    advance(200)
+    const second = startReward(input([line(10)], 50))
+    expect(second).toBe(first)
+    expect(run()?.lines).toHaveLength(2)
+    expect(run()?.phase).toBe('waiting')
+    expect(done).not.toHaveBeenCalled()
+
+    advance(CONFETTI_HANDOFF_MS)
+    expect(run()?.phase).toBe('play')
+    expect(done).not.toHaveBeenCalled()
+
+    advance(5000)
+    expect(run()).toBeNull()
+    expect(done).toHaveBeenCalledOnce()
   })
 })

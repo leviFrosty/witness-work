@@ -58,13 +58,11 @@ import {
   withTiming,
 } from 'react-native-reanimated'
 import Haptics from '@/lib/haptics'
+import { afterConfetti } from '@/lib/celebrationCue'
 import useCelebrationQueue from '@/features/service-reports/stores/celebrationQueue'
-import {
-  CONFETTI_DELAY_MS,
-  CONFETTI_DURATION,
-} from '@/providers/AnimationViewProvider'
 import useFireworks from '@/hooks/useFireworks'
 import { FIREWORKS_AFTER_LOTTIE_BUFFER_MS } from '@/providers/ConfettiProvider'
+import { afterReward } from '@/stores/rewardStack'
 import { formatMonthDayCompact, formatDisplay } from '@/lib/dates'
 import useMonthlyGoal from '@/hooks/useMonthlyGoal'
 import usePublisher from '@/hooks/usePublisher'
@@ -383,15 +381,18 @@ const MonthReport = ({
     useCallback(() => {
       const queuedAt = useCelebrationQueue.getState().consume(month, year)
       if (queuedAt === null) return
-      const elapsed = Date.now() - queuedAt
-      const lottieTotalMs =
-        CONFETTI_DELAY_MS + CONFETTI_DURATION + FIREWORKS_AFTER_LOTTIE_BUFFER_MS
-      const delay = Math.max(0, lottieTotalMs - elapsed)
-      pendingFireworksTimerRef.current = setTimeout(() => {
-        pendingFireworksTimerRef.current = null
-        fireFireworks()
-      }, delay)
+      let cancelReward: (() => void) | null = null
+      const cancelConfetti = afterConfetti(() => {
+        cancelReward = afterReward(() => {
+          pendingFireworksTimerRef.current = setTimeout(() => {
+            pendingFireworksTimerRef.current = null
+            fireFireworks()
+          }, FIREWORKS_AFTER_LOTTIE_BUFFER_MS)
+        })
+      })
       return () => {
+        cancelConfetti()
+        cancelReward?.()
         if (pendingFireworksTimerRef.current !== null) {
           clearTimeout(pendingFireworksTimerRef.current)
           pendingFireworksTimerRef.current = null

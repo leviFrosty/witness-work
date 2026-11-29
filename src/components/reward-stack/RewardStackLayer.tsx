@@ -103,7 +103,9 @@ export default function RewardStackLayer({
   anchor: RewardAnchor
   compact?: boolean
 }) {
-  const run = useRewardStack((s) => (s.run?.slot === slot ? s.run : null))
+  const run = useRewardStack((s) =>
+    s.run?.slot === slot && s.run.phase !== 'waiting' ? s.run : null
+  )
   if (!run) return null
   return <RunView key={run.id} run={run} anchor={anchor} compact={compact} />
 }

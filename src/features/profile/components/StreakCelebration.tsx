@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import useServiceStreak from '@/hooks/useServiceStreak'
 import useTakeoverTurn from '@/hooks/useTakeoverTurn'
 import { analytics } from '@/lib/analytics'
+import { confettiRemainingMs } from '@/lib/celebrationCue'
 import Haptics from '@/lib/haptics'
 import { isStreakMilestone, nextSeenStreak } from '@/lib/serviceStreak'
 import { actionBehind, celebrationClaim } from '@/lib/userAction'
@@ -39,6 +40,7 @@ export default function StreakCelebration() {
       return
     }
     const grewAt = Date.now()
+    const delay = confettiRemainingMs(grewAt) + AFTER_SAVE_MS
     const timer = setTimeout(() => {
       const action = actionBehind(grewAt)
       if (isStreakMilestone(kind, count)) {
@@ -57,7 +59,7 @@ export default function StreakCelebration() {
         useStreakCelebration.setState({ seen: next.seen, grewAt: Date.now() })
         void Haptics.light().catch(() => {})
       }
-    }, AFTER_SAVE_MS)
+    }, delay)
     return () => clearTimeout(timer)
   }, [kind, count, latest])
 

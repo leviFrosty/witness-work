@@ -39,14 +39,13 @@ import useRevealChoreography, {
 import { UpdateRevealSource } from '@/features/updates/stores/updateReveal'
 import RevealIntro from '@/features/updates/components/reveal/RevealIntro'
 import RevealTour from '@/features/updates/components/reveal/RevealTour'
+import type { UpdateRevealCloseMethod } from '@/features/updates/lib/reviewPrompt'
 import FoldPane from '@/components/ui/layout/FoldPane'
-
-type CloseMethod = 'later' | 'close' | 'done' | 'back'
 
 interface Props {
   source: UpdateRevealSource
 
-  onClosed: () => void
+  onClosed: (method: UpdateRevealCloseMethod) => void
 }
 
 const UpdateRevealOverlay = ({ source, onClosed }: Props) => {
@@ -114,7 +113,7 @@ const UpdateRevealOverlay = ({ source, onClosed }: Props) => {
     })
   }, [source, entrance])
 
-  const finish = (method: CloseMethod) => {
+  const finish = (method: UpdateRevealCloseMethod) => {
     analytics.capture('update_reveal_closed', {
       source,
       method,
@@ -136,7 +135,7 @@ const UpdateRevealOverlay = ({ source, onClosed }: Props) => {
         status: toured ? 'seen' : 'skipped',
       },
     })
-    close(onClosed)
+    close(() => onClosed(method))
   }
 
   useEffect(() => {

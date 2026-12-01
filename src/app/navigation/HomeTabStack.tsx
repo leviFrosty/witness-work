@@ -139,7 +139,9 @@ const HomeTabStack = () => {
   const set = usePreferences((s) => s.set)
 
   const revealShown = useTakeover(
-    (s) => s.arbiter.active?.kind === 'update-reveal'
+    (s) =>
+      s.arbiter.active?.kind === 'update-reveal' ||
+      s.arbiter.active?.kind === 'review-prompt'
   )
   const { showsYearTabs } = usePublisher()
   const tabOrder = getEffectiveTabOrder(storedTabOrder).filter((name) =>

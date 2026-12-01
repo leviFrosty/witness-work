@@ -41,7 +41,6 @@ import {
   DEFAULT_RETURN_VISIT_TIME_OFFSET,
   usePreferences,
 } from '@/stores/preferences'
-import { maybeRequestStoreReview } from '@/features/visits/lib/storeReview'
 import useNotifications from '@/hooks/notifications'
 import { toast } from '@/stores/toasts'
 import { RootStackParamList } from '@/types/rootStack'
@@ -174,10 +173,6 @@ const VisitFormScreen = ({
   const openContact = useOpenContact()
   const insets = useSafeAreaInsets()
   const {
-    calledGoecodeApiTimes,
-    installedOn,
-    lastTimeRequestedAReview,
-    updateLastTimeRequestedStoreReview,
     returnVisitTimeOffset,
     returnVisitNotificationOffset,
     returnVisitAlwaysNotify,
@@ -537,13 +532,6 @@ const VisitFormScreen = ({
                       ...params.logVisit,
                     })
 
-                  await maybeRequestStoreReview({
-                    calledGoecodeApiTimes,
-                    installedOn,
-                    lastTimeRequestedAReview,
-                    updateLastTimeRequestedStoreReview,
-                  })
-
                   allowLeave()
 
                   if (params.returnToContacts || params.returnOnSave) {
@@ -575,7 +563,6 @@ const VisitFormScreen = ({
   }, [
     allowLeave,
     bibleStudyPrefilled,
-    calledGoecodeApiTimes,
     conversation.id,
     conversation.followUp,
     conversation.isBibleStudy,
@@ -583,16 +570,13 @@ const VisitFormScreen = ({
     conversation.customFields,
     conversationToUpdate?.contact.id,
     followUpEnabled,
-    installedOn,
     isEditing,
-    lastTimeRequestedAReview,
     navigation,
     openContact,
     params,
     submit,
     theme.colors.text,
     theme.colors.textInverse,
-    updateLastTimeRequestedStoreReview,
   ])
 
   const handleRequestDelete = () =>

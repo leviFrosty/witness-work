@@ -44,6 +44,8 @@ import { useNotificationsTray } from '@/features/notifications/stores/notificati
 import { useSignInNotices } from '@/app/account/signInNoticesStore'
 import { useStreakCelebration } from '@/features/profile/stores/streakCelebration'
 import { useUpdateRevealStore } from '@/features/updates/stores/updateReveal'
+import { useReviewPromptStore } from '@/features/updates/stores/reviewPrompt'
+import { useWhatsNewSheetStore } from '@/features/updates/stores/whatsNewSheet'
 import { usePendingUpdate } from '@/features/updates/stores/pendingUpdate'
 import { useMilestoneRevealStore } from '@/features/milestones/stores/milestoneReveal'
 import { useCalendarPublishing, useCalendarSync } from '@/stores/calendarSync'
@@ -538,6 +540,8 @@ export function installDevHarness() {
       appLockSession: useAppLockSession,
 
       updateReveal: useUpdateRevealStore,
+      reviewPrompt: useReviewPromptStore,
+      whatsNewSheet: useWhatsNewSheetStore,
 
       pendingUpdate: usePendingUpdate,
 

@@ -64,6 +64,10 @@ import useCelebrationQueue from '@/features/service-reports/stores/celebrationQu
 import { monthCelebrationKey } from '@/lib/achievementTier'
 import { milestoneCelebrationKey } from '@/lib/milestones'
 import { useUpdateRevealStore } from '@/features/updates/stores/updateReveal'
+import { useReviewPromptStore } from '@/features/updates/stores/reviewPrompt'
+import { useWhatsNewSheetStore } from '@/features/updates/stores/whatsNewSheet'
+import { releaseNotes } from '@/features/updates/constants/releaseNotes'
+import { reviewCooldownDaysRemaining } from '@/features/updates/lib/reviewPrompt'
 import {
   UPDATE_REVEAL_NAME,
   UPDATE_REVEAL_VERSION,
@@ -216,9 +220,17 @@ export default function ToolsSections() {
     mileageTrackingEnabled,
     updateReveal,
     lastAppVersion,
+    lastTimeRequestedAReview,
     set: setPreferences,
   } = preferences
   const requestUpdateReveal = useUpdateRevealStore((s) => s.request)
+  const requestReviewPrompt = useReviewPromptStore((s) => s.request)
+  const openWhatsNewSheet = useWhatsNewSheetStore((s) => s.open)
+  const historicWhatsNewSince =
+    releaseNotes[Math.min(4, releaseNotes.length - 1)]?.version ?? '1.44.0'
+  const reviewCooldownDays = reviewCooldownDaysRemaining(
+    lastTimeRequestedAReview
+  )
   const appVersion = Constants.expoConfig?.version ?? '0.0.0'
 
   const beforeUpdateReveal =
@@ -1517,6 +1529,46 @@ export default function ToolsSections() {
                     armLaunchReveal()
                   }
                   showDone('Relaunch to play it')
+                }}
+              />
+            </ToolList>
+          </ToolSubsection>
+
+          <ToolSubsection
+            title='Review prompt'
+            info='Shown after major updates (Update Reveal tour or sheet-level What’s New) on iOS and Android when not in cooldown. Play with What’s New opens a historic list of updates that chains into the Review Prompt on dismiss; Play now previews the Review Prompt directly.'
+          >
+            <ToolList>
+              <ToolRow
+                label='lastTimeRequestedAReview'
+                value={
+                  lastTimeRequestedAReview
+                    ? moment(lastTimeRequestedAReview).format('lll')
+                    : '—'
+                }
+              />
+              <ToolRow
+                label='Cooldown'
+                value={
+                  reviewCooldownDays > 0
+                    ? `${reviewCooldownDays}d remaining`
+                    : 'eligible'
+                }
+              />
+              <ToolRow
+                label='Play with What’s New'
+                value={`since ${historicWhatsNewSince}`}
+                onPress={() => openWhatsNewSheet(historicWhatsNewSince, 'dev')}
+              />
+              <ToolRow
+                label='Play now'
+                onPress={() => requestReviewPrompt('dev')}
+              />
+              <ToolRow
+                label='Reset cooldown'
+                onPress={() => {
+                  setPreferences({ lastTimeRequestedAReview: null })
+                  showDone('Review cooldown cleared')
                 }}
               />
             </ToolList>

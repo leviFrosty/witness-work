@@ -253,17 +253,23 @@ const zhTW: LandingMessages = {
         title: '在 Android 上同樣出色。',
         body: '同一個 App，適用於 Android 手機和平板，還有 Wear OS App 和 Google Drive 同步。',
       },
+      web: {
+        name: '網頁版',
+        title: '在瀏覽器中即刻使用。',
+        body: '在任何電腦、平板或手機上開啟 WitnessWork，無須下載。支援離線使用，並隨時保持同步。',
+      },
     },
     ipadAlt: 'iPad 上的 WitnessWork，顯示側邊欄和時間表。',
     duoClosedAlt: 'WitnessWork 顯示在 iPhone Duo 的外螢幕上。',
     duoOpenAlt: 'iPhone Duo 展開後，WitnessWork 以兩欄顯示。',
     watchAlt: 'Apple Watch 上的 WitnessWork。',
     androidAlt: 'Android 手機上的 WitnessWork。',
+    webAlt: '瀏覽器中的 WitnessWork，顯示側邊欄、傳道報告和今日交談。',
   },
   sync: {
     eyebrow: '雲端同步',
     title: '隨處記錄，隨處查看。',
-    body: '在手錶上新增時數，或在iPad上制定計畫，轉眼就能在手機上看到，**iPhone和Android之間也能同步**。只有你的裝置能讀取資料。',
+    body: '在手錶上新增時數，或在iPad上制定計畫，轉眼就能在手機上看到，**iPhone、Android 與網頁版之間也能同步**。只有你的裝置能讀取資料。',
     demo: {
       added: '已新增 +2 小時',
       on: '來自 Apple Watch',
@@ -271,7 +277,7 @@ const zhTW: LandingMessages = {
       month: '10月',
       before: '45.8',
       after: '47.8',
-      alt: '在 Apple Watch 上新增的 2 小時經加密傳到 iPhone、iPhone Duo、iPad 和一部 Android 手機，每台裝置都從 45.8 小時更新為 47.8 小時。',
+      alt: '在 Apple Watch 上新增的 2 小時經加密傳到 iPhone、iPhone Duo、iPad、一部 Android 手機和網頁版，每一端都從 45.8 小時更新為 47.8 小時。',
     },
   },
   supporter: {
@@ -280,8 +286,12 @@ const zhTW: LandingMessages = {
   privacy: {
     eyebrow: '隱私權',
     title: '從設計起就重視隱私。',
-    body: '你的傳道紀錄屬於個人隱私，WitnessWork 也這樣對待。',
+    body: '端對端加密。你的傳道紀錄屬於個人隱私，WitnessWork 也這樣對待。',
     items: [
+      {
+        title: '端對端加密',
+        body: '同步和備份的紀錄只有你的裝置能讀取，你與夥伴分享的內容也只有他們能讀取。',
+      },
       {
         title: '免註冊，沒有廣告。',
         body: '你的帳號採用假名：不需要電子郵件、電話號碼或密碼。',
@@ -289,10 +299,6 @@ const zhTW: LandingMessages = {
       {
         title: '保存在你的裝置上',
         body: '你的紀錄保存在你的裝置上，是否同步或備份由你決定。',
-      },
-      {
-        title: '端對端加密',
-        body: '同步和備份的紀錄只有你的裝置能讀取，你與夥伴分享的內容也只有他們能讀取。',
       },
       {
         title: '想鎖就鎖',
@@ -327,7 +333,7 @@ const zhTW: LandingMessages = {
       '每月有額度的 Scribe AI',
       'Apple Watch 和 Wear OS',
       '小工具和 Siri（iPhone 和 iPad）',
-      '加密備份',
+      '加密雲端同步與備份',
       '日曆同步',
       '連續紀錄、徽章和寵物',
     ],
@@ -335,10 +341,10 @@ const zhTW: LandingMessages = {
     supporterBody:
       '如果WitnessWork對你的傳道有幫助，訂閱能支持它繼續運作。為表感謝，支持者可享有：',
     supporterItems: [
-      '在所有裝置間同步',
       '當天的最佳路線',
-      '更多Scribe AI額度',
-      '強調色，以及 iPhone 和 iPad 上的 App 圖示',
+      '更多 Scribe AI 額度',
+      '自訂強調色與夥伴顏色',
+      'iPhone 和 iPad 上的自訂 App 圖示',
       '支持者徽章',
     ],
     supporterNote:

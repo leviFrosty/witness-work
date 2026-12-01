@@ -253,17 +253,23 @@ const zhCN: LandingMessages = {
         title: '在 Android 上同样出色。',
         body: '同一个应用，适用于 Android 手机和平板，还有 Wear OS 应用和 Google Drive 同步。',
       },
+      web: {
+        name: '网页版',
+        title: '在浏览器中即刻使用。',
+        body: '在任意电脑、平板或手机上打开 WitnessWork，无需下载。支持离线使用，并保持数据同步。',
+      },
     },
     ipadAlt: 'iPad 上的 WitnessWork，显示侧边栏和计划。',
     duoClosedAlt: 'WitnessWork 显示在 iPhone Duo 的外屏上。',
     duoOpenAlt: 'iPhone Duo 展开后，WitnessWork 以两栏显示。',
     watchAlt: 'Apple Watch 上的 WitnessWork。',
     androidAlt: 'Android 手机上的 WitnessWork。',
+    webAlt: '浏览器中的 WitnessWork，显示侧边栏、传道报告和今日谈话。',
   },
   sync: {
     eyebrow: '云同步',
     title: '随处记录，随处查看。',
-    body: '在手表上添加时数，或在iPad上制定计划，转眼就能在手机上看到，**iPhone和Android之间也能同步**。只有你的设备能读取数据。',
+    body: '在手表上添加时数，或在iPad上制定计划，转眼就能在手机上看到，**iPhone、Android 和网页版之间也能同步**。只有你的设备能读取数据。',
     demo: {
       added: '已添加 +2 小时',
       on: '来自 Apple Watch',
@@ -271,7 +277,7 @@ const zhCN: LandingMessages = {
       month: '10月',
       before: '45.8',
       after: '47.8',
-      alt: '在 Apple Watch 上添加的 2 小时经加密传到 iPhone、iPhone Duo、iPad 和一部 Android 手机，每台设备都从 45.8 小时更新为 47.8 小时。',
+      alt: '在 Apple Watch 上添加的 2 小时经加密传到 iPhone、iPhone Duo、iPad、一部 Android 手机和网页版，每一端都从 45.8 小时更新为 47.8 小时。',
     },
   },
   supporter: {
@@ -280,8 +286,12 @@ const zhCN: LandingMessages = {
   privacy: {
     eyebrow: '隐私',
     title: '从设计起就注重隐私。',
-    body: '你的传道记录属于个人隐私，WitnessWork 也这样对待。',
+    body: '端到端加密。你的传道记录属于个人隐私，WitnessWork 也这样对待。',
     items: [
+      {
+        title: '端到端加密',
+        body: '同步和备份的记录只有你的设备能读取，你与同伴分享的内容也只有他们能读取。',
+      },
       {
         title: '无需注册，没有广告。',
         body: '你的账户采用假名：不需要邮箱、手机号码或密码。',
@@ -289,10 +299,6 @@ const zhCN: LandingMessages = {
       {
         title: '保存在你的设备上',
         body: '你的记录保存在你的设备上，是否同步或备份由你决定。',
-      },
-      {
-        title: '端到端加密',
-        body: '同步和备份的记录只有你的设备能读取，你与同伴分享的内容也只有他们能读取。',
       },
       {
         title: '想锁就锁',
@@ -327,7 +333,7 @@ const zhCN: LandingMessages = {
       '每月有额度的 Scribe AI',
       'Apple Watch 和 Wear OS',
       '小工具和 Siri（iPhone 和 iPad）',
-      '加密备份',
+      '加密云同步与备份',
       '日历同步',
       '连续记录、徽章和宠物',
     ],
@@ -335,10 +341,10 @@ const zhCN: LandingMessages = {
     supporterBody:
       '如果WitnessWork对你的传道有帮助，订阅能支持它继续运作。为表感谢，支持者可享有：',
     supporterItems: [
-      '在所有设备间同步',
       '当天的最佳路线',
-      '更多Scribe AI额度',
-      '强调色，以及 iPhone 和 iPad 上的应用图标',
+      '更多 Scribe AI 额度',
+      '自定义强调色与同伴颜色',
+      'iPhone 和 iPad 上的自定义应用图标',
       '支持者徽章',
     ],
     supporterNote: '在应用内订阅即可查看你所在国家或地区的价格，随时可以取消。',

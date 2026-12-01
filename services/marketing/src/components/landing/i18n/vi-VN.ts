@@ -259,17 +259,24 @@ const viVN: LandingMessages = {
         title: 'Trên Android cũng tuyệt như vậy.',
         body: 'Cùng một ứng dụng trên điện thoại và máy tính bảng Android, kèm ứng dụng Wear OS và đồng bộ Google Drive.',
       },
+      web: {
+        name: 'Web',
+        title: 'Ngay trong trình duyệt.',
+        body: 'Dùng WitnessWork trên mọi máy tính, máy tính bảng hay điện thoại mà không cần tải về. Hoạt động ngoại tuyến và luôn đồng bộ.',
+      },
     },
     ipadAlt: 'WitnessWork trên iPad với thanh bên và lịch trình.',
     duoClosedAlt: 'WitnessWork trên màn hình ngoài của iPhone Duo.',
     duoOpenAlt: 'WitnessWork mở trên iPhone Duo, chia thành hai cột.',
     watchAlt: 'WitnessWork trên Apple Watch.',
     androidAlt: 'WitnessWork trên điện thoại Android.',
+    webAlt:
+      'WitnessWork trong trình duyệt web với thanh bên, báo cáo công tác và các cuộc trò chuyện hôm nay.',
   },
   sync: {
     eyebrow: 'Đồng bộ đám mây',
     title: 'Ghi ở đâu cũng được. Thấy ở mọi nơi.',
-    body: 'Thêm giờ trên đồng hồ hoặc lên kế hoạch trên iPad, và chỉ lát sau mọi thứ đã có trên điện thoại, **ngay cả giữa iPhone và Android**. Chỉ thiết bị của bạn mới đọc được dữ liệu.',
+    body: 'Thêm giờ trên đồng hồ hoặc lên kế hoạch trên iPad, và chỉ lát sau mọi thứ đã có trên điện thoại, **ngay cả giữa iPhone, Android và web**. Chỉ thiết bị của bạn mới đọc được dữ liệu.',
     demo: {
       added: 'Đã thêm +2 giờ',
       on: 'trên Apple Watch',
@@ -277,7 +284,7 @@ const viVN: LandingMessages = {
       month: 'Tháng Mười',
       before: '45,8',
       after: '47,8',
-      alt: 'Hai giờ thêm trên Apple Watch được mã hóa và gửi đến iPhone, iPhone Duo, iPad và một điện thoại Android, mỗi thiết bị cập nhật từ 45,8 lên 47,8 giờ.',
+      alt: 'Hai giờ thêm trên Apple Watch được mã hóa và gửi đến iPhone, iPhone Duo, iPad, một điện thoại Android và web, mỗi nơi cập nhật từ 45,8 lên 47,8 giờ.',
     },
   },
   supporter: {
@@ -286,8 +293,12 @@ const viVN: LandingMessages = {
   privacy: {
     eyebrow: 'Quyền riêng tư',
     title: 'Riêng tư ngay từ thiết kế.',
-    body: 'Hồ sơ thánh chức của bạn là chuyện riêng. WitnessWork đối xử với chúng như vậy.',
+    body: 'Mã hóa đầu cuối. Hồ sơ thánh chức của bạn là chuyện riêng, và WitnessWork đối xử với chúng như vậy.',
     items: [
+      {
+        title: 'Mã hóa đầu cuối',
+        body: 'Chỉ thiết bị của bạn đọc được hồ sơ đã đồng bộ và sao lưu, và chỉ bạn đồng hành của bạn đọc được những gì bạn chia sẻ với họ.',
+      },
       {
         title: 'Không đăng ký. Không quảng cáo.',
         body: 'Tài khoản của bạn dùng bí danh: không cần email, số điện thoại hay mật khẩu.',
@@ -295,10 +306,6 @@ const viVN: LandingMessages = {
       {
         title: 'Lưu ngay trên thiết bị',
         body: 'Hồ sơ của bạn nằm trên các thiết bị của bạn, và bạn quyết định có đồng bộ hay sao lưu hay không.',
-      },
-      {
-        title: 'Mã hóa đầu cuối',
-        body: 'Chỉ thiết bị của bạn đọc được hồ sơ đã đồng bộ và sao lưu, và chỉ bạn đồng hành của bạn đọc được những gì bạn chia sẻ với họ.',
       },
       {
         title: 'Khóa khi bạn muốn',
@@ -333,7 +340,7 @@ const viVN: LandingMessages = {
       'Scribe AI: hạn mức tháng',
       'Apple Watch và Wear OS',
       'Tiện ích, Siri trên iPhone/iPad',
-      'Bản sao lưu mã hóa',
+      'Đồng bộ đám mây và sao lưu mã hóa',
       'Đồng bộ lịch',
       'Chuỗi, huy hiệu và thú cưng',
     ],
@@ -341,10 +348,10 @@ const viVN: LandingMessages = {
     supporterBody:
       'Nếu WitnessWork giúp ích cho thánh chức của bạn, việc đăng ký gói sẽ giúp ứng dụng tiếp tục hoạt động. Để tỏ lòng biết ơn, Người ủng hộ được:',
     supporterItems: [
-      'Đồng bộ trên mọi thiết bị của bạn',
       'Lộ trình tốt nhất trong ngày',
       'Thêm Scribe AI',
-      'Màu nhấn, và biểu tượng ứng dụng trên iPhone và iPad',
+      'Màu nhấn và màu tùy chọn cho bạn đồng hành',
+      'Biểu tượng ứng dụng tùy chọn trên iPhone và iPad',
       'Huy hiệu Người ủng hộ',
     ],
     supporterNote:

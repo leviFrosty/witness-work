@@ -99,6 +99,11 @@
     "height": 496,
     "widths": [280, 416]
   },
+  "web-home": {
+    "width": 2624,
+    "height": 1640,
+    "widths": [800, 1500]
+  },
   "widget-calendar": {
     "width": 1003,
     "height": 471,

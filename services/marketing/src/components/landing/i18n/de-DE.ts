@@ -259,6 +259,11 @@ const deDE: LandingMessages = {
         title: 'Genauso gut auf Android.',
         body: 'Dieselbe App auf Android-Handys und -Tablets, mit einer Wear-OS-App und Google-Drive-Synchronisierung.',
       },
+      web: {
+        name: 'Web',
+        title: 'Direkt im Browser.',
+        body: 'Nutzen Sie WitnessWork auf jedem Computer, Tablet oder Handy – ganz ohne Download. Funktioniert offline und bleibt synchron.',
+      },
     },
     ipadAlt: 'WitnessWork auf dem iPad mit Seitenleiste und dem Zeitplan.',
     duoClosedAlt: 'WitnessWork auf dem äußeren Display des iPhone Duo.',
@@ -266,11 +271,13 @@ const deDE: LandingMessages = {
       'WitnessWork auf dem aufgeklappten iPhone Duo, in zwei Spalten.',
     watchAlt: 'WitnessWork auf der Apple Watch.',
     androidAlt: 'WitnessWork auf einem Android-Handy.',
+    webAlt:
+      'WitnessWork im Webbrowser mit Seitenleiste, Dienstbericht und heutigen Gesprächen.',
   },
   sync: {
     eyebrow: 'Cloud Sync',
     title: 'Überall erfassen. Überall sehen.',
-    body: 'Fügen Sie Zeit an der Uhr hinzu oder planen Sie am iPad – einen Moment später ist alles auf Ihrem Handy, **sogar zwischen iPhone und Android**. Nur Ihre Geräte können die Daten lesen.',
+    body: 'Fügen Sie Zeit an der Uhr hinzu oder planen Sie am iPad – einen Moment später ist alles auf Ihrem Handy, **sogar zwischen iPhone, Android und dem Web**. Nur Ihre Geräte können die Daten lesen.',
     demo: {
       added: '+2 Std. hinzugefügt',
       on: 'auf der Apple Watch',
@@ -278,7 +285,7 @@ const deDE: LandingMessages = {
       month: 'Oktober',
       before: '45,8',
       after: '47,8',
-      alt: 'Zwei auf der Apple Watch hinzugefügte Stunden reisen verschlüsselt zu iPhone, iPhone Duo, iPad und einem Android-Handy, und jedes Gerät springt von 45,8 auf 47,8 Stunden.',
+      alt: 'Zwei auf der Apple Watch hinzugefügte Stunden reisen verschlüsselt zu iPhone, iPhone Duo, iPad, einem Android-Handy und dem Web, und jedes springt von 45,8 auf 47,8 Stunden.',
     },
   },
   supporter: {
@@ -287,8 +294,12 @@ const deDE: LandingMessages = {
   privacy: {
     eyebrow: 'Datenschutz',
     title: 'Privat von Grund auf.',
-    body: 'Ihre Aufzeichnungen im Dienst sind persönlich. WitnessWork behandelt sie auch so.',
+    body: 'Ende-zu-Ende-verschlüsselt. Ihre Aufzeichnungen im Dienst sind persönlich, und WitnessWork behandelt sie auch so.',
     items: [
+      {
+        title: 'Ende-zu-Ende-verschlüsselt',
+        body: 'Nur Ihre Geräte können Ihre synchronisierten und gesicherten Aufzeichnungen lesen, und nur Ihre Buddies das, was Sie mit ihnen teilen.',
+      },
       {
         title: 'Keine Registrierung. Keine Werbung.',
         body: 'Ihr Konto ist pseudonym: keine E-Mail-Adresse, keine Telefonnummer, kein Passwort.',
@@ -296,10 +307,6 @@ const deDE: LandingMessages = {
       {
         title: 'Auf Ihrem Gerät gespeichert',
         body: 'Ihre Aufzeichnungen liegen auf Ihren Geräten, und Sie entscheiden, ob sie synchronisiert oder gesichert werden.',
-      },
-      {
-        title: 'Ende-zu-Ende-verschlüsselt',
-        body: 'Nur Ihre Geräte können Ihre synchronisierten und gesicherten Aufzeichnungen lesen, und nur Ihre Buddies das, was Sie mit ihnen teilen.',
       },
       {
         title: 'Gesperrt, wenn Sie wollen',
@@ -334,7 +341,7 @@ const deDE: LandingMessages = {
       'Scribe AI mit Monatslimit',
       'Apple Watch und Wear OS',
       'Widgets und Siri auf iPhone/iPad',
-      'Verschlüsselte Sicherung',
+      'Verschlüsselte Cloud-Synchronisierung & Sicherung',
       'Kalender-Synchronisierung',
       'Serien, Abzeichen und Ihr Haustier',
     ],
@@ -342,10 +349,10 @@ const deDE: LandingMessages = {
     supporterBody:
       'Wenn WitnessWork Ihnen im Predigtdienst hilft, hält ein Abo die App am Laufen. Als Dankeschön erhalten Unterstützer:',
     supporterItems: [
-      'Synchronisierung über alle Ihre Geräte',
       'Die beste Route des Tages',
       'Mehr Scribe AI',
-      'Akzentfarben sowie App-Symbole auf iPhone und iPad',
+      'Individuelle Akzent- und Buddy-Farben',
+      'Eigene App-Symbole auf iPhone und iPad',
       'Das Unterstützer-Abzeichen',
     ],
     supporterNote:

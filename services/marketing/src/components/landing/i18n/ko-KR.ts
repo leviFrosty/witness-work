@@ -255,17 +255,24 @@ const koKR: LandingMessages = {
         title: 'Android에서도 똑같이 좋아요.',
         body: 'Android 휴대폰과 태블릿에서도 같은 앱을 쓸 수 있고, Wear OS 앱과 Google Drive 동기화도 지원해요.',
       },
+      web: {
+        name: '웹',
+        title: '브라우저에서 바로.',
+        body: '컴퓨터, 태블릿, 휴대폰 어디서나 다운로드 없이 WitnessWork를 사용할 수 있어요. 오프라인에서도 작동하고 동기화가 유지돼요.',
+      },
     },
     ipadAlt: '사이드바와 일정이 있는 iPad의 WitnessWork.',
     duoClosedAlt: 'iPhone Duo 바깥쪽 디스플레이의 WitnessWork.',
     duoOpenAlt: 'iPhone Duo를 펼쳐 두 열로 보여 주는 WitnessWork.',
     watchAlt: 'Apple Watch의 WitnessWork.',
     androidAlt: 'Android 휴대폰의 WitnessWork.',
+    webAlt:
+      '사이드바, 봉사 보고, 오늘의 대화가 표시된 웹 브라우저의 WitnessWork.',
   },
   sync: {
     eyebrow: '클라우드 동기화',
     title: '어디서나 기록하고, 어디서나 확인하세요.',
-    body: '시계에서 시간을 추가하거나 iPad에서 계획하면 잠시 후 휴대폰에도 표시돼요. **iPhone과 Android 사이에서도요**. 데이터를 읽을 수 있는 건 내 기기뿐이에요.',
+    body: '시계에서 시간을 추가하거나 iPad에서 계획하면 잠시 후 휴대폰에도 표시돼요. **iPhone, Android, 웹 사이에서도요**. 데이터를 읽을 수 있는 건 내 기기뿐이에요.',
     demo: {
       added: '+2시간 추가됨',
       on: 'Apple Watch에서',
@@ -273,7 +280,7 @@ const koKR: LandingMessages = {
       month: '10월',
       before: '45.8',
       after: '47.8',
-      alt: 'Apple Watch에서 추가한 2시간이 암호화되어 iPhone, iPhone Duo, iPad, Android 휴대폰으로 전달되고, 각 기기가 45.8시간에서 47.8시간으로 업데이트되는 모습.',
+      alt: 'Apple Watch에서 추가한 2시간이 암호화되어 iPhone, iPhone Duo, iPad, Android 휴대폰, 웹으로 전달되고, 각각 45.8시간에서 47.8시간으로 업데이트되는 모습.',
     },
   },
   supporter: {
@@ -282,8 +289,12 @@ const koKR: LandingMessages = {
   privacy: {
     eyebrow: '개인정보 보호',
     title: '처음부터 비공개로 설계했어요.',
-    body: '봉사 기록은 개인적인 것입니다. WitnessWork는 그렇게 다룹니다.',
+    body: '종단 간 암호화. 봉사 기록은 개인적인 것이며, WitnessWork는 그렇게 다룹니다.',
     items: [
+      {
+        title: '종단 간 암호화',
+        body: '동기화하거나 백업한 기록은 내 기기만 읽을 수 있고, 버디와 공유한 내용은 그 버디만 읽을 수 있어요.',
+      },
       {
         title: '가입 없음. 광고 없음.',
         body: '계정은 번호로만 구분돼요. 이메일, 전화번호, 비밀번호가 필요 없어요.',
@@ -291,10 +302,6 @@ const koKR: LandingMessages = {
       {
         title: '내 기기에 보관',
         body: '기록은 내 기기에 있고, 동기화나 백업 여부는 내가 정해요.',
-      },
-      {
-        title: '종단 간 암호화',
-        body: '동기화하거나 백업한 기록은 내 기기만 읽을 수 있고, 버디와 공유한 내용은 그 버디만 읽을 수 있어요.',
       },
       {
         title: '원할 때 잠그기',
@@ -329,7 +336,7 @@ const koKR: LandingMessages = {
       '월 한도가 있는 Scribe AI',
       'Apple Watch와 Wear OS',
       'iPhone·iPad의 위젯과 Siri',
-      '암호화된 백업',
+      '암호화된 클라우드 동기화 및 백업',
       '캘린더 동기화',
       '연속 기록, 배지, 반려동물',
     ],
@@ -337,10 +344,10 @@ const koKR: LandingMessages = {
     supporterBody:
       'WitnessWork가 봉사에 도움이 된다면, 구독으로 앱이 계속 운영되도록 도울 수 있어요. 감사의 마음을 담아 서포터에게는 다음 기능을 드려요.',
     supporterItems: [
-      '모든 기기에서 동기화',
       '그날의 최적 경로',
       '더 많은 Scribe AI',
-      '강조 색상과 iPhone·iPad 앱 아이콘',
+      '사용자 지정 강조 색상 및 버디 색상',
+      'iPhone·iPad용 맞춤 앱 아이콘',
       '서포터 배지',
     ],
     supporterNote:

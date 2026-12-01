@@ -260,17 +260,24 @@ const ptPT: LandingMessages = {
         title: 'Igualmente bom no Android.',
         body: 'A mesma aplicação em telemóveis e tablets Android, com uma aplicação para Wear OS e sincronização pelo Google Drive.',
       },
+      web: {
+        name: 'Web',
+        title: 'Diretamente no seu navegador.',
+        body: 'Use o WitnessWork em qualquer computador, tablet ou telemóvel, sem precisar de descarregar nada. Funciona offline e mantém-se sincronizado.',
+      },
     },
     ipadAlt: 'WitnessWork no iPad com a barra lateral e a programação.',
     duoClosedAlt: 'WitnessWork no ecrã exterior do iPhone Duo.',
     duoOpenAlt: 'WitnessWork aberto no iPhone Duo, em duas colunas.',
     watchAlt: 'WitnessWork no Apple Watch.',
     androidAlt: 'WitnessWork num telemóvel Android.',
+    webAlt:
+      'WitnessWork num navegador web, com a barra lateral, o relatório de serviço e as conversas de hoje.',
   },
   sync: {
     eyebrow: 'Sincronização na Nuvem',
     title: 'Registe em qualquer lado. Veja em todos.',
-    body: 'Adicione tempo no relógio ou faça programações no iPad, e tudo aparece no telemóvel logo depois, **mesmo entre iPhone e Android**. Só os seus dispositivos podem ler os dados.',
+    body: 'Adicione tempo no relógio ou faça programações no iPad, e tudo aparece no telemóvel logo depois, **mesmo entre iPhone, Android e a Web**. Só os seus dispositivos podem ler os dados.',
     demo: {
       added: '+2 h adicionadas',
       on: 'no Apple Watch',
@@ -278,7 +285,7 @@ const ptPT: LandingMessages = {
       month: 'Outubro',
       before: '45,8',
       after: '47,8',
-      alt: 'Duas horas adicionadas no Apple Watch viajam encriptadas até ao iPhone, ao iPhone Duo, ao iPad e a um telemóvel Android, e cada um passa de 45,8 para 47,8 horas.',
+      alt: 'Duas horas adicionadas no Apple Watch viajam encriptadas até ao iPhone, ao iPhone Duo, ao iPad, a um telemóvel Android e à Web, e cada um passa de 45,8 para 47,8 horas.',
     },
   },
   supporter: {
@@ -287,8 +294,12 @@ const ptPT: LandingMessages = {
   privacy: {
     eyebrow: 'Privacidade',
     title: 'Privada desde a conceção.',
-    body: 'Os seus registos do ministério são pessoais. O WitnessWork trata-os como tal.',
+    body: 'Encriptação ponto a ponto. Os seus registos do ministério são pessoais, e o WitnessWork trata-os como tal.',
     items: [
+      {
+        title: 'Encriptação ponto a ponto',
+        body: 'Só os seus dispositivos podem ler os registos sincronizados e as cópias de segurança, e só os seus Companheiros podem ler o que partilha com eles.',
+      },
       {
         title: 'Sem registo. Sem anúncios.',
         body: 'A sua conta é pseudónima: sem e-mail, sem número de telefone e sem palavra-passe.',
@@ -296,10 +307,6 @@ const ptPT: LandingMessages = {
       {
         title: 'Guardado no seu dispositivo',
         body: 'Os seus registos ficam nos seus dispositivos, e é você quem decide se são sincronizados ou guardados numa cópia de segurança.',
-      },
-      {
-        title: 'Encriptação ponto a ponto',
-        body: 'Só os seus dispositivos podem ler os registos sincronizados e as cópias de segurança, e só os seus Companheiros podem ler o que partilha com eles.',
       },
       {
         title: 'Bloqueado quando quiser',
@@ -334,7 +341,7 @@ const ptPT: LandingMessages = {
       'Scribe AI com limite mensal',
       'Apple Watch e Wear OS',
       'Widgets e Siri no iPhone/iPad',
-      'Cópia de segurança encriptada',
+      'Sincronização na Nuvem e cópia encriptada',
       'Sincronização do Calendário',
       'Sequências, crachás e a sua mascote',
     ],
@@ -342,10 +349,10 @@ const ptPT: LandingMessages = {
     supporterBody:
       'Se o WitnessWork ajuda no seu ministério, uma subscrição ajuda a manter a aplicação a funcionar. Como agradecimento, os Apoiantes recebem:',
     supporterItems: [
-      'Sincronização entre todos os seus dispositivos',
       'A melhor rota do dia',
       'Mais Scribe AI',
-      'Cores de destaque, e ícones da aplicação no iPhone e iPad',
+      'Cores de destaque e cores para cada companheiro',
+      'Ícones personalizados da aplicação no iPhone e iPad',
       'O crachá de Apoiante',
     ],
     supporterNote:

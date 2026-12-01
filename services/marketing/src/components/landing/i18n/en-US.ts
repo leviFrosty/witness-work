@@ -228,17 +228,24 @@ const enUS = {
         title: 'Just as good on Android.',
         body: 'The same app on Android phones and tablets, with a Wear OS app and Google Drive sync.',
       },
+      web: {
+        name: 'Web',
+        title: 'Right in your browser.',
+        body: 'Use WitnessWork on any computer, tablet, or phone, with nothing to download. Works offline and stays in sync.',
+      },
     },
     ipadAlt: 'WitnessWork on iPad with the sidebar and the schedule.',
     duoClosedAlt: 'WitnessWork on the outer display of iPhone Duo.',
     duoOpenAlt: 'WitnessWork open on iPhone Duo, in two columns.',
     watchAlt: 'WitnessWork on Apple Watch.',
     androidAlt: 'WitnessWork on an Android phone.',
+    webAlt:
+      "WitnessWork in a web browser, with the sidebar, service report, and today's conversations.",
   },
   sync: {
     eyebrow: 'Cloud Sync',
     title: 'Log it anywhere. See it everywhere.',
-    body: "Add time on your watch or plan on your iPad, and it's on your phone a moment later, **even between iPhone and Android**. Only your devices can read it.",
+    body: "Add time on your watch or plan on your iPad, and it's on your phone a moment later, **even between iPhone, Android, and the web**. Only your devices can read it.",
     demo: {
       added: '+2 hrs added',
       on: 'on Apple Watch',
@@ -246,7 +253,7 @@ const enUS = {
       month: 'October',
       before: '45.8',
       after: '47.8',
-      alt: 'Two hours added on Apple Watch travel, encrypted, to iPhone, iPhone Duo, iPad, and an Android phone, and each one updates from 45.8 to 47.8 hours.',
+      alt: 'Two hours added on Apple Watch travel, encrypted, to iPhone, iPhone Duo, iPad, an Android phone, and the web, and each one updates from 45.8 to 47.8 hours.',
     },
   },
   supporter: {
@@ -255,8 +262,12 @@ const enUS = {
   privacy: {
     eyebrow: 'Privacy',
     title: 'Private by design.',
-    body: 'Your ministry records are personal. WitnessWork treats them that way.',
+    body: 'End-to-end encrypted. Your ministry records are personal, and WitnessWork treats them that way.',
     items: [
+      {
+        title: 'End-to-end encrypted',
+        body: 'Only your devices can read your synced and backed-up records, and only your buddies can read what you share with them.',
+      },
       {
         title: 'No sign-up. No ads.',
         body: 'Your account is pseudonymous: no email, phone number, or password.',
@@ -264,10 +275,6 @@ const enUS = {
       {
         title: 'Kept on your device',
         body: 'Your records live on your devices, and you decide whether they sync or back up.',
-      },
-      {
-        title: 'End-to-end encrypted',
-        body: 'Only your devices can read your synced and backed-up records, and only your buddies can read what you share with them.',
       },
       {
         title: 'Locked when you want',
@@ -302,7 +309,7 @@ const enUS = {
       'Scribe AI, with a monthly limit',
       'Apple Watch and Wear OS',
       'Widgets and Siri on iPhone and iPad',
-      'Encrypted backup',
+      'Encrypted Cloud Sync and backup',
       'Calendar Sync',
       'Streaks, badges, and your pet',
     ],
@@ -310,10 +317,10 @@ const enUS = {
     supporterBody:
       'If WitnessWork helps your ministry, a subscription helps keep it going. As a thank-you, Supporters get:',
     supporterItems: [
-      'Sync across all your devices',
       "The day's best route",
       'More Scribe AI',
-      'Accent colors, plus app icons on iPhone and iPad',
+      'Custom accent colors and buddy colors',
+      'Custom app icons on iPhone and iPad',
       'The Supporter badge',
     ],
     supporterNote:

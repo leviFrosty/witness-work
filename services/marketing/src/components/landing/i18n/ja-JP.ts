@@ -257,17 +257,24 @@ const jaJP: LandingMessages = {
         title: 'Androidでも、同じ使い心地。',
         body: 'Androidのスマートフォンやタブレットでも同じWitnessWork。Wear OSアプリとGoogle Drive同期にも対応しています。',
       },
+      web: {
+        name: 'Web',
+        title: 'ブラウザでそのまま。',
+        body: 'パソコン、タブレット、スマートフォンのどれでもダウンロード不要で使えます。オフラインでも動作し、同期も保たれます。',
+      },
     },
     ipadAlt: 'サイドバーとスケジュールを表示したiPadのWitnessWork。',
     duoClosedAlt: 'iPhone Duoの外側のディスプレイに表示したWitnessWork。',
     duoOpenAlt: 'iPhone Duoを開いて2列で表示したWitnessWork。',
     watchAlt: 'Apple WatchのWitnessWork。',
     androidAlt: 'AndroidスマートフォンのWitnessWork。',
+    webAlt:
+      'サイドバー、奉仕報告、今日の会話が表示されたWebブラウザのWitnessWork。',
   },
   sync: {
     eyebrow: 'クラウド同期',
     title: 'どこで記録しても、どこでも見られる。',
-    body: '時計で時間を追加したり、iPadで計画を立てたり。その内容はすぐにスマートフォンにも届きます。**iPhoneとAndroidの間でも**。データを読めるのは、あなたのデバイスだけです。',
+    body: '時計で時間を追加したり、iPadで計画を立てたり。その内容はすぐにスマートフォンにも届きます。**iPhone、Android、Webの間でも**。データを読めるのは、あなたのデバイスだけです。',
     demo: {
       added: '+2時間を追加',
       on: 'Apple Watchで',
@@ -275,7 +282,7 @@ const jaJP: LandingMessages = {
       month: '10月',
       before: '45.8',
       after: '47.8',
-      alt: 'Apple Watchで追加した2時間が暗号化されてiPhone、iPhone Duo、iPad、Androidスマートフォンに届き、それぞれ45.8時間から47.8時間に更新される様子。',
+      alt: 'Apple Watchで追加した2時間が暗号化されてiPhone、iPhone Duo、iPad、Androidスマートフォン、Webに届き、それぞれ45.8時間から47.8時間に更新される様子。',
     },
   },
   supporter: {
@@ -284,8 +291,12 @@ const jaJP: LandingMessages = {
   privacy: {
     eyebrow: 'プライバシー',
     title: '設計から、プライベート。',
-    body: '宣教の記録は個人的なもの。WitnessWorkはそのように扱います。',
+    body: 'エンドツーエンドで暗号化。宣教の記録は個人的なもの。WitnessWorkはそのように扱います。',
     items: [
+      {
+        title: 'エンドツーエンドで暗号化',
+        body: '同期・バックアップした記録を読めるのはあなたのデバイスだけ。バディと共有した内容を読めるのも、そのバディだけです。',
+      },
       {
         title: '登録不要。広告なし。',
         body: 'アカウントは番号だけで識別されます。メールアドレスも電話番号もパスワードも不要。',
@@ -293,10 +304,6 @@ const jaJP: LandingMessages = {
       {
         title: 'デバイスの中に保管',
         body: '記録はあなたのデバイスにあり、同期やバックアップをするかはあなたが決められます。',
-      },
-      {
-        title: 'エンドツーエンドで暗号化',
-        body: '同期・バックアップした記録を読めるのはあなたのデバイスだけ。バディと共有した内容を読めるのも、そのバディだけです。',
       },
       {
         title: '必要なときにロック',
@@ -331,7 +338,7 @@ const jaJP: LandingMessages = {
       '月ごとの上限付きScribe AI',
       'Apple WatchとWear OS',
       'ウィジェットとSiri（iPhone・iPad）',
-      '暗号化バックアップ',
+      '暗号化されたクラウド同期とバックアップ',
       'カレンダー同期',
       '連続記録、バッジ、ペット',
     ],
@@ -339,10 +346,10 @@ const jaJP: LandingMessages = {
     supporterBody:
       'WitnessWorkが宣教に役立っているなら、サブスクリプションでこれからの運営を支えていただけます。感謝を込めて、サポーターには次の機能をご用意しています。',
     supporterItems: [
-      'すべてのデバイスで同期',
       'その日の最適ルート',
       'Scribe AIをもっと',
-      'アクセントカラーと、iPhone・iPadのアプリアイコン',
+      'カスタムアクセントカラーとバディカラー',
+      'iPhone・iPadのカスタムアプリアイコン',
       'サポーターバッジ',
     ],
     supporterNote:

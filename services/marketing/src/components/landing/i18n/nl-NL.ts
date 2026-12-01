@@ -259,17 +259,24 @@ const nlNL: LandingMessages = {
         title: 'Net zo goed op Android.',
         body: 'Dezelfde app op Android-telefoons en -tablets, met een Wear OS-app en synchronisatie via Google Drive.',
       },
+      web: {
+        name: 'Web',
+        title: 'Gewoon in je browser.',
+        body: 'Gebruik WitnessWork op elke computer, tablet of telefoon, zonder iets te downloaden. Werkt offline en blijft gesynchroniseerd.',
+      },
     },
     ipadAlt: 'WitnessWork op iPad met de zijbalk en het schema.',
     duoClosedAlt: 'WitnessWork op het buitenscherm van iPhone Duo.',
     duoOpenAlt: 'WitnessWork geopend op iPhone Duo, in twee kolommen.',
     watchAlt: 'WitnessWork op Apple Watch.',
     androidAlt: 'WitnessWork op een Android-telefoon.',
+    webAlt:
+      'WitnessWork in een webbrowser, met de zijbalk, het velddienstbericht en de gesprekken van vandaag.',
   },
   sync: {
     eyebrow: 'Cloud Sync',
     title: 'Leg het overal vast. Zie het overal.',
-    body: 'Voeg tijd toe op je horloge of plan op je iPad. Even later staat alles op je telefoon, **zelfs tussen iPhone en Android**. Alleen jouw apparaten kunnen je gegevens lezen.',
+    body: 'Voeg tijd toe op je horloge of plan op je iPad. Even later staat alles op je telefoon, **zelfs tussen iPhone, Android en het web**. Alleen jouw apparaten kunnen je gegevens lezen.',
     demo: {
       added: '+2 uur toegevoegd',
       on: 'op Apple Watch',
@@ -277,7 +284,7 @@ const nlNL: LandingMessages = {
       month: 'Oktober',
       before: '45,8',
       after: '47,8',
-      alt: 'Twee uur toegevoegd op Apple Watch reizen versleuteld naar iPhone, iPhone Duo, iPad en een Android-telefoon, en elk apparaat gaat van 45,8 naar 47,8 uur.',
+      alt: 'Twee uur toegevoegd op Apple Watch reizen versleuteld naar iPhone, iPhone Duo, iPad, een Android-telefoon en het web, en elk gaat van 45,8 naar 47,8 uur.',
     },
   },
   supporter: {
@@ -286,8 +293,12 @@ const nlNL: LandingMessages = {
   privacy: {
     eyebrow: 'Privacy',
     title: 'Privé door ontwerp.',
-    body: 'Je bedieningsgegevens zijn persoonlijk. WitnessWork behandelt ze ook zo.',
+    body: 'End-to-end versleuteld. Je bedieningsgegevens zijn persoonlijk, en WitnessWork behandelt ze ook zo.',
     items: [
+      {
+        title: 'End-to-end versleuteld',
+        body: 'Alleen je apparaten kunnen je gesynchroniseerde gegevens en back-ups lezen, en alleen je Buddies kunnen lezen wat je met hen deelt.',
+      },
       {
         title: 'Geen account. Geen advertenties.',
         body: 'Je account is pseudoniem: geen e-mailadres, telefoonnummer of wachtwoord.',
@@ -295,10 +306,6 @@ const nlNL: LandingMessages = {
       {
         title: 'Op je apparaat bewaard',
         body: 'Je gegevens staan op je apparaten, en jij bepaalt of ze synchroniseren of een back-up krijgen.',
-      },
-      {
-        title: 'End-to-end versleuteld',
-        body: 'Alleen je apparaten kunnen je gesynchroniseerde gegevens en back-ups lezen, en alleen je Buddies kunnen lezen wat je met hen deelt.',
       },
       {
         title: 'Vergrendeld wanneer je wilt',
@@ -333,7 +340,7 @@ const nlNL: LandingMessages = {
       'Scribe AI met een maandlimiet',
       'Apple Watch en Wear OS',
       'Widgets en Siri op iPhone/iPad',
-      'Versleutelde back-up',
+      'Versleutelde Cloud Sync en back-up',
       'Agendasynchronisatie',
       'Reeksen, badges en je huisdier',
     ],
@@ -341,10 +348,10 @@ const nlNL: LandingMessages = {
     supporterBody:
       'Helpt WitnessWork je in de velddienst? Met een abonnement help je de app door te gaan. Als bedankje krijgen Supporters:',
     supporterItems: [
-      'Synchronisatie op al je apparaten',
       'De beste route van de dag',
       'Meer Scribe AI',
-      'Accentkleuren, en app-iconen op iPhone en iPad',
+      'Aangepaste accent- en buddykleuren',
+      'Aangepaste app-iconen op iPhone en iPad',
       'De Supporter-badge',
     ],
     supporterNote:

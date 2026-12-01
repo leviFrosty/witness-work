@@ -10,7 +10,7 @@ import {
 import type { LandingMessages } from '../i18n'
 import { Reveal, SectionHeading } from '../ui'
 
-const ICONS = [UserRound, HardDrive, ShieldCheck, Fingerprint, EyeOff, Code]
+const ICONS = [ShieldCheck, UserRound, HardDrive, Fingerprint, EyeOff, Code]
 
 function Cipher() {
   return (

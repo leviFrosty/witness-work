@@ -1310,14 +1310,16 @@ html:not([data-ww-engine]) .ww-note-next {
 #ww-dev-iphone:checked ~ div label[for='ww-dev-iphone'],
 #ww-dev-ipad:checked ~ div label[for='ww-dev-ipad'],
 #ww-dev-watch:checked ~ div label[for='ww-dev-watch'],
-#ww-dev-android:checked ~ div label[for='ww-dev-android'] {
+#ww-dev-android:checked ~ div label[for='ww-dev-android'],
+#ww-dev-web:checked ~ div label[for='ww-dev-web'] {
   color: #03120a;
   background: var(--ww-green);
 }
 #ww-dev-iphone:focus-visible ~ div label[for='ww-dev-iphone'],
 #ww-dev-ipad:focus-visible ~ div label[for='ww-dev-ipad'],
 #ww-dev-watch:focus-visible ~ div label[for='ww-dev-watch'],
-#ww-dev-android:focus-visible ~ div label[for='ww-dev-android'] {
+#ww-dev-android:focus-visible ~ div label[for='ww-dev-android'],
+#ww-dev-web:focus-visible ~ div label[for='ww-dev-web'] {
   outline: 2px solid var(--ww-mint);
   outline-offset: 2px;
 }
@@ -1333,7 +1335,8 @@ html:not([data-ww-engine]) .ww-note-next {
 #ww-dev-iphone:checked ~ .ww-dev-panels [data-panel='iphone'],
 #ww-dev-ipad:checked ~ .ww-dev-panels [data-panel='ipad'],
 #ww-dev-watch:checked ~ .ww-dev-panels [data-panel='watch'],
-#ww-dev-android:checked ~ .ww-dev-panels [data-panel='android'] {
+#ww-dev-android:checked ~ .ww-dev-panels [data-panel='android'],
+#ww-dev-web:checked ~ .ww-dev-panels [data-panel='web'] {
   display: block;
   animation: ww-panel-in 650ms var(--ww-ease);
 }
@@ -1377,9 +1380,12 @@ html:not([data-ww-engine]) .ww-note-next {
 .ww-dev-tablet {
   width: min(92vw, 760px);
 }
-/* The iPad lies in landscape, shorter than the phones beside it, so it sits
-   in the middle of their space rather than on its floor. */
-.ww-dev-visual:has(> .ww-dev-tablet) {
+.ww-dev-browser {
+  width: min(92vw, 800px);
+}
+/* Landscape devices are shorter than the phones beside them, so they sit
+   in the middle of that space rather than on its floor. */
+.ww-dev-visual:has(> .ww-dev-tablet, > .ww-dev-browser) {
   align-items: center;
 }
 .ww-watch-pair {
@@ -1406,12 +1412,12 @@ html:not([data-ww-engine]) .ww-note-next {
 }
 .ww-sync {
   --core-x: 50;
-  --core-y: 50;
+  --core-y: 49.2;
   position: relative;
   container-type: inline-size;
   width: 100%;
   max-width: 460px;
-  aspect-ratio: 400 / 600;
+  aspect-ratio: 400 / 640;
   margin-inline: auto;
 }
 .ww-beams {
@@ -1539,29 +1545,34 @@ html:not([data-ww-engine]) .ww-note-next {
   gap: 0.45rem;
 }
 .ww-node[data-node='watch'] {
-  --x: 17.5;
-  --y: 15.8;
+  --x: 18;
+  --y: 15;
   --w: 19cqw;
 }
 .ww-node[data-node='phone'] {
-  --x: 82.5;
-  --y: 16.7;
+  --x: 82;
+  --y: 15.9;
   --w: 19cqw;
 }
 .ww-node[data-node='tablet'] {
   --x: 18;
-  --y: 55;
-  --w: 26cqw;
+  --y: 52.3;
+  --w: 25cqw;
 }
 .ww-node[data-node='android'] {
   --x: 82;
-  --y: 55;
+  --y: 52.3;
   --w: 19cqw;
 }
 .ww-node[data-node='fold'] {
-  --x: 50;
-  --y: 84.2;
-  --w: 46cqw;
+  --x: 26;
+  --y: 84.4;
+  --w: 41cqw;
+}
+.ww-node[data-node='web'] {
+  --x: 74;
+  --y: 84.4;
+  --w: 41cqw;
 }
 .ww-node-name {
   font-size: 0.75rem;
@@ -1616,6 +1627,14 @@ html:not([data-ww-engine]) .ww-note-next {
 .ww-node[data-kind='android'] .ww-node-glass {
   aspect-ratio: 9 / 20;
   border-radius: calc(var(--w) * 0.13);
+}
+.ww-node[data-kind='web'] .ww-node-glass {
+  aspect-ratio: 1.55;
+  border-radius: calc(var(--w) * 0.055);
+  box-shadow:
+    0 0 0 calc(var(--w) * 0.015) #151a17,
+    0 0 0 calc(var(--w) * 0.022) #464d48,
+    0 24px 40px -18px #000;
 }
 .ww-node-band {
   position: absolute;
@@ -1685,6 +1704,7 @@ html:not([data-ww-engine]) .ww-note-next {
 }
 .ww-mini-bar {
   position: relative;
+  flex: none;
   height: 3.5cqw;
   margin-top: 1cqw;
   border-radius: 99px;
@@ -1785,6 +1805,76 @@ html:not([data-ww-engine]) .ww-note-next {
   width: 6.5cqw;
   padding: 1.3cqw;
 }
+.ww-mini[data-kind='web'] {
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+.ww-mini-chrome {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  flex: none;
+  padding: 2.2cqw 3.2cqw;
+  direction: ltr;
+  background: #131815;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+.ww-mini-dots {
+  display: inline-flex;
+  gap: 1.4cqw;
+}
+.ww-mini-dots i {
+  display: block;
+  width: 2cqw;
+  height: 2cqw;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.22);
+}
+.ww-mini-url {
+  width: 30cqw;
+  height: 2.4cqw;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.09);
+}
+.ww-mini-web-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  gap: 4.5cqw;
+  padding: 4.5cqw 5cqw;
+  min-height: 0;
+}
+.ww-mini[data-kind='web'] .ww-mini-main {
+  gap: 2.2cqw;
+}
+.ww-mini[data-kind='web'] .ww-mini-sidebar {
+  width: 22%;
+  border-radius: 2cqw;
+}
+.ww-mini[data-kind='web'] .ww-mini-label {
+  font-size: 4.2cqw;
+}
+.ww-mini[data-kind='web'] .ww-mini-hours {
+  font-size: 10.5cqw;
+}
+.ww-mini[data-kind='web'] .ww-mini-bar {
+  height: 1.8cqw;
+}
+.ww-mini[data-kind='web'] .ww-mini-rows {
+  margin-top: 2cqw;
+  gap: 1.8cqw;
+}
+.ww-mini[data-kind='web'] .ww-mini-rows i {
+  height: 3.8cqw;
+  border-radius: 1.5cqw;
+}
+.ww-mini[data-kind='web'] .ww-mini-synced {
+  top: 4cqw;
+  inset-inline-end: 4cqw;
+  width: 6.5cqw;
+  padding: 1.3cqw;
+}
 
 /* Who updates when: the watch at the tap, everyone else once the change
    lands, one after another. */
@@ -1792,13 +1882,16 @@ html:not([data-ww-engine]) .ww-note-next {
   --d: 0ms;
 }
 .ww-node[data-node='fold'] {
-  --d: 120ms;
+  --d: 100ms;
 }
 .ww-node[data-node='tablet'] {
-  --d: 240ms;
+  --d: 200ms;
 }
 .ww-node[data-node='android'] {
-  --d: 360ms;
+  --d: 300ms;
+}
+.ww-node[data-node='web'] {
+  --d: 400ms;
 }
 .ww-sync[data-phase='done'] .ww-mini-new,
 .ww-sync:not([data-phase='idle']) [data-node='watch'] .ww-mini-new {
@@ -1852,8 +1945,8 @@ html:not([data-ww-engine]) .ww-note-next {
 }
 .ww-sync-toast {
   position: absolute;
-  left: 17.5%;
-  top: 32%;
+  left: 18%;
+  top: 30%;
   z-index: 3;
   translate: -20% 0;
   opacity: 0;
@@ -1873,9 +1966,9 @@ html:not([data-ww-engine]) .ww-note-next {
 
 @media (min-width: 900px) {
   .ww-sync {
-    --core-y: 53.85;
+    --core-y: 48.3;
     max-width: 1100px;
-    aspect-ratio: 1000 / 520;
+    aspect-ratio: 1000 / 580;
   }
   .ww-beams-wide {
     display: block;
@@ -1888,35 +1981,40 @@ html:not([data-ww-engine]) .ww-note-next {
   }
   .ww-node[data-node='watch'] {
     --x: 9.5;
-    --y: 63.5;
+    --y: 56.9;
     --w: 8.5cqw;
   }
   .ww-node[data-node='phone'] {
-    --x: 28;
-    --y: 48.1;
+    --x: 27.5;
+    --y: 44;
     --w: 10.5cqw;
   }
   .ww-node[data-node='fold'] {
     --x: 50;
-    --y: 18.3;
+    --y: 16.4;
     --w: 20cqw;
   }
   .ww-node[data-node='tablet'] {
-    --x: 72;
-    --y: 48.1;
+    --x: 72.5;
+    --y: 44;
     --w: 13.5cqw;
   }
   .ww-node[data-node='android'] {
     --x: 90.5;
-    --y: 63.5;
+    --y: 56.9;
     --w: 10.5cqw;
+  }
+  .ww-node[data-node='web'] {
+    --x: 50;
+    --y: 81.9;
+    --w: 20cqw;
   }
   .ww-node-name {
     font-size: 0.875rem;
   }
   .ww-sync-toast {
     left: 9.5%;
-    top: 84%;
+    top: 78%;
     translate: -12% 0;
   }
   .ww-sync-toast .ww-toast {

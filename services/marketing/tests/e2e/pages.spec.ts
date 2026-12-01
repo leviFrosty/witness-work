@@ -134,6 +134,27 @@ test('the hero opens the web app first and still offers both stores', async ({
   ).toBeVisible()
 })
 
+test('devices and sync sections include the web app', async ({ page }) => {
+  await page.goto('/')
+  const devices = page.locator('#devices')
+  const webTab = devices.locator('label[for="ww-dev-web"]')
+  await expect(webTab).toHaveText(enUS.devices.tabs.web.name)
+  await webTab.click()
+  const webPanel = devices.locator('[data-panel="web"]')
+  await expect(webPanel).toBeVisible()
+  await expect(webPanel.locator('h3')).toHaveText(enUS.devices.tabs.web.title)
+  await expect(webPanel.locator('img')).toHaveAttribute(
+    'alt',
+    enUS.devices.webAlt
+  )
+
+  const syncWeb = page.locator('#sync [data-node="web"]')
+  await expect(syncWeb).toBeVisible()
+  await expect(syncWeb.locator('.ww-node-name')).toHaveText(
+    enUS.devices.tabs.web.name
+  )
+})
+
 test('support page in Arabic, right to left', async ({ page }) => {
   await page.goto('/ar/support')
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')

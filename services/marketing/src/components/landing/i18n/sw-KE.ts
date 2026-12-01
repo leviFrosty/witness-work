@@ -259,17 +259,24 @@ const swKE: LandingMessages = {
         title: 'Vivyo hivyo kwenye Android.',
         body: 'Programu ileile kwenye simu na tableti za Android, pamoja na programu ya Wear OS na usawazishaji wa Google Drive.',
       },
+      web: {
+        name: 'Wavuti',
+        title: 'Moja kwa moja kwenye kivinjari.',
+        body: 'Tumia WitnessWork kwenye kompyuta, tableti, au simu yoyote bila kupakua chochote. Inafanya kazi bila mtandao na inabaki ikiwa imesawazishwa.',
+      },
     },
     ipadAlt: 'WitnessWork kwenye iPad yenye utepe wa kando na ratiba.',
     duoClosedAlt: 'WitnessWork kwenye skrini ya nje ya iPhone Duo.',
     duoOpenAlt: 'WitnessWork ikiwa wazi kwenye iPhone Duo, katika safu mbili.',
     watchAlt: 'WitnessWork kwenye Apple Watch.',
     androidAlt: 'WitnessWork kwenye simu ya Android.',
+    webAlt:
+      'WitnessWork kwenye kivinjari cha wavuti, ikiwa na utepe wa kando, ripoti ya utumishi, na mazungumzo ya leo.',
   },
   sync: {
     eyebrow: 'Usawazishaji wa Wingu',
     title: 'Rekodi popote. Ona kila mahali.',
-    body: 'Ongeza muda kwenye saa yako au panga kwenye iPad, na baada ya muda mfupi utaonekana kwenye simu yako, **hata kati ya iPhone na Android**. Vifaa vyako pekee ndivyo vinaweza kusoma taarifa zako.',
+    body: 'Ongeza muda kwenye saa yako au panga kwenye iPad, na baada ya muda mfupi utaonekana kwenye simu yako, **hata kati ya iPhone, Android, na wavuti**. Vifaa vyako pekee ndivyo vinaweza kusoma taarifa zako.',
     demo: {
       added: 'Saa +2 zimeongezwa',
       on: 'kwenye Apple Watch',
@@ -277,7 +284,7 @@ const swKE: LandingMessages = {
       month: 'Oktoba',
       before: '45.8',
       after: '47.8',
-      alt: 'Saa mbili zilizoongezwa kwenye Apple Watch husafiri zikiwa zimesimbwa hadi iPhone, iPhone Duo, iPad, na simu ya Android, na kila kimoja husasishwa kutoka saa 45.8 hadi 47.8.',
+      alt: 'Saa mbili zilizoongezwa kwenye Apple Watch husafiri zikiwa zimesimbwa hadi iPhone, iPhone Duo, iPad, simu ya Android, na wavuti, na kila kimoja husasishwa kutoka saa 45.8 hadi 47.8.',
     },
   },
   supporter: {
@@ -286,8 +293,12 @@ const swKE: LandingMessages = {
   privacy: {
     eyebrow: 'Faragha',
     title: 'Ya faragha tangu mwanzo.',
-    body: 'Rekodi zako za huduma ni za binafsi. WitnessWork inazichukulia hivyo.',
+    body: 'Imesimbwa kwa njia fiche. Rekodi zako za huduma ni za binafsi, na WitnessWork inazichukulia hivyo.',
     items: [
+      {
+        title: 'Imesimbwa kwa njia fiche',
+        body: 'Ni vifaa vyako pekee vinavyoweza kusoma rekodi zilizosawazishwa na nakala zako, na ni Wenzi wako pekee wanaoweza kusoma unachoshiriki nao.',
+      },
       {
         title: 'Bila kujisajili. Bila matangazo.',
         body: 'Akaunti yako inatambulika kwa nambari tu: hakuna barua pepe, nambari ya simu, wala nenosiri.',
@@ -295,10 +306,6 @@ const swKE: LandingMessages = {
       {
         title: 'Inabaki kwenye kifaa chako',
         body: 'Rekodi zako zinakaa kwenye vifaa vyako, na wewe ndiye unayeamua kama zisawazishwe au zihifadhiwe nakala.',
-      },
-      {
-        title: 'Imesimbwa kwa njia fiche',
-        body: 'Ni vifaa vyako pekee vinavyoweza kusoma rekodi zilizosawazishwa na nakala zako, na ni Wenzi wako pekee wanaoweza kusoma unachoshiriki nao.',
       },
       {
         title: 'Imefungwa unapotaka',
@@ -333,7 +340,7 @@ const swKE: LandingMessages = {
       'Scribe AI: kikomo cha mwezi',
       'Apple Watch na Wear OS',
       'Wijeti na Siri kwenye iPhone/iPad',
-      'Nakala rudufu iliyosimbwa kwa njia fiche',
+      'Usawazishaji wa Wingu na nakala rudufu iliyosimbwa',
       'Usawazishaji wa Kalenda',
       'Mfululizo, beji, na kipenzi chako',
     ],
@@ -341,10 +348,10 @@ const swKE: LandingMessages = {
     supporterBody:
       'Ikiwa WitnessWork inakusaidia katika huduma, usajili unasaidia kuiendeleza. Kwa shukrani, Wafadhili hupata:',
     supporterItems: [
-      'Usawazishaji kwenye vifaa vyako vyote',
       'Njia bora ya siku',
       'Scribe AI zaidi',
-      'Rangi za msisitizo, na aikoni za programu kwenye iPhone na iPad',
+      'Rangi za msisitizo na rangi za wenzi',
+      'Aikoni maalum za programu kwenye iPhone na iPad',
       'Beji ya Mfadhili',
     ],
     supporterNote:

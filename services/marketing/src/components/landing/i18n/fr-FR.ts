@@ -259,17 +259,24 @@ const frFR: LandingMessages = {
         title: 'Tout aussi bien sur Android.',
         body: 'La même app sur téléphones et tablettes Android, avec une app Wear OS et la synchronisation Google Drive.',
       },
+      web: {
+        name: 'Web',
+        title: 'Directement dans votre navigateur.',
+        body: 'Utilisez WitnessWork sur tout ordinateur, tablette ou téléphone, sans rien télécharger. Fonctionne hors ligne et reste synchronisé.',
+      },
     },
     ipadAlt: 'WitnessWork sur iPad avec la barre latérale et le calendrier.',
     duoClosedAlt: 'WitnessWork sur l’écran extérieur de l’iPhone Duo.',
     duoOpenAlt: 'WitnessWork ouvert sur iPhone Duo, sur deux colonnes.',
     watchAlt: 'WitnessWork sur Apple Watch.',
     androidAlt: 'WitnessWork sur un téléphone Android.',
+    webAlt:
+      'WitnessWork dans un navigateur web, avec la barre latérale, le rapport de service et les conversations du jour.',
   },
   sync: {
     eyebrow: 'Cloud Sync',
     title: 'Notez-le où vous voulez. Retrouvez-le partout.',
-    body: 'Ajoutez du temps sur votre montre ou planifiez sur votre iPad : un instant plus tard, tout est sur votre téléphone, **même entre iPhone et Android**. Seuls vos appareils peuvent lire vos données.',
+    body: 'Ajoutez du temps sur votre montre ou planifiez sur votre iPad : un instant plus tard, tout est sur votre téléphone, **même entre iPhone, Android et le web**. Seuls vos appareils peuvent lire vos données.',
     demo: {
       added: '+2 h ajoutées',
       on: 'sur Apple Watch',
@@ -277,7 +284,7 @@ const frFR: LandingMessages = {
       month: 'Octobre',
       before: '45,8',
       after: '47,8',
-      alt: 'Deux heures ajoutées sur Apple Watch voyagent chiffrées vers l’iPhone, l’iPhone Duo, l’iPad et un téléphone Android, et chacun passe de 45,8 à 47,8 heures.',
+      alt: 'Deux heures ajoutées sur Apple Watch voyagent chiffrées vers l’iPhone, l’iPhone Duo, l’iPad, un téléphone Android et le web, et chacun passe de 45,8 à 47,8 heures.',
     },
   },
   supporter: {
@@ -286,8 +293,12 @@ const frFR: LandingMessages = {
   privacy: {
     eyebrow: 'Confidentialité',
     title: 'Privé dès la conception.',
-    body: 'Vos données de ministère sont personnelles. WitnessWork les traite comme telles.',
+    body: 'Chiffré de bout en bout. Vos données de ministère sont personnelles, et WitnessWork les traite comme telles.',
     items: [
+      {
+        title: 'Chiffrement de bout en bout',
+        body: 'Seuls vos appareils peuvent lire vos données synchronisées et sauvegardées, et seuls vos compagnons peuvent lire ce que vous partagez avec eux.',
+      },
       {
         title: 'Sans inscription. Sans publicité.',
         body: 'Votre compte est pseudonyme : ni e-mail, ni numéro de téléphone, ni mot de passe.',
@@ -295,10 +306,6 @@ const frFR: LandingMessages = {
       {
         title: 'Gardé sur votre appareil',
         body: 'Vos données restent sur vos appareils, et c’est vous qui décidez de les synchroniser ou de les sauvegarder.',
-      },
-      {
-        title: 'Chiffrement de bout en bout',
-        body: 'Seuls vos appareils peuvent lire vos données synchronisées et sauvegardées, et seuls vos compagnons peuvent lire ce que vous partagez avec eux.',
       },
       {
         title: 'Verrouillé quand vous voulez',
@@ -333,7 +340,7 @@ const frFR: LandingMessages = {
       'Scribe AI avec une limite mensuelle',
       'Apple Watch et Wear OS',
       'Widgets et Siri sur iPhone/iPad',
-      'Sauvegarde chiffrée',
+      'Cloud Sync et sauvegarde chiffrée',
       'Synchronisation du calendrier',
       'Séries, badges et votre animal',
     ],
@@ -341,10 +348,10 @@ const frFR: LandingMessages = {
     supporterBody:
       'Si WitnessWork vous aide dans votre ministère, un abonnement l’aide à continuer. En remerciement, les Supporters bénéficient de :',
     supporterItems: [
-      'Synchronisation sur tous vos appareils',
       'Le meilleur itinéraire du jour',
       'Plus de Scribe AI',
-      'Couleurs d’accentuation, et icônes d’app sur iPhone et iPad',
+      'Couleurs d’accentuation et couleurs des compagnons',
+      'Icônes d’app personnalisées sur iPhone et iPad',
       'Le badge Supporter',
     ],
     supporterNote:

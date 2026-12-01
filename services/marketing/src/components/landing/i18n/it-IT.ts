@@ -259,17 +259,24 @@ const itIT: LandingMessages = {
         title: 'Altrettanto bene su Android.',
         body: 'La stessa app su telefoni e tablet Android, con un’app per Wear OS e la sincronizzazione con Google Drive.',
       },
+      web: {
+        name: 'Web',
+        title: 'Direttamente nel browser.',
+        body: 'Usa WitnessWork su qualsiasi computer, tablet o telefono, senza scaricare nulla. Funziona offline e resta sincronizzato.',
+      },
     },
     ipadAlt: 'WitnessWork su iPad con la barra laterale e il programma.',
     duoClosedAlt: 'WitnessWork sul display esterno di iPhone Duo.',
     duoOpenAlt: 'WitnessWork aperto su iPhone Duo, su due colonne.',
     watchAlt: 'WitnessWork su Apple Watch.',
     androidAlt: 'WitnessWork su un telefono Android.',
+    webAlt:
+      'WitnessWork in un browser web, con la barra laterale, il rapporto di servizio e le conversazioni di oggi.',
   },
   sync: {
     eyebrow: 'Cloud Sync',
     title: 'Registralo ovunque. Vedilo dappertutto.',
-    body: 'Aggiungi tempo dall’orologio o pianifica sul tuo iPad: poco dopo è tutto sul telefono, **anche tra iPhone e Android**. Solo i tuoi dispositivi possono leggere i dati.',
+    body: 'Aggiungi tempo dall’orologio o pianifica sul tuo iPad: poco dopo è tutto sul telefono, **anche tra iPhone, Android e il web**. Solo i tuoi dispositivi possono leggere i dati.',
     demo: {
       added: '+2 h aggiunte',
       on: 'su Apple Watch',
@@ -277,7 +284,7 @@ const itIT: LandingMessages = {
       month: 'Ottobre',
       before: '45,8',
       after: '47,8',
-      alt: 'Due ore aggiunte su Apple Watch viaggiano crittografate verso iPhone, iPhone Duo, iPad e un telefono Android, e ognuno passa da 45,8 a 47,8 ore.',
+      alt: 'Due ore aggiunte su Apple Watch viaggiano crittografate verso iPhone, iPhone Duo, iPad, un telefono Android e il web, e ognuno passa da 45,8 a 47,8 ore.',
     },
   },
   supporter: {
@@ -286,8 +293,12 @@ const itIT: LandingMessages = {
   privacy: {
     eyebrow: 'Privacy',
     title: 'Privata fin dall’origine.',
-    body: 'I tuoi dati del ministero sono personali. WitnessWork li tratta come tali.',
+    body: 'Crittografata end-to-end. I tuoi dati del ministero sono personali, e WitnessWork li tratta come tali.',
     items: [
+      {
+        title: 'Crittografia end-to-end',
+        body: 'Solo i tuoi dispositivi possono leggere i dati sincronizzati e i backup, e solo i tuoi compagni possono leggere ciò che condividi con loro.',
+      },
       {
         title: 'Nessuna registrazione. Nessuna pubblicità.',
         body: 'Il tuo account è pseudonimo: niente e-mail, numero di telefono o password.',
@@ -295,10 +306,6 @@ const itIT: LandingMessages = {
       {
         title: 'Restano sul tuo dispositivo',
         body: 'I tuoi dati restano sui tuoi dispositivi, e sei tu a decidere se sincronizzarli o farne un backup.',
-      },
-      {
-        title: 'Crittografia end-to-end',
-        body: 'Solo i tuoi dispositivi possono leggere i dati sincronizzati e i backup, e solo i tuoi compagni possono leggere ciò che condividi con loro.',
       },
       {
         title: 'Bloccata quando vuoi',
@@ -333,7 +340,7 @@ const itIT: LandingMessages = {
       'Scribe AI con un limite mensile',
       'Apple Watch e Wear OS',
       'Widget e Siri su iPhone/iPad',
-      'Backup crittografato',
+      'Cloud Sync e backup crittografato',
       'Sincronizzazione calendario',
       'Serie, badge e il tuo animaletto',
     ],
@@ -341,10 +348,10 @@ const itIT: LandingMessages = {
     supporterBody:
       'Se WitnessWork ti aiuta nel ministero, un abbonamento aiuta a farla andare avanti. Come ringraziamento, i Sostenitori ricevono:',
     supporterItems: [
-      'Sincronizzazione su tutti i tuoi dispositivi',
       'Il percorso migliore della giornata',
       'Più Scribe AI',
-      'Colori dell’accento, e icone dell’app su iPhone e iPad',
+      'Colori dell’accento e colori per i compagni',
+      'Icone personalizzate dell’app su iPhone e iPad',
       'Il badge Sostenitore',
     ],
     supporterNote:

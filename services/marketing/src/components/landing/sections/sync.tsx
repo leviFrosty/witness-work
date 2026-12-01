@@ -4,15 +4,17 @@ import { Reveal, SectionHeading } from '../ui'
 
 type Node = {
   id: string
-  kind: 'watch' | 'phone' | 'tablet' | 'fold' | 'android'
+  kind: 'watch' | 'phone' | 'tablet' | 'fold' | 'android' | 'web'
   name: string
 }
 
 function MiniApp({ t, kind }: { t: LandingMessages; kind: Node['kind'] }) {
   const demo = t.sync.demo
-  return (
-    <div className='ww-mini' data-kind={kind}>
-      {kind === 'tablet' && <div className='ww-mini-sidebar' aria-hidden />}
+  const body = (
+    <>
+      {(kind === 'tablet' || kind === 'web') && (
+        <div className='ww-mini-sidebar' aria-hidden />
+      )}
       <div className='ww-mini-main'>
         <span className='ww-mini-label'>{demo.month}</span>
         <span className='ww-mini-hours'>
@@ -43,6 +45,25 @@ function MiniApp({ t, kind }: { t: LandingMessages; kind: Node['kind'] }) {
       <span className='ww-mini-synced' aria-hidden>
         <Check className='size-full' strokeWidth={3.2} />
       </span>
+    </>
+  )
+  return (
+    <div className='ww-mini' data-kind={kind}>
+      {kind === 'web' ? (
+        <>
+          <div className='ww-mini-chrome' aria-hidden>
+            <span className='ww-mini-dots'>
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className='ww-mini-url' />
+          </div>
+          <div className='ww-mini-web-body'>{body}</div>
+        </>
+      ) : (
+        body
+      )}
     </div>
   )
 }
@@ -115,6 +136,7 @@ export function Sync({ t }: { t: LandingMessages }) {
     { id: 'fold', kind: 'fold', name: 'iPhone Duo' },
     { id: 'tablet', kind: 'tablet', name: 'iPad' },
     { id: 'android', kind: 'android', name: 'Android' },
+    { id: 'web', kind: 'web', name: t.devices.tabs.web.name },
   ]
   return (
     <section
@@ -142,26 +164,28 @@ export function Sync({ t }: { t: LandingMessages }) {
           >
             <Beams
               id='wide'
-              viewBox='0 0 1000 520'
+              viewBox='0 0 1000 580'
               core={[500, 280]}
               ends={{
                 watch: [95, 330],
-                phone: [280, 250],
+                phone: [275, 255],
                 fold: [500, 95],
-                tablet: [720, 250],
+                tablet: [725, 255],
                 android: [905, 330],
+                web: [500, 475],
               }}
             />
             <Beams
               id='tall'
-              viewBox='0 0 400 600'
-              core={[200, 300]}
+              viewBox='0 0 400 640'
+              core={[200, 315]}
               ends={{
-                watch: [70, 95],
-                phone: [330, 100],
-                fold: [200, 505],
-                tablet: [72, 330],
-                android: [328, 330],
+                watch: [72, 96],
+                phone: [328, 102],
+                tablet: [72, 335],
+                android: [328, 335],
+                fold: [104, 540],
+                web: [296, 540],
               }}
             />
             <div className='ww-core' aria-hidden>
@@ -187,10 +211,6 @@ export function Sync({ t }: { t: LandingMessages }) {
               </span>
             </div>
           </div>
-        </Reveal>
-
-        <Reveal as='p' className='ww-foot mt-10 text-center' delay={120}>
-          {t.supporter.included}
         </Reveal>
       </div>
     </section>

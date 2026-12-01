@@ -259,17 +259,24 @@ const esES: LandingMessages = {
         title: 'Igual de bien en Android.',
         body: 'La misma app en teléfonos y tabletas Android, con una app para Wear OS y sincronización con Google Drive.',
       },
+      web: {
+        name: 'Web',
+        title: 'Directo en tu navegador.',
+        body: 'Usa WitnessWork en cualquier ordenador, tableta o teléfono, sin descargar nada. Funciona sin conexión y se mantiene sincronizado.',
+      },
     },
     ipadAlt: 'WitnessWork en el iPad con la barra lateral y el cronograma.',
     duoClosedAlt: 'WitnessWork en la pantalla exterior del iPhone Duo.',
     duoOpenAlt: 'WitnessWork abierto en un iPhone Duo, en dos columnas.',
     watchAlt: 'WitnessWork en el Apple Watch.',
     androidAlt: 'WitnessWork en un teléfono Android.',
+    webAlt:
+      'WitnessWork en un navegador web, con la barra lateral, el informe de servicio y las conversaciones de hoy.',
   },
   sync: {
     eyebrow: 'Sincronización en la nube',
     title: 'Anótalo donde quieras. Velo en todas partes.',
-    body: 'Añade tiempo desde tu reloj o planifica en tu iPad, y al momento estará en tu móvil, **incluso entre iPhone y Android**. Solo tus dispositivos pueden leer los datos.',
+    body: 'Añade tiempo desde tu reloj o planifica en tu iPad, y al momento estará en tu móvil, **incluso entre iPhone, Android y la web**. Solo tus dispositivos pueden leer los datos.',
     demo: {
       added: '+2 h agregadas',
       on: 'en el Apple Watch',
@@ -277,7 +284,7 @@ const esES: LandingMessages = {
       month: 'Octubre',
       before: '45,8',
       after: '47,8',
-      alt: 'Dos horas agregadas en el Apple Watch viajan cifradas al iPhone, al iPhone Duo, al iPad y a un teléfono Android, y cada uno pasa de 45,8 a 47,8 horas.',
+      alt: 'Dos horas agregadas en el Apple Watch viajan cifradas al iPhone, al iPhone Duo, al iPad, a un teléfono Android y a la web, y cada uno pasa de 45,8 a 47,8 horas.',
     },
   },
   supporter: {
@@ -286,8 +293,12 @@ const esES: LandingMessages = {
   privacy: {
     eyebrow: 'Privacidad',
     title: 'Privada desde el diseño.',
-    body: 'Tus registros del ministerio son personales. WitnessWork los trata como tales.',
+    body: 'Cifrado de extremo a extremo. Tus registros del ministerio son personales, y WitnessWork los trata como tales.',
     items: [
+      {
+        title: 'Cifrado de extremo a extremo',
+        body: 'Solo tus dispositivos pueden leer tus registros sincronizados y respaldados, y solo tus compañeros pueden leer lo que compartes con ellos.',
+      },
       {
         title: 'Sin registro. Sin anuncios.',
         body: 'Tu cuenta es seudónima: sin correo, sin número de teléfono y sin contraseña.',
@@ -295,10 +306,6 @@ const esES: LandingMessages = {
       {
         title: 'Se quedan en tu dispositivo',
         body: 'Tus registros viven en tus dispositivos, y tú decides si se sincronizan o se respaldan.',
-      },
-      {
-        title: 'Cifrado de extremo a extremo',
-        body: 'Solo tus dispositivos pueden leer tus registros sincronizados y respaldados, y solo tus compañeros pueden leer lo que compartes con ellos.',
       },
       {
         title: 'Bloqueada cuando quieras',
@@ -333,7 +340,7 @@ const esES: LandingMessages = {
       'Scribe AI con un límite mensual',
       'Apple Watch y Wear OS',
       'Widgets y Siri en iPhone/iPad',
-      'Copia de seguridad cifrada',
+      'Sincronización en la nube y copia cifrada',
       'Sincronización del calendario',
       'Rachas, insignias y tu mascota',
     ],
@@ -341,10 +348,10 @@ const esES: LandingMessages = {
     supporterBody:
       'Si WitnessWork te ayuda a predicar, una suscripción ayuda a mantenerla en marcha. Como agradecimiento, los Colaboradores reciben:',
     supporterItems: [
-      'Sincronización entre todos tus dispositivos',
       'La mejor ruta del día',
       'Más Scribe AI',
-      'Colores de acento, e iconos de la app en iPhone y iPad',
+      'Colores de acento y colores para tus compañeros',
+      'Iconos personalizados de la app en iPhone y iPad',
       'La insignia de Colaborador',
     ],
     supporterNote:

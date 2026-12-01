@@ -261,17 +261,24 @@ const rwRW: LandingMessages = {
         title: 'Ni byiza kimwe kuri Android.',
         body: 'Porogaramu imwe kuri telefoni na tablet za Android, hamwe na porogaramu ya Wear OS na Google Drive sync.',
       },
+      web: {
+        name: 'Murandasi',
+        title: 'Muri mushakisha yawe.',
+        body: 'Koresha WitnessWork kuri mudasobwa, tablet, cyangwa telefoni iyo ari yo yose utagombye kuyikura kuri store. Ikora nta interineti kandi igahora ihujwe.',
+      },
     },
     ipadAlt: 'WitnessWork kuri iPad hari akabari ko ku ruhande na gahunda.',
     duoClosedAlt: 'WitnessWork ku ekara yo hanze ya iPhone Duo.',
     duoOpenAlt: 'WitnessWork ifunguye kuri iPhone Duo, mu nkingi ebyiri.',
     watchAlt: 'WitnessWork kuri Apple Watch.',
     androidAlt: 'WitnessWork kuri telefoni ya Android.',
+    webAlt:
+      "WitnessWork muri mushakisha, hari akabari ko ku ruhande, raporo y'umurimo n'ibiganiro by'uyu munsi.",
   },
   sync: {
     eyebrow: 'Cloud Sync',
     title: 'Andika aho ariho hose. Ubirebe hose.',
-    body: 'Ongeraho igihe kuri saha yawe cyangwa utegure kuri iPad, kandi biba biri kuri telefoni yawe nyuma y’akanya gato, **ndetse hagati ya iPhone na Android**. Ibikoresho byawe byonyine ni byo bishobora gusoma amakuru yawe.',
+    body: 'Ongeraho igihe kuri saha yawe cyangwa utegure kuri iPad, kandi biba biri kuri telefoni yawe nyuma y’akanya gato, **ndetse hagati ya iPhone, Android na murandasi**. Ibikoresho byawe byonyine ni byo bishobora gusoma amakuru yawe.',
     demo: {
       added: 'Amasaha +2 yongeweho',
       on: 'kuri Apple Watch',
@@ -279,7 +286,7 @@ const rwRW: LandingMessages = {
       month: 'Ukwakira',
       before: '45,8',
       after: '47,8',
-      alt: 'Amasaha abiri yongewe kuri Apple Watch ajya afunze kuri iPhone, iPhone Duo, iPad na telefoni ya Android, kandi buri gikoresho kiva ku masaha 45,8 kigera kuri 47,8.',
+      alt: 'Amasaha abiri yongewe kuri Apple Watch ajya afunze kuri iPhone, iPhone Duo, iPad, telefoni ya Android na murandasi, kandi buri kimwe kiva ku masaha 45,8 kigera kuri 47,8.',
     },
   },
   supporter: {
@@ -288,8 +295,12 @@ const rwRW: LandingMessages = {
   privacy: {
     eyebrow: 'Ibanga',
     title: "Ni iby'ibanga kuva mu ntangiriro.",
-    body: "Inyandiko z'umurimo wawe ni izawe bwite. WitnessWork ibifata uko biri.",
+    body: 'Birinzwe n’ibanga kuva ku ikorwa kugeza ku isomwa. Inyandiko z’umurimo wawe ni izawe bwite, kandi WitnessWork ibifata uko biri.',
     items: [
+      {
+        title: "Birinzwe n'ibanga kuva ku ikorwa kugeza ku isomwa",
+        body: 'Ibikoresho byawe byonyine ni byo bisoma inyandiko zihujwe na backup, kandi Buddies wahisemo ni bo bonyine basoma ibyo musangira.',
+      },
       {
         title: 'Nta kwiyandikisha. Nta matangazo.',
         body: 'Konti yawe imenyekana gusa ku nomero: nta imeri, nomero ya telefoni cyangwa ijambobanga.',
@@ -297,10 +308,6 @@ const rwRW: LandingMessages = {
       {
         title: 'Bibikwa ku gikoresho cyawe',
         body: 'Inyandiko zawe ziba ku bikoresho byawe, kandi ni wowe uhitamo niba zihuzwa cyangwa zikorerwa backup.',
-      },
-      {
-        title: "Birinzwe n'ibanga kuva ku ikorwa kugeza ku isomwa",
-        body: 'Ibikoresho byawe byonyine ni byo bisoma inyandiko zihujwe na backup, kandi Buddies wahisemo ni bo bonyine basoma ibyo musangira.',
       },
       {
         title: 'Bifunze igihe ubishaka',
@@ -335,7 +342,7 @@ const rwRW: LandingMessages = {
       "Scribe AI ifite igipimo cy'ukwezi",
       'Apple Watch na Wear OS',
       'Widgets na Siri kuri iPhone/iPad',
-      'Kopi y’ingoboka irinzwe n’ibanga',
+      'Cloud Sync na kopi y’ingoboka irinzwe',
       'Guhuza kalendari',
       "Urukurikirane, ibimenyetso n'itungo ryawe",
     ],
@@ -343,11 +350,11 @@ const rwRW: LandingMessages = {
     supporterBody:
       'Niba WitnessWork igufasha mu murimo, ifatabuguzi ryawe rituma ikomeza gukora. Mu kubashimira, Abaterankunga bahabwa:',
     supporterItems: [
-      'Guhuza ku bikoresho byawe byose',
       'Inzira nziza y’uwo munsi',
       'Scribe AI nyinshi kurushaho',
-      "Amabara yihariye, n'ibimenyetso bya porogaramu kuri iPhone na iPad",
-      "Ikimenyetso cy'Umuterankunga",
+      'Amabara yihariye n’amabara ya Buddies',
+      'Ibimenyetso byihariye bya porogaramu kuri iPhone na iPad',
+      'Ikimenyetso cy’Umuterankunga',
     ],
     supporterNote:
       'Fata ifatabuguzi muri porogaramu urebe ibiciro byo mu gihugu cyawe. Hagarika igihe cyose.',

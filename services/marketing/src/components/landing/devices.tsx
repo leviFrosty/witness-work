@@ -85,6 +85,32 @@ export const Tablet = ({
   </Frame>
 )
 
+export function Browser({
+  className,
+  style,
+  children,
+  ...screen
+}: FrameProps & ScreenProps) {
+  return (
+    <div className={cn('wwd wwd-browser', className)} style={style}>
+      <div className='wwd-rim'>
+        <div className='wwd-glass'>
+          <div className='wwd-browser-bar' aria-hidden>
+            <span className='wwd-browser-dots'>
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className='wwd-browser-url'>app.witnesswork.app</span>
+          </div>
+          <Screen {...screen} />
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export const FoldableClosed = ({
   className,
   style,

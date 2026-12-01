@@ -1,11 +1,11 @@
 import type { CSSProperties } from 'react'
-import { Phone, Tablet, Watch } from '../devices'
+import { Browser, Phone, Tablet, Watch } from '../devices'
 import type { LandingMessages } from '../i18n'
 import { Reveal, SectionHeading, WebAppLink } from '../ui'
 
 type DeviceKey = keyof LandingMessages['devices']['tabs']
 
-const ORDER: DeviceKey[] = ['iphone', 'ipad', 'watch', 'android']
+const ORDER: DeviceKey[] = ['iphone', 'ipad', 'watch', 'android', 'web']
 
 export function DevicesSection({ t }: { t: LandingMessages }) {
   const d = t.devices
@@ -98,6 +98,14 @@ export function DevicesSection({ t }: { t: LandingMessages }) {
                   className='ww-fan-center ww-android'
                 />
               </div>
+            </Panel>
+            <Panel id='web' t={t}>
+              <Browser
+                screen='web-home'
+                alt={d.webAlt}
+                sizes='(min-width: 1024px) 800px, 92vw'
+                className='ww-dev-browser'
+              />
             </Panel>
           </div>
         </div>

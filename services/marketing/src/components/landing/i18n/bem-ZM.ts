@@ -259,17 +259,24 @@ const bemZM: LandingMessages = {
         title: 'Isuma na pa Android.',
         body: 'Icibombelo cimo pa mafoni na ma tablet aya Android, na Wear OS na Google Drive sync.',
       },
+      web: {
+        name: 'Web',
+        title: 'Mu browser yenu fye.',
+        body: 'Bomfyeni WitnessWork pa kompyuta, tablet, nelyo foni ili yonse, ukwabula ukutola. Ibomba ukwabula intaneti kabili ilalinganya ifyebo.',
+      },
     },
     ipadAlt: 'WitnessWork pa iPad ne sidebar na Schedule.',
     duoClosedAlt: 'WitnessWork pa cikopo ca kunse ica iPhone Duo.',
     duoOpenAlt: 'WitnessWork ipuuliwa pa iPhone Duo, mu fipandwa fibili.',
     watchAlt: 'WitnessWork pa Apple Watch.',
     androidAlt: 'WitnessWork pa foni ya Android.',
+    webAlt:
+      'WitnessWork mu browser, ne sidebar, lipoti ya mulimo, ne filanshanyo fya lelo.',
   },
   sync: {
     eyebrow: 'Cloud Sync',
     title: 'Lembeni apo muli konse. Mumone konse.',
-    body: 'Lundeni amaawala pa watch nelyo pangeni pa iPad, kabili filesangwa pa foni yenu panuma ya kashita akanono, **ne pa iPhone na Android**. Ifibombelo fyenu fye e fingabelenga ifyenu.',
+    body: 'Lundeni amaawala pa watch nelyo pangeni pa iPad, kabili filesangwa pa foni yenu panuma ya kashita akanono, **ne pa iPhone, Android, na pa web**. Ifibombelo fyenu fye e fingabelenga ifyenu.',
     demo: {
       added: '+amaawala 2 yalundwapo',
       on: 'pa Apple Watch',
@@ -277,7 +284,7 @@ const bemZM: LandingMessages = {
       month: 'Okutobala',
       before: '45.8',
       after: '47.8',
-      alt: 'Amaawala yabili yalundwapo pa Apple Watch yaenda yasokelwa ukuya ku iPhone, iPhone Duo, iPad, na foni ya Android, kabili cila cimo cileisula ukufuma pa 45.8 ukufika pa 47.8 amaawala.',
+      alt: 'Amaawala yabili yalundwapo pa Apple Watch yaenda yasokelwa ukuya ku iPhone, iPhone Duo, iPad, foni ya Android, na pa web, kabili cila cimo cileisula ukufuma pa 45.8 ukufika pa 47.8 amaawala.',
     },
   },
   supporter: {
@@ -286,8 +293,12 @@ const bemZM: LandingMessages = {
   privacy: {
     eyebrow: 'Ifyasuma',
     title: 'Cinkama ukufuma pa kupanga.',
-    body: 'Ifilembwa fya mulimo wenu fya cinkama. WitnessWork ilafibombesha ifyo.',
+    body: 'Cingililwa ukufuma ku ntendekelo ukufika ku mpela. Ifilembwa fya mulimo wenu fya cinkama, kabili WitnessWork ilafibombesha ifyo.',
     items: [
+      {
+        title: 'Cingililwa ukufuma ku ntendekelo ukufika ku mpela',
+        body: 'Ifibombelo fyenu fye e fingabelenga ifilembwa ifyaba sync na backup, kabili ba Buddies benu fye e bengabelenga ifyo mwabakwatisha.',
+      },
       {
         title: 'Tapali ukulembesha. Tapali amatangazo.',
         body: 'Akaunti yenu ishibikwa fye ku nambala: tapali email, nambala ya foni, nelyo password.',
@@ -295,10 +306,6 @@ const bemZM: LandingMessages = {
       {
         title: 'Fisungwa pa cibombelo cenu',
         body: 'Ifilembwa fyenu fisalila pa fibombelo fyenu, kabili ni imwe musala nga fyakuba sync nelyo ukusunga backup.',
-      },
-      {
-        title: 'Cingililwa ukufuma ku ntendekelo ukufika ku mpela',
-        body: 'Ifibombelo fyenu fye e fingabelenga ifilembwa ifyaba sync na backup, kabili ba Buddies benu fye e bengabelenga ifyo mwabakwatisha.',
       },
       {
         title: 'Ikaleni lintu mwafwaya',
@@ -333,7 +340,7 @@ const bemZM: LandingMessages = {
       'Scribe AI na cipimo ca mweshi',
       'Apple Watch na Wear OS',
       'Widgets na Siri pa iPhone/iPad',
-      'Backup iyacingililwa',
+      'Cloud Sync na backup iyacingililwa',
       'Ukulunganikanya Kalenda',
       'Ukukonkana, amabaji, na Cinyama',
     ],
@@ -341,10 +348,10 @@ const bemZM: LandingMessages = {
     supporterBody:
       'Nga WitnessWork ilamwafwa mu mulimo, subscription yenu ilafwa ukuti itwalilile. Nga ukutotela, ba Supporter bapokelela:',
     supporterItems: [
-      'Sync pa fibombelo fyonse',
       'Inshila isuma ya bushiku',
       'Scribe AI iingi',
-      'Ifita ifya Accent, na fishibilo fya cibombelo pa iPhone na iPad',
+      'Ifita ifya Accent na ifita fya ba Buddy',
+      'Ifishibilo fya cibombelo pa iPhone na iPad',
       'Ibaji lya Supporter',
     ],
     supporterNote:

@@ -21,6 +21,7 @@ const WIDTHS = {
   watch: [280, 416],
   widget: [500, 1000],
   android: [420, 760],
+  web: [800, 1500],
 }
 
 const magick = (args) =>

@@ -270,6 +270,13 @@ export const analyticsEventNames = [
   'app_icon_changed',
   'update_reveal_closed',
   'update_reveal_opened',
+  'review_prompt_shown',
+  'review_prompt_rate_tapped',
+  'review_prompt_write_review_tapped',
+  'review_prompt_feedback_opened',
+  'review_prompt_feedback_submitted',
+  'review_prompt_feedback_unavailable',
+  'review_prompt_dismissed',
 
   'watch_app_status',
   'watch_entry_adjusted',

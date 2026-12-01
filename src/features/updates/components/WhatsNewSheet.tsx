@@ -21,11 +21,12 @@ import semver from 'semver'
 import { tracking } from '@/lib/tracking'
 import UpdateTourCard from '@/features/updates/components/UpdateTourCard'
 import { UPDATE_REVEAL_VERSION } from '@/features/updates/constants/updateReveal'
+import type { WhatsNewCloseReason } from '@/features/updates/lib/reviewPrompt'
 
 interface Props {
   show: boolean
 
-  onClose: () => void
+  onClose: (reason?: WhatsNewCloseReason) => void
 
   sinceVersion: string
 }
@@ -169,7 +170,7 @@ const WhatsNewSheet: React.FC<Props> = ({ show, onClose, sinceVersion }) => {
   const navigation = useNavigation<RootStackNavigation>()
 
   const handleSeeAll = () => {
-    onClose()
+    onClose('see_all')
     navigation.navigate('Whats New')
   }
 
@@ -177,7 +178,7 @@ const WhatsNewSheet: React.FC<Props> = ({ show, onClose, sinceVersion }) => {
     <Sheet
       open={show}
       onOpenChange={(o) => {
-        if (!o) onClose()
+        if (!o) onClose('dismiss')
       }}
     >
       <XStack ai='center' jc='space-between' px={20} pt={30} pb={20}>
@@ -194,7 +195,7 @@ const WhatsNewSheet: React.FC<Props> = ({ show, onClose, sinceVersion }) => {
         <IconButton
           frame
           noTransform
-          onPress={onClose}
+          onPress={() => onClose('dismiss')}
           size={20}
           icon={XIcon}
           color={theme.colors.text}

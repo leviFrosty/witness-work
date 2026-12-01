@@ -871,6 +871,25 @@ clock, including time in the share sheet). Compare
 app sends no close event. Choosing Later leaves an `update_reveal` tray item
 that replays it.
 
+## Post-update review prompt
+
+After a returning install finishes a major update announcement — either the
+update reveal tour (`source: update_reveal`, skipping when the User tapped Later
+on the intro) or a `sheet`-level What's New (`source: whats_new`, skipping when
+the User tapped See all) — eligible iOS and Android installs see the review
+prompt screen once the 120-day cooldown (`lastTimeRequestedAReview`) is clear.
+`review_prompt_shown` fires when the screen opens (`source`: `update_reveal`,
+`whats_new`, or `dev`). Tapping Continue fires `review_prompt_rate_tapped`,
+starts the cooldown, invokes the native store rating dialog, and flips the
+button to Write a review; tapping it again fires
+`review_prompt_write_review_tapped` and opens the store review page. Tapping
+Not happy? Send feedback opens the PostHog API survey
+(`review_prompt_feedback_opened`, `review_prompt_feedback_submitted`, or
+`review_prompt_feedback_unavailable` when offline or unready). Closing fires
+`review_prompt_dismissed` with `source`, `after_rate` (boolean), and `method`
+(`close`, `back`, or `feedback_submitted`). Never records review text or star
+ratings.
+
 ## Badges
 
 Badges count calendar months, never hours, and are earned on the device (ADR

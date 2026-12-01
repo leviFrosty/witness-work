@@ -9,7 +9,17 @@ import { useMilestoneRevealStore } from '@/features/milestones/stores/milestoneR
 import StreakCelebration from '@/features/profile/components/StreakCelebration'
 import type WhatsNewSheetComponent from '@/features/updates/components/WhatsNewSheet'
 import type UpdateRevealOverlayComponent from '@/features/updates/components/reveal/UpdateRevealOverlay'
+import type ReviewPromptOverlayComponent from '@/features/updates/components/review/ReviewPromptOverlay'
+import {
+  shouldPromptReviewAfterUpdateReveal,
+  shouldPromptReviewAfterWhatsNew,
+} from '@/features/updates/lib/reviewPrompt'
+import {
+  maybeRequestReviewPrompt,
+  useReviewPromptStore,
+} from '@/features/updates/stores/reviewPrompt'
 import { useUpdateRevealStore } from '@/features/updates/stores/updateReveal'
+import { useWhatsNewSheetStore } from '@/features/updates/stores/whatsNewSheet'
 import useTakeoverTurn from '@/hooks/useTakeoverTurn'
 import { newTakeoverId, useTakeover } from '@/stores/takeover'
 import type { RootStackNavigation } from '@/types/rootStack'
@@ -51,10 +61,31 @@ export default function TakeoverHosts({
   const [whatsNewWanted, setWhatsNewWanted] = useState(
     whatsNewSince !== undefined
   )
-  const whatsNew = useTakeoverTurn('whats-new', whatsNewWanted)
+  const manualWhatsNew = useWhatsNewSheetStore((s) => s.request)
+  const dismissManualWhatsNew = useWhatsNewSheetStore((s) => s.dismiss)
+  const effectiveWhatsNewSince = whatsNewWanted
+    ? whatsNewSince
+    : manualWhatsNew?.sinceVersion
+  const whatsNewSource = whatsNewWanted ? 'launch' : manualWhatsNew?.source
+  const whatsNew = useTakeoverTurn(
+    'whats-new',
+    whatsNewWanted || manualWhatsNew !== null,
+    { ignoresHolds: manualWhatsNew?.source === 'dev' }
+  )
 
   const [whatsNewShown, setWhatsNewShown] = useState(false)
   if (whatsNew.active && !whatsNewShown) setWhatsNewShown(true)
+  const [lastWhatsNewSince, setLastWhatsNewSince] = useState(whatsNewSince)
+  if (effectiveWhatsNewSince && effectiveWhatsNewSince !== lastWhatsNewSince) {
+    setLastWhatsNewSince(effectiveWhatsNewSince)
+  }
+
+  const reviewSource = useReviewPromptStore((s) => s.source)
+  const requestReview = useReviewPromptStore((s) => s.request)
+  const dismissReview = useReviewPromptStore((s) => s.dismiss)
+  const review = useTakeoverTurn('review-prompt', reviewSource !== null, {
+    ignoresHolds: reviewSource === 'dev',
+  })
 
   const milestoneRequested = useMilestoneRevealStore((s) => s.show)
   const dismissMilestoneReveal = useMilestoneRevealStore((s) => s.dismiss)
@@ -64,11 +95,22 @@ export default function TakeoverHosts({
 
   return (
     <>
-      {whatsNewSince && whatsNewShown && (
+      {lastWhatsNewSince && whatsNewShown && (
         <WhatsNewSheet
-          sinceVersion={whatsNewSince}
+          sinceVersion={lastWhatsNewSince}
           show={whatsNew.active}
-          onClose={() => setWhatsNewWanted(false)}
+          onClose={(reason) => {
+            const source = whatsNewSource
+            if (!source) return
+            setWhatsNewWanted(false)
+            dismissManualWhatsNew()
+            if (!shouldPromptReviewAfterWhatsNew(reason)) return
+            if (source === 'dev') {
+              requestReview('dev')
+            } else {
+              maybeRequestReviewPrompt('whats_new')
+            }
+          }}
         />
       )}
       <StreakCelebration />
@@ -77,11 +119,17 @@ export default function TakeoverHosts({
         <UpdateRevealOverlay
           key={revealSource}
           source={revealSource}
-          onClosed={() => {
+          onClosed={(method) => {
             setLaunchReveal(false)
             dismissReplay()
+            if (shouldPromptReviewAfterUpdateReveal(revealSource, method)) {
+              maybeRequestReviewPrompt('update_reveal')
+            }
           }}
         />
+      )}
+      {review.active && reviewSource && (
+        <ReviewPromptOverlay source={reviewSource} onClosed={dismissReview} />
       )}
       {milestone.active && (
         <MilestoneRevealOverlay
@@ -112,6 +160,14 @@ function UpdateRevealOverlay(
 ) {
   const Overlay: typeof UpdateRevealOverlayComponent =
     require('@/features/updates/components/reveal/UpdateRevealOverlay').default
+  return <Overlay {...props} />
+}
+
+function ReviewPromptOverlay(
+  props: ComponentProps<typeof ReviewPromptOverlayComponent>
+) {
+  const Overlay: typeof ReviewPromptOverlayComponent =
+    require('@/features/updates/components/review/ReviewPromptOverlay').default
   return <Overlay {...props} />
 }
 

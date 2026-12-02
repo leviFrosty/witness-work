@@ -3,9 +3,15 @@ import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 
-const { capture, reset, getState } = vi.hoisted(() => ({
+const { capture, reset, setElapsed, getState } = vi.hoisted(() => ({
   capture: vi.fn(),
   reset: vi.fn(),
+  setElapsed: vi.fn(async (elapsedMs: number, startRunning = false) => ({
+    startedAt: startRunning ? 100 : null,
+    accumulatedMs: elapsedMs,
+    isRunning: startRunning,
+    updatedAt: 100,
+  })),
   getState: vi.fn(() => ({
     startedAt: null as number | null,
     accumulatedMs: 0,
@@ -30,6 +36,7 @@ vi.mock('../../modules/stopwatch-bridge', () => ({
   resume: vi.fn(),
   stop: vi.fn(),
   reset,
+  setElapsed,
   onStateChange: () => ({ remove: () => {} }),
 }))
 
@@ -278,6 +285,25 @@ describe('useStopWatch', () => {
     expect(capture).toHaveBeenCalledWith('timer_action_completed', {
       action: 'started',
       source: 'plan_details',
+    })
+  })
+
+  it('passes elapsed adjustments through setElapsed', async () => {
+    capture.mockClear()
+    const Harness = () => {
+      const { setElapsed: adjust } = useStopWatch('home')
+      useEffect(() => {
+        adjust(480_000, true)
+      }, [adjust])
+      return null
+    }
+    await act(async () => {
+      create(React.createElement(Harness))
+    })
+    expect(setElapsed).toHaveBeenCalledWith(480_000, true)
+    expect(capture).toHaveBeenCalledWith('timer_action_completed', {
+      action: 'started',
+      source: 'home',
     })
   })
 })

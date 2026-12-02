@@ -53,8 +53,8 @@ type Props = {
 const useControlColors = () => {
   const theme = useTheme()
   return theme.colors.background === lightModeColors.background
-    ? { fill: 'rgba(118,118,128,0.16)' }
-    : { fill: 'rgba(118,118,128,0.32)' }
+    ? { fill: 'rgba(118,118,128,0.16)', pillFill: 'rgba(118,118,128,0.08)' }
+    : { fill: 'rgba(118,118,128,0.32)', pillFill: 'rgba(118,118,128,0.16)' }
 }
 
 const Step = (props: {
@@ -198,6 +198,7 @@ const Presets = (props: {
 
 const DurationInput = (props: Props) => {
   const theme = useTheme()
+  const { pillFill } = useControlColors()
   const total = entryMinutes(props)
   const { formatted } = useFormattedMinutes(total)
   const format = usePreferences((s) => s.timeDisplayFormat)
@@ -207,6 +208,8 @@ const DurationInput = (props: Props) => {
   const exact = isExactInFormat(total, format)
     ? undefined
     : formatMinutes(total, 'short').formatted
+  const subtitle =
+    exact ?? (total === 0 ? i18n.t('timeForm_tapForExact') : undefined)
   const [picking, setPicking] = useState(false)
   const [draftHours, setDraftHours] = useState(props.hours)
   const [draftMinutes, setDraftMinutes] = useState(props.minutes)
@@ -249,18 +252,23 @@ const DurationInput = (props: Props) => {
           style={{
             flex: 1,
             minHeight: large ? 76 : 64,
+            paddingHorizontal: 14,
             borderRadius: theme.numbers.borderRadiusMd,
+            borderCurve: 'continuous',
+            backgroundColor: pillFill,
 
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
 
-            borderWidth: props.invalid ? 1.5 : 0,
-            borderColor: theme.colors.error,
+            borderWidth: props.invalid ? 1.5 : 1,
+            borderColor: props.invalid
+              ? theme.colors.error
+              : theme.colors.border,
           }}
         >
           {}
-          <View style={{ flexShrink: 1, marginHorizontal: large ? 34 : 28 }}>
+          <View style={{ flexShrink: 1, marginHorizontal: large ? 28 : 24 }}>
             <DurationValue minutes={total} size={props.size} />
             <View
               style={{
@@ -292,11 +300,11 @@ const DurationInput = (props: Props) => {
         />
       </View>
       <View
-        style={{ height: large ? 24 : 20 }}
+        style={{ height: large ? 24 : 20, marginTop: 6 }}
         accessibilityElementsHidden
         importantForAccessibility='no-hide-descendants'
       >
-        {exact && (
+        {subtitle && (
           <Text
             numberOfLines={1}
             style={{
@@ -306,7 +314,7 @@ const DurationInput = (props: Props) => {
               color: theme.colors.textAlt,
             }}
           >
-            {exact}
+            {subtitle}
           </Text>
         )}
       </View>

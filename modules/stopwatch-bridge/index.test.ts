@@ -135,6 +135,32 @@ describe('Android stopwatch', () => {
     })
   })
 
+  it('adjusts elapsed time while idle, running, and paused', async () => {
+    const stopwatch = await import('./index')
+    expect(await stopwatch.setElapsed(8 * 60_000, true)).toEqual({
+      isRunning: true,
+      startedAt: 100,
+      accumulatedMs: 8 * 60_000,
+      updatedAt: 100,
+    })
+    vi.setSystemTime(130_000)
+    expect(await stopwatch.setElapsed(15 * 60_000)).toEqual({
+      isRunning: true,
+      startedAt: 130,
+      accumulatedMs: 15 * 60_000,
+      updatedAt: 130,
+    })
+    vi.setSystemTime(140_000)
+    expect((await stopwatch.pause()).accumulatedMs).toBe(15 * 60_000 + 10_000)
+    expect(await stopwatch.setElapsed(10 * 60_000)).toEqual({
+      isRunning: false,
+      startedAt: null,
+      accumulatedMs: 10 * 60_000,
+      updatedAt: 140,
+    })
+    expect((await stopwatch.setElapsed(-500)).accumulatedMs).toBe(0)
+  })
+
   it('clamps elapsed time if the clock moves backward', async () => {
     const stopwatch = await import('./index')
     await stopwatch.start()
@@ -210,6 +236,14 @@ describe('Android stopwatch with the native store', () => {
       resume: vi.fn(() => set(state)),
       stop: vi.fn(() => set(state)),
       reset: vi.fn(() => set({ ...state, accumulatedMs: 0 })),
+      setElapsed: vi.fn((elapsedMs: number, startRunning: boolean) =>
+        set({
+          startedAt: state.isRunning || startRunning ? 100 : null,
+          accumulatedMs: Math.max(0, elapsedMs),
+          isRunning: state.isRunning || startRunning,
+          updatedAt: 100,
+        })
+      ),
       importLegacyState: vi.fn((json: string) => {
         state = JSON.parse(json)
         return true
@@ -294,6 +328,7 @@ describe('iOS stopwatch', () => {
       resume: vi.fn(async () => state),
       stop: vi.fn(async () => state),
       reset: vi.fn(async () => state),
+      setElapsed: vi.fn(async () => state),
       addListener: vi.fn(() => ({ remove })),
     }
     runtime.native = native
@@ -311,6 +346,8 @@ describe('iOS stopwatch', () => {
       expect(await stopwatch[command]()).toBe(state)
       expect(native[command]).toHaveBeenCalledOnce()
     }
+    expect(await stopwatch.setElapsed(480_000, true)).toBe(state)
+    expect(native.setElapsed).toHaveBeenCalledWith(480_000, true)
     const listener = vi.fn()
     stopwatch.onStateChange(listener).remove()
     expect(native.addListener).toHaveBeenCalledWith('onStateChange', listener)

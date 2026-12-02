@@ -67,6 +67,22 @@ const pause = (): StopwatchState => {
   })
 }
 
+const setElapsed = (
+  elapsedMs: number,
+  startRunning = false
+): StopwatchState => {
+  const current = getState()
+  const clamped = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0
+  const running = current.isRunning || startRunning
+  const now = Date.now() / 1000
+  return save({
+    startedAt: running ? now : null,
+    accumulatedMs: clamped,
+    isRunning: running,
+    updatedAt: now,
+  })
+}
+
 export const takeLegacyState = (): StopwatchState | null => {
   if (!getStorage().getString('state')) return null
   const state = getState()
@@ -81,6 +97,7 @@ export const androidStopwatch = {
   pause,
   stop: pause,
   reset: () => save({ ...ZERO_STATE, updatedAt: Date.now() / 1000 }),
+  setElapsed,
   addListener: (
     _eventName: 'onStateChange',
     listener: (state: StopwatchState) => void

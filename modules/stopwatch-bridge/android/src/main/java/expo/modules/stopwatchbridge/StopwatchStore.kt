@@ -142,6 +142,29 @@ object StopwatchStore {
   fun reset(context: Context, nowMs: Long = System.currentTimeMillis()): StopwatchState =
     mutate(context) { StopwatchState.ZERO.copy(updatedAt = nowMs / 1000.0) }
 
+  /**
+   * Sets the elapsed time directly (for backdating a forgotten start or trimming an over-run
+   * timer). Keeps the current running state unless `startRunning` is true, which also starts an
+   * idle timer atomically.
+   */
+  fun setElapsed(
+    context: Context,
+    elapsedMs: Double,
+    startRunning: Boolean = false,
+    nowMs: Long = System.currentTimeMillis(),
+  ): StopwatchState =
+    mutate(context) { current ->
+      val clamped = if (elapsedMs.isFinite()) maxOf(0.0, elapsedMs) else 0.0
+      val running = current.isRunning || startRunning
+      val nowSec = nowMs / 1000.0
+      StopwatchState(
+        startedAt = if (running) nowSec else null,
+        accumulatedMs = clamped,
+        isRunning = running,
+        updatedAt = nowSec,
+      )
+    }
+
   /** Takes over the state JS stored itself before this store existed, once. */
   fun importLegacy(context: Context, state: StopwatchState): Boolean {
     var imported = false

@@ -10,6 +10,7 @@ type AndroidNative = {
   resume(): Promise<StopwatchState>
   stop(): Promise<StopwatchState>
   reset(): Promise<StopwatchState>
+  setElapsed(elapsedMs: number, startRunning: boolean): Promise<StopwatchState>
   importLegacyState?(json: string): boolean
   addListener(
     eventName: 'onStateChange',
@@ -44,6 +45,13 @@ export function androidNativeStopwatch(native: AndroidNative) {
     pause: command(() => native.pause()),
     stop: command(() => native.stop()),
     reset: command(() => native.reset()),
+    setElapsed: async (
+      elapsedMs: number,
+      startRunning = false
+    ): Promise<StopwatchState> => {
+      migrate()
+      return native.setElapsed(elapsedMs, startRunning)
+    },
 
     addListener: (
       eventName: 'onStateChange',

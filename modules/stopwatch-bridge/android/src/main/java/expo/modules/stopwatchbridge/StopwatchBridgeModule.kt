@@ -43,6 +43,10 @@ class StopwatchBridgeModule : Module() {
 
     AsyncFunction("reset") { StopwatchStore.reset(context).toMap() }
 
+    AsyncFunction("setElapsed") { elapsedMs: Double, startRunning: Boolean ->
+      StopwatchStore.setElapsed(context, elapsedMs, startRunning).toMap()
+    }
+
     /** Takes over the timer JS kept in MMKV before this store existed. */
     Function("importLegacyState") { json: String ->
       val state =

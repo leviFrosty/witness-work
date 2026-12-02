@@ -12,8 +12,10 @@ const PickerSheet = (props: {
   onCancel: () => void
   onDone: () => void
   doneTestID?: string
+  doneLabel?: string
 
   title?: string
+  headerTitle?: string
   children: ReactNode
 }) => {
   const theme = useTheme()
@@ -56,6 +58,32 @@ const PickerSheet = (props: {
             {i18n.t('cancel')}
           </Text>
         </Button>
+        {props.headerTitle ? (
+          <View
+            pointerEvents='none'
+            style={{
+              position: 'absolute',
+              left: 88,
+              right: 88,
+              top: 0,
+              bottom: 0,
+              justifyContent: 'center',
+              alignItems: 'center',
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                textAlign: 'center',
+                fontFamily: theme.fonts.semiBold,
+                fontSize: theme.fontSize('md'),
+                color: theme.colors.text,
+              }}
+            >
+              {props.headerTitle}
+            </Text>
+          </View>
+        ) : null}
         <Button
           noTransform
           onPress={props.onDone}
@@ -77,7 +105,7 @@ const PickerSheet = (props: {
               fontFamily: theme.fonts.semiBold,
             }}
           >
-            {i18n.t('done')}
+            {props.doneLabel ?? i18n.t('done')}
           </Text>
         </Button>
       </View>

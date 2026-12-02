@@ -15,6 +15,7 @@ type StopwatchBridgeNative = {
   resume(): Promise<StopwatchState>
   stop(): Promise<StopwatchState>
   reset(): Promise<StopwatchState>
+  setElapsed(elapsedMs: number, startRunning: boolean): Promise<StopwatchState>
   getState(): StopwatchState
   areLiveActivitiesEnabled(): boolean
 
@@ -66,6 +67,13 @@ export async function stop(): Promise<StopwatchState> {
 
 export async function reset(): Promise<StopwatchState> {
   return stopwatch?.reset() ?? ZERO_STATE
+}
+
+export async function setElapsed(
+  elapsedMs: number,
+  startRunning = false
+): Promise<StopwatchState> {
+  return stopwatch?.setElapsed(elapsedMs, startRunning) ?? ZERO_STATE
 }
 
 export function onStateChange(

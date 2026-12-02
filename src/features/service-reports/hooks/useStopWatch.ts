@@ -55,7 +55,7 @@ const ZERO: Stopwatch.StopwatchState = {
   updatedAt: 0,
 }
 
-type StopwatchAction = 'started' | 'paused' | 'reset'
+type StopwatchAction = 'started' | 'paused' | 'reset' | 'adjusted'
 
 const runCommand = async (
   action: StopwatchAction,
@@ -157,10 +157,20 @@ export const useStopWatch = (source: TimerSource = 'home') => {
     void dispatch('reset', Stopwatch.reset)
   }, [dispatch])
 
+  const setElapsed = useCallback(
+    (elapsedMs: number, startRunning = false) => {
+      void dispatch(startRunning ? 'started' : 'adjusted', () =>
+        Stopwatch.setElapsed(elapsedMs, startRunning)
+      )
+    },
+    [dispatch]
+  )
+
   return {
     start,
     stop,
     reset,
+    setElapsed,
     state,
     isRunning: state.isRunning,
     hasStarted: state.isRunning || state.accumulatedMs > 0,

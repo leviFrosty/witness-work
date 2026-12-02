@@ -104,6 +104,20 @@ public class StopwatchBridgeModule: Module {
       self.emitChange(next)
       return Self.encode(next)
     }
+
+    AsyncFunction("setElapsed") { (elapsedMs: Double, startRunning: Bool) -> [String: Any?] in
+      guard #available(iOS 16.2, *) else { return Self.encodeZero() }
+      let next = StopwatchStore.setElapsed(elapsedMs, startRunning: startRunning)
+      if next.isRunning {
+        await StopwatchActivityController.startOrUpdate(next)
+      } else if next.accumulatedMs <= 0 {
+        await StopwatchActivityController.end(finalState: next)
+      } else {
+        await StopwatchActivityController.update(next)
+      }
+      self.emitChange(next)
+      return Self.encode(next)
+    }
   }
 
   // MARK: - Helpers

@@ -112,6 +112,28 @@ public enum StopwatchStore {
     save(next)
     return next
   }
+
+  /// Sets the elapsed time directly (for backdating a forgotten start or
+  /// trimming an over-run timer). Preserves running state unless `startRunning`
+  /// is true, which also starts an idle timer atomically.
+  public static func setElapsed(
+    _ elapsedMs: Double,
+    startRunning: Bool = false,
+    now: Date = Date()
+  ) -> StopwatchAttributes.ContentState {
+    let current = load()
+    let clamped = elapsedMs.isFinite ? max(0, elapsedMs) : 0
+    let running = current.isRunning || startRunning
+    let ts = now.timeIntervalSince1970
+    let next = StopwatchAttributes.ContentState(
+      startedAt: running ? ts : nil,
+      accumulatedMs: clamped,
+      isRunning: running,
+      updatedAt: ts
+    )
+    save(next)
+    return next
+  }
 }
 
 @available(iOS 16.1, *)

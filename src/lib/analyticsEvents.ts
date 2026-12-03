@@ -28,6 +28,7 @@ export const analyticsEventNames = [
   'unlock_opened_from_tray',
   'unlock_toast_closed',
   'unlock_toast_shown',
+  'report_full_credit_changed',
   'role_period_set',
   'routine_day_logged',
   'routine_reminder_toggled',

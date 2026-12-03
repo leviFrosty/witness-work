@@ -19,11 +19,13 @@ const useMonthReportData = (
   const {
     overrideCreditLimit,
     customCreditLimitHours,
+    reportsFullCredit,
     reportCommentOverrides,
   } = usePreferences(
     useShallow((s) => ({
       overrideCreditLimit: s.overrideCreditLimit,
       customCreditLimitHours: s.customCreditLimitHours,
+      reportsFullCredit: s.reportsFullCredit,
       reportCommentOverrides: s.reportCommentOverrides,
     }))
   )
@@ -47,6 +49,7 @@ const useMonthReportData = (
     conversations,
     overrideCreditLimit,
     customCreditLimitHours,
+    reportsFullCredit,
     reportCommentOverrides,
   })
 }

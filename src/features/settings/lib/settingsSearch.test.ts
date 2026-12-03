@@ -37,6 +37,7 @@ const everything: SettingsSearchAvailability = {
   logHoursGoal: true,
   annualGoal: true,
   creditLimit: true,
+  creditCapped: true,
   timeRollover: true,
   mileage: true,
   routineOn: true,

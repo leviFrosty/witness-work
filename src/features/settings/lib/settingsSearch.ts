@@ -64,6 +64,7 @@ export type SettingsSearchRequirement =
   | 'logHoursGoal'
   | 'annualGoal'
   | 'creditLimit'
+  | 'creditCapped'
   | 'timeRollover'
   | 'mileage'
   | 'routineOn'
@@ -306,6 +307,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     page: 'PreferencesPublisher',
     keywords: 'settingsSearch.keywords.credit',
     requires: ['creditLimit'],
+  },
+  {
+    id: 'reportFullCredit',
+    title: 'reportFullCredit',
+    page: 'PreferencesPublisher',
+    keywords: 'settingsSearch.keywords.credit',
+    requires: ['creditCapped'],
   },
   {
     id: 'autoRollover',

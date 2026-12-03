@@ -525,6 +525,8 @@ export const PREFERENCE_DEFAULTS = {
 
   customCreditLimitHours: 55,
 
+  reportsFullCredit: false,
+
   widgetContactSort: 'longestContacted' as WidgetContactSort,
 
   widgetContactAction: 'directions' as WidgetContactAction,

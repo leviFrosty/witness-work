@@ -26,8 +26,13 @@ export default function useAvailableSettingsSearchItems() {
   const routineOn = usePreferences((s) => s.routineEnabled === true)
   const buddies = useBuddiesEnabled()
   const dataProtection = usePreferences((s) => s.dataProtectionMode)
-  const { entryMode, canAdjustCreditLimit, showsTimeEntry, monthlyGoalHours } =
-    usePublisher('standing')
+  const {
+    entryMode,
+    canAdjustCreditLimit,
+    creditCapMinutes,
+    showsTimeEntry,
+    monthlyGoalHours,
+  } = usePublisher('standing')
   const isCheckboxMode = entryMode === 'checkbox'
 
   const availability: SettingsSearchAvailability = {
@@ -45,6 +50,7 @@ export default function useAvailableSettingsSearchItems() {
     logHoursGoal: isCheckboxMode && logsHours,
     annualGoal: !isCheckboxMode || (showsTimeEntry && monthlyGoalHours > 0),
     creditLimit: canAdjustCreditLimit,
+    creditCapped: canAdjustCreditLimit && creditCapMinutes !== null,
     timeRollover: showsTimeEntry,
     mileage,
     routineOn,

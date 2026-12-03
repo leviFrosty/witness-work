@@ -323,6 +323,12 @@ export const settingsDetailScreens: SettingsDetailScreen[] = [
     title: () => i18n.t('helpCenter'),
   },
   {
+    name: 'HelpContact',
+    getComponent: () =>
+      require('@/features/updates/screens/HelpContactScreen').default,
+    title: () => i18n.t('helpContact_title'),
+  },
+  {
     name: 'More',
     getComponent: () =>
       require('@/features/settings/screens/MoreScreen').default,

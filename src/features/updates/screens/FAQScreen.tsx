@@ -2,7 +2,13 @@ import {
   MessageCircle as MessageCircleIcon,
   Search as SearchIcon,
 } from 'lucide-react-native'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { View, ScrollView, useWindowDimensions } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -23,11 +29,12 @@ import {
   FAQSupport,
   FAQ_TEXT_INSET,
 } from '@/features/updates/components/FAQContent'
+import HelpContactContent from '@/features/updates/components/HelpContactContent'
 import FAQTopics, {
   FAQTopic,
   faqTopicTitle,
 } from '@/features/updates/components/FAQTopics'
-import { RootStackParamList } from '@/types/rootStack'
+import { RootStackNavigation, RootStackParamList } from '@/types/rootStack'
 import useFAQSearch from '@/features/updates/hooks/useFAQSearch'
 import useHelpCenter from '@/features/updates/hooks/useHelpCenter'
 import { useFoldColumn } from '@/components/ui/layout/FoldPane'
@@ -45,7 +52,7 @@ const FAQScreen = () => {
   const insets = useSafeAreaInsets()
   const { width, fontScale } = useWindowDimensions()
   const isWide = width >= 1000 && fontScale <= 1.3
-  const navigation = useNavigation()
+  const navigation = useNavigation<RootStackNavigation>()
   const route = useRoute<RouteProp<RootStackParamList, 'FAQ'>>()
   const requestedCategory = route.params?.scrollToCategory
   const { entries: faqs, categories, locale } = useHelpCenter()
@@ -139,35 +146,39 @@ const FAQScreen = () => {
     answersRef.current?.scrollTo({ y: 0, animated: false })
   }, [isWide, selectedTopic, search])
 
+  const openDirectContact = useCallback(() => {
+    if (isWide) {
+      setSelectedTopic('support')
+      setSearch('')
+    } else {
+      navigation.navigate('HelpContact')
+    }
+  }, [isWide, navigation])
+
+  const showingContactPane =
+    isWide && !isSearching && selectedTopic === 'support'
+
   useLayoutEffect(() => {
     navigation.setOptions({
       header: () => (
         <Header
-          buttonType='back'
+          buttonType={navigation.canGoBack() ? 'back' : 'none'}
           title={i18n.t('helpCenter')}
           rightElement={
             <IconButton
               style={{ position: 'absolute', right: 0 }}
               icon={MessageCircleIcon}
               size='xl'
-              accessibilityLabel={i18n.t('faq_jumpToStillNeedHelp')}
-              onPress={() => {
-                if (isWide) {
-                  setSelectedTopic('support')
-                  setSearch('')
-                } else {
-                  userScrolledRef.current = true
-                  scrollToEndPending.current = true
-                  setBuiltSections(Infinity)
-                  scrollRef.current?.scrollToEnd({ animated: true })
-                }
-              }}
+              color={showingContactPane ? theme.colors.accent : undefined}
+              accessibilityLabel={i18n.t('helpContact_title')}
+              testID='help-center-contact-button'
+              onPress={openDirectContact}
             />
           }
         />
       ),
     })
-  }, [navigation, isWide])
+  }, [navigation, openDirectContact, showingContactPane, theme.colors.accent])
 
   const pinned = faqs.filter((entry) => entry.pinned)
   const visibleAnswers = isSearching
@@ -202,9 +213,7 @@ const FAQScreen = () => {
     return () => cancelAnimationFrame(frame)
   }, [isWide, allBuilt, paused, builtSections])
 
-  const scrollToEndPending = useRef(false)
-
-  const support = <FAQSupport />
+  const support = <FAQSupport onPressReachOut={openDirectContact} />
   const results = (
     <View style={{ gap: 10, paddingHorizontal: 15 }}>
       {(isWide ? visibleAnswers : matches).map((entry) => (
@@ -270,7 +279,7 @@ const FAQScreen = () => {
                 keyboardShouldPersistTaps='handled'
                 contentContainerStyle={{ gap: 16, paddingVertical: 16 }}
               >
-                <FAQIntro compact />
+                <FAQIntro compact onPressReachOut={openDirectContact} />
                 <FAQSearch search={search} setSearch={setSearch} />
                 <FAQTopics
                   categories={categories}
@@ -298,30 +307,36 @@ const FAQScreen = () => {
                   gap: 20,
                 }}
               >
-                <View>
-                  <Text
-                    accessibilityRole='header'
-                    style={{
-                      paddingHorizontal: 15,
-                      fontSize: theme.fontSize('xl'),
-                      fontFamily: theme.fonts.bold,
-                    }}
-                  >
-                    {isSearching
-                      ? i18n.t('faq_allHeader')
-                      : faqTopicTitle(selectedTopic, categories)}
-                  </Text>
-                  {!isSearching && selectedTopic === targetCategory && (
-                    <BriefHighlightOverlay
-                      progress={highlight}
-                      borderRadius={theme.numbers.borderRadiusSm}
-                      style={{ top: -4, bottom: -4, left: 5, right: 5 }}
-                    />
-                  )}
-                </View>
-                {!isSearching && selectedTopic === 'support'
-                  ? support
-                  : results}
+                {showingContactPane ? (
+                  <View style={{ paddingHorizontal: 15 }}>
+                    <HelpContactContent />
+                  </View>
+                ) : (
+                  <>
+                    <View>
+                      <Text
+                        accessibilityRole='header'
+                        style={{
+                          paddingHorizontal: 15,
+                          fontSize: theme.fontSize('xl'),
+                          fontFamily: theme.fonts.bold,
+                        }}
+                      >
+                        {isSearching
+                          ? i18n.t('faq_allHeader')
+                          : faqTopicTitle(selectedTopic, categories)}
+                      </Text>
+                      {!isSearching && selectedTopic === targetCategory && (
+                        <BriefHighlightOverlay
+                          progress={highlight}
+                          borderRadius={theme.numbers.borderRadiusSm}
+                          style={{ top: -4, bottom: -4, left: 5, right: 5 }}
+                        />
+                      )}
+                    </View>
+                    {results}
+                  </>
+                )}
               </View>
             </ScrollView>
           }
@@ -333,14 +348,7 @@ const FAQScreen = () => {
             scrollRef.current = ref as unknown as ScrollView
           }}
           keyboardShouldPersistTaps='handled'
-          onContentSizeChange={() => {
-            if (scrollToEndPending.current) {
-              if (allBuilt) scrollToEndPending.current = false
-              scrollRef.current?.scrollToEnd({ animated: true })
-              return
-            }
-            scrollToTargetCategory()
-          }}
+          onContentSizeChange={scrollToTargetCategory}
           onScrollBeginDrag={() => {
             userScrolledRef.current = true
             setBuildRest(true)
@@ -361,7 +369,7 @@ const FAQScreen = () => {
               foldColumn,
             ]}
           >
-            <FAQIntro />
+            <FAQIntro onPressReachOut={openDirectContact} />
             <FAQSearch search={search} setSearch={setSearch} />
             {isSearching ? (
               results

@@ -18,16 +18,27 @@ export default function VisitsCard({ month, year, size }: ProgressCardProps) {
     inRange: (date) => date.isSame(shown, 'month'),
   })
 
+  const caption =
+    notAtHome > 0
+      ? i18n.t('progressCards.visits.notAtHome', { count: notAtHome })
+      : newContacts > 0
+        ? i18n.t('progressCards.visits.newContacts', { count: newContacts })
+        : undefined
+
   return (
     <StatCard
       icon={VisitsIcon}
       title={i18n.t('progressCards.visits.title')}
       value={formatNumber(talked)}
       tone={talked ? 'default' : 'muted'}
-      caption={i18n.t('progressCards.visits.notAtHome', { count: notAtHome })}
-      detail={i18n.t('progressCards.visits.newContacts', {
-        count: newContacts,
-      })}
+      caption={caption}
+      detail={
+        notAtHome > 0 && newContacts > 0
+          ? i18n.t('progressCards.visits.newContacts', {
+              count: newContacts,
+            })
+          : undefined
+      }
       info={i18n.t('progressCards.visits.info')}
       size={size}
     />

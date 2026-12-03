@@ -68,7 +68,7 @@ const CategoriesSection = ({
                     gap: 5,
                   }}
                 >
-                  <Circle color={segment.color} />
+                  <Circle color={segment.color} size={6} />
                   <Text
                     style={{
                       fontSize: theme.fontSize('xs'),

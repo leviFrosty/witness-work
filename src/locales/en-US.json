@@ -643,6 +643,7 @@
   "no": "No",
   "fieldServiceReport": "Field Service Report",
   "viewReport": "View Report",
+  "reportShort": "Report",
   "sharedInMinistry": "Shared in ministry",
   "sharedInMinistryYes": "Shared in ministry: Yes",
   "sharedInMinistryNo": "Shared in ministry: No",
@@ -2382,8 +2383,8 @@
   "goalLabel": "Goal: {{value}}",
   "vsLastMonthUp": "↑ {{value}} vs last month",
   "vsLastMonthDown": "↓ {{value}} vs last month",
-  "aheadOfPlanUp": "↑ {{value}} ahead of plan",
-  "behindPlanDown": "↓ {{value}} behind plan",
+  "aheadOfPlanUp": "↑ {{value}} ahead",
+  "behindPlanDown": "↓ {{value}} behind",
   "creditOverageChip": "+{{value}} over cap",
   "lastLoggedOn": "Last logged {{date}}",
   "nothingLoggedYet": "Nothing logged yet",
@@ -2881,7 +2882,9 @@
   "timeRollover_autoHint": "We'll handle this silently each month going forward. You can change this in Settings → Profile.",
   "timeRollover_rowLabel": "Time rollover",
   "timeRollover_inlineCard": "Roll {{minutes}} min from {{from}}?",
-  "timeRollover_inlineCard_action": "Rollover",
+  "timeRollover_inlineCard_minutes": "{{minutes}} min",
+  "timeRollover_inlineCard_from": "from {{from}}",
+  "timeRollover_inlineCard_action": "Roll over",
   "timeRollover_cantEdit_title": "Rollover entries can't be edited",
   "timeRollover_cantEdit_description": "Delete it to remove both halves of the pair, then redo the rollover if you want different numbers.",
   "timeRollover_deletePair_title": "Delete rollover pair?",
@@ -3245,10 +3248,14 @@
     "headerYear": "Projected Year",
     "heroSuffix": "if all planned hours come through",
     "legend": {
-      "logged": "Logged · {{value}}",
-      "planned": "Planned · {{value}}",
-      "goal": "Goal · {{value}}"
+      "logged": "Logged {{value}}",
+      "planned": "Planned {{value}}",
+      "goal": "{{value}} goal"
     },
+    "deltaOver": "+{{value}} over goal",
+    "deltaShort": "{{value}} short of goal",
+    "deltaOnGoal": "On goal",
+    "deltaEmpty": "No hours logged or planned",
     "period": {
       "thisMonth": "this month",
       "thisServiceYear": "this service year"
@@ -5147,17 +5154,20 @@
       "ministry": "Ministry"
     },
     "ofGoal": "of {{goal}}",
-    "perMonth": "per month",
+    "goalSlash": "/ {{goal}}",
+    "perDayShort": "/ day",
+    "perMonth": "/ mo",
     "dailyPace": {
       "title": "Daily Pace",
       "description": "Time a day to reach your goal",
       "info": "What's left of your monthly goal, divided by the days left after today. Credit time counts up to its limit, as on your report.",
       "current": {
-        "one": "for {{count}} day to reach {{goal}}",
-        "other": "for {{count}} days to reach {{goal}}"
+        "one": "{{count}} day left",
+        "other": "{{count}} days left"
       },
-      "lastDay": "today, to reach {{goal}}",
+      "lastDay": "Today",
       "perWeek": "About {{value}} a week",
+      "perWeekShort": "~{{value}} / wk",
       "nothingLeft": "Nothing left this month",
       "future": "to reach {{goal}} in {{month}}",
       "past": "a day on average · {{value}} short of {{goal}}"
@@ -5166,7 +5176,8 @@
       "description": "Studies to report this month",
       "caption": "For your report",
       "info": "Each contact you marked a Bible study with this month counts once.",
-      "namesMore": "{{names}} and {{more}} more"
+      "namesMore": "{{names}} and {{more}} more",
+      "namesMoreShort": "{{names}} +{{more}}"
     },
     "serviceDays": {
       "title": "Days Out",
@@ -5175,7 +5186,7 @@
         "one": "day",
         "other": "days"
       },
-      "average": "{{value}} a day on average",
+      "average": "Avg {{value}} / day",
       "none": "No time logged yet",
       "best": "Longest: {{value}} on {{date}}"
     },
@@ -5184,9 +5195,9 @@
       "description": "Visits where someone was home",
       "info": "Visits where you talked with someone this month. Not-at-homes are counted separately.",
       "notAtHome": {
-        "zero": "This month",
-        "one": "Plus {{count}} not at home",
-        "other": "Plus {{count}} not at home"
+        "zero": "",
+        "one": "{{count}} not at home",
+        "other": "{{count}} not at home"
       },
       "newContacts": {
         "zero": "No new contacts",
@@ -5198,8 +5209,8 @@
       "title": "Credit",
       "description": "Credit time counted this month",
       "info": "Credit time, like LDC, counts toward your total until the month reaches its limit. Standard time always counts.",
-      "limit": "Counts until your total reaches {{value}}",
-      "noLimit": "No limit for your role",
+      "limit": "{{value}} total cap",
+      "noLimit": "No cap",
       "over": "{{value}} not counted",
       "logged": "{{value}} logged"
     },
@@ -5227,16 +5238,24 @@
       "description": "Time a month to reach your annual goal",
       "info": "What's left of your annual goal, divided by the months left in the service year, this one included.",
       "current": {
-        "one": "for {{count}} month to reach {{goal}}",
-        "other": "for {{count}} months to reach {{goal}}"
+        "one": "{{count}} mo left · {{goal}}",
+        "other": "{{count}} mos left · {{goal}}"
       },
       "soFar": "{{value}} of {{goal}} so far",
       "future": "to reach {{goal}} this service year"
     },
     "streak": {
       "description": "Your service streak",
-      "plans": "plans kept, none missed",
-      "months": "months in a row",
+      "plansUnit": {
+        "one": "plan",
+        "other": "plans"
+      },
+      "monthsUnit": {
+        "one": "month",
+        "other": "months"
+      },
+      "plans": "Kept in a row",
+      "months": "In a row",
       "none": "Keep a few planned days to start one",
       "noneMonths": "Spend time in the ministry this month to start one"
     },

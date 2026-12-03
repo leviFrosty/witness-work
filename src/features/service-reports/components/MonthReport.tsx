@@ -2,6 +2,7 @@ import {
   ArrowLeftRight as ArrowLeftRightIcon,
   Plus as PlusIcon,
 } from 'lucide-react-native'
+import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import LucideIcon from '@/components/ui/LucideIcon'
 import { View } from 'react-native'
 import Text from '@/components/ui/MyText'
@@ -216,13 +217,10 @@ const MonthReport = ({
       : null
 
   const showPace = aheadBehindMinutes !== null && aheadBehindMinutes !== 0
-  const showMomDelta = momDeltaMinutes !== null && momDeltaMinutes !== 0
-  const toneColor = (tone: 'positive' | 'warn' | 'neutral') =>
-    tone === 'positive'
-      ? theme.colors.accent
-      : tone === 'warn'
-        ? theme.colors.warn
-        : theme.colors.textAlt
+  const showMomDelta =
+    isPastMonth && momDeltaMinutes !== null && momDeltaMinutes !== 0
+  const toneColor = (tone: 'positive' | 'neutral') =>
+    tone === 'positive' ? theme.colors.accent : theme.colors.textAlt
 
   const lastLoggedDate = useMemo(() => {
     const logged = monthsReports?.filter(isCountableEntry)
@@ -283,7 +281,11 @@ const MonthReport = ({
       }
     }),
   ]
-  const hasCategorySegments = categorySegments.some((s) => s.minutes > 0)
+  const activeCategorySegments = categorySegments.filter((s) => s.minutes > 0)
+  const showCategoryLegend =
+    activeCategorySegments.length > 1 ||
+    (activeCategorySegments.length === 1 &&
+      activeCategorySegments[0].title !== i18n.t('standard'))
 
   const percentOfGoal =
     goalHours > 0
@@ -409,6 +411,7 @@ const MonthReport = ({
       isStatusDifferent={monthStatus.isDifferent}
       goalHours={baseGoalHours > 0 ? goalHours : null}
       isGoalOverridden={isOverridden}
+      hideGoalWhenDefault={!monthInFuture && !noDetails}
       onEditStatus={() => setEditing('status')}
       onEditGoal={() => setEditing('goal')}
     />
@@ -520,7 +523,7 @@ const MonthReport = ({
                       ? 'neutral'
                       : momDeltaMinutes > 0
                         ? 'positive'
-                        : 'warn'
+                        : 'neutral'
                   ),
                 }}
               >
@@ -630,7 +633,8 @@ const MonthReport = ({
           )}
 
           {}
-          {allowGoalEditing || (hideTitle && showReportButton) ? (
+          {allowGoalEditing ||
+          (hideTitle && (showReportButton || sentLabel !== null)) ? (
             <View
               style={{
                 flexDirection: 'row',
@@ -640,7 +644,11 @@ const MonthReport = ({
               }}
             >
               {allowGoalEditing ? statusGoalButton : <View />}
-              {hideTitle && showReportButton ? reportButton : null}
+              {hideTitle && showReportButton ? (
+                reportButton
+              ) : hideTitle && sentLabel !== null ? (
+                <ReportSentLabel label={sentLabel} />
+              ) : null}
             </View>
           ) : null}
 
@@ -652,7 +660,7 @@ const MonthReport = ({
           )}
 
           {}
-          {!noDetails && hasCategorySegments && (
+          {!noDetails && showCategoryLegend && (
             <CategoriesSection segments={categorySegments} trigger='legend' />
           )}
 
@@ -666,7 +674,7 @@ const MonthReport = ({
         </View>
 
         {}
-        {!noDetails && (
+        {!noDetails && !isCurrentMonth && (
           <View
             style={{
               marginTop: 14,
@@ -717,16 +725,6 @@ const MonthReport = ({
                   date: formatMonthDayCompact(lastLoggedDate),
                 })}
               </Text>
-            ) : isCurrentMonth && hoursCompleted === 0 ? (
-              <Text
-                style={{
-                  fontSize: theme.fontSize('xs'),
-                  fontFamily: theme.fonts.semiBold,
-                  color: theme.colors.warnText,
-                }}
-              >
-                {i18n.t('nothingLoggedYet')}
-              </Text>
             ) : null}
           </View>
         )}
@@ -737,13 +735,14 @@ const MonthReport = ({
         <Button
           onPress={() => navigation.navigate('Rollover')}
           style={{
-            marginTop: 8,
+            marginTop: 12,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 10,
-            paddingVertical: 10,
-            paddingHorizontal: 14,
-            borderRadius: theme.numbers.borderRadiusSm,
+            paddingVertical: 14,
+            paddingHorizontal: 18,
+            borderRadius: 20,
+            borderCurve: 'continuous',
             backgroundColor: theme.colors.backgroundLighter,
             borderWidth: 1,
             borderStyle: 'dashed',
@@ -752,8 +751,8 @@ const MonthReport = ({
         >
           <LucideIcon
             icon={ArrowLeftRightIcon}
-            size={12}
-            style={{ color: theme.colors.textAlt }}
+            size={14}
+            color={theme.colors.textAlt}
           />
           <Text
             style={{
@@ -763,23 +762,43 @@ const MonthReport = ({
             }}
             numberOfLines={2}
           >
-            {i18n.t('timeRollover_inlineCard', {
-              minutes: rollover.availablePending[0].minutes,
-              from: moment({
-                year: rollover.availablePending[0].sourceYear,
-                month: rollover.availablePending[0].sourceMonth,
-              }).format('MMMM'),
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontFamily: theme.fonts.semiBold,
+                fontSize: theme.fontSize('sm'),
+              }}
+            >
+              {i18n.t('timeRollover_inlineCard_minutes', {
+                minutes: rollover.availablePending[0].minutes,
+              })}
+            </Text>{' '}
+            {i18n.t('timeRollover_inlineCard_from', {
+              from: formatDisplay(
+                moment({
+                  year: rollover.availablePending[0].sourceYear,
+                  month: rollover.availablePending[0].sourceMonth,
+                }),
+                'MMM'
+              ),
             })}
           </Text>
-          <Text
-            style={{
-              color: theme.colors.accent,
-              fontFamily: theme.fonts.semiBold,
-              fontSize: theme.fontSize('sm'),
-            }}
-          >
-            {i18n.t('timeRollover_inlineCard_action')}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontFamily: theme.fonts.semiBold,
+                fontSize: theme.fontSize('sm'),
+              }}
+            >
+              {i18n.t('timeRollover_inlineCard_action')}
+            </Text>
+            <LucideIcon
+              icon={ChevronForwardIcon}
+              size={12}
+              color={theme.colors.textAlt}
+            />
+          </View>
         </Button>
       )}
 
@@ -790,13 +809,14 @@ const MonthReport = ({
         rollover.excludedCreditMinutes > 0 && (
           <View
             style={{
-              marginTop: 8,
+              marginTop: 12,
               flexDirection: 'row',
               alignItems: 'center',
               gap: 10,
-              paddingVertical: 10,
-              paddingHorizontal: 14,
-              borderRadius: theme.numbers.borderRadiusSm,
+              paddingVertical: 14,
+              paddingHorizontal: 18,
+              borderRadius: 20,
+              borderCurve: 'continuous',
               backgroundColor: theme.colors.backgroundLighter,
               borderWidth: 1,
               borderStyle: 'dashed',
@@ -805,7 +825,7 @@ const MonthReport = ({
           >
             <LucideIcon
               icon={ArrowLeftRightIcon}
-              size={12}
+              size={14}
               color={theme.colors.textAlt}
             />
             <Text

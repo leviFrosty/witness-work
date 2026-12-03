@@ -10,7 +10,7 @@ name: Step back a month on Progress, then switch to the Year and All-time tabs, 
 - waitForAnimationToEnd
 - tapOn: Progress
 - assertVisible: PROJECTED MONTH
-- assertVisible: Regular Pioneer · 50 Hrs goal
+- assertVisible: Regular Pioneer
 # Another month shows a way back to this one.
 - assertNotVisible:
     text: Today

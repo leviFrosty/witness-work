@@ -21,6 +21,7 @@ export default function CreditCard({ month, year, size }: ProgressCardProps) {
       title={i18n.t('progressCards.credit.title')}
       value={format(adjusted.credit)}
       tone={logged ? 'default' : 'muted'}
+      captionTone={adjusted.creditOverage > 0 ? 'warn' : 'default'}
       caption={
         adjusted.creditOverage > 0
           ? i18n.t('progressCards.credit.over', {

@@ -106,6 +106,19 @@ export const adjustedMinutesForSpecificMonth = (
   targetYear: number,
   publisher?: Publisher,
   creditLimitOverride?: { enabled: boolean; customLimitHours: number }
+): AdjustedMinutes =>
+  adjustedMinutesWithCreditCap(
+    monthsReports,
+    targetMonth,
+    targetYear,
+    monthCreditCapMinutes(publisher, creditLimitOverride)
+  )
+
+export const adjustedMinutesWithCreditCap = (
+  monthsReports: TimeEntry[],
+  targetMonth: number,
+  targetYear: number,
+  creditCapMinutes: number | null
 ): AdjustedMinutes => {
   const { credit, standard } = getTotalMinutesDetailedForSpecificMonth(
     monthsReports,
@@ -113,11 +126,7 @@ export const adjustedMinutesForSpecificMonth = (
     targetYear
   )
 
-  const value = applyMonthCreditCap(
-    standard,
-    credit,
-    monthCreditCapMinutes(publisher, creditLimitOverride)
-  )
+  const value = applyMonthCreditCap(standard, credit, creditCapMinutes)
 
   return {
     value,

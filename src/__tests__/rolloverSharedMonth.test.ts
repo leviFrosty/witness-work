@@ -83,6 +83,7 @@ const reportFor = (
     conversations: [],
     overrideCreditLimit: false,
     customCreditLimitHours: 55,
+    reportsFullCredit: false,
     reportCommentOverrides: {},
   })
 

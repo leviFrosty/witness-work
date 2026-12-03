@@ -2,13 +2,14 @@ import moment from 'moment'
 import i18n from '@/lib/locales'
 import {
   AdjustedMinutes,
-  adjustedMinutesForSpecificMonth,
+  adjustedMinutesWithCreditCap,
   getTotalMinutesDetailedForSpecificMonth,
   getMonthsReports,
   isCountableEntry,
 } from '@/lib/serviceReport'
 import { getStudiesForGivenMonth } from '@/lib/contacts'
 import { formatMinutesCompact } from '@/lib/minutes'
+import { reportCreditCapMinutesFor } from '@/lib/publisherCapabilities'
 import type { HourglassReport } from '@/features/service-reports/lib/submitLinks'
 import type { Publisher } from '@/types/publisher'
 import type { TimeEntriesByYear } from '@/types/timeEntry'
@@ -56,6 +57,7 @@ export type MonthReportInputs = {
   conversations: Visit[]
   overrideCreditLimit: boolean
   customCreditLimitHours: number
+  reportsFullCredit: boolean
   reportCommentOverrides: Record<string, string>
 }
 
@@ -70,16 +72,26 @@ export const buildMonthReportData = ({
   conversations,
   overrideCreditLimit,
   customCreditLimitHours,
+  reportsFullCredit,
   reportCommentOverrides,
 }: MonthReportInputs): MonthReportData => {
   const hasMonth = month !== undefined && year !== undefined
   const monthReports = getMonthsReports(serviceReports, month, year)
 
   const adjusted: AdjustedMinutes = hasMonth
-    ? adjustedMinutesForSpecificMonth(monthReports, month, year, publisher, {
-        enabled: overrideCreditLimit,
-        customLimitHours: customCreditLimitHours,
-      })
+    ? adjustedMinutesWithCreditCap(
+        monthReports,
+        month,
+        year,
+        reportCreditCapMinutesFor(
+          publisher,
+          {
+            enabled: overrideCreditLimit,
+            customLimitHours: customCreditLimitHours,
+          },
+          reportsFullCredit
+        )
+      )
     : { value: 0, creditOverage: 0, credit: 0, standard: 0 }
 
   const studies = hasMonth

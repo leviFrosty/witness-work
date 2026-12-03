@@ -33,6 +33,7 @@ import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import Card from '@/components/ui/Card'
 import InputRowSwitch from '@/components/ui/inputs/InputRowSwitch'
 import MonthlyMaximumCreditHoursSection from '@/features/settings/preferences/profile/MonthlyMaximumCreditHoursSection'
+import ReportFullCreditRow from '@/features/settings/preferences/profile/ReportFullCreditRow'
 import usePublisher from '@/hooks/usePublisher'
 import useUser from '@/hooks/useUser'
 import { getStartDateLabels } from '@/constants/publisher'
@@ -66,6 +67,7 @@ const PublisherPreferencesSection = () => {
     type: publisherType,
     entryMode,
     canAdjustCreditLimit,
+    creditCapMinutes,
     tracksTenure,
     showsTimeEntry,
     monthlyGoalHours,
@@ -104,6 +106,7 @@ const PublisherPreferencesSection = () => {
 
   const navigation = useNavigation<RootStackNavigation>()
   const showAdvanced = canAdjustCreditLimit || showsTimeEntry
+  const showReportFullCredit = canAdjustCreditLimit && creditCapMinutes !== null
 
   const showAnnualGoal =
     !isCheckboxMode || (showsTimeEntry && monthlyGoalHours > 0)
@@ -186,8 +189,13 @@ const PublisherPreferencesSection = () => {
           </SettingsSearchTarget>
         )}
         <SettingsSearchTarget id='defaultExportMethod'>
-          <DefaultExportMethodSelector lastInSection />
+          <DefaultExportMethodSelector lastInSection={!showReportFullCredit} />
         </SettingsSearchTarget>
+        {showReportFullCredit && (
+          <SettingsSearchTarget id='reportFullCredit'>
+            <ReportFullCreditRow lastInSection />
+          </SettingsSearchTarget>
+        )}
       </Section>
 
       {isCheckboxMode ? (

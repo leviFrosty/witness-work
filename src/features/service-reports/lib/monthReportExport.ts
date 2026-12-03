@@ -55,6 +55,7 @@ export const getMonthReportData = (
     conversations: useConversations.getState().conversations,
     overrideCreditLimit: prefs.overrideCreditLimit,
     customCreditLimitHours: prefs.customCreditLimitHours,
+    reportsFullCredit: prefs.reportsFullCredit,
     reportCommentOverrides: prefs.reportCommentOverrides,
   })
 }

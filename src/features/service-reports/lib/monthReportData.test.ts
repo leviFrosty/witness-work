@@ -43,6 +43,7 @@ const build = (
     conversations: [],
     overrideCreditLimit: false,
     customCreditLimitHours: 55,
+    reportsFullCredit: false,
     reportCommentOverrides: {},
     ...overrides,
   })
@@ -72,6 +73,26 @@ describe('month report text', () => {
     const data = build([entry('a', 30), entry('b', 40, 'bethel')])
     expect(data.defaultNotes).toContain('Credit shown on report: 25h')
     expect(data.defaultNotes).toContain('Not applied: 15h over credit cap')
+  })
+
+  it('reports all credit over the cap when asked', () => {
+    const data = build([entry('a', 30), entry('b', 40, 'bethel')], {
+      reportsFullCredit: true,
+    })
+    expect(data.hours).toBe(30)
+    expect(data.credit).toBe(40)
+    expect(data.creditOverageHours).toBe(0)
+    expect(data.defaultNotes).toContain('Credit shown on report: 40h')
+    expect(data.defaultNotes).not.toContain('over credit cap')
+  })
+
+  it('keeps the cap for roles that cannot adjust it', () => {
+    const data = build([entry('a', 30), entry('b', 40, 'bethel')], {
+      publisher: 'regularAuxiliary',
+      reportsFullCredit: true,
+    })
+    expect(data.credit).toBe(25)
+    expect(data.creditOverageHours).toBe(15)
   })
 
   it('shares the report as label lines', () => {

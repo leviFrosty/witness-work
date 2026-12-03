@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Image, Platform, Pressable, View } from 'react-native'
 import Constants from 'expo-constants'
 import * as Application from 'expo-application'
-import * as Clipboard from 'expo-clipboard'
 import * as Device from 'expo-device'
 import moment from 'moment'
 import Purchases from 'react-native-purchases'
 import {
+  Check as CheckIcon,
   CircleCheck as CircleCheckIcon,
   Cloud as CloudIcon,
   Copy as CopyIcon,
@@ -16,6 +16,7 @@ import {
   UserRound as UserRoundIcon,
   Wallet as WalletIcon,
 } from 'lucide-react-native'
+import { CopyStatusIcon, useCopiedKey } from '@/components/ui/CopyButton'
 import {
   GroupedList,
   GroupedListRow,
@@ -27,7 +28,6 @@ import apis from '@/constants/apis'
 import useTheme from '@/contexts/theme'
 import { analytics } from '@/lib/analytics'
 import { deviceName } from '@/lib/devicePlatform'
-import { errorTracking } from '@/lib/errorTracking'
 import Haptics from '@/lib/haptics'
 import { hotUpdater } from '@/lib/hotUpdater'
 import { request } from '@/lib/http/request'
@@ -225,15 +225,13 @@ export default function AppInfoScreen() {
       ? `${serverHost} · ${moment(server.deployedAt).format('ll')}`
       : serverHost
 
-  const copy = async (value: string, item: CopyItem) => {
-    try {
-      await Clipboard.setStringAsync(value)
-      toast.success(i18n.t('copied'))
-      analytics.capture('app_info_copied', { item })
-    } catch (error) {
-      errorTracking.captureException(error)
-      toast.error(i18n.t('appInfo_copyFailed'))
-    }
+  const { copiedKey, copy: copyWithFeedback } = useCopiedKey<string>()
+
+  const copy = async (rowKey: string, value: string, item: CopyItem) => {
+    await copyWithFeedback(rowKey, value, {
+      onCopied: () => analytics.capture('app_info_copied', { item }),
+      onError: () => toast.error(i18n.t('appInfo_copyFailed')),
+    })
   }
 
   const lines: [string, string | null][] = [
@@ -251,10 +249,13 @@ export default function AppInfoScreen() {
     .map(([label, value]) => `${label}: ${value}`)
     .join('\n')
 
-  const value = (text: string) => (
-    <Text numberOfLines={1} style={{ color: theme.colors.textAlt }}>
-      {text}
-    </Text>
+  const valueWithCopy = (rowKey: string, text: string) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Text numberOfLines={1} style={{ color: theme.colors.textAlt }}>
+        {text}
+      </Text>
+      <CopyStatusIcon copied={copiedKey === rowKey} size={15} />
+    </View>
   )
 
   return (
@@ -264,9 +265,9 @@ export default function AppInfoScreen() {
           <GroupedListRow
             icon={GitCommitIcon}
             label={i18n.t('appInfo_commit')}
-            trailing={value(commit)}
+            trailing={valueWithCopy('commit', commit)}
             accessory='none'
-            onPress={() => copy(commit, 'other')}
+            onPress={() => void copy('commit', commit, 'other')}
           />
         ) : null}
         {bundle ? (
@@ -274,26 +275,30 @@ export default function AppInfoScreen() {
             icon={PackageIcon}
             label={i18n.t('appInfo_update')}
             sublabel={bundle}
-            trailing={value(hotUpdater.getChannel())}
+            trailing={valueWithCopy('update', hotUpdater.getChannel())}
             accessory='none'
-            onPress={() => copy(bundle, 'other')}
+            onPress={() => void copy('update', bundle, 'other')}
           />
         ) : null}
         <GroupedListRow
           icon={SmartphoneIcon}
           label={i18n.t('appInfo_system')}
           sublabel={deviceName()}
-          trailing={value(systemText())}
+          trailing={valueWithCopy('system', systemText())}
           accessory='none'
-          onPress={() => copy(`${deviceName()} · ${systemText()}`, 'other')}
+          onPress={() =>
+            void copy('system', `${deviceName()} · ${systemText()}`, 'other')
+          }
         />
         <GroupedListRow
           icon={CloudIcon}
           label={i18n.t('appInfo_server')}
           sublabel={serverDetail}
-          trailing={value(serverText)}
+          trailing={valueWithCopy('server', serverText)}
           accessory='none'
-          onPress={() => copy(`${serverText} (${serverDetail})`, 'other')}
+          onPress={() =>
+            void copy('server', `${serverText} (${serverDetail})`, 'other')
+          }
         />
       </GroupedListSection>
       <GroupedListSection title={i18n.t('account_title')}>
@@ -301,28 +306,46 @@ export default function AppInfoScreen() {
           icon={UserRoundIcon}
           label={i18n.t('appInfo_accountId')}
           sublabel={accountId ?? i18n.t('appInfo_noAccount')}
+          trailing={
+            accountId ? (
+              <CopyStatusIcon copied={copiedKey === 'account_id'} size={15} />
+            ) : undefined
+          }
           accessory='none'
           disabled={!accountId}
-          onPress={accountId ? () => copy(accountId, 'account_id') : undefined}
+          onPress={
+            accountId
+              ? () => void copy('account_id', accountId, 'account_id')
+              : undefined
+          }
         />
         <GroupedListRow
           icon={WalletIcon}
           label={i18n.t('appInfo_purchasesId')}
           sublabel={purchasesId ?? i18n.t('appInfo_checking')}
+          trailing={
+            purchasesId ? (
+              <CopyStatusIcon copied={copiedKey === 'purchases_id'} size={15} />
+            ) : undefined
+          }
           accessory='none'
           disabled={!purchasesId}
           onPress={
-            purchasesId ? () => copy(purchasesId, 'purchases_id') : undefined
+            purchasesId
+              ? () => void copy('purchases_id', purchasesId, 'purchases_id')
+              : undefined
           }
         />
       </GroupedListSection>
       <GroupedListSection footer={i18n.t('appInfo_copyAllFooter')}>
         <GroupedListRow
-          icon={CopyIcon}
+          icon={copiedKey === 'all' ? CheckIcon : CopyIcon}
           iconColor={theme.colors.accent}
-          label={i18n.t('appInfo_copyAll')}
+          label={
+            copiedKey === 'all' ? i18n.t('copied') : i18n.t('appInfo_copyAll')
+          }
           accessory='none'
-          onPress={() => copy(allDetails, 'all')}
+          onPress={() => void copy('all', allDetails, 'all')}
         />
       </GroupedListSection>
     </GroupedList>

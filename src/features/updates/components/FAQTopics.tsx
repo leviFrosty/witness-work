@@ -13,7 +13,7 @@ export const faqTopicTitle = (topic: FAQTopic, categories: HelpCategory[]) =>
     : topic === 'all'
       ? i18n.t('faq_allHeader')
       : topic === 'support'
-        ? i18n.t('faq_stillNeedHelp')
+        ? i18n.t('helpContact_title')
         : (categories.find((category) => category.id === topic)?.title ?? '')
 
 export default function FAQTopics({

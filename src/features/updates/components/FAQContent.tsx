@@ -1,6 +1,7 @@
 import {
   Bug as BugIcon,
   Hand as HandIcon,
+  Mail as MailIcon,
   Search as SearchIcon,
 } from 'lucide-react-native'
 import LucideIcon from '@/components/ui/LucideIcon'
@@ -11,6 +12,7 @@ import * as Clipboard from 'expo-clipboard'
 import { toast } from '@/stores/toasts'
 import { Input, InputProps } from 'tamagui'
 import Text from '@/components/ui/MyText'
+import ActionButton from '@/components/ui/ActionButton'
 import Card, { useCardStyle } from '@/components/ui/Card'
 import IconButton from '@/components/ui/IconButton'
 import Button from '@/components/ui/Button'
@@ -20,7 +22,6 @@ import useTheme from '@/contexts/theme'
 import { usePreferences } from '@/stores/preferences'
 import i18n from '@/lib/locales'
 import links from '@/constants/links'
-import { email } from '@/constants/contactInformation'
 import { openURL } from '@/lib/links'
 import RichTextView from '@/components/richText/RichTextView'
 import HelpImage from '@/features/updates/components/HelpImage'
@@ -222,8 +223,38 @@ export const FAQItem = ({ entry }: { entry: HelpEntry }) => {
   )
 }
 
-export const FAQIntro = ({ compact = false }: { compact?: boolean }) => {
+const REACH_OUT_MARK = '\u0001'
+
+export const FAQIntro = ({
+  compact = false,
+  onPressReachOut,
+}: {
+  compact?: boolean
+  onPressReachOut?: () => void
+}) => {
   const theme = useTheme()
+  const reachOutLabel = i18n.t('helpCenter_intro_reachOut')
+  const rawBlurb = i18n.t('helpCenter_intro_blurb', {
+    reachOut: REACH_OUT_MARK,
+  })
+  const parts = rawBlurb.split(REACH_OUT_MARK)
+  const hasInlineLink = parts.length > 1
+
+  const reachOutLink = (
+    <Text
+      onPress={onPressReachOut}
+      accessibilityRole='link'
+      testID='help-center-reach-out-link'
+      style={{
+        color: theme.colors.accent,
+        fontFamily: theme.fonts.semiBold,
+        textDecorationLine: 'underline',
+      }}
+    >
+      {reachOutLabel}
+    </Text>
+  )
+
   return (
     <View
       style={{
@@ -259,7 +290,21 @@ export const FAQIntro = ({ compact = false }: { compact?: boolean }) => {
           lineHeight: 22,
         }}
       >
-        {i18n.t('helpCenter_intro_blurb')}
+        {hasInlineLink ? (
+          parts.map((part, index) => (
+            <Text
+              key={index}
+              style={{ color: theme.colors.textAlt, lineHeight: 22 }}
+            >
+              {part}
+              {index < parts.length - 1 ? reachOutLink : null}
+            </Text>
+          ))
+        ) : (
+          <>
+            {rawBlurb} {reachOutLink}
+          </>
+        )}
       </Text>
     </View>
   )
@@ -320,45 +365,62 @@ export const FAQSearch = ({
   )
 }
 
-export const FAQSupport = () => {
+export const FAQSupport = ({
+  onPressReachOut,
+}: {
+  onPressReachOut: () => void
+}) => {
   const theme = useTheme()
   return (
-    <View style={{ gap: 24 }}>
-      <View style={{ paddingHorizontal: 15 }}>
-        <Card>
+    <View style={{ paddingHorizontal: 15 }}>
+      <Card style={{ gap: 14 }}>
+        <View style={{ gap: 6 }}>
           <Text
             style={{
               fontFamily: theme.fonts.semiBold,
-              fontSize: theme.fontSize('md'),
+              fontSize: theme.fontSize('lg'),
             }}
           >
             {i18n.t('faq_stillNeedHelp')}
           </Text>
           <Text style={{ color: theme.colors.textAlt, lineHeight: 22 }}>
-            {i18n.t('faq_stillNeedHelp_description')}
+            {i18n.t('helpContact_ctaDescription')}
           </Text>
-          <ReportLinks />
+        </View>
+        <ActionButton
+          size='md'
+          submitShortcut={false}
+          onPress={onPressReachOut}
+          testID='faq-support-reach-out'
+          style={{
+            backgroundColor: theme.colors.accent,
+            borderRadius: 999,
+            minHeight: 44,
+            paddingVertical: 11,
+            paddingHorizontal: 20,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            alignSelf: 'flex-start',
+          }}
+        >
+          <LucideIcon
+            icon={MailIcon}
+            size={17}
+            color={theme.colors.textInverse}
+          />
           <Text
             style={{
-              fontSize: theme.fontSize('xs'),
-              color: theme.colors.textAlt,
-              lineHeight: 18,
+              fontFamily: theme.fonts.bold,
+              fontSize: theme.fontSize('md'),
+              color: theme.colors.textInverse,
             }}
           >
-            {i18n.t('faq_emailLevi')}{' '}
-            <Text
-              onPress={() => openURL(`mailto:${email}`)}
-              style={{
-                fontSize: theme.fontSize('xs'),
-                color: theme.colors.accent,
-                textDecorationLine: 'underline',
-              }}
-            >
-              {email}
-            </Text>
+            {i18n.t('helpContact_title')}
           </Text>
-        </Card>
-      </View>
+        </ActionButton>
+      </Card>
     </View>
   )
 }

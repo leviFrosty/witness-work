@@ -1274,6 +1274,16 @@
     },
     "1490": {
       "c1": "Everything in your pet's Shop now costs a third of what it did, and you get coins back for what you already bought."
+    },
+    "1500": {
+      "c1": "Missed follow-ups can reschedule themselves. Turn on Auto-reschedule, and a missed visit moves forward at the same time of day.",
+      "c2": "iCloud and Google Drive sync are now end-to-end encrypted. Only your own devices can read your data, not Apple or Google.",
+      "c3": "Pioneers can now report all their Credit Time on their Service Report, even above the monthly limit. Turn on Report all credit in Settings → Profile.",
+      "c4": "The month view in Progress is simpler, with cleaner cards that are easier to read at a glance.",
+      "c5": "Fix a running timer's time with Adjust Time, and tap the time field to enter exact minutes.",
+      "c6": "When you drop a pin on the map, WitnessWork can look up the nearest address for you.",
+      "c7": "EU / GDPR mode now turns on or off on all your devices together, and asks before loading link previews.",
+      "c8": "On iPhone and iPad, choose from dozens of redesigned app icons, including seasonal ones that change with the time of year."
     }
   },
   "installed": "Installed",

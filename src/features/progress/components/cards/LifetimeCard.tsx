@@ -32,7 +32,6 @@ export default function LifetimeCard({ size }: ProgressCardProps) {
             })
           : undefined
       }
-      info={i18n.t('lifetimeHoursInfo')}
       size={size}
     />
   )

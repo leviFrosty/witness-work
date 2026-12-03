@@ -23,6 +23,8 @@ type Props = {
 
   tone?: 'default' | 'accent' | 'muted'
 
+  captionTone?: 'default' | 'warn'
+
   info?: string
 
   footer?: ReactNode
@@ -37,6 +39,7 @@ export default function StatCard({
   caption,
   detail,
   tone = 'default',
+  captionTone = 'default',
   info,
   footer,
   size,
@@ -51,18 +54,27 @@ export default function StatCard({
       : tone === 'muted'
         ? theme.colors.textAlt
         : theme.colors.text
+  const captionColor =
+    captionTone === 'warn' ? theme.colors.warnText : theme.colors.textAlt
 
   return (
     <Card
       style={{
         flex: 1,
         paddingVertical: 18,
-        paddingHorizontal: 18,
+        paddingHorizontal: 20,
         gap: 6,
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <LucideIcon icon={icon} size={13} color={theme.colors.accent} />
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          minHeight: 20,
+        }}
+      >
+        <LucideIcon icon={icon} size={13} color={theme.colors.textAlt} />
         <Text
           numberOfLines={lines}
           style={{
@@ -76,7 +88,17 @@ export default function StatCard({
         >
           {title}
         </Text>
-        {info ? <InfoPopover title={title} description={info} inline /> : null}
+        {info ? (
+          <View style={{ marginStart: 'auto', marginEnd: -6 }}>
+            <InfoPopover
+              title={title}
+              description={info}
+              inline
+              align='end'
+              iconOpacity={0.55}
+            />
+          </View>
+        ) : null}
       </View>
       <View
         style={{
@@ -115,7 +137,7 @@ export default function StatCard({
           numberOfLines={lines}
           style={{
             fontSize: theme.fontSize('xs'),
-            color: theme.colors.textAlt,
+            color: captionColor,
           }}
         >
           {caption}

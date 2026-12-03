@@ -66,12 +66,13 @@ export default function YearPaceCard({
       return (
         <StatCard
           {...common}
-          value={i18n.t('goalReached')}
+          value={format(0)}
+          suffix={i18n.t('progressCards.perMonth')}
           tone='accent'
           caption={
             pace.overMinutes > 0
               ? i18n.t('beyondGoalShort', { value: format(pace.overMinutes) })
-              : goal
+              : i18n.t('goalReached')
           }
         />
       )

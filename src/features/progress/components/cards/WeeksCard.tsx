@@ -37,10 +37,10 @@ export default function WeeksCard({ month, year, size }: ProgressCardProps) {
 
   return (
     <Card
-      style={{ flex: 1, paddingVertical: 18, paddingHorizontal: 18, gap: 8 }}
+      style={{ flex: 1, paddingVertical: 18, paddingHorizontal: 20, gap: 8 }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <LucideIcon icon={ChartIcon} size={13} color={theme.colors.accent} />
+        <LucideIcon icon={ChartIcon} size={13} color={theme.colors.textAlt} />
         <Text
           numberOfLines={1}
           style={{
@@ -148,7 +148,7 @@ export default function WeeksCard({ month, year, size }: ProgressCardProps) {
                         ? theme.colors.border
                         : highlighted
                           ? theme.colors.accent
-                          : theme.colors.accentAlt,
+                          : theme.colors.accentTranslucent,
                   }}
                 />
               </View>

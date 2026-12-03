@@ -1,6 +1,9 @@
+import { CalendarRange as CalendarRangeIcon } from 'lucide-react-native'
 import { useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import moment from 'moment'
+
+import LucideIcon from '@/components/ui/LucideIcon'
 
 import useTheme from '@/contexts/theme'
 import useAccessibilityTextSize, {
@@ -28,9 +31,15 @@ interface YearTotalCardProps {
   year: number
 
   categoriesSlot?: ReactNode
+
+  embedded?: boolean
 }
 
-const YearTotalCard = ({ year, categoriesSlot }: YearTotalCardProps) => {
+const YearTotalCard = ({
+  year,
+  categoriesSlot,
+  embedded = false,
+}: YearTotalCardProps) => {
   const theme = useTheme()
   const largeText = useAccessibilityTextSize()
   const roleFor = useRoleForMonth()
@@ -79,25 +88,43 @@ const YearTotalCard = ({ year, categoriesSlot }: YearTotalCardProps) => {
           gap: 8,
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {embedded ? (
+            <LucideIcon
+              icon={CalendarRangeIcon}
+              size={13}
+              color={theme.colors.textAlt}
+            />
+          ) : null}
           <Text
             style={{
-              fontSize: theme.fontSize('sm'),
+              fontSize: theme.fontSize(embedded ? 'xs' : 'sm'),
               fontFamily: theme.fonts.semiBold,
               color: theme.colors.textAlt,
+              textTransform: embedded ? 'uppercase' : undefined,
               letterSpacing: tracking(0.5),
             }}
           >
-            {i18n.t('scheduleCalendar.serviceYearSpan', {
-              start: formatPlainNumber(serviceYear),
-              end: formatPlainNumber(serviceYear + 1),
-            })}
+            {embedded
+              ? `${i18n.t('serviceYear')} · ${i18n.t(
+                  'scheduleCalendar.serviceYearSpan',
+                  {
+                    start: formatPlainNumber(serviceYear),
+                    end: formatPlainNumber(serviceYear + 1),
+                  }
+                )}`
+              : i18n.t('scheduleCalendar.serviceYearSpan', {
+                  start: formatPlainNumber(serviceYear),
+                  end: formatPlainNumber(serviceYear + 1),
+                })}
           </Text>
-          <InfoPopover
-            inline
-            title={i18n.t('yearTotal_info_title')}
-            description={i18n.t('yearTotal_info_description')}
-          />
+          {!embedded ? (
+            <InfoPopover
+              inline
+              title={i18n.t('yearTotal_info_title')}
+              description={i18n.t('yearTotal_info_description')}
+            />
+          ) : null}
         </View>
         {isCurrentServiceYear ? (
           <Text
@@ -122,19 +149,26 @@ const YearTotalCard = ({ year, categoriesSlot }: YearTotalCardProps) => {
         <Text
           {...(largeText && isDecimal ? FIT_ONE_LINE : {})}
           style={{
-            fontSize: isDecimal ? 64 : 40,
+            fontSize: embedded ? theme.fontSize('3xl') : isDecimal ? 64 : 40,
 
-            lineHeight:
-              largeText && isDecimal ? undefined : isDecimal ? 68 : 44,
+            lineHeight: embedded
+              ? undefined
+              : largeText && isDecimal
+                ? undefined
+                : isDecimal
+                  ? 68
+                  : 44,
             fontFamily: theme.fonts.bold,
             color: theme.colors.text,
           }}
         >
-          {isDecimal
-            ? formatPlainNumber(totalDisplay.decimalHours)
-            : totalDisplay.formatted}
+          {embedded
+            ? totalDisplay.formatted
+            : isDecimal
+              ? formatPlainNumber(totalDisplay.decimalHours)
+              : totalDisplay.formatted}
         </Text>
-        {isDecimal ? (
+        {!embedded && isDecimal ? (
           <Text
             style={{
               fontSize: theme.fontSize('xl'),

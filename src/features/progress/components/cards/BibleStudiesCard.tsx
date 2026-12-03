@@ -20,7 +20,22 @@ export default function BibleStudiesCard({
     month: new Date(year, month, 15),
   })
   const names = studied.map((c) => c.name).filter(Boolean)
-  const shown = names.slice(0, 3).join(', ')
+  const smallNames = names.slice(0, 2).join(', ')
+  const wideNames = names.slice(0, 3).join(', ')
+  const caption =
+    size === 'small'
+      ? names.length > 2
+        ? i18n.t('progressCards.studies.namesMoreShort', {
+            names: smallNames,
+            more: formatNumber(names.length - 2),
+          })
+        : smallNames || undefined
+      : names.length > 3
+        ? i18n.t('progressCards.studies.namesMore', {
+            names: wideNames,
+            more: formatNumber(names.length - 3),
+          })
+        : wideNames || undefined
 
   return (
     <StatCard
@@ -28,16 +43,7 @@ export default function BibleStudiesCard({
       title={i18n.t('studies')}
       value={formatNumber(studied.length)}
       tone={studied.length ? 'default' : 'muted'}
-      caption={i18n.t('progressCards.studies.caption')}
-      info={i18n.t('progressCards.studies.info')}
-      detail={
-        names.length > 3
-          ? i18n.t('progressCards.studies.namesMore', {
-              names: shown,
-              more: formatNumber(names.length - 3),
-            })
-          : shown || undefined
-      }
+      caption={caption}
       size={size}
     />
   )

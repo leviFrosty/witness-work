@@ -1,4 +1,8 @@
-import { Crown as CrownIcon, Star as StarIcon } from 'lucide-react-native'
+import {
+  CalendarRange as CalendarRangeIcon,
+  Crown as CrownIcon,
+  Star as StarIcon,
+} from 'lucide-react-native'
 import LucideIcon from '@/components/ui/LucideIcon'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -53,6 +57,8 @@ interface YearMilestoneCardProps {
   categoriesSlot?: ReactNode
 
   part?: 'all' | 'summary' | 'milestones'
+
+  embedded?: boolean
 }
 
 const YearMilestoneCard = ({
@@ -61,6 +67,7 @@ const YearMilestoneCard = ({
   onViewYear,
   categoriesSlot,
   part = 'all',
+  embedded = false,
 }: YearMilestoneCardProps) => {
   const separateMilestones = part !== 'all'
   const theme = useTheme()
@@ -222,6 +229,7 @@ const YearMilestoneCard = ({
     nextMilestoneRemainingMinutes ?? 0
   )
   const completedHeroDisplay = useFormattedMinutes(totalMinutesForServiceYear)
+  const annualGoalDisplay = useFormattedMinutes(annualGoalHours * 60)
   const isDecimal = timeDisplayFormat === 'decimal'
 
   const heroSpoken =
@@ -236,7 +244,7 @@ const YearMilestoneCard = ({
 
   const milestoneCount =
     hitState.total > 0 ? (
-      <View style={{ flexDirection: 'row', marginLeft: -10 }}>
+      <View style={{ flexDirection: 'row', marginLeft: embedded ? 0 : -10 }}>
         <Chip
           icon='✓'
           tone={hitState.totalHit === hitState.total ? 'positive' : 'neutral'}
@@ -397,16 +405,26 @@ const YearMilestoneCard = ({
           gap: 8,
         }}
       >
-        <Text
-          style={{
-            fontSize: theme.fontSize('sm'),
-            fontFamily: theme.fonts.semiBold,
-            color: theme.colors.textAlt,
-            letterSpacing: tracking(0.5),
-          }}
-        >
-          {titleText}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {embedded ? (
+            <LucideIcon
+              icon={CalendarRangeIcon}
+              size={13}
+              color={theme.colors.textAlt}
+            />
+          ) : null}
+          <Text
+            style={{
+              fontSize: theme.fontSize(embedded ? 'xs' : 'sm'),
+              fontFamily: theme.fonts.semiBold,
+              color: theme.colors.textAlt,
+              textTransform: embedded ? 'uppercase' : undefined,
+              letterSpacing: tracking(0.5),
+            }}
+          >
+            {embedded ? `${i18n.t('serviceYear')} · ${titleText}` : titleText}
+          </Text>
+        </View>
         {showCompletionTreatment ? (
           <View
             style={{
@@ -462,10 +480,15 @@ const YearMilestoneCard = ({
           <Text
             {...(largeText && isDecimal ? FIT_ONE_LINE : {})}
             style={{
-              fontSize: isDecimal ? 64 : 40,
+              fontSize: embedded ? theme.fontSize('3xl') : isDecimal ? 64 : 40,
 
-              lineHeight:
-                largeText && isDecimal ? undefined : isDecimal ? 68 : 44,
+              lineHeight: embedded
+                ? undefined
+                : largeText && isDecimal
+                  ? undefined
+                  : isDecimal
+                    ? 68
+                    : 44,
               fontFamily: theme.fonts.bold,
               color: theme.colors.text,
             }}
@@ -476,12 +499,16 @@ const YearMilestoneCard = ({
           </Text>
           <Text
             style={{
-              fontSize: theme.fontSize('lg'),
+              fontSize: theme.fontSize(embedded ? 'sm' : 'lg'),
               color: theme.colors.textAlt,
             }}
           >
             {}
-            {i18n.t('goalHoursSuffix', { count: annualGoalHours })}
+            {embedded
+              ? i18n.t('progressCards.goalSlash', {
+                  goal: annualGoalDisplay.formatted,
+                })
+              : i18n.t('goalHoursSuffix', { count: annualGoalHours })}
           </Text>
         </View>
 

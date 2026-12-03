@@ -15,6 +15,16 @@ export default function StreakCard({ size }: ProgressCardProps) {
       icon={FlameIcon}
       title={i18n.t('streak_title')}
       value={formatNumber(count)}
+      suffix={
+        count
+          ? i18n.t(
+              months
+                ? 'progressCards.streak.monthsUnit'
+                : 'progressCards.streak.plansUnit',
+              { count }
+            )
+          : undefined
+      }
       tone={count ? 'default' : 'muted'}
       caption={
         count
@@ -24,11 +34,6 @@ export default function StreakCard({ size }: ProgressCardProps) {
           : months
             ? i18n.t('progressCards.streak.noneMonths')
             : i18n.t('progressCards.streak.none')
-      }
-      info={
-        months
-          ? i18n.t('streakCelebration_captionMonths')
-          : i18n.t('streakCelebration_captionPlans')
       }
       size={size}
     />

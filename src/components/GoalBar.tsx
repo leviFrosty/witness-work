@@ -20,6 +20,8 @@ type Props = {
   size?: 'sm' | 'md'
 
   labels?: boolean
+
+  showTotalLabel?: boolean
 }
 
 const SIZES = {
@@ -37,6 +39,7 @@ const GoalBar = ({
   scaleMinutes,
   size = 'sm',
   labels = true,
+  showTotalLabel: showTotalLabelProp = true,
 }: Props) => {
   const theme = useTheme()
   const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
@@ -66,6 +69,7 @@ const GoalBar = ({
   const totalLeft = labelLeft(totalMinutes, labelWidths.total)
   const showGoalLabel = goalMinutes > 0
   const showTotalLabel =
+    showTotalLabelProp &&
     totalMinutes > 0 &&
     (!showGoalLabel ||
       totalLeft + labelWidths.total + LABEL_GAP <= goalLeft ||
@@ -73,7 +77,7 @@ const GoalBar = ({
   const measured =
     trackWidth > 0 &&
     (!showGoalLabel || labelWidths.goal > 0) &&
-    (totalMinutes <= 0 || labelWidths.total > 0)
+    (!showTotalLabelProp || totalMinutes <= 0 || labelWidths.total > 0)
 
   const labelStyle = {
     position: 'absolute',
@@ -160,7 +164,7 @@ const GoalBar = ({
               })}
             </Text>
           )}
-          {totalMinutes > 0 && (
+          {showTotalLabelProp && totalMinutes > 0 && (
             <Text
               numberOfLines={1}
               onLayout={(e) => {

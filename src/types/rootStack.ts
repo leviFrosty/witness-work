@@ -236,6 +236,7 @@ export type RootStackParamList = {
 
   WebCloudSyncPreview: { mode: 'live' | 'turnOn' | 'waiting' | 'updatePhone' }
   FAQ: { scrollToCategory?: string } | undefined
+  HelpContact: undefined
 
   ShareApp: undefined
 

@@ -1,0 +1,26 @@
+# seed: pioneer
+# assert: __WW_DEV__.state().route.name === 'FAQ'
+appId: com.leviwilkerson.jwtimedev
+name: Open Direct Contact from Help Center, copy email, and return to Help Center
+---
+- extendedWaitUntil:
+    visible: Home
+    timeout: 60000
+- tapOn: Account and settings
+- tapOn: Help Center
+- assertVisible: Top Questions
+- tapOn:
+    id: help-center-contact-button
+- assertVisible: support@witnesswork.app
+- assertVisible: Copy Email
+- tapOn:
+    id: help-contact-copy-email
+- assertVisible: Copied!
+- tapOn: Go Back
+- assertVisible: Top Questions
+- tapOn:
+    text: Reach out
+    index: 0
+- assertVisible: support@witnesswork.app
+- tapOn: Go Back
+- assertVisible: Top Questions

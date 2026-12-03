@@ -1,13 +1,11 @@
 import { Share, View } from 'react-native'
-import * as Clipboard from 'expo-clipboard'
-import { toast } from '@/stores/toasts'
 import {
-  Copy as CopyIcon,
   Share as ShareIcon,
   TriangleAlert as TriangleAlertIcon,
 } from 'lucide-react-native'
 import Sheet from '@/components/ui/Sheet'
 import Button from '@/components/ui/Button'
+import CopyButton from '@/components/ui/CopyButton'
 import InfoPopover from '@/components/ui/InfoPopover'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
@@ -66,12 +64,6 @@ export function RecoveryKeyContent({
 }) {
   const theme = useTheme()
 
-  const copy = async () => {
-    await Clipboard.setStringAsync(recoveryKey)
-    analytics.capture('recovery_key_exported', { method: 'copy' })
-    toast.success(i18n.t('account_recoveryKeyCopied'))
-  }
-
   const share = async () => {
     try {
       const result = await Share.share({ message: recoveryKey })
@@ -81,37 +73,6 @@ export function RecoveryKeyContent({
       logger.warn('Sharing the recovery key failed', error)
     }
   }
-
-  const action = (
-    label: string,
-    icon: typeof CopyIcon,
-    onPress: () => unknown,
-    testID: string
-  ) => (
-    <Button
-      onPress={onPress}
-      accessibilityRole='button'
-      accessibilityLabel={label}
-      testID={testID}
-      style={{
-        flex: 1,
-        flexDirection: 'row',
-        gap: 8,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 12,
-        borderRadius: theme.numbers.borderRadiusSm,
-        backgroundColor: theme.colors.accentTranslucent,
-      }}
-    >
-      <LucideIcon icon={icon} size={18} color={theme.colors.accent} />
-      <Text
-        style={{ fontFamily: theme.fonts.semiBold, color: theme.colors.accent }}
-      >
-        {label}
-      </Text>
-    </Button>
-  )
 
   return (
     <View style={{ padding, gap: 16 }}>
@@ -151,8 +112,50 @@ export function RecoveryKeyContent({
         </Text>
       </View>
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        {action(i18n.t('copy'), CopyIcon, copy, 'recovery-key-copy')}
-        {action(i18n.t('share'), ShareIcon, share, 'recovery-key-share')}
+        <CopyButton
+          value={recoveryKey}
+          variant='soft'
+          color={theme.colors.accent}
+          label={i18n.t('copy')}
+          copiedLabel={i18n.t('copied')}
+          toastMessage={i18n.t('account_recoveryKeyCopied')}
+          onCopied={() =>
+            analytics.capture('recovery_key_exported', { method: 'copy' })
+          }
+          testID='recovery-key-copy'
+          style={{
+            flex: 1,
+            borderRadius: theme.numbers.borderRadiusSm,
+            borderWidth: 0,
+            backgroundColor: theme.colors.accentTranslucent,
+          }}
+        />
+        <Button
+          onPress={share}
+          accessibilityRole='button'
+          accessibilityLabel={i18n.t('share')}
+          testID='recovery-key-share'
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            gap: 8,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingVertical: 12,
+            borderRadius: theme.numbers.borderRadiusSm,
+            backgroundColor: theme.colors.accentTranslucent,
+          }}
+        >
+          <LucideIcon icon={ShareIcon} size={18} color={theme.colors.accent} />
+          <Text
+            style={{
+              fontFamily: theme.fonts.semiBold,
+              color: theme.colors.accent,
+            }}
+          >
+            {i18n.t('share')}
+          </Text>
+        </Button>
       </View>
     </View>
   )

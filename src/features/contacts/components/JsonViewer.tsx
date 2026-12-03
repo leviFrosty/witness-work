@@ -1,17 +1,13 @@
-import { Copy as CopyIcon } from 'lucide-react-native'
 import { Platform, View } from 'react-native'
 import { useMemo, useState } from 'react'
-import { toast } from '@/stores/toasts'
-import * as Clipboard from 'expo-clipboard'
 import Text from '@/components/ui/MyText'
 import Card from '@/components/ui/Card'
 import XView from '@/components/ui/layout/XView'
 import Button from '@/components/ui/Button'
-import IconButton from '@/components/ui/IconButton'
+import CopyButton from '@/components/ui/CopyButton'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { formatNumber } from '@/lib/numbers'
-import Haptics from '@/lib/haptics'
 import { Theme } from '@/types/theme'
 
 const MONO = Platform.select({
@@ -83,12 +79,6 @@ const JsonViewer = ({
     return tokenizeJson(serialized, theme)
   }, [expanded, serialized, theme])
 
-  const handleCopy = async () => {
-    Haptics.success()
-    await Clipboard.setStringAsync(serialized)
-    toast.success(i18n.t('copied'))
-  }
-
   return (
     <Card style={{ gap: 10 }}>
       <XView style={{ justifyContent: 'space-between' }}>
@@ -116,11 +106,10 @@ const JsonViewer = ({
           )}
         </XView>
         <XView style={{ gap: 12 }}>
-          <IconButton
-            icon={CopyIcon}
-            neighborGap={12}
-            onPress={handleCopy}
-            color={theme.colors.textAlt}
+          <CopyButton
+            value={serialized}
+            variant='icon'
+            toastMessage={i18n.t('copied')}
           />
           <Button onPress={() => setExpanded(!expanded)}>
             <Text

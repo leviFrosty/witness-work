@@ -107,6 +107,15 @@ export const creditCapMinutesFor = (
     override?.customLimitHours ?? 0
   )
 
+export const reportCreditCapMinutesFor = (
+  publisher: Publisher,
+  override: { enabled: boolean; customLimitHours: number },
+  reportsFullCredit: boolean
+): number | null =>
+  reportsFullCredit && canAdjustCreditLimit(publisher)
+    ? null
+    : creditCapMinutesFor(publisher, override)
+
 const roleDefaultHasAnnualGoal = (publisher: Publisher): boolean => {
   switch (publisher) {
     case 'publisher':

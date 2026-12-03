@@ -2153,6 +2153,8 @@
   "advanced": "Advanced",
   "monthlyMaximumCreditHours": "Monthly credit limit",
   "monthlyMaximumCreditHours_description": "Credit Time counts until your combined monthly total reaches this limit. Standard time always counts.",
+  "reportFullCredit": "Report all credit",
+  "reportFullCredit_description": "Your Service Report shows all your Credit Time, even above your monthly credit limit. Your progress still counts credit only up to the limit.",
   "done": "Done",
   "developerTools": "Debugging Tools",
   "Tools": "Tools",

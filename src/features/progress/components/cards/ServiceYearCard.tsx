@@ -34,9 +34,9 @@ export default function ServiceYearCard({
 
   if (size !== 'small') {
     return hasAnnualGoal ? (
-      <YearMilestoneCard year={serviceYear + 1} />
+      <YearMilestoneCard year={serviceYear + 1} embedded />
     ) : (
-      <YearTotalCard year={serviceYear + 1} />
+      <YearTotalCard year={serviceYear + 1} embedded />
     )
   }
 

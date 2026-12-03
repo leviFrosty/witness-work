@@ -13,7 +13,11 @@ export type InfoPopoverProps = {
 
   centered?: boolean
 
+  align?: 'start' | 'center' | 'end'
+
   color?: string
+
+  iconOpacity?: number
 }
 
 export const infoPopoverHostStyle = (inline = false) =>
@@ -22,7 +26,9 @@ export const infoPopoverHostStyle = (inline = false) =>
 export default function InfoPopoverTrigger({
   title,
   centered = false,
+  align,
   color,
+  iconOpacity = 1,
   expanded,
   onPress,
 }: Omit<InfoPopoverProps, 'description' | 'inline'> & {
@@ -32,6 +38,13 @@ export default function InfoPopoverTrigger({
   const theme = useTheme()
   const iconSize = theme.fontSize('md')
   const visualSize = iconSize + 10
+  const resolvedAlign = align ?? (centered ? 'center' : 'start')
+  const alignItems =
+    resolvedAlign === 'center'
+      ? 'center'
+      : resolvedAlign === 'end'
+        ? 'flex-end'
+        : 'flex-start'
   return (
     <Pressable
       {...webFocus('proxy')}
@@ -42,8 +55,9 @@ export default function InfoPopoverTrigger({
       style={({ pressed }) => ({
         width: 44,
         height: 44,
-        alignItems: centered ? 'center' : 'flex-start',
-        paddingLeft: centered ? 0 : 1,
+        alignItems,
+        paddingLeft: resolvedAlign === 'start' ? 1 : 0,
+        paddingRight: resolvedAlign === 'end' ? 1 : 0,
         justifyContent: 'center',
         opacity: pressed ? 0.6 : 1,
       })}
@@ -56,6 +70,7 @@ export default function InfoPopoverTrigger({
           borderRadius: visualSize / 2,
           alignItems: 'center',
           justifyContent: 'center',
+          opacity: iconOpacity,
         }}
       >
         <LucideIcon

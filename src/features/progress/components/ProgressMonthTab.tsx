@@ -163,7 +163,6 @@ const ProgressMonthTab = ({
           month={month}
           year={year}
           monthsReports={thisMonthsReports}
-          showReportButton
           hideTitle
           allowGoalEditing
         />

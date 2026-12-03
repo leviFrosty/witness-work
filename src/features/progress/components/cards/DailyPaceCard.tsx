@@ -45,20 +45,25 @@ export default function DailyPaceCard({
         <StatCard
           {...common}
           value={needed(pace.perDayMinutes)}
-          suffix={i18n.t('perDay')}
+          suffix={i18n.t('progressCards.perDayShort')}
           caption={
-            pace.daysLeft === 0
-              ? i18n.t('progressCards.dailyPace.lastDay', { goal })
-              : i18n.t('progressCards.dailyPace.current', {
-                  count: pace.daysLeft,
-                  goal,
+            pace.perWeekMinutes !== null
+              ? i18n.t('progressCards.dailyPace.perWeekShort', {
+                  value: needed(pace.perWeekMinutes),
                 })
+              : pace.daysLeft === 0
+                ? i18n.t('progressCards.dailyPace.lastDay')
+                : i18n.t('progressCards.dailyPace.current', {
+                    count: pace.daysLeft,
+                  })
           }
           detail={
             pace.perWeekMinutes !== null
-              ? i18n.t('progressCards.dailyPace.perWeek', {
-                  value: needed(pace.perWeekMinutes),
-                })
+              ? pace.daysLeft === 0
+                ? i18n.t('progressCards.dailyPace.lastDay')
+                : i18n.t('progressCards.dailyPace.current', {
+                    count: pace.daysLeft,
+                  })
               : undefined
           }
         />
@@ -67,7 +72,8 @@ export default function DailyPaceCard({
       return (
         <StatCard
           {...common}
-          value={i18n.t('goalReached')}
+          value={formatMinutes(0, timeDisplayFormat).formatted}
+          suffix={i18n.t('progressCards.perDayShort')}
           tone='accent'
           caption={
             pace.overMinutes > 0
@@ -75,7 +81,7 @@ export default function DailyPaceCard({
                   value: formatMinutes(pace.overMinutes, timeDisplayFormat)
                     .formatted,
                 })
-              : i18n.t('progressCards.dailyPace.nothingLeft')
+              : i18n.t('goalReached')
           }
         />
       )
@@ -84,7 +90,7 @@ export default function DailyPaceCard({
         <StatCard
           {...common}
           value={needed(pace.perDayMinutes)}
-          suffix={i18n.t('perDay')}
+          suffix={i18n.t('progressCards.perDayShort')}
           tone='muted'
           caption={i18n.t('progressCards.dailyPace.future', {
             goal,

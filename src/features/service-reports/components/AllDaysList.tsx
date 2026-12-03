@@ -146,18 +146,7 @@ const DayRowItem = ({
         >
           {row.dayOfWeekLabel}
         </Text>
-        {row.planDotColor ? (
-          <Circle color={row.planDotColor} size={6} />
-        ) : (
-          <Circle
-            color='transparent'
-            size={6}
-            style={{
-              borderWidth: 1,
-              borderColor: theme.colors.textAlt,
-            }}
-          />
-        )}
+        {row.planDotColor ? <Circle color={row.planDotColor} size={6} /> : null}
         <Text
           style={{
             fontFamily: theme.fonts.semiBold,
@@ -218,7 +207,7 @@ const DayRowItem = ({
               }
             : cardStyle),
           paddingVertical: plain ? 10 : 12,
-          paddingHorizontal: plain ? 16 : 15,
+          paddingHorizontal: plain ? 20 : 15,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 10,
@@ -453,7 +442,7 @@ const AllDaysList = ({
     <View
       style={{
         marginHorizontal: compact ? 0 : inset,
-        paddingHorizontal: compact ? 16 : 15,
+        paddingHorizontal: compact ? 20 : 15,
         paddingTop: compact ? 16 : 0,
         paddingBottom: compact ? 8 : 2,
         flexDirection: 'row',

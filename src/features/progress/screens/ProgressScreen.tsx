@@ -4,8 +4,8 @@ import {
   Plus as PlusIcon,
 } from 'lucide-react-native'
 import {
-  ArrowBackwardIcon,
-  ArrowForwardIcon,
+  ChevronBackwardIcon,
+  ChevronForwardIcon,
 } from '@/components/ui/DirectionalIcon'
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { LayoutChangeEvent, View, StyleSheet } from 'react-native'
@@ -28,7 +28,7 @@ import { RootStackNavigation } from '@/types/rootStack'
 import MilestoneAdjustSheet from '@/features/progress/components/MilestoneAdjustSheet'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
-import IconButton from '@/components/ui/IconButton'
+import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import XView from '@/components/ui/layout/XView'
 import { HomeTabStackParamList } from '@/types/homeStack'
@@ -40,6 +40,7 @@ import ProgressMonthTab, {
 import ProgressYearTab from '@/features/progress/components/ProgressYearTab'
 import ProgressAllTimeTab from '@/features/progress/components/ProgressAllTimeTab'
 import OnboardingBackfillBanner from '@/features/service-reports/components/OnboardingBackfillBanner'
+import useReportSentState from '@/features/service-reports/hooks/useReportSentState'
 import useRolloverPrompt from '@/features/service-reports/hooks/useRolloverPrompt'
 import useProgressCardEditing from '@/features/progress/hooks/useProgressCardEditing'
 import type { ProgressCardDestination } from '@/features/progress/components/cards/progressCardRegistry'
@@ -63,6 +64,7 @@ const ProgressScreen = ({ route, navigation }: Props) => {
 
   const [month, setMonth] = useState(route.params?.month ?? currentMonth)
   const [year, setYear] = useState(route.params?.year ?? currentYear)
+  const { label: reportSentLabel } = useReportSentState(month, year)
 
   const [activeTab, setActiveTab] = useState<ProgressTab>(
     route.params?.tab ?? 'month'
@@ -186,8 +188,13 @@ const ProgressScreen = ({ route, navigation }: Props) => {
               </>
             ) : (
               <HeaderPillButton
-                icon={FileTextIcon}
-                label={i18n.t('viewReport')}
+                icon={reportSentLabel !== null ? CheckIcon : FileTextIcon}
+                iconColor={
+                  reportSentLabel !== null ? theme.colors.accent : undefined
+                }
+                variant='neutral'
+                label={i18n.t('reportShort')}
+                accessibilityLabel={i18n.t('viewReport')}
                 onPress={() => {
                   rootNavigation.navigate('ServiceReportView', {
                     month,
@@ -229,17 +236,26 @@ const ProgressScreen = ({ route, navigation }: Props) => {
               <Button
                 onPress={() => handleMonthNav('back')}
                 accessibilityLabel={i18n.t('previousMonth')}
-                style={navButtonStyle(theme)}
+                style={navButtonStyle('start')}
               >
                 <View
                   style={{
                     flexDirection: 'row',
-                    gap: 5,
+                    gap: 4,
                     alignItems: 'center',
                   }}
                 >
-                  <IconButton icon={ArrowBackwardIcon} size={15} />
-                  <Text style={{ color: theme.colors.textAlt }}>
+                  <LucideIcon
+                    icon={ChevronBackwardIcon}
+                    size={15}
+                    color={theme.colors.textAlt}
+                  />
+                  <Text
+                    style={{
+                      color: theme.colors.textAlt,
+                      fontFamily: theme.fonts.medium,
+                    }}
+                  >
                     {moment(selectedMonth).subtract(1, 'month').format('MMM')}
                   </Text>
                 </View>
@@ -257,19 +273,28 @@ const ProgressScreen = ({ route, navigation }: Props) => {
               <Button
                 onPress={() => handleMonthNav('forward')}
                 accessibilityLabel={i18n.t('nextMonth')}
-                style={navButtonStyle(theme)}
+                style={navButtonStyle('end')}
               >
                 <View
                   style={{
                     flexDirection: 'row',
-                    gap: 5,
+                    gap: 4,
                     alignItems: 'center',
                   }}
                 >
-                  <Text style={{ color: theme.colors.textAlt }}>
+                  <Text
+                    style={{
+                      color: theme.colors.textAlt,
+                      fontFamily: theme.fonts.medium,
+                    }}
+                  >
                     {moment(selectedMonth).add(1, 'month').format('MMM')}
                   </Text>
-                  <IconButton icon={ArrowForwardIcon} size={15} />
+                  <LucideIcon
+                    icon={ChevronForwardIcon}
+                    size={15}
+                    color={theme.colors.textAlt}
+                  />
                 </View>
               </Button>
             }
@@ -354,12 +379,12 @@ const ProgressScreen = ({ route, navigation }: Props) => {
   )
 }
 
-const navButtonStyle = (theme: ReturnType<typeof useTheme>) => ({
-  borderColor: theme.colors.border,
-  borderWidth: 1,
-  borderRadius: theme.numbers.borderRadiusLg,
-  paddingHorizontal: 15,
-  paddingVertical: 5,
+const navButtonStyle = (edge: 'start' | 'end') => ({
+  minHeight: 44,
+  justifyContent: 'center' as const,
+  paddingHorizontal: 8,
+  marginVertical: -6,
+  ...(edge === 'start' ? { marginStart: -8 } : { marginEnd: -8 }),
 })
 
 const NAV_GAP = 5

@@ -20,6 +20,7 @@ type Props = {
 
   goalHours: number | null
   isGoalOverridden: boolean
+  hideGoalWhenDefault?: boolean
   onEditStatus: () => void
   onEditGoal: () => void
 }
@@ -29,6 +30,7 @@ const MonthStatusGoalButton = ({
   isStatusDifferent,
   goalHours,
   isGoalOverridden,
+  hideGoalWhenDefault = false,
   onEditStatus,
   onEditGoal,
 }: Props) => {
@@ -40,8 +42,9 @@ const MonthStatusGoalButton = ({
 
   if (!statusLabel && !hasGoal) return null
 
+  const showGoalInLabel = hasGoal && (!hideGoalWhenDefault || isGoalOverridden)
   const label =
-    statusLabel && hasGoal
+    statusLabel && showGoalInLabel
       ? i18n.t('monthStatus.withGoal', {
           status: statusLabel,
           goal: goalDisplay.formatted,

@@ -1,6 +1,5 @@
 import { ChartLine as ChartLineIcon } from 'lucide-react-native'
 import LucideIcon from '@/components/ui/LucideIcon'
-import { Fragment } from 'react'
 import { View } from 'react-native'
 
 import Text from '@/components/ui/MyText'
@@ -9,13 +8,9 @@ import StripedFill from '@/components/ui/StripedFill'
 import GoalBar from '@/components/GoalBar'
 import useTheme from '@/contexts/theme'
 
-import i18n, { TranslationKey } from '@/lib/locales'
+import i18n from '@/lib/locales'
 import { type ProjectedTotalScope } from '@/lib/projectedTotal'
-import {
-  getPeriodTense,
-  getStatusCopy,
-  segmentBoldMarkup,
-} from '@/lib/projectedTotalCopy'
+import { getPeriodTense } from '@/lib/projectedTotalCopy'
 import usePublisher from '@/hooks/usePublisher'
 import useProjectedTotal from '@/hooks/useProjectedTotal'
 import { formatMinutes } from '@/lib/minutes'
@@ -50,31 +45,52 @@ const ProjectedTotalCard = ({ scope, showAssistant = false }: Props) => {
   if (goalHours <= 0) return null
 
   const tense = getPeriodTense(scope, today)
-  const periodLabel =
-    scope.kind === 'month'
-      ? i18n.t('projectedTotal.period.thisMonth')
-      : i18n.t('projectedTotal.period.thisServiceYear')
 
   const loggedDisplay = formatHours(result.loggedMinutes)
   const plannedDisplay = formatHours(result.plannedMinutes)
   const projectedDisplay = formatHours(result.projectedMinutes)
-  const status = getStatusCopy(result, tense, periodLabel, formatHours)
-  const segments = status
-    ? segmentBoldMarkup(i18n.t(status.key as TranslationKey, status.params))
-    : []
+
+  const delta = (() => {
+    if (result.state === 'empty') {
+      return {
+        text: i18n.t('projectedTotal.deltaEmpty'),
+        positive: false,
+      }
+    }
+    if (result.overMinutes > 0) {
+      return {
+        text: i18n.t('projectedTotal.deltaOver', {
+          value: formatHours(result.overMinutes),
+        }),
+        positive: true,
+      }
+    }
+    if (result.gapMinutes > 0) {
+      return {
+        text: i18n.t('projectedTotal.deltaShort', {
+          value: formatHours(result.gapMinutes),
+        }),
+        positive: false,
+      }
+    }
+    return {
+      text: i18n.t('projectedTotal.deltaOnGoal'),
+      positive: true,
+    }
+  })()
 
   return (
-    <Card>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <Card style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <LucideIcon
           icon={ChartLineIcon}
-          size={14}
-          style={{ color: theme.colors.textAlt }}
+          size={13}
+          color={theme.colors.textAlt}
         />
         <Text
           style={{
             fontFamily: theme.fonts.semiBold,
-            fontSize: theme.fontSize('sm'),
+            fontSize: theme.fontSize('xs'),
             color: theme.colors.textAlt,
             textTransform: 'uppercase',
             letterSpacing: tracking(0.5),
@@ -88,12 +104,16 @@ const ProjectedTotalCard = ({ scope, showAssistant = false }: Props) => {
         </Text>
       </View>
 
-      <View>
+      <View style={{ gap: 2 }}>
         <Text
           style={{
             fontFamily: theme.fonts.bold,
-            fontSize: theme.fontSize('4xl'),
+            fontSize: theme.fontSize('3xl'),
             letterSpacing: tracking(-0.5),
+            color:
+              result.state === 'empty'
+                ? theme.colors.textAlt
+                : theme.colors.text,
           }}
         >
           {projectedDisplay}
@@ -101,19 +121,20 @@ const ProjectedTotalCard = ({ scope, showAssistant = false }: Props) => {
         <Text
           style={{
             fontSize: theme.fontSize('sm'),
-            color: theme.colors.textAlt,
+            fontFamily: delta.positive ? theme.fonts.semiBold : undefined,
+            color: delta.positive ? theme.colors.accent : theme.colors.textAlt,
           }}
         >
-          {i18n.t('projectedTotal.heroSuffix')}
+          {delta.text}
         </Text>
       </View>
 
-      {}
       <GoalBar
         loggedMinutes={result.loggedMinutes}
         plannedMinutes={result.plannedMinutes}
         goalMinutes={result.goalMinutes}
         size='md'
+        showTotalLabel={false}
       />
 
       <View
@@ -121,7 +142,7 @@ const ProjectedTotalCard = ({ scope, showAssistant = false }: Props) => {
           flexDirection: 'row',
           flexWrap: 'wrap',
           alignItems: 'center',
-          gap: 8,
+          gap: 12,
         }}
       >
         <LegendItem
@@ -138,33 +159,6 @@ const ProjectedTotalCard = ({ scope, showAssistant = false }: Props) => {
           striped
         />
       </View>
-
-      {result.state !== 'empty' && status && (
-        <Text
-          style={{
-            fontSize: theme.fontSize('sm'),
-            color: theme.colors.text,
-            lineHeight: theme.fontSize('sm') * 1.4,
-          }}
-        >
-          {segments.map((s, i) => (
-            <Fragment key={i}>
-              <Text
-                style={
-                  s.bold
-                    ? {
-                        fontFamily: theme.fonts.bold,
-                        fontSize: theme.fontSize('sm'),
-                      }
-                    : { fontSize: theme.fontSize('sm') }
-                }
-              >
-                {s.text}
-              </Text>
-            </Fragment>
-          ))}
-        </Text>
-      )}
 
       {showAssistant && scope.kind === 'month' && tense !== 'past' && (
         <AssistantSection
@@ -190,11 +184,11 @@ const LegendItem = ({
 }) => {
   const theme = useTheme()
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
       <View
         style={{
-          width: 10,
-          height: 10,
+          width: 8,
+          height: 8,
           borderRadius: 3,
           overflow: 'hidden',
           backgroundColor: striped ? theme.colors.border : color,

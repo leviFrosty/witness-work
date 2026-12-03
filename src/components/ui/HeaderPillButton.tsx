@@ -21,6 +21,10 @@ type Props = {
   disabled?: boolean
 
   compact?: boolean | 'auto'
+
+  variant?: 'accent' | 'neutral'
+
+  iconColor?: string
 }
 
 const SPINNER_SIZE = 20
@@ -36,8 +40,14 @@ export default function HeaderPillButton({
   loading,
   disabled,
   compact = false,
+  variant = 'accent',
+  iconColor,
 }: Props) {
   const theme = useTheme()
+  const neutral = variant === 'neutral'
+  const textColor = neutral ? theme.colors.text : theme.colors.accent
+  const resolvedIconColor =
+    iconColor ?? (neutral ? theme.colors.textAlt : theme.colors.accent)
   const iconSize = theme.fontSize('md')
   const titleFit = useRootHeaderTitleFit()
   const room = titleFit?.room
@@ -64,8 +74,10 @@ export default function HeaderPillButton({
       : { paddingHorizontal: 12 }),
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: theme.colors.accent,
-    backgroundColor: theme.colors.accentTranslucent,
+    borderColor: neutral ? theme.colors.border : theme.colors.accent,
+    backgroundColor: neutral
+      ? theme.colors.card
+      : theme.colors.accentTranslucent,
 
     ...(disabled ? { opacity: 0.5 } : null),
   })
@@ -74,7 +86,7 @@ export default function HeaderPillButton({
     <Text
       numberOfLines={1}
       style={{
-        color: theme.colors.accent,
+        color: textColor,
         fontFamily: theme.fonts.semiBold,
         fontSize: theme.fontSize('sm'),
       }}
@@ -95,12 +107,12 @@ export default function HeaderPillButton({
         >
           <ActivityIndicator
             size='small'
-            color={theme.colors.accent}
+            color={resolvedIconColor}
             style={{ transform: [{ scale: iconSize / SPINNER_SIZE }] }}
           />
         </View>
       ) : (
-        <LucideIcon icon={icon} size={iconSize} color={theme.colors.accent} />
+        <LucideIcon icon={icon} size={iconSize} color={resolvedIconColor} />
       )}
       {iconOnly ? null : labelText}
       {badge && (

@@ -97,7 +97,7 @@ const GoalProgressStats = ({
     : heroSource.formatted
 
   const heroSuffix = showsGoalInHero
-    ? i18n.t('goalHoursSuffix', { count: goalHours })
+    ? i18n.t('progressCards.goalSlash', { goal: goalDisplay.formatted })
     : isDecimal
       ? i18n.t('hoursUnitLabel', { count: heroSource.decimalHours })
       : ''

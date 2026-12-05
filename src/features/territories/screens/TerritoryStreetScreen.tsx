@@ -31,6 +31,7 @@ import ContentColumn from '@/components/ui/layout/ContentColumn'
 import Header from '@/components/ui/layout/Header'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
+import useKeyboardControllerEnabled from '@/hooks/useKeyboardControllerEnabled'
 import { analytics } from '@/lib/analytics'
 import confirmDestructive from '@/lib/confirmDestructive'
 import { formatDate } from '@/lib/dates'
@@ -128,6 +129,7 @@ function StreetScreen({ route, navigation }: Props) {
   )
   const [dockHeight, setDockHeight] = useState(0)
   const [description, setDescription] = useState<string | null>(null)
+  useKeyboardControllerEnabled()
   const keyboardHeight = useKeyboardState((state) =>
     state.isVisible ? state.height : 0
   )

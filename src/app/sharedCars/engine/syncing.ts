@@ -291,6 +291,8 @@ export function createCarSync(ctx: EngineContext, parts: EngineParts): CarSync {
     rereadAll: boolean
   ): SharedCar {
     parts.keys.openOwnWrap(car.spaceId, page.epoch, page.wrap, member)
+    const rotated = car.myMemberId !== '' && car.myMemberId !== member.memberId
+    const oldOwnId = rotated ? memberRecordId(car.myMemberId) : null
     const next: SharedCar = {
       ...car,
       myMemberId: member.memberId,
@@ -304,6 +306,14 @@ export function createCarSync(ctx: EngineContext, parts: EngineParts): CarSync {
         car.hadOthers ||
         page.members.some((m) => m.memberId !== member.memberId),
       seq: page.cursor,
+      ...(rotated && {
+        ownRecordChecked: false,
+        sealedOwnRecord: undefined,
+        memberRecords: car.memberRecords.filter(
+          (m) => m.memberId !== car.myMemberId
+        ),
+        pendingPuts: car.pendingPuts.filter((id) => id !== oldOwnId),
+      }),
     }
     return withDerivedPeople(openRecords(next, page.records, rereadAll, member))
   }
@@ -818,7 +828,8 @@ export function createCarSync(ctx: EngineContext, parts: EngineParts): CarSync {
 
   async function runSteps(
     spaceId: string,
-    member: SpaceMemberKeys
+    member: SpaceMemberKeys,
+    options: { strictRekey?: boolean } = {}
   ): Promise<CarSyncOutcome> {
     try {
       await pull(spaceId, member)
@@ -839,7 +850,9 @@ export function createCarSync(ctx: EngineContext, parts: EngineParts): CarSync {
         await parts.endings.endAndTell(spaceId, 'last_member', 'delete')
         return 'ended'
       }
-      await parts.keys.rekeyIfNeeded(spaceId, member)
+      await parts.keys.rekeyIfNeeded(spaceId, member, {
+        strict: options.strictRekey,
+      })
       tidyCar(spaceId, member, profile)
       await parts.invites.reissueInvites(spaceId, member)
       if (!ctx.cars()[spaceId]) return 'missing'

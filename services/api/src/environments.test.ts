@@ -167,8 +167,7 @@ describe('wrangler.toml environments', () => {
 
   it('gives each environment its own web app, passkey RP ID and frames', () => {
     expect(perEnv((env) => list(vars(env, 'WEB_APP_ORIGINS')))).toEqual({
-      // beta.app stays for Beta web builds from before the Beta API.
-      production: ['https://app.witnesswork.app', 'https://beta.app.witnesswork.app'],
+      production: ['https://app.witnesswork.app'],
       beta: ['https://beta.app.witnesswork.app'],
       dev: [8081, 8082, 19006, 4173, 5173].map((port) => `http://localhost:${port}`),
     })
@@ -203,6 +202,26 @@ describe('wrangler.toml environments', () => {
       beta: 'https://maps-beta.witnesswork.app',
       dev: 'https://maps-beta.witnesswork.app',
     })
+  })
+
+  it('shares no web origins between production and Beta', () => {
+    const passkeyWebOrigins = (env: Env) => {
+      const map = JSON.parse(vars(env, 'PASSKEY_ORIGINS') ?? '{}') as Record<string, string[]>
+      return Object.values(map)
+        .flat()
+        .filter((origin) => !origin.startsWith('android:'))
+    }
+    const prodCors = list(vars('production', 'WEB_APP_ORIGINS'))
+    const betaCors = list(vars('beta', 'WEB_APP_ORIGINS'))
+    const prodPasskeyWeb = passkeyWebOrigins('production')
+    const betaPasskeyWeb = passkeyWebOrigins('beta')
+
+    expect(prodCors.filter((origin) => betaCors.includes(origin))).toEqual([])
+    expect(prodPasskeyWeb.filter((origin) => betaPasskeyWeb.includes(origin))).toEqual([])
+    expect(prodCors).not.toContain('https://beta.app.witnesswork.app')
+    expect(prodPasskeyWeb).toEqual(['https://app.witnesswork.app'])
+    expect(betaCors).not.toContain('https://app.witnesswork.app')
+    expect(betaPasskeyWeb).toEqual(['https://beta.app.witnesswork.app'])
   })
 
   it('shares no storage between environments', () => {

@@ -37,8 +37,11 @@ type StreetParts = {
   scopeId: string
   street: ReturnType<typeof readStreet>
   worked: ReturnType<typeof readWorked>
-  doors: { recordId: string; id: string; door: TerritoryDoor }[]
-  doNotCalls: TerritoryDoNotCall[]
+  doors: Map<
+    string,
+    { recordId: string; id: string; door: TerritoryDoor; protected: boolean }
+  >
+  doNotCalls: Map<string, { entry: TerritoryDoNotCall; protected: boolean }>
 }
 
 export function foldDoors(
@@ -80,7 +83,13 @@ export function projectGuestView(
   const parts = new Map<string, StreetParts>(
     scopes.map((scopeId) => [
       scopeId,
-      { scopeId, street: null, worked: null, doors: [], doNotCalls: [] },
+      {
+        scopeId,
+        street: null,
+        worked: null,
+        doors: new Map(),
+        doNotCalls: new Map(),
+      },
     ])
   )
   const raw = new Map<string, RecordData>()
@@ -99,37 +108,49 @@ export function projectGuestView(
       part.worked = readWorked(record.data)
       if (part.worked?.by && part.worked.byName)
         byNames.set(part.worked.by, part.worked.byName)
-    } else if (parsed.class === 'inScope') {
+    } else if (
+      parsed.class === 'inScope' ||
+      parsed.class === 'streetDoNotCall'
+    ) {
+      const isProtected = parsed.class === 'streetDoNotCall'
       if (record.kind === 'door') {
         const door = readDoor(record.data)
         if (!door) continue
         if (door.by && door.byName) byNames.set(door.by, door.byName)
-        part.doors.push({
-          recordId: record.recordId,
-          id: parsed.id,
-          door: {
+        if (isProtected || !part.doors.get(parsed.id)?.protected)
+          part.doors.set(parsed.id, {
+            recordId: record.recordId,
             id: parsed.id,
-            label: door.label,
-            outcome: door.outcome,
-            at: door.at,
-            tries: door.tries,
-            coordinate: door.coordinate,
-            coordinateSource: door.coordinateSource,
-            description: door.description,
-            by: door.by,
-          },
-        })
+            door: {
+              id: parsed.id,
+              label: door.label,
+              outcome: door.outcome,
+              at: door.at,
+              tries: door.tries,
+              coordinate: door.coordinate,
+              coordinateSource: door.coordinateSource,
+              description: door.description,
+              by: door.by,
+            },
+            protected: isProtected,
+          })
       } else if (record.kind === 'doNotCall') {
         const entry = readDoNotCall(record.data)
-        if (entry)
-          part.doNotCalls.push({
-            id: parsed.id,
-            address: entry.address,
-            at: entry.at,
-            coordinate: entry.coordinate,
-            label: entry.label,
+        if (
+          entry &&
+          (isProtected || !part.doNotCalls.get(parsed.id)?.protected)
+        )
+          part.doNotCalls.set(parsed.id, {
+            entry: {
+              id: parsed.id,
+              address: entry.address,
+              at: entry.at,
+              coordinate: entry.coordinate,
+              label: entry.label,
+            },
+            protected: isProtected,
           })
-      } else if (record.kind === 'guest') {
+      } else if (!isProtected && record.kind === 'guest') {
         const guest = readGuest(record.data)
         if (guest)
           people.set(parsed.id, {
@@ -152,9 +173,10 @@ export function projectGuestView(
     const streetId = streetIdForScope(part.scopeId)
     if (!part.street || !streetId) continue
     const numbered = part.street.numbering !== 'none'
+    const allDoors = [...part.doors.values()]
     const live = keys.houseRecords
-      ? part.doors
-      : part.doors.filter(({ door }) => door.outcome === 'doNotCall')
+      ? allDoors
+      : allDoors.filter(({ door }) => door.outcome === 'doNotCall')
     const fold = foldDoors(numbered, live)
     fold.folded.forEach((others, id) => folded.set(id, others))
     const base: TerritoryStreet = {
@@ -178,7 +200,7 @@ export function projectGuestView(
       order: part.street.order,
       street: { ...base, next: taken ? nextUnrecorded(base, start) : start },
     })
-    for (const entry of part.doNotCalls)
+    for (const { entry } of part.doNotCalls.values())
       doNotCalls.push({ ...entry, streetId, label: entry.label })
   }
   const ordered = streets

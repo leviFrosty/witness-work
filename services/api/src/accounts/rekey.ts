@@ -8,6 +8,7 @@ import {
   verifyEd25519,
 } from '../buddies/envelope'
 import { buddiesErrorResponse } from '../buddies/errorResponse'
+import { closeBuddySocketsForKeyChange } from '../buddies/inboxSockets'
 import { ACCOUNT_LIMITS, rekeyNewKeyMessage } from './contracts'
 import { authenticateAccount, parseJsonOrNull } from './auth'
 import { guarded, refuseAtEdge, verifyEnvelope } from './signed'
@@ -385,6 +386,7 @@ const handleRekey = guarded('account/rekey', async (c) => {
       captureFailure(error, 'account/rekey sockets')
     }
   }
+  await closeBuddySocketsForKeyChange(c.env, accountId, newEpoch)
 
   const access = await signAccessToken(keys, {
     accountId,

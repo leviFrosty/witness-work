@@ -5,6 +5,7 @@ export const KeyChangeStage = [
   'stored',
   'resealed',
   'buddies-reset',
+  'spaces-migrated',
 ] as const
 export type KeyChangeStage = (typeof KeyChangeStage)[number]
 
@@ -32,7 +33,7 @@ export const reached = (record: KeyChangeRecord, stage: KeyChangeStage) =>
 export const isUnfinished = (record: KeyChangeRecord | null) =>
   record !== null &&
   reached(record, 'stored') &&
-  !reached(record, 'buddies-reset')
+  !reached(record, 'spaces-migrated')
 
 export const isCommitted = (record: KeyChangeRecord) =>
   reached(record, 'committed')

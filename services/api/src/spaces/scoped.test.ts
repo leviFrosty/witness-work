@@ -226,8 +226,9 @@ describe('record ids', () => {
     const id = uuid()
     expect(classifyScopedRecord('h')).toEqual({ kind: 'header' })
     expect(classifyScopedRecord(`s.${S}`)).toEqual({ kind: 'street', scope: S })
-    expect(classifyScopedRecord(`s.${S}.w`)).toEqual({ kind: 'inScope', scope: S })
+    expect(classifyScopedRecord(`s.${S}.w`)).toEqual({ kind: 'worked', scope: S })
     expect(classifyScopedRecord(`s.${S}.${id}`)).toEqual({ kind: 'inScope', scope: S })
+    expect(classifyScopedRecord(`s.${S}.d.${id}`)).toEqual({ kind: 'streetDoNotCall', scope: S })
     expect(classifyScopedRecord(`d.${id}`)).toEqual({ kind: 'territory' })
     expect(classifyScopedRecord(`m.${S}`)).toEqual({ kind: 'member', id: S })
     expect(classifyScopedRecord(`i.${S}`)).toEqual({ kind: 'invite', id: S })
@@ -238,6 +239,10 @@ describe('record ids', () => {
       'x',
       'hh',
       `s.${S}.x`,
+      `s.${S}.d`,
+      `s.${S}.d.`,
+      `s.${S}.d.${S}`,
+      `s.${S}.d.${id.toUpperCase()}`,
       `s.${S.slice(1)}`,
       `s.${S}.${id.toUpperCase()}`,
       `d.${S}`,

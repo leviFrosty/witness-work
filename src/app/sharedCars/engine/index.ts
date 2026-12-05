@@ -1,6 +1,7 @@
-import { emptySharedCar } from '@/lib/mileage/sharedCar'
+import { emptySharedCar, withDerivedPeople } from '@/lib/mileage/sharedCar'
 import { isSpaceError } from '@/lib/sharedSpaces/client'
-import { SPACE_ID_PATTERN } from '@/lib/sharedSpaces/crypto'
+import { deriveSpaceMember, SPACE_ID_PATTERN } from '@/lib/sharedSpaces/crypto'
+import { memberRecordId } from '@/lib/sharedSpaces/records'
 import { createEngineContext } from '@/app/sharedCars/engine/context'
 import { createEndings } from '@/app/sharedCars/engine/endings'
 import { createInvitations } from '@/app/sharedCars/engine/invites'
@@ -128,6 +129,117 @@ export function createSharedCarsEngine(given: SharedCarsEngineDeps) {
     },
 
     dropCarFromRoster: endings.dropCarFromRoster,
+
+    async migrateAccountKey(
+      oldKey: Uint8Array,
+      newKey: Uint8Array
+    ): Promise<void> {
+      for (const spaceId of Object.keys(ctx.cars())) {
+        await ctx.serial(spaceId, async () => {
+          if (!ctx.cars()[spaceId]) return
+          const oldMember = deriveSpaceMember(oldKey, spaceId)
+          const newMember = deriveSpaceMember(newKey, spaceId)
+
+          let alreadyRotated = false
+          try {
+            await carSync.pull(spaceId, oldMember)
+          } catch (error) {
+            if (!isSpaceError(error, 'gone')) throw error
+            try {
+              await carSync.pull(spaceId, newMember)
+              alreadyRotated = true
+            } catch (verifyError) {
+              if (isSpaceError(verifyError, 'gone')) {
+                endings.endLocally(spaceId, 'gone')
+                return
+              }
+              throw verifyError
+            }
+          }
+
+          if (!alreadyRotated) {
+            const pulled = ctx.cars()[spaceId]
+            if (!pulled) return
+            const spaceKey =
+              parts.keys.sealingKey(pulled) ??
+              ctx.keyring.key(spaceId, pulled.epoch)
+            if (!spaceKey) return
+            const newWrap = ctx.wrapTo(spaceKey, newMember.dhPub, {
+              spaceId,
+              epoch: pulled.epoch,
+              memberId: newMember.memberId,
+            })
+            let rotated: { seq: number; epoch: number } | null = null
+            try {
+              rotated = await ctx.client.rotateMember(
+                ctx.auth(oldMember),
+                {
+                  newMemberId: newMember.memberId,
+                  newDhPub: newMember.dhPub,
+                  newTokenHash: newMember.tokenHash,
+                  newWrap,
+                },
+                ctx.call()
+              )
+            } catch (error) {
+              if (!isSpaceError(error, 'gone')) throw error
+              try {
+                await carSync.pull(spaceId, newMember)
+              } catch (verifyError) {
+                if (isSpaceError(verifyError, 'gone')) {
+                  endings.endLocally(spaceId, 'gone')
+                  return
+                }
+                throw verifyError
+              }
+            }
+            ctx.forgetMember(spaceId)
+            parts.keys.forget(spaceId)
+            if (rotated) {
+              const oldOwnId = memberRecordId(oldMember.memberId)
+              ctx.update(spaceId, (car) =>
+                withDerivedPeople({
+                  ...car,
+                  myMemberId: newMember.memberId,
+                  ownerId:
+                    car.ownerId === oldMember.memberId
+                      ? newMember.memberId
+                      : car.ownerId,
+                  spaceMembers: car.spaceMembers.map((m) =>
+                    m.memberId === oldMember.memberId
+                      ? {
+                          ...m,
+                          memberId: newMember.memberId,
+                          dhPub: newMember.dhPub,
+                        }
+                      : m
+                  ),
+                  memberRecords: car.memberRecords.filter(
+                    (m) => m.memberId !== oldMember.memberId
+                  ),
+                  spaceInvites: [],
+                  rekeyNeeded: true,
+                  ownRecordChecked: false,
+                  sealedOwnRecord: undefined,
+                  pendingPuts: car.pendingPuts.filter((id) => id !== oldOwnId),
+                  seq: Math.max(car.seq, rotated.seq),
+                })
+              )
+            }
+          } else {
+            ctx.forgetMember(spaceId)
+          }
+
+          if (!ctx.cars()[spaceId]) return
+          await carSync.runSteps(spaceId, newMember, { strictRekey: true })
+        })
+      }
+    },
+
+    onAccountKeySwitched() {
+      ctx.forgetMembers()
+      parts.keys.forgetAll()
+    },
 
     async openLive(spaceId: string) {
       return ctx.client.openLive(ctx.auth(await ctx.memberFor(spaceId)))

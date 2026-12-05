@@ -15,6 +15,7 @@ import TextInput from '@/components/ui/TextInput'
 import useTheme from '@/contexts/theme'
 import { formatDate, formatDateTime, formatTime } from '@/lib/dates'
 import i18n from '@/lib/locales'
+import { mayPerformScopedAction } from '@/lib/sharedSpaces/permissions'
 import { toast } from '@/stores/toasts'
 import GuestHeader from '@/features/territories/components/sharing/GuestHeader'
 import GuestShareSheet from '@/features/territories/components/sharing/GuestShareSheet'
@@ -436,8 +437,13 @@ export default function GuestPageBody({
     <>
       <TerritoryDoNotCallSection
         entries={territoryDoNotCalls(territory, formatDoorAddress)}
-        readOnly={!live}
-        editable={false}
+        readOnly={
+          !live || !mayPerformScopedAction('guest', 'streetDoNotCall', 'create')
+        }
+        editable={
+          mayPerformScopedAction('guest', 'streetDoNotCall', 'update') ||
+          mayPerformScopedAction('guest', 'streetDoNotCall', 'delete')
+        }
         streets={streets}
         elsewhere={false}
         onAdd={(added) =>

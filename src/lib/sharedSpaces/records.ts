@@ -14,6 +14,12 @@ import {
   isScopeId,
   UUID_PATTERN,
 } from '@/lib/sharedSpaces/scopes'
+import {
+  mayPerformScopedAction,
+  type ScopedAction,
+  type ScopedMemberRole,
+  type ScopedResource,
+} from '@/lib/sharedSpaces/permissions'
 
 const recordKeys = new WeakMap<Uint8Array, Uint8Array>()
 
@@ -266,7 +272,7 @@ export function readKeysData(data: Record<string, unknown>): Uint8Array | null {
 }
 
 export const SCOPED_RECORD_ID_PATTERN =
-  /^(h|s\.[A-Za-z0-9_-]{22}(\.(w|[0-9a-f-]{36}))?|d\.[0-9a-f-]{36}|[mig]\.[A-Za-z0-9_-]{22}|k\.[1-9][0-9]{0,8})$/
+  /^(h|s\.[A-Za-z0-9_-]{22}(\.(w|d\.[0-9a-f-]{36}|[0-9a-f-]{36}))?|d\.[0-9a-f-]{36}|[mig]\.[A-Za-z0-9_-]{22}|k\.[1-9][0-9]{0,8})$/
 
 export const GUEST_BLOB_MAX_BYTES = 4 * 1024
 
@@ -277,6 +283,7 @@ export type ScopedRecordClass =
   | { class: 'street'; scopeId: string }
   | { class: 'worked'; scopeId: string }
   | { class: 'inScope'; scopeId: string; id: string }
+  | { class: 'streetDoNotCall'; scopeId: string; id: string }
   | { class: 'territoryWide'; id: string }
   | { class: 'member'; memberId: string }
   | { class: 'invite'; inviteId: string }
@@ -303,6 +310,9 @@ export const workedRecordId = (scopeId: string) => `s.${checkScope(scopeId)}.w`
 export const inScopeRecordId = (scopeId: string, id: string) =>
   `s.${checkScope(scopeId)}.${checkUuid(id)}`
 
+export const streetDoNotCallRecordId = (scopeId: string, id: string) =>
+  `s.${checkScope(scopeId)}.d.${checkUuid(id)}`
+
 export const territoryWideRecordId = (id: string) => `d.${checkUuid(id)}`
 
 export function guestKeysRecordId(linkId: string): string {
@@ -315,12 +325,16 @@ export function parseScopedRecordId(
 ): ScopedRecordClass | null {
   if (!SCOPED_RECORD_ID_PATTERN.test(recordId)) return null
   if (recordId === HEADER_RECORD_ID) return { class: 'header' }
-  const [prefix, first, second] = recordId.split('.')
+  const [prefix, first, second, third] = recordId.split('.')
   switch (prefix) {
     case 's':
       if (second === undefined) return { class: 'street', scopeId: first }
       if (second === 'w') return { class: 'worked', scopeId: first }
-      return UUID_PATTERN.test(second)
+      if (second === 'd' && third !== undefined)
+        return UUID_PATTERN.test(third)
+          ? { class: 'streetDoNotCall', scopeId: first, id: third }
+          : null
+      return third === undefined && UUID_PATTERN.test(second)
         ? { class: 'inScope', scopeId: first, id: second }
         : null
     case 'd':
@@ -335,6 +349,33 @@ export function parseScopedRecordId(
       return { class: 'linkKeys', linkId: first }
     default:
       return { class: 'keys', epoch: Number(first) }
+  }
+}
+
+export function scopedResourceOfClass(
+  parsed: ScopedRecordClass
+): ScopedResource {
+  switch (parsed.class) {
+    case 'header':
+      return 'header'
+    case 'street':
+      return 'street'
+    case 'worked':
+      return 'worked'
+    case 'inScope':
+      return 'door'
+    case 'streetDoNotCall':
+      return 'streetDoNotCall'
+    case 'territoryWide':
+      return 'territoryDoNotCall'
+    case 'member':
+      return 'member'
+    case 'invite':
+      return 'invite'
+    case 'keys':
+      return 'keys'
+    case 'linkKeys':
+      return 'linkKeys'
   }
 }
 
@@ -402,7 +443,7 @@ export type ScopedSpaceView = {
 
 export type ScopedActor = { memberId: string } | { guest: ScopedLink }
 
-export type ScopedRole = 'owner' | 'whole' | 'street' | 'onward'
+export type ScopedRole = ScopedMemberRole
 
 export type ScopedCheck = 'ok' | 'forbidden' | 'conflict' | 'bad_request'
 
@@ -509,51 +550,50 @@ const linkIn = (view: ScopedSpaceView, linkId: string) =>
 const inviteIn = (view: ScopedSpaceView, inviteId: string) =>
   view.invites.find((invite) => invite.inviteId === inviteId)
 
-function access(
+export function mayPerformRecordAction(
   view: ScopedSpaceView,
   actor: ScopedActor,
-  recordId: string
-): { read: boolean; write: boolean } {
-  const none = { read: false, write: false }
+  recordId: string,
+  action: ScopedAction
+): boolean {
   const parsed = parseScopedRecordId(recordId)
-  if (!parsed) return none
+  if (!parsed) return false
+  const resource = scopedResourceOfClass(parsed)
   if ('guest' in actor) {
+    if (!mayPerformScopedAction('guest', resource, action)) return false
     const link = actor.guest
-    if (parsed.class === 'linkKeys')
-      return { read: parsed.linkId === link.linkId, write: false }
-    if (!('scopeId' in parsed)) return none
-    const allowed = guestMayWriteScope(view, link, parsed.scopeId)
-    return { read: allowed, write: allowed && parsed.class !== 'street' }
+    if (parsed.class === 'linkKeys') return parsed.linkId === link.linkId
+    if (!('scopeId' in parsed)) return false
+    return guestMayWriteScope(view, link, parsed.scopeId)
   }
   const { memberId } = actor
   const role = scopedRoleOf(view, memberId)
-  if (!role) return none
+  if (!role || !mayPerformScopedAction(role, resource, action)) return false
   const owner = role === 'owner'
   const whole = owner || role === 'whole'
+  const isRead = action === 'read'
   switch (parsed.class) {
     case 'header':
     case 'keys':
-      return { read: true, write: owner }
-    case 'member':
-      return { read: true, write: parsed.memberId === memberId }
     case 'territoryWide':
-      return { read: whole, write: whole }
+      return true
+    case 'member':
+      return isRead || parsed.memberId === memberId
     case 'invite': {
       const invite = inviteIn(view, parsed.inviteId)
       const own = invite ? invite.invitedBy === memberId : false
-      return { read: own || whole, write: own || owner }
+      return isRead ? own || whole : own || owner
     }
     case 'linkKeys': {
       const link = linkIn(view, parsed.linkId)
       const own = link ? link.createdBy === memberId : false
-      return { read: own || whole, write: own }
+      return isRead ? own || whole : own
     }
     default: {
       const read = mayReadScope(view, memberId, parsed.scopeId)
-      return {
-        read,
-        write: read && mayWriteScope(view, memberId, parsed.scopeId),
-      }
+      return isRead
+        ? read
+        : read && mayWriteScope(view, memberId, parsed.scopeId)
     }
   }
 }
@@ -562,13 +602,14 @@ export const mayReadRecord = (
   view: ScopedSpaceView,
   actor: ScopedActor,
   recordId: string
-) => access(view, actor, recordId).read
+) => mayPerformRecordAction(view, actor, recordId, 'read')
 
 export const mayWriteRecord = (
   view: ScopedSpaceView,
   actor: ScopedActor,
-  recordId: string
-) => access(view, actor, recordId).write
+  recordId: string,
+  action: Exclude<ScopedAction, 'read'> = 'create'
+) => mayPerformRecordAction(view, actor, recordId, action)
 
 export function checkShare(
   view: ScopedSpaceView,

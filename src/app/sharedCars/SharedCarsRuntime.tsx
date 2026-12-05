@@ -10,6 +10,10 @@ import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
 import { registerBuddiesPush } from '@/features/buddies/lib/pushRegistration'
 import { useBuddiesSession } from '@/features/buddies/stores/buddiesSession'
 import {
+  isKeyChangeMigrating,
+  useKeyChangeStatus,
+} from '@/app/account/keyChange/status'
+import {
   carInvitations,
   watchSharedCarProfile,
 } from '@/app/sharedCars/carInvitationsService'
@@ -40,7 +44,8 @@ export default function SharedCarsRuntime() {
       watchProfile: watchSharedCarProfile,
       ready: () =>
         accountSessions.snapshot() !== null &&
-        !useUpdateRequired.getState().required,
+        !useUpdateRequired.getState().required &&
+        !isKeyChangeMigrating(),
       watchReady: (onChange) => {
         let watching = true
 
@@ -51,10 +56,18 @@ export default function SharedCarsRuntime() {
         const update = useUpdateRequired.subscribe((state, previous) => {
           if (Boolean(state.required) !== Boolean(previous.required)) onChange()
         })
+        const keyChange = useKeyChangeStatus.subscribe((state, previous) => {
+          if (
+            isKeyChangeMigrating(state.stage) !==
+            isKeyChangeMigrating(previous.stage)
+          )
+            onChange()
+        })
         return () => {
           watching = false
           account()
           update()
+          keyChange()
         }
       },
     })

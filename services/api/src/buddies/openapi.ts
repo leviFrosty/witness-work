@@ -938,7 +938,8 @@ const fieldHeaders = (op: string, fields: z.ZodRawShape) => [
   },
 ]
 
-const { gone, replaced, suspended, expired } = BUDDIES_LIVE_CLOSE
+const { gone, replaced, suspended, expired, keyChanged, sessionEnded } =
+  BUDDIES_LIVE_CLOSE
 
 export const buddiesLiveDocs = describeOp({
   summary: 'Live socket (WebSocket)',
@@ -949,7 +950,7 @@ export const buddiesLiveDocs = describeOp({
     `**Legacy** (no \`Authorization\` header): the owner-signed envelope (op \`inbox/live\`) in \`x-buddies-payload\` and \`x-buddies-signature\`, with the same \`stale\` and \`replay\` checks as a POST owner op. ${LEGACY_SWITCH}`,
     '**Server → app messages:**\n\n- `{"type":"hello","seq":N}` right after the upgrade, `N` being the inbox head.\n- `{"type":"changed","seq":N}` after every committed write that changes what `inbox/sync` returns: new events, cards, the roster, a delivered claim, and slot changes. Slot changes don’t advance `seq`, so sync on every `changed`.',
     '**Keepalive:** send the text `ping` about every 25 s; the relay answers `pong` without waking the inbox. Anything else the app sends is ignored.',
-    `**Close codes:** \`${gone.code} "${gone.reason}"\` the inbox was deleted or wiped (sync, which restores it); \`${replaced.code} "${replaced.reason}"\` an ${BUDDIES_LIMITS.liveSockets + 1}th socket opened and closed the oldest (at most ${BUDDIES_LIMITS.liveSockets} per inbox); \`${suspended.code} "${suspended.reason}"\` the inbox’s account was suspended; \`${expired.code} "${expired.reason}"\` (browser sockets only) the access token its ticket was minted with expired, so refresh, mint a ticket, and reconnect. Header sockets outlive their token, so a browser session’s (\`web\`) token is refused there with \`403 forbidden\`. Reconnect with backoff while in the foreground.`,
+    `**Close codes:** \`${gone.code} "${gone.reason}"\` the inbox was deleted or wiped (sync, which restores it); \`${replaced.code} "${replaced.reason}"\` an ${BUDDIES_LIMITS.liveSockets + 1}th socket opened and closed the oldest (at most ${BUDDIES_LIMITS.liveSockets} per inbox); \`${suspended.code} "${suspended.reason}"\` the inbox’s account was suspended; \`${expired.code} "${expired.reason}"\` (browser sockets only) the access token its ticket was minted with expired, so refresh, mint a ticket, and reconnect; \`${keyChanged.code} "${keyChanged.reason}"\` the account’s key changed, so refresh and reconnect; \`${sessionEnded.code} "${sessionEnded.reason}"\` the socket’s session ended (signed out or revoked). Header sockets outlive their token, so a browser session’s (\`web\`) token is refused there with \`403 forbidden\`. Reconnect with backoff while in the foreground.`,
     `${tierLine('read')} The upgrade also counts toward ${OWNER_BUDGET}.`,
     `${KILL_SWITCH_OFF} Turning it off refuses new sockets but doesn’t close open ones.`
   ),

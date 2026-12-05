@@ -9,6 +9,7 @@ import { HERE_API, HTTP_STATUS } from "./config";
 import { apiError, dateHeader } from "./errors";
 import { rateLimit } from "./rateLimit";
 import { cors } from "./cors";
+import { securityHeaders } from "./securityHeaders";
 import { proxyRequestToHereApi } from "./proxy";
 import {
   handleAasaRequest,
@@ -159,6 +160,10 @@ function handleApplicationError(error: Error, context: AppContext) {
 // Worker (src/linkHosts.ts), so it never sees ww-api's CORS either. Every
 // other host skips it. Registered first.
 app.use("*", apexPassthrough());
+
+// Baseline transport and MIME-sniffing headers for every ww-api response,
+// including CORS preflights and errors.
+app.use("*", securityHeaders());
 
 // CORS for the web app's origins (src/cors.ts): answers preflights before
 // every other middleware (no limiter, auth, or KV read sees one) and adds the

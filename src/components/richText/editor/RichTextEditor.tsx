@@ -1,10 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Alert, Platform, View } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
-import {
-  useKeyboardController,
-  useReanimatedKeyboardAnimation,
-} from 'react-native-keyboard-controller'
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
 import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
@@ -35,6 +32,7 @@ import { MAX_PHOTO_BYTES } from '@/lib/files/imageSizing'
 import { UnsupportedImageError } from '@/lib/files/webImages'
 import { toast } from '@/stores/toasts'
 import useTheme from '@/contexts/theme'
+import useKeyboardControllerEnabled from '@/hooks/useKeyboardControllerEnabled'
 import useLibraryImagePicker from '@/hooks/useLibraryImagePicker'
 import useWebKeyboardInset from '@/hooks/useWebKeyboardInset'
 import { relativeLuminance } from '@/lib/color'
@@ -61,8 +59,6 @@ const FLUSH_TIMEOUT_MS = 500
 
 const NO_DATA_DETECTORS: ['none'] = ['none']
 
-let mountedEditors = 0
-
 const RichTextEditor = (props: {
   ref?: React.Ref<RichTextEditorRef>
   initialDoc: RichTextDoc
@@ -86,7 +82,7 @@ const RichTextEditor = (props: {
   const library = useLibraryImagePicker('note')
   const insets = useSafeAreaInsets()
   const fontSizeOffset = usePreferences((s) => s.fontSizeOffset)
-  const { setEnabled } = useKeyboardController()
+  useKeyboardControllerEnabled()
   const dom = useRef<RichTextEditorHandle>(null)
   const [format, setFormat] = useState<EditorFormatState>(EMPTY_FORMAT_STATE)
   const [keyboardVisible, setKeyboardVisible] = useState(false)
@@ -115,15 +111,6 @@ const RichTextEditor = (props: {
       if (visible !== previous) scheduleOnRN(setKeyboardVisible, visible)
     }
   )
-
-  useEffect(() => {
-    mountedEditors++
-    setEnabled(true)
-    return () => {
-      mountedEditors--
-      if (mountedEditors === 0) setEnabled(false)
-    }
-  }, [setEnabled])
 
   const requestKeyboard = () => {
     if (Platform.OS !== 'android') return

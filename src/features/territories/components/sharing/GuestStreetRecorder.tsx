@@ -8,6 +8,7 @@ import Section from '@/components/ui/inputs/Section'
 import ContentColumn from '@/components/ui/layout/ContentColumn'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
+import useKeyboardControllerEnabled from '@/hooks/useKeyboardControllerEnabled'
 import confirmDestructive from '@/lib/confirmDestructive'
 import { formatDate } from '@/lib/dates'
 import Haptics from '@/lib/haptics'
@@ -68,6 +69,7 @@ export default function GuestStreetRecorder({
   const [typed, setTyped] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [dockHeight, setDockHeight] = useState(0)
+  useKeyboardControllerEnabled()
   const fresh = useFreshDoors(street.doors, guestId)
   useToastDock(dockHeight)
 

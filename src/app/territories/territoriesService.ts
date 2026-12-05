@@ -32,6 +32,7 @@ import {
   configureTerritoryViews,
   useTerritories,
 } from '@/features/territories/stores/territories'
+import { isKeyChangeMigrating } from '@/app/account/keyChange/status'
 import { createCarProfile } from '@/app/sharedCars/carProfile'
 import {
   createTerritoryEngine,
@@ -147,7 +148,8 @@ export const territoriesEngine = createTerritoryEngine({
   canSync: () =>
     useTerritoriesSession.getState().running &&
     accountSessions.snapshot() !== null &&
-    !useUpdateRequired.getState().required,
+    !useUpdateRequired.getState().required &&
+    !isKeyChangeMigrating(),
   onOutcome: reportOutcome,
   onEnded: announceEnded,
   onRefused: ({ title }) =>

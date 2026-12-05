@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   inScopeRecordId,
+  streetDoNotCallRecordId,
   streetRecordId,
   workedRecordId,
 } from '@/lib/sharedSpaces/records'
@@ -22,8 +23,11 @@ const S3 = scopeIdForStreet(HIDDEN)
 const D1 = 'aaaaaaaa-0000-4000-8000-000000000001'
 const D2 = 'aaaaaaaa-0000-4000-8000-000000000002'
 const D3 = 'aaaaaaaa-0000-4000-8000-000000000003'
+const D4 = 'aaaaaaaa-0000-4000-8000-000000000004'
+const D5 = 'aaaaaaaa-0000-4000-8000-000000000005'
 const G = 'bbbbbbbb-0000-4000-8000-000000000001'
 const N = 'cccccccc-0000-4000-8000-000000000001'
+const N2 = 'cccccccc-0000-4000-8000-000000000002'
 
 const keys = (houseRecords = true): GuestKeysData => ({
   title: '12 · North Hill',
@@ -86,6 +90,23 @@ const records = new Map<string, GuestRecord>([
     tries: 1,
     by: G,
   }),
+  rec(inScopeRecordId(S1, D4), 'door', {
+    label: '4',
+    outcome: 'notHome',
+    at: 6,
+    tries: 1,
+    by: 'm2',
+    byName: 'Joe',
+    future: true,
+  }),
+  rec(inScopeRecordId(S1, D5), 'door', {
+    label: '4',
+    outcome: 'notHome',
+    at: 8,
+    tries: 1,
+    by: 'm1',
+    byName: 'Anna',
+  }),
   rec(inScopeRecordId(S1, G), 'guest', {
     name: 'Maria',
     linkId: 'L',
@@ -95,6 +116,11 @@ const records = new Map<string, GuestRecord>([
     address: '7 Elm Street',
     at: 3,
     label: '7',
+  }),
+  rec(streetDoNotCallRecordId(S2, N2), 'doNotCall', {
+    address: '9 Elm Street',
+    at: 5,
+    label: '9',
   }),
   rec(workedRecordId(S2), 'worked', { at: 4, by: 'm1', byName: 'Anna' }),
 ])
@@ -107,7 +133,7 @@ describe('projectGuestView', () => {
       'Oak Street',
     ])
     const oak = view.streets[1]!
-    expect(oak.doors).toHaveLength(2)
+    expect(oak.doors).toHaveLength(3)
     const one = oak.doors.find((door) => door.label === '1')!
     expect(one).toMatchObject({ id: D1, outcome: 'doNotCall' })
     expect(view.folded.get(D1)).toEqual([D2])
@@ -119,6 +145,7 @@ describe('projectGuestView', () => {
     })
     expect(view.territory.doNotCalls).toEqual([
       { id: N, address: '7 Elm Street', at: 3, label: '7', streetId: ELM },
+      { id: N2, address: '9 Elm Street', at: 5, label: '9', streetId: ELM },
     ])
     expect(view.territory.people).toEqual(
       expect.arrayContaining([
@@ -133,6 +160,28 @@ describe('projectGuestView', () => {
     expect(view.houseRecords).toBe(false)
     expect(view.streets[1]!.doors.map((door) => door.outcome)).toEqual([
       'doNotCall',
+    ])
+  })
+
+  it('prefers protected s.<S>.d.<uuid> when both protected and legacy records exist for one id', () => {
+    const both = new Map(records)
+    both.set(
+      ...rec(streetDoNotCallRecordId(S2, N), 'doNotCall', {
+        address: '7 Elm Street (Protected)',
+        at: 10,
+        label: '7',
+      })
+    )
+    const view = projectGuestView('space', keys(), both, {})
+    expect(view.territory.doNotCalls).toEqual([
+      {
+        id: N,
+        address: '7 Elm Street (Protected)',
+        at: 10,
+        label: '7',
+        streetId: ELM,
+      },
+      { id: N2, address: '9 Elm Street', at: 5, label: '9', streetId: ELM },
     ])
   })
 
@@ -153,7 +202,7 @@ describe('guestChange', () => {
     const after = updateStreet(view.territory, OAK, (street) =>
       logDoor(street, {
         id: 'dddddddd-0000-4000-8000-000000000001',
-        label: '1',
+        label: '4',
         outcome: 'spoke',
         at: 20,
         by: G,
@@ -162,20 +211,35 @@ describe('guestChange', () => {
     const change = guestChange(view.territory, after, view, guest)
     expect(change.recorded).toBe(true)
     const put = change.writes.find(
-      (write) => write.recordId === inScopeRecordId(S1, D1)
+      (write) => write.recordId === inScopeRecordId(S1, D4)
     )
     expect(put?.data).toMatchObject({
-      label: '1',
+      label: '4',
       outcome: 'spoke',
       by: G,
       byName: 'Maria',
       future: true,
     })
     expect(change.writes).toContainEqual({
-      recordId: inScopeRecordId(S1, D2),
+      recordId: inScopeRecordId(S1, D5),
       kind: 'door',
       deleted: true,
     })
+  })
+
+  it('does not overwrite or tombstone a folded Do Not Call house', () => {
+    const view = projectGuestView('space', keys(), records, {})
+    const after = updateStreet(view.territory, OAK, (street) =>
+      logDoor(street, {
+        id: 'dddddddd-0000-4000-8000-000000000002',
+        label: '1',
+        outcome: 'spoke',
+        at: 20,
+        by: G,
+      })
+    )
+    const change = guestChange(view.territory, after, view, guest)
+    expect(change.writes).toEqual([])
   })
 
   it('tombstones a door the guest removed or undid, and keeps next on the device', () => {
@@ -214,7 +278,7 @@ describe('guestChange', () => {
         data: { at: 30, by: G, byName: 'Maria' },
       },
       {
-        recordId: inScopeRecordId(S1, N.replace('c', 'e')),
+        recordId: streetDoNotCallRecordId(S1, N.replace('c', 'e')),
         kind: 'doNotCall',
         data: { address: '9 Oak', at: 31 },
       },

@@ -125,12 +125,12 @@ exact allow-list per environment, the `WEB_APP_ORIGINS` var (comma-separated;
 
 | Env  | `WEB_APP_ORIGINS` |
 | ---- | ----------------- |
-| prod | `https://app.witnesswork.app`, `https://beta.app.witnesswork.app` |
+| prod | `https://app.witnesswork.app` |
 | beta | `https://beta.app.witnesswork.app` |
 | dev  | `http://localhost:8081`, `:8082`, `:19006`, `:4173`, `:5173` |
 
-Production still lists `beta.app` for web beta builds from before the Beta API;
-treat it as transitional. Beta and production never list a localhost origin.
+Production and Beta admit only their own web origin (no cross-environment
+origins, and never localhost).
 `pnpm dev` and the verify launcher run `--env dev`, so local web dev servers on
 those ports work against them; the test harness sets `http://localhost:8081`
 and `https://beta.app.witnesswork.app`.

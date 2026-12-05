@@ -209,6 +209,7 @@ export const mintLiveTicket = async (
     sub: grant.account.accountId,
     sid: grant.account.sessionId,
     platform: grant.account.platform,
+    ...(grant.account.keyEpoch != null ? { kep: grant.account.keyEpoch } : {}),
     socket: grant.socket,
     id: grant.id,
     tokenExp,
@@ -278,7 +279,7 @@ export const verifyLiveTicket = async (
     return null
   }
   if (!isPlainObject(claims)) return null
-  const { typ, iss, sub, sid, platform, id, tokenExp, exp } = claims
+  const { typ, iss, sub, sid, platform, id, tokenExp, exp, kep } = claims
   if (typ !== LIVE_TICKET_TYPE || iss !== key.issuer) return null
   if (claims.socket !== socket) return null
   if (!isSeconds(exp) || !isSeconds(tokenExp)) return null
@@ -293,8 +294,18 @@ export const verifyLiveTicket = async (
   if (!isPlatform(platform)) return null
   if (platform === 'dev' && key.issuer === 'ww-api/production') return null
   if (!isSocketId(socket, id)) return null
+  if (
+    kep !== undefined &&
+    (typeof kep !== 'number' || !Number.isSafeInteger(kep) || kep < 0)
+  )
+    return null
   return {
-    account: { accountId: sub, sessionId: sid, platform },
+    account: {
+      accountId: sub,
+      sessionId: sid,
+      platform,
+      ...(kep !== undefined ? { keyEpoch: kep } : {}),
+    },
     id,
     tokenExpiresAt: tokenExp * 1_000,
     hash: await macHash(mac),

@@ -9,6 +9,10 @@ import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
 import { registerBuddiesPush } from '@/features/buddies/lib/pushRegistration'
 import { useBuddiesSession } from '@/features/buddies/stores/buddiesSession'
 import { useTerritories } from '@/features/territories/stores/territories'
+import {
+  isKeyChangeMigrating,
+  useKeyChangeStatus,
+} from '@/app/account/keyChange/status'
 import { startTerritoriesRuntime } from '@/app/territories/runtime'
 import {
   territoriesEngine,
@@ -39,7 +43,8 @@ export default function TerritoriesRuntime() {
       setRunning: (on) => useTerritoriesSession.setState({ running: on }),
       ready: () =>
         accountSessions.snapshot() !== null &&
-        !useUpdateRequired.getState().required,
+        !useUpdateRequired.getState().required &&
+        !isKeyChangeMigrating(),
       watchPrivacy: (onChange) => {
         let on = territoryPrivacy()
         return usePreferences.subscribe(() => {
@@ -60,10 +65,18 @@ export default function TerritoriesRuntime() {
         const update = useUpdateRequired.subscribe((state, previous) => {
           if (Boolean(state.required) !== Boolean(previous.required)) onChange()
         })
+        const keyChange = useKeyChangeStatus.subscribe((state, previous) => {
+          if (
+            isKeyChangeMigrating(state.stage) !==
+            isKeyChangeMigrating(previous.stage)
+          )
+            onChange()
+        })
         return () => {
           watching = false
           account()
           update()
+          keyChange()
         }
       },
     })

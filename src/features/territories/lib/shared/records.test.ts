@@ -133,7 +133,7 @@ describe('seeding and projection', () => {
         `s.${S_OAK}.w`,
         `s.${S_OAK}.${uuid(1)}`,
         `s.${S_OAK}.${uuid(2)}`,
-        `s.${S_ELM}.${uuid(9)}`,
+        `s.${S_ELM}.d.${uuid(9)}`,
         `d.${uuid(10)}`,
       ].sort()
     )
@@ -154,6 +154,100 @@ describe('seeding and projection', () => {
       stamp,
     })
     expect(changes.records).toEqual({})
+  })
+
+  it('writes Do Not Call doors to s.<S>.d.<uuid> and migrates or removes legacy street Do Not Calls cleanly', () => {
+    const legacyDncId = uuid(20)
+    const legacyDoorId = uuid(21)
+    const space = withRecords(seeded(), {
+      [`s.${S_ELM}.${legacyDncId}`]: {
+        kind: 'doNotCall',
+        data: { address: '11 Elm Street', at: T0 },
+        stamp: T0,
+        deleted: false,
+      },
+      [`s.${S_OAK}.${legacyDoorId}`]: {
+        kind: 'door',
+        data: {
+          label: '11',
+          outcome: 'doNotCall',
+          at: T0,
+          tries: 1,
+          by: ME,
+        },
+        stamp: T0,
+        deleted: false,
+      },
+    })
+    const view = project(space)
+    expect(view.doNotCalls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: legacyDncId, streetId: ELM }),
+      ])
+    )
+    expect(view.streets[0]?.doors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: legacyDoorId, outcome: 'doNotCall' }),
+      ])
+    )
+
+    const after: Territory = {
+      ...view,
+      doNotCalls: view.doNotCalls.filter((entry) => entry.id !== legacyDncId),
+      streets: view.streets.map((s) =>
+        s.id === OAK
+          ? {
+              ...s,
+              doors: s.doors
+                .map((d) =>
+                  d.id === uuid(1) ? { ...d, outcome: 'doNotCall' as const } : d
+                )
+                .filter((d) => d.id !== legacyDoorId),
+            }
+          : s
+      ),
+    }
+    const changes = diffTerritory(view, after, space, {
+      me: ME,
+      myName: 'Me',
+      houseRecords: true,
+      stamp,
+    })
+    expect(changes.records[`s.${S_ELM}.${legacyDncId}`]?.deleted).toBe(true)
+    expect(changes.records[`s.${S_OAK}.${legacyDoorId}`]?.deleted).toBe(true)
+    expect(changes.records[`s.${S_OAK}.d.${uuid(1)}`]).toMatchObject({
+      kind: 'door',
+      deleted: false,
+      data: { outcome: 'doNotCall' },
+    })
+    expect(changes.records[`s.${S_OAK}.${uuid(1)}`]?.deleted).toBe(true)
+
+    const moved = withRecords(space, changes.records)
+    const afterReverted: Territory = {
+      ...project(moved),
+      streets: project(moved).streets.map((s) =>
+        s.id === OAK
+          ? {
+              ...s,
+              doors: s.doors.map((d) =>
+                d.id === uuid(1) ? { ...d, outcome: 'spoke' as const } : d
+              ),
+            }
+          : s
+      ),
+    }
+    const reverted = diffTerritory(project(moved), afterReverted, moved, {
+      me: ME,
+      myName: 'Me',
+      houseRecords: true,
+      stamp,
+    })
+    expect(reverted.records[`s.${S_OAK}.d.${uuid(1)}`]?.deleted).toBe(true)
+    expect(reverted.records[`s.${S_OAK}.${uuid(1)}`]).toMatchObject({
+      kind: 'door',
+      deleted: false,
+      data: { outcome: 'spoke' },
+    })
   })
 })
 

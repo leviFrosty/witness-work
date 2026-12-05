@@ -13,7 +13,7 @@ export type KeyChangeStepContext = {
 
 export type KeyChangeStep = (context: KeyChangeStepContext) => Promise<void>
 
-export type KeyChangeStepName = 'reseal' | 'buddies-reset'
+export type KeyChangeStepName = 'reseal' | 'buddies-reset' | 'spaces-migrate'
 
 export class KeyChangeStepMissingError extends Error {
   constructor(readonly step: KeyChangeStepName) {
@@ -31,6 +31,7 @@ const missing =
 const steps: Record<KeyChangeStepName, KeyChangeStep> = {
   reseal: missing('reseal'),
   'buddies-reset': missing('buddies-reset'),
+  'spaces-migrate': missing('spaces-migrate'),
 }
 
 export function registerKeyChangeStep(

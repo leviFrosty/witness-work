@@ -63,6 +63,19 @@ export const BUDDIES_LIVE_HEADERS = BUDDIES_ENVELOPE_HEADERS
  */
 export const BUDDIES_LIVE_ACCOUNT_HEADER = 'x-buddies-session-account'
 /**
+ * The session id a bearer `inbox/live` upgrade's token or ticket named, set by
+ * the Worker on the request it hands the inbox DO so the socket closes if that
+ * session ends. Never read from a client: the Worker deletes any copy before
+ * forwarding.
+ */
+export const BUDDIES_LIVE_SESSION_HEADER = 'x-buddies-session-id'
+/**
+ * The key epoch a bearer `inbox/live` upgrade's token carried, set by the
+ * Worker on the request it hands the inbox DO so pre-rekey tokens are refused.
+ * Never read from a client: the Worker deletes any copy before forwarding.
+ */
+export const BUDDIES_LIVE_KEY_EPOCH_HEADER = 'x-buddies-session-key-epoch'
+/**
  * A browser `inbox/live` socket's token expiry (epoch ms), set by the Worker on
  * the request it hands the inbox DO, which closes the socket then. Never read
  * from a client: the Worker deletes any copy before forwarding, so a native
@@ -113,6 +126,13 @@ export const BUDDIES_LIVE_CLOSE = {
   suspended: { code: 4003, reason: 'suspended' },
   /** A browser socket's token expired (`LIVE_EXPIRED_CLOSE`). */
   expired: LIVE_EXPIRED_CLOSE,
+  /**
+   * The inbox's account changed its key (ADR 0039): every socket closes, and
+   * the device that changed it reconnects with its new token.
+   */
+  keyChanged: { code: 4005, reason: 'key_changed' },
+  /** The socket's session ended (signed out or revoked). */
+  sessionEnded: { code: 4006, reason: 'session_ended' },
 } as const
 
 export type BuddiesOwnerOp = (typeof BUDDIES_OWNER_OPS)[number]
@@ -177,6 +197,22 @@ export const BUDDIES_ALWAYS_ALLOWED_OPS: ReadonlySet<BuddiesOp> = new Set([
  */
 export const BUDDIES_SUSPENDED_REFUSED_OPS: ReadonlySet<BuddiesRouteOp> =
   new Set(['card/put', 'event/put', 'invite/claim'])
+
+/**
+ * Bearer owner ops that check that the token's session is still live in D1
+ * (`requireLiveSession: true`), so a revoked or signed-out device's unexpired
+ * access token can't delete an inbox, hijack push delivery, remove buddies,
+ * delete blobs, or open a long-lived native live socket. Browser `inbox/live`
+ * upgrades use a live ticket that already checked `requireLiveSession: true`
+ * when minted (`POST /accounts/v1/live/ticket`).
+ */
+export const BUDDIES_LIVE_SESSION_OPS: ReadonlySet<BuddiesRouteOp> = new Set([
+  'inbox/delete',
+  'device/register',
+  'slot/remove',
+  'blob/delete',
+  BUDDIES_LIVE_OP,
+])
 
 export const BUDDIES_ERROR_STATUS = {
   bad_request: 400,
@@ -304,6 +340,7 @@ export type BuddiesFailure = {
   ok: false
   error: BuddiesErrorCode
   retryAfterSeconds?: number
+  reason?: 'key_changed'
 }
 
 /** Result shape shared by every Durable Object method (RPC-serializable). */
@@ -1002,10 +1039,14 @@ export type Signed<T> = T & SignedCall
 /**
  * An owner request authorized by an account session instead of the owner key (a
  * bearer request): the Worker verified the access token, and the inbox DO
- * compares `accountId` with the account the inbox is linked to. No `ts` or
- * `nonce`: the token, not a signature, authenticates it.
+ * compares `accountId` (and `keyEpoch`, when present) with the account the
+ * inbox is linked to. No `ts` or `nonce`: the token, not a signature,
+ * authenticates it.
  */
-export type AccountCall<T> = Unsigned<T> & { accountId: string }
+export type AccountCall<T> = Unsigned<T> & {
+  accountId: string
+  keyEpoch?: number
+}
 
 /** An owner request as the inbox DO takes it: signed (legacy) or by account. */
 export type OwnerCall<T> = Signed<T> | AccountCall<T>

@@ -880,11 +880,13 @@ BUDDIES_ENABLED = "false"
 # [env.dev.vars], where it's "off".
 AUTH_LEGACY = "on"
 # Passkeys (witness-work ADR 0038, docs/passkeys-protocol.md): the RP ID and
-# its origins: the web app, its beta, and the Android app's Play app-signing
-# and upload keys (com.leviwilkerson.jwtime). The RP ID never changes once the
-# first passkey exists. Repeated (with their own) under [env.beta.vars] and [env.dev.vars].
+# its origins: the production web app and the Android app's Play app-signing
+# and upload keys (com.leviwilkerson.jwtime). Production never accepts Beta's
+# web origin (Beta has its own worker and RP ID under [env.beta.vars]). The RP
+# ID never changes once the first passkey exists. Repeated (with their own)
+# under [env.beta.vars] and [env.dev.vars].
 PASSKEY_RP_IDS = "app.witnesswork.app"
-PASSKEY_ORIGINS = '''{"app.witnesswork.app":["https://app.witnesswork.app","https://beta.app.witnesswork.app","android:apk-key-hash:TBOYNDcshVpuphnPrwPUa5EUFC3ry8vL8cHHQFU-HKw","android:apk-key-hash:xR7_3Ju_a8Are0wxkpALrEJnvW4F9M_FIXflNiOkdes"]}'''
+PASSKEY_ORIGINS = '''{"app.witnesswork.app":["https://app.witnesswork.app","android:apk-key-hash:TBOYNDcshVpuphnPrwPUa5EUFC3ry8vL8cHHQFU-HKw","android:apk-key-hash:xR7_3Ju_a8Are0wxkpALrEJnvW4F9M_FIXflNiOkdes"]}'''
 # Web sign-up (docs/passkeys-protocol.md, "Web sign-up"): the kill switch's
 # fallback when KV `accounts:web-signup` is absent, and the caps. Turnstile:
 # the production widget's site key, and its frame's host (the widget's only
@@ -923,8 +925,9 @@ SPACES_ENABLED = "false"
 SPACES_GUESTS = "false"
 # The web app's origins (witness-work ADR 0038 §10): CORS and browser live
 # sockets admit exactly these (comma-separated, no wildcards; never localhost
-# here). Not inherited by [env.dev], which has its own list.
-WEB_APP_ORIGINS = "https://app.witnesswork.app,https://beta.app.witnesswork.app"
+# or Beta here). Not inherited by [env.beta] or [env.dev], each of which has
+# its own list.
+WEB_APP_ORIGINS = "https://app.witnesswork.app"
 # Cloud Sync photos' switch fallback when KV `sync:photos` is absent (on).
 # Repeated under [env.beta] and [env.dev.vars].
 SYNC_PHOTOS = "on"

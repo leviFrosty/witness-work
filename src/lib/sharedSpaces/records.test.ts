@@ -15,6 +15,7 @@ import {
   HEADER_RECORD_ID,
   inScopeRecordId,
   isScopedRecordId,
+  mayPerformRecordAction,
   mayReadRecord,
   mayWriteRecord,
   openRecordWithKey,
@@ -26,6 +27,7 @@ import {
   scopedRoleOf,
   scopeOfRecordId,
   sealRecordWithKey,
+  streetDoNotCallRecordId,
   streetRecordId,
   territoryWideRecordId,
   workedRecordId,
@@ -109,6 +111,11 @@ describe('scoped record ids', () => {
       scopeId: S1,
       id: uuid,
     })
+    expect(parseScopedRecordId(streetDoNotCallRecordId(S1, uuid))).toEqual({
+      class: 'streetDoNotCall',
+      scopeId: S1,
+      id: uuid,
+    })
     expect(parseScopedRecordId(territoryWideRecordId(uuid))).toEqual({
       class: 'territoryWide',
       id: uuid,
@@ -127,6 +134,7 @@ describe('scoped record ids', () => {
       linkId: LO.linkId,
     })
     expect(inScopeRecordId(S1, uuid)).toHaveLength(61)
+    expect(streetDoNotCallRecordId(S1, uuid)).toHaveLength(63)
   })
 
   it('refuse ids outside the grammar', () => {
@@ -134,6 +142,10 @@ describe('scoped record ids', () => {
       '',
       'trip-1',
       `s.${S1}.x`,
+      `s.${S1}.d`,
+      `s.${S1}.d.`,
+      `s.${S1}.d.${S1}`,
+      `s.${S1}.d.${uuid.toUpperCase()}`,
       `s.${S1}.${uuid.toUpperCase()}`,
       `s.${S1}.${uuid}.w`,
       `d.${S1}`,
@@ -151,6 +163,7 @@ describe('scoped record ids', () => {
 
   it('name the scope a record lives in', () => {
     expect(scopeOfRecordId(inScopeRecordId(S2, uuid))).toBe(S2)
+    expect(scopeOfRecordId(streetDoNotCallRecordId(S2, uuid))).toBe(S2)
     expect(scopeOfRecordId(streetRecordId(S2))).toBe(S2)
     expect(scopeOfRecordId(HEADER_RECORD_ID)).toBeNull()
     expect(scopeOfRecordId(territoryWideRecordId(uuid))).toBeNull()
@@ -159,6 +172,9 @@ describe('scoped record ids', () => {
   it('seal street records under the scope key and the rest under the record key', () => {
     const spaceKey = Uint8Array.from({ length: 32 }, (_, i) => i)
     expect(scopedRecordKey(spaceKey, workedRecordId(S1))).toBe(
+      deriveScopeKey(spaceKey, S1)
+    )
+    expect(scopedRecordKey(spaceKey, streetDoNotCallRecordId(S1, uuid))).toBe(
       deriveScopeKey(spaceKey, S1)
     )
     expect(toB64u(scopedRecordKey(spaceKey, HEADER_RECORD_ID))).toBe(
@@ -227,6 +243,39 @@ describe('who reads and writes which records', () => {
     })
     expect(table(streetRecordId(S1)).LO).toBe('r')
     expect(table(inScopeRecordId(S1, uuid)).LO).toBe('rw')
+    expect(
+      mayPerformRecordAction(
+        view,
+        { guest: LO },
+        inScopeRecordId(S1, uuid),
+        'delete'
+      )
+    ).toBe(true)
+    expect(
+      mayPerformRecordAction(view, { guest: LO }, workedRecordId(S1), 'update')
+    ).toBe(true)
+    expect(
+      mayPerformRecordAction(view, { guest: LO }, workedRecordId(S1), 'delete')
+    ).toBe(false)
+    const dncId = streetDoNotCallRecordId(S1, uuid)
+    expect(mayPerformRecordAction(view, { guest: LO }, dncId, 'read')).toBe(
+      true
+    )
+    expect(mayPerformRecordAction(view, { guest: LO }, dncId, 'create')).toBe(
+      true
+    )
+    expect(mayPerformRecordAction(view, { guest: LO }, dncId, 'update')).toBe(
+      false
+    )
+    expect(mayPerformRecordAction(view, { guest: LO }, dncId, 'delete')).toBe(
+      false
+    )
+    expect(mayPerformRecordAction(view, { memberId: O }, dncId, 'delete')).toBe(
+      true
+    )
+    expect(mayPerformRecordAction(view, { memberId: P }, dncId, 'delete')).toBe(
+      true
+    )
   })
 
   it('a held street: the holder and their onward people write; the owner, whole members and the owner’s links read or lose it', () => {

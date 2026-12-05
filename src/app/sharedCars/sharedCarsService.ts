@@ -32,6 +32,7 @@ import type {
   SharedCarProfile,
   SharedCarProfileProvider,
 } from '@/app/sharedCars/profile'
+import { isKeyChangeMigrating } from '@/app/account/keyChange/status'
 import {
   announceCarEnding,
   announceShareFailed,
@@ -134,7 +135,8 @@ export const sharedCarsEngine = createSharedCarsEngine({
   canSync: () =>
     useSharedCarsSession.getState().running &&
     accountSessions.snapshot() !== null &&
-    !useUpdateRequired.getState().required,
+    !useUpdateRequired.getState().required &&
+    !isKeyChangeMigrating(),
 
   rosterReadAt: () => useBuddies.getState().lastSyncAt,
   onOutcome: reportOutcome,

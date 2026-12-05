@@ -12,7 +12,10 @@ import {
   BUDDIES_ENVELOPE_HEADERS,
   BUDDIES_LIVE_ACCOUNT_HEADER,
   BUDDIES_LIVE_EXPIRES_HEADER,
+  BUDDIES_LIVE_KEY_EPOCH_HEADER,
   BUDDIES_LIVE_OP,
+  BUDDIES_LIVE_SESSION_HEADER,
+  BUDDIES_LIVE_SESSION_OPS,
   BUDDIES_NOTIFICATION_SERVICE_CLIENT,
   BUDDIES_OPS,
   BUDDIES_OWNER_OPS,
@@ -158,7 +161,7 @@ interface OpOutcome {
  * A failure may say how long to wait (`Retry-After`), and an `unauthorized`
  * one why (`reason`).
  */
-type Refusal = BuddiesFailure & { reason?: 'key_changed' }
+type Refusal = BuddiesFailure
 type Outcome = { ok: true; value: OpOutcome } | Refusal
 
 const inbox = (env: Environment, inboxId: string) =>
@@ -236,7 +239,9 @@ const admitCaller = async (
           account: ticket.account,
           expiresAt: ticket.tokenExpiresAt,
         } as const)
-      : await authenticateAccount(c)
+      : await authenticateAccount(c, {
+          requireLiveSession: BUDDIES_LIVE_SESSION_OPS.has(op),
+        })
     if (!auth.ok) return auth
     const key = await buddiesAccountCallerKey(auth.account.accountId)
     caller = {
@@ -333,6 +338,8 @@ type InboxAccount =
       claim: string | null
       /** The key epoch of the key that verified the proof; null without one. */
       keyEpoch: number | null
+      /** The linked account's current key epoch in D1, when already linked. */
+      linkedKeyEpoch: number | null
     }
   | Refusal
 
@@ -360,7 +367,13 @@ const checkInboxAccount = async (
   const linked = await findInboxAccount(db, call.inboxId)
   if (linked?.status === 'suspended') return fail('suspended')
   if (!call.account)
-    return { ok: true, linked: linked?.id ?? null, claim: null, keyEpoch: null }
+    return {
+      ok: true,
+      linked: linked?.id ?? null,
+      claim: null,
+      keyEpoch: null,
+      linkedKeyEpoch: linked?.keyEpoch ?? null,
+    }
   const account = await findAccount(db, call.account.accountId)
   if (!account) return fail('unknown_account')
   const valid = await verifyEd25519(
@@ -373,8 +386,20 @@ const checkInboxAccount = async (
   if (account.status === 'suspended') return fail('suspended')
   const { keyEpoch } = account
   return linked
-    ? { ok: true, linked: linked.id, claim: null, keyEpoch }
-    : { ok: true, linked: null, claim: account.id, keyEpoch }
+    ? {
+        ok: true,
+        linked: linked.id,
+        claim: null,
+        keyEpoch,
+        linkedKeyEpoch: linked.keyEpoch,
+      }
+    : {
+        ok: true,
+        linked: null,
+        claim: account.id,
+        keyEpoch,
+        linkedKeyEpoch: null,
+      }
 }
 
 /**
@@ -425,6 +450,7 @@ const registerInbox = async (
     linked: null,
     claim: null,
     keyEpoch: null,
+    linkedKeyEpoch: null,
   }
   if (db) {
     try {
@@ -437,7 +463,11 @@ const registerInbox = async (
   }
   if (!check.ok) return check
   const stub = inbox(env, call.inboxId)
-  const result = await stub.register(call, check.linked)
+  const result = await stub.register(
+    call,
+    check.linked,
+    check.keyEpoch ?? check.linkedKeyEpoch
+  )
   if (!result.ok) return result
   if (db && check.linked && check.keyEpoch != null) {
     try {
@@ -464,7 +494,11 @@ const registerInbox = async (
       captureFailure(error, 'inbox/register')
       return ok({ body: {} })
     }
-    await stub.confirmAccount(owner.id, owner.status === 'suspended')
+    await stub.confirmAccount(
+      owner.id,
+      owner.status === 'suspended',
+      owner.keyEpoch
+    )
     if (owner.id !== check.claim) return fail('conflict')
   }
   const accountId = check.linked ?? check.claim
@@ -725,6 +759,7 @@ const deleteWithSuccessor = async (
     result = await inbox(env, inboxId).deleteInbox({
       inboxId,
       accountId: account.accountId,
+      ...(account.keyEpoch != null ? { keyEpoch: account.keyEpoch } : {}),
     })
   } catch (error) {
     // A retry records it again, and answers `ok` if the inbox did go.
@@ -764,6 +799,7 @@ const runByAccount = async <K extends BuddiesOwnerOp>(
   const outcome = await OWNER_OPS[op](env, {
     ...fields,
     accountId: account.accountId,
+    ...(account.keyEpoch != null ? { keyEpoch: account.keyEpoch } : {}),
   })
   if (op === 'inbox/delete' && outcome.ok)
     await recordBuddiesDeleted(env, fields.inboxId, account)
@@ -841,26 +877,36 @@ const handleBuddiesOp = async (
   }
 }
 
+/** Internal headers the Worker alone sets on forwarded `inbox/live` upgrades. */
+const LIVE_INTERNAL_HEADERS = [
+  BUDDIES_LIVE_ACCOUNT_HEADER,
+  BUDDIES_LIVE_SESSION_HEADER,
+  BUDDIES_LIVE_KEY_EPOCH_HEADER,
+  BUDDIES_LIVE_EXPIRES_HEADER,
+  LIVE_TICKET_HEADER,
+] as const
+
 /**
- * The upgrade as the inbox DO gets it. A bearer one names the token's account
- * in `BUDDIES_LIVE_ACCOUNT_HEADER`, which the DO trusts; any copy a client
- * sent is dropped, so a legacy upgrade never carries one. Nor does any
+ * The upgrade as the inbox DO gets it. A bearer one names the token's account,
+ * session, and key epoch in internal headers, which the DO trusts; any copy a
+ * client sent is dropped, so a legacy upgrade never carries one. Nor does any
  * native upgrade carry `BUDDIES_LIVE_EXPIRES_HEADER` or `LIVE_TICKET_HEADER`:
  * only browser sockets close when their token expires, or hold a ticket.
  */
 const liveRequest = (request: Request, account: AccountAuth | null): Request => {
   if (
     !account &&
-    !request.headers.has(BUDDIES_LIVE_ACCOUNT_HEADER) &&
-    !request.headers.has(BUDDIES_LIVE_EXPIRES_HEADER) &&
-    !request.headers.has(LIVE_TICKET_HEADER)
+    !LIVE_INTERNAL_HEADERS.some((name) => request.headers.has(name))
   )
     return request
   const headers = new Headers(request.headers)
-  headers.delete(BUDDIES_LIVE_ACCOUNT_HEADER)
-  headers.delete(BUDDIES_LIVE_EXPIRES_HEADER)
-  headers.delete(LIVE_TICKET_HEADER)
-  if (account) headers.set(BUDDIES_LIVE_ACCOUNT_HEADER, account.accountId)
+  for (const name of LIVE_INTERNAL_HEADERS) headers.delete(name)
+  if (account) {
+    headers.set(BUDDIES_LIVE_ACCOUNT_HEADER, account.accountId)
+    headers.set(BUDDIES_LIVE_SESSION_HEADER, account.sessionId)
+    if (account.keyEpoch != null)
+      headers.set(BUDDIES_LIVE_KEY_EPOCH_HEADER, String(account.keyEpoch))
+  }
   return new Request(request, { headers })
 }
 
@@ -912,13 +958,20 @@ const handleLive = async (c: AppContext): Promise<Response> => {
       return errorResponse('upgrade_required')
     const now = Date.now()
     if (ticket) {
-      const internal = {
+      const internal: Record<string, string> = {
         [BUDDIES_ENVELOPE_HEADERS.payload]: encodeLiveFields(ticket.id),
         [BUDDIES_LIVE_ACCOUNT_HEADER]: caller.account!.accountId,
+        [BUDDIES_LIVE_SESSION_HEADER]: caller.account!.sessionId,
         [BUDDIES_LIVE_EXPIRES_HEADER]: String(caller.expiresAt),
         [LIVE_TICKET_HEADER]: ticket.hash,
       }
-      const request = forwardedLiveRequest(c.req.raw, internal)
+      if (caller.account!.keyEpoch != null)
+        internal[BUDDIES_LIVE_KEY_EPOCH_HEADER] = String(
+          caller.account!.keyEpoch
+        )
+      const request = forwardedLiveRequest(c.req.raw, internal, [
+        ...LIVE_INTERNAL_HEADERS,
+      ])
       const fields = readHeaderFields(BUDDIES_LIVE_OP, request.headers, now)
       if (!fields.ok) return errorResponse(fields.error)
       return acceptLiveSubprotocol(
@@ -978,7 +1031,11 @@ const blobPutCall = (
   if (account) {
     const fields = readHeaderFields(BUDDIES_BLOB_PUT_OP, headers, now)
     return fields.ok
-      ? ok({ ...fields.value, accountId: account.accountId })
+      ? ok({
+          ...fields.value,
+          accountId: account.accountId,
+          ...(account.keyEpoch != null ? { keyEpoch: account.keyEpoch } : {}),
+        })
       : fields
   }
   const call = readBlobPutCall(headers, now)
@@ -1015,7 +1072,8 @@ const handleBlobPut = async (c: AppContext): Promise<Response> => {
       call.value,
       body.value
     )
-    if (!result.ok) return errorResponse(result.error, result.retryAfterSeconds)
+    if (!result.ok)
+      return errorResponse(result.error, result.retryAfterSeconds, result.reason)
     return c.json({ ok: true, expiresAt: result.value.expiresAt })
   } catch (error) {
     console.error('buddies: request failed', { op: BUDDIES_BLOB_PUT_OP })

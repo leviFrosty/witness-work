@@ -2,6 +2,7 @@ import { randomBytes as nodeRandomBytes } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fromB64u, toB64u } from '@/lib/bytes'
 import {
+  createSpacesClient,
   isSpaceError,
   SpaceError,
   type SpaceMemberAuth,
@@ -331,6 +332,61 @@ describe('spaces client', () => {
     server.refuseNext('leave', 426, 'upgrade_required')
     const error = await refusal(() => client.leave(space))
     expect(isSpaceError(error, 'upgrade_required')).toBe(true)
+  })
+
+  it('sends member/rotate with old auth and new credentials and validates seq/epoch', async () => {
+    const spaceId = newSpaceId(random)
+    const oldMember = deriveSpaceMember(seed, spaceId)
+    const newMember = deriveSpaceMember(random(32), spaceId)
+    const newWrap = toB64u(random(105))
+    const calls: { url: string; body: Record<string, unknown> }[] = []
+    const customClient = createSpacesClient({
+      baseUrl: 'https://spaces.test',
+      authorize: (run) => run('Bearer test-token'),
+      fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+        calls.push({
+          url: String(url),
+          body: JSON.parse(String(init?.body ?? '{}')) as Record<
+            string,
+            unknown
+          >,
+        })
+        return new Response(JSON.stringify({ ok: true, seq: 7, epoch: 2 }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }) as typeof fetch,
+    })
+
+    const result = await customClient.rotateMember(
+      {
+        spaceId,
+        memberId: oldMember.memberId,
+        token: oldMember.token,
+      },
+      {
+        newMemberId: newMember.memberId,
+        newDhPub: newMember.dhPub,
+        newTokenHash: newMember.tokenHash,
+        newWrap,
+      }
+    )
+
+    expect(result).toEqual({ seq: 7, epoch: 2 })
+    expect(calls).toEqual([
+      {
+        url: 'https://spaces.test/spaces/v1/member/rotate',
+        body: {
+          spaceId,
+          memberId: oldMember.memberId,
+          token: oldMember.token,
+          newMemberId: newMember.memberId,
+          newDhPub: newMember.dhPub,
+          newTokenHash: newMember.tokenHash,
+          newWrap,
+        },
+      },
+    ])
   })
 })
 

@@ -105,6 +105,7 @@ export function createEngineContext(deps: SharedCarsEngineDeps) {
       join: guarded(raw.join),
       leave: guarded(raw.leave),
       removeMember: guarded(raw.removeMember),
+      rotateMember: guarded(raw.rotateMember),
       rekey: guarded(raw.rekey),
       deleteSpace: guarded(raw.deleteSpace),
     }

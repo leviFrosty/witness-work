@@ -1,4 +1,12 @@
-import { inScopeRecordId, workedRecordId } from '@/lib/sharedSpaces/records'
+import {
+  mayPerformScopedAction,
+  recordActionForPut,
+} from '@/lib/sharedSpaces/permissions'
+import {
+  inScopeRecordId,
+  streetDoNotCallRecordId,
+  workedRecordId,
+} from '@/lib/sharedSpaces/records'
 import { scopeIdForStreet } from '@/lib/sharedSpaces/scopes'
 import {
   doNotCallData,
@@ -53,13 +61,18 @@ function streetWrites(
   const scopeId = scopeIdForStreet(before.id)
   const writes = new Map<string, GuestWrite>()
   let recorded = false
-  const tombstone = (id: string, kind: string) => {
+  const isExistingDoNotCall = (id: string) =>
+    view.raw.has(streetDoNotCallRecordId(scopeId, id)) ||
+    view.raw.get(inScopeRecordId(scopeId, id))?.outcome === 'doNotCall'
+  const tombstoneDoor = (id: string) => {
+    if (isExistingDoNotCall(id)) return
+    if (!mayPerformScopedAction('guest', 'door', 'delete')) return
     const recordId = inScopeRecordId(scopeId, id)
     if (!writes.has(recordId))
-      writes.set(recordId, { recordId, kind, deleted: true })
+      writes.set(recordId, { recordId, kind: 'door', deleted: true })
   }
   const others = (id: string) =>
-    (view.folded.get(id) ?? []).forEach((other) => tombstone(other, 'door'))
+    (view.folded.get(id) ?? []).forEach((other) => tombstoneDoor(other))
 
   if (view.houseRecords) {
     const had = new Map(before.doors.map((door) => [door.id, door]))
@@ -67,8 +80,23 @@ function streetWrites(
     for (const door of after.doors) {
       const previous = had.get(door.id)
       if (previous && sameDoor(previous, door)) continue
-      const recordId = inScopeRecordId(scopeId, door.id)
-      const raw = view.raw.get(recordId)
+      if (previous?.outcome === 'doNotCall' || isExistingDoNotCall(door.id)) {
+        if (!mayPerformScopedAction('guest', 'streetDoNotCall', 'update'))
+          continue
+      }
+      const isDnc = door.outcome === 'doNotCall'
+      const recordId = isDnc
+        ? streetDoNotCallRecordId(scopeId, door.id)
+        : inScopeRecordId(scopeId, door.id)
+      const resource = isDnc ? 'streetDoNotCall' : 'door'
+      const action = recordActionForPut({
+        deleted: false,
+        exists: view.raw.has(recordId),
+      })
+      if (!mayPerformScopedAction('guest', resource, action)) continue
+      const legacyId = inScopeRecordId(scopeId, door.id)
+      const raw =
+        view.raw.get(recordId) ?? (isDnc ? view.raw.get(legacyId) : undefined)
       const by = door.by ?? guest.id
       writes.set(recordId, {
         recordId,
@@ -95,12 +123,17 @@ function streetWrites(
           raw
         ),
       })
+      if (isDnc && view.raw.has(legacyId)) tombstoneDoor(door.id)
       others(door.id)
       if (by === guest.id) recorded = true
     }
     for (const door of before.doors)
       if (!has.has(door.id)) {
-        tombstone(door.id, 'door')
+        if (door.outcome === 'doNotCall' || isExistingDoNotCall(door.id)) {
+          if (!mayPerformScopedAction('guest', 'streetDoNotCall', 'delete'))
+            continue
+        }
+        tombstoneDoor(door.id)
         others(door.id)
       }
   }
@@ -110,20 +143,26 @@ function streetWrites(
     before.workedBy !== after.workedBy
   ) {
     const recordId = workedRecordId(scopeId)
-    const by = after.workedBy ?? guest.id
-    writes.set(recordId, {
-      recordId,
-      kind: 'worked',
-      data: workedData(
-        {
-          at: after.workedAt,
-          by,
-          byName: by === guest.id ? guest.name : names.get(by),
-        },
-        view.raw.get(recordId)
-      ),
+    const action = recordActionForPut({
+      deleted: false,
+      exists: view.raw.has(recordId),
     })
-    recorded = true
+    if (mayPerformScopedAction('guest', 'worked', action)) {
+      const by = after.workedBy ?? guest.id
+      writes.set(recordId, {
+        recordId,
+        kind: 'worked',
+        data: workedData(
+          {
+            at: after.workedAt,
+            by,
+            byName: by === guest.id ? guest.name : names.get(by),
+          },
+          view.raw.get(recordId)
+        ),
+      })
+      recorded = true
+    }
   }
   return { writes: [...writes.values()], recorded }
 }
@@ -145,10 +184,13 @@ function doNotCallWrites(
     has.add(entry.id)
     const previous = had.get(entry.id)
     if (previous && sameDoNotCall(previous, entry)) continue
-    const recordId = inScopeRecordId(
-      scopeIdForStreet(entry.streetId as string),
-      entry.id
-    )
+    const scopeId = scopeIdForStreet(entry.streetId as string)
+    const recordId = streetDoNotCallRecordId(scopeId, entry.id)
+    const legacyId = inScopeRecordId(scopeId, entry.id)
+    const exists =
+      previous !== undefined || view.raw.has(recordId) || view.raw.has(legacyId)
+    const action = recordActionForPut({ deleted: false, exists })
+    if (!mayPerformScopedAction('guest', 'streetDoNotCall', action)) continue
     writes.push({
       recordId,
       kind: 'doNotCall',
@@ -163,16 +205,18 @@ function doNotCallWrites(
       ),
     })
   }
-  for (const entry of had.values())
-    if (!has.has(entry.id))
-      writes.push({
-        recordId: inScopeRecordId(
-          scopeIdForStreet(entry.streetId as string),
-          entry.id
-        ),
-        kind: 'doNotCall',
-        deleted: true,
-      })
+  if (mayPerformScopedAction('guest', 'streetDoNotCall', 'delete')) {
+    for (const entry of had.values())
+      if (!has.has(entry.id))
+        writes.push({
+          recordId: streetDoNotCallRecordId(
+            scopeIdForStreet(entry.streetId as string),
+            entry.id
+          ),
+          kind: 'doNotCall',
+          deleted: true,
+        })
+  }
   return writes
 }
 

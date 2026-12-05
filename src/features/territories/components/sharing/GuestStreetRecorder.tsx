@@ -13,6 +13,7 @@ import confirmDestructive from '@/lib/confirmDestructive'
 import { formatDate } from '@/lib/dates'
 import Haptics from '@/lib/haptics'
 import i18n from '@/lib/locales'
+import { mayPerformScopedAction } from '@/lib/sharedSpaces/permissions'
 import { useToastDock } from '@/stores/toastDock'
 import { toast } from '@/stores/toasts'
 import DoorRecorder from '@/features/territories/components/DoorRecorder'
@@ -95,15 +96,24 @@ export default function GuestStreetRecorder({
     )
     setTyped(null)
     setOpenId(null)
-    toast.undo({
-      key: UNDO_KEY,
-      durationMs: 5000,
-      title: i18n.t('territories.doorRecorded', {
-        door: formatDoorAddress(street, { label: logged }),
-        outcome: i18n.t(OUTCOME_LABEL[outcome]),
-      }),
-      onUndo: () => change(() => street),
+    const toastTitle = i18n.t('territories.doorRecorded', {
+      door: formatDoorAddress(street, { label: logged }),
+      outcome: i18n.t(OUTCOME_LABEL[outcome]),
     })
+    const canUndo =
+      outcome !== 'doNotCall'
+        ? mayPerformScopedAction('guest', 'door', 'delete')
+        : mayPerformScopedAction('guest', 'streetDoNotCall', 'delete')
+    if (canUndo) {
+      toast.undo({
+        key: UNDO_KEY,
+        durationMs: 5000,
+        title: toastTitle,
+        onUndo: () => change(() => street),
+      })
+    } else {
+      toast.info(toastTitle, { key: UNDO_KEY, durationMs: 5000 })
+    }
   }
 
   const pick = (outcome: DoorOutcome, logged = label.trim()) => {
@@ -281,7 +291,9 @@ export default function GuestStreetRecorder({
         mine={changing?.by === guestId}
         onPick={(outcome) => changing && pick(outcome, changing.label)}
         onRemove={
-          changing?.by === guestId
+          changing?.by === guestId &&
+          changing.outcome !== 'doNotCall' &&
+          mayPerformScopedAction('guest', 'door', 'delete')
             ? () => {
                 setOpenId(null)
                 change((current) => removeDoor(current, changing.id))

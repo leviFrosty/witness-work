@@ -353,8 +353,7 @@ describe('wrangler.toml', () => {
   const LOCAL = origins('env.dev.vars')
 
   it('lists each environment’s own web app', () => {
-    // beta.app stays in production for Beta web builds from before the Beta API.
-    expect(PRODUCTION).toEqual([PROD_WEB, 'https://beta.app.witnesswork.app'])
+    expect(PRODUCTION).toEqual([PROD_WEB])
     expect(BETA).toEqual(['https://beta.app.witnesswork.app'])
     expect(LOCAL).toContain(WEB)
     expect(LOCAL.every((origin) => /^http:\/\/localhost:\d+$/.test(origin))).toBe(true)

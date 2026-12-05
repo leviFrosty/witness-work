@@ -125,7 +125,9 @@ function setup(
   options: {
     server?: ReturnType<typeof fakeServer>
     records?: ReturnType<typeof memoryKeyChangeRecordStore>
-    steps?: Partial<Record<'reseal' | 'buddies-reset', KeyChangeStep>>
+    steps?: Partial<
+      Record<'reseal' | 'buddies-reset' | 'spaces-migrate', KeyChangeStep>
+    >
     online?: boolean
 
     deviceKey?: () => Uint8Array | null
@@ -153,6 +155,8 @@ function setup(
     reseal: options.steps?.reseal ?? vi.fn(async () => undefined),
     'buddies-reset':
       options.steps?.['buddies-reset'] ?? vi.fn(async () => undefined),
+    'spaces-migrate':
+      options.steps?.['spaces-migrate'] ?? vi.fn(async () => undefined),
   }
   const deps: KeyChangeEngineDeps = {
     records: written,
@@ -377,6 +381,9 @@ describe('key change engine', () => {
         'buddies-reset': vi.fn(async () => {
           order.push('buddies-reset')
         }),
+        'spaces-migrate': vi.fn(async () => {
+          order.push('spaces-migrate')
+        }),
       },
     })
     await engine.start()
@@ -405,7 +412,7 @@ describe('key change engine', () => {
       accountId: ACCOUNT,
       tokens: { accessToken: 'at-new', accessExpiresAt: 5 },
     })
-    expect(order).toEqual(['reseal', 'buddies-reset'])
+    expect(order).toEqual(['reseal', 'buddies-reset', 'spaces-migrate'])
     expect(steps.reseal).toHaveBeenCalledWith(
       expect.objectContaining({ oldKey: K1, newKey, accountId: ACCOUNT })
     )
@@ -416,6 +423,7 @@ describe('key change engine', () => {
       'stored',
       'resealed',
       'buddies-reset',
+      'spaces-migrated',
       'removed',
     ])
     expect(await records.read()).toBeNull()
@@ -596,6 +604,7 @@ describe('key change engine, for the screens', () => {
       'stored',
       'resealed',
       'buddies-reset',
+      'spaces-migrated',
       null,
     ])
     const other = setup()
@@ -954,6 +963,7 @@ describe('key change engine across tabs', () => {
     expect(calls((tab) => tab.deps.adopt)).toBe(1)
     expect(calls((tab) => tab.steps.reseal)).toBe(1)
     expect(calls((tab) => tab.steps['buddies-reset'])).toBe(1)
+    expect(calls((tab) => tab.steps['spaces-migrate'])).toBe(1)
     expect(calls((tab) => tab.deps.finished)).toBe(1)
     expect(await records.read()).toBeNull()
   })

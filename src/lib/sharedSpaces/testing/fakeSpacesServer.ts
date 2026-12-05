@@ -22,15 +22,16 @@ import {
   checkMemberScopes,
   checkShare,
   isScopedRecordId,
+  mayPerformRecordAction,
   mayReadRecord,
   mayWriteRecord,
-  parseScopedRecordId,
   SCOPED_LIMITS,
   type ScopedActor,
   type ScopedCheck,
   type ScopedSpaceView,
   validScopeList,
 } from '@/lib/sharedSpaces/records'
+import { recordActionForPut } from '@/lib/sharedSpaces/permissions'
 import { isLinkId } from '@/lib/sharedSpaces/scopes'
 
 type Member = {
@@ -134,6 +135,7 @@ const SYNC_RECORDS = 1000
 const SYNC_CHARS = 4 * 1024 * 1024
 const INVITE_MAX_MS = 7 * 24 * 60 * 60 * 1000 + 5 * 60 * 1000
 const STAMP_AHEAD_MS = 24 * 60 * 60 * 1000
+const GUEST_STAMP_AHEAD_MS = 5 * 60 * 1000
 const BAD_JOINS = 5
 const SPACES_PER_DAY = 20
 const MINUTE_MS = 60 * 1000
@@ -695,12 +697,12 @@ export function createFakeSpacesServer({
     }
   }
 
-  const badStamps = (records: PutRecordBody[]) =>
+  const badStamps = (records: PutRecordBody[], maxAheadMs = STAMP_AHEAD_MS) =>
     records.some(
       (record) =>
         !Number.isSafeInteger(record.stamp) ||
         !Number.isSafeInteger(record.epoch) ||
-        record.stamp > now() + STAMP_AHEAD_MS
+        record.stamp > now() + maxAheadMs
     )
 
   const blobsOver = (records: PutRecordBody[], max: number) =>
@@ -1018,7 +1020,7 @@ export function createFakeSpacesServer({
         return fail(400, 'bad_request')
       if (records.length > GUEST_PUT_RECORDS) return fail(413, 'too_large')
       if (
-        badStamps(records as PutRecordBody[]) ||
+        badStamps(records as PutRecordBody[], GUEST_STAMP_AHEAD_MS) ||
         (records as PutRecordBody[]).some(
           (record) =>
             typeof record?.recordId !== 'string' ||
@@ -1075,14 +1077,18 @@ export function createFakeSpacesServer({
     )
       return fail(429, 'rate_limited', 60)
     link.puts.push(now())
-    if (
-      records.some(
-        (record) =>
-          parseScopedRecordId(record.recordId)?.class === 'street' ||
-          !mayWriteRecord(view, actor, record.recordId)
-      )
-    )
-      return fail(403, 'forbidden')
+    const seen = new Set<string>()
+    for (const record of records) {
+      const exists =
+        seen.has(record.recordId) || space.records.has(record.recordId)
+      const action = recordActionForPut({
+        deleted: record.deleted === true,
+        exists,
+      })
+      if (!mayPerformRecordAction(view, actor, record.recordId, action))
+        return fail(403, 'forbidden')
+      seen.add(record.recordId)
+    }
     if (blobsOver(records, GUEST_BLOB_MAX)) return fail(413, 'too_large')
     const answer = store(spaceId, space, records)
     if (answer.ok) link.stored.push({ at: now(), count: records.length })

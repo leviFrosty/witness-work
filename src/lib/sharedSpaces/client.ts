@@ -844,6 +844,26 @@ export function createSpacesClient(deps: SpacesClientDeps) {
       await post('member/remove', { ...member(auth), removeId }, call)
     },
 
+    async rotateMember(
+      auth: SpaceMemberAuth,
+      fields: {
+        newMemberId: string
+        newDhPub: string
+        newTokenHash: string
+        newWrap: string
+      },
+      call: SpaceCallOptions = {}
+    ): Promise<{ seq: number; epoch: number }> {
+      const { newMemberId, newDhPub, newTokenHash, newWrap } = fields
+      const { seq, epoch } = await post(
+        'member/rotate',
+        { ...member(auth), newMemberId, newDhPub, newTokenHash, newWrap },
+        call
+      )
+      if (!isInt(seq) || !isInt(epoch) || epoch < 1) throw unexpected(200)
+      return { seq, epoch }
+    },
+
     async rekey(
       auth: SpaceMemberAuth,
       fields: {

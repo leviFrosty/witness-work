@@ -101,6 +101,7 @@ const EDGE_TIER_OP: Record<SpacesOp | typeof SPACES_LIVE_OP, BuddiesRouteOp> = {
   join: 'invite/claim',
   leave: 'event/put',
   'member/remove': 'event/put',
+  'member/rotate': 'event/put',
   rekey: 'event/put',
   delete: 'event/put',
   'member/scopes': 'event/put',
@@ -306,6 +307,26 @@ const RUNNERS: Runners = {
         removeId: fields.removeId,
       })
     ),
+  'member/rotate': async (c, fields) => {
+    if (
+      !(await commits({
+        spaceId: fields.spaceId,
+        memberId: fields.newMemberId,
+        dhPub: fields.newDhPub,
+      }))
+    )
+      return errorResponse('bad_request')
+    return reply(
+      c,
+      await space(c.env, fields.spaceId).rotateMember({
+        ...(await memberAuth(fields)),
+        newMemberId: fields.newMemberId,
+        newDhPub: fields.newDhPub,
+        newTokenHash: fields.newTokenHash,
+        newWrap: fields.newWrap,
+      })
+    )
+  },
   rekey: async (c, fields) =>
     reply(
       c,

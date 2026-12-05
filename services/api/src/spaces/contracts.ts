@@ -97,6 +97,8 @@ export const SPACES_LIMITS = {
   liveHeaderChars: 1_024,
   /** A record's `stamp` may be at most this far past the server's clock. */
   stampSkewMs: DAY_MS,
+  /** A guest record's `stamp` may be at most this far past the server's clock. */
+  guestStampSkewMs: 5 * MINUTE_MS,
   /** A space is deleted after this long without a `sync` or `put`. */
   retentionMs: 400 * DAY_MS,
   /**
@@ -166,6 +168,7 @@ export const SPACES_OPS = [
   'join',
   'leave',
   'member/remove',
+  'member/rotate',
   'rekey',
   'delete',
   'member/scopes',
@@ -355,19 +358,22 @@ export type SpaceMode = 'scoped'
  * "Record ids"); anything else is `bad_request` there.
  */
 export const SCOPED_RECORD_ID_PATTERN =
-  /^(h|s\.[A-Za-z0-9_-]{22}(\.(w|[0-9a-f-]{36}))?|d\.[0-9a-f-]{36}|[mig]\.[A-Za-z0-9_-]{22}|k\.[1-9][0-9]{0,8})$/
+  /^(h|s\.[A-Za-z0-9_-]{22}(\.(w|d\.[0-9a-f-]{36}|[0-9a-f-]{36}))?|d\.[0-9a-f-]{36}|[mig]\.[A-Za-z0-9_-]{22}|k\.[1-9][0-9]{0,8})$/
 
 /**
  * What a scoped space's record id is, for its permissions: the territory's
- * header `h`; a street's own record `s.<S>`; a record in a street,
- * `s.<S>.w` or `s.<S>.<uuid>`; a territory-wide do-not-call `d.<uuid>`; a
+ * header `h`; a street's own record `s.<S>`; a street's worked status
+ * `s.<S>.w`; a street house/guest record `s.<S>.<uuid>`; a protected street
+ * do-not-call `s.<S>.d.<uuid>`; a territory-wide do-not-call `d.<uuid>`; a
  * member's `m.`, an invite's `i.`, the key chain's `k.`, or a guest link's
  * keys `g.<linkId>`.
  */
 export type ScopedRecordClass =
   | { kind: 'header' }
   | { kind: 'street'; scope: string }
+  | { kind: 'worked'; scope: string }
   | { kind: 'inScope'; scope: string }
+  | { kind: 'streetDoNotCall'; scope: string }
   | { kind: 'territory' }
   | { kind: 'member'; id: string }
   | { kind: 'invite'; id: string }
@@ -381,10 +387,14 @@ export const classifyScopedRecord = (recordId: string): ScopedRecordClass | null
   const prefix = recordId.slice(0, 2)
   const rest = recordId.slice(2)
   switch (prefix) {
-    case 's.':
-      return rest.length === 22
-        ? { kind: 'street', scope: rest }
-        : { kind: 'inScope', scope: rest.slice(0, 22) }
+    case 's.': {
+      if (rest.length === 22) return { kind: 'street', scope: rest }
+      const scope = rest.slice(0, 22)
+      const tail = rest.slice(23)
+      if (tail === 'w') return { kind: 'worked', scope }
+      if (tail.startsWith('d.')) return { kind: 'streetDoNotCall', scope }
+      return { kind: 'inScope', scope }
+    }
     case 'd.':
       return { kind: 'territory' }
     case 'm.':
@@ -400,7 +410,12 @@ export const classifyScopedRecord = (recordId: string): ScopedRecordClass | null
 
 /** The scope a record is stored under (its street's), or null. */
 export const scopeOf = (record: ScopedRecordClass): string | null =>
-  record.kind === 'street' || record.kind === 'inScope' ? record.scope : null
+  record.kind === 'street' ||
+  record.kind === 'worked' ||
+  record.kind === 'inScope' ||
+  record.kind === 'streetDoNotCall'
+    ? record.scope
+    : null
 
 /** The 32 bytes of a canonical b64u value (tokens, secrets, hashes), or null. */
 export const bytes32 = (value: unknown): Uint8Array | null => {
@@ -530,6 +545,14 @@ export interface RemoveFields extends MemberFields {
   removeId: string
 }
 
+export interface MemberRotateFields extends MemberFields {
+  newMemberId: string
+  /** The new X25519 public key, which `newMemberId` commits to. */
+  newDhPub: string
+  newTokenHash: string
+  newWrap: string
+}
+
 export interface RekeyWrap {
   memberId: string
   wrap: string
@@ -617,6 +640,7 @@ export interface SpacesFields {
   join: JoinFields
   leave: MemberFields
   'member/remove': RemoveFields
+  'member/rotate': MemberRotateFields
   rekey: RekeyFields
   delete: MemberFields
   'member/scopes': MemberScopesFields
@@ -641,7 +665,8 @@ const asParsed = <T>(value: T | null): Parsed<T> =>
 const parseRecord = (
   value: unknown,
   now: number,
-  blobBytes: number = SPACES_LIMITS.blobBytes
+  blobBytes: number = SPACES_LIMITS.blobBytes,
+  stampSkewMs: number = SPACES_LIMITS.stampSkewMs
 ): Parsed<PutRecord> => {
   if (!isPlainObject(value)) return refused()
   const { recordId, epoch, stamp, deleted, blob } = value
@@ -652,7 +677,7 @@ const parseRecord = (
     epoch < 1 ||
     !isSafeInteger(stamp) ||
     stamp < 0 ||
-    stamp > now + SPACES_LIMITS.stampSkewMs ||
+    stamp > now + stampSkewMs ||
     (deleted !== undefined && typeof deleted !== 'boolean') ||
     !isB64u(blob)
   )
@@ -666,14 +691,15 @@ const parseRecords = (
   records: unknown,
   now: number,
   max: number,
-  blobBytes: number
+  blobBytes: number,
+  stampSkewMs: number = SPACES_LIMITS.stampSkewMs
 ): Parsed<PutRecord[]> => {
   if (!Array.isArray(records) || records.length === 0) return refused()
   if (records.length > max) return refused('too_large')
   const out: PutRecord[] = []
   let tooLarge = false
   for (const record of records) {
-    const result = parseRecord(record, now, blobBytes)
+    const result = parseRecord(record, now, blobBytes, stampSkewMs)
     if (!result.ok) {
       if (result.error === 'bad_request') return result
       tooLarge = true
@@ -882,6 +908,23 @@ export const SPACES_FIELD_PARSERS: Parsers = {
         isId(body.removeId) ? { ...member, removeId: body.removeId } : null
       )
     ),
+  'member/rotate': (body) =>
+    asParsed(
+      withMember(body, (member) =>
+        isId(body.newMemberId) &&
+        isDhPub(body.newDhPub) &&
+        isHash(body.newTokenHash) &&
+        isWrap(body.newWrap)
+          ? {
+              ...member,
+              newMemberId: body.newMemberId,
+              newDhPub: body.newDhPub,
+              newTokenHash: body.newTokenHash,
+              newWrap: body.newWrap,
+            }
+          : null
+      )
+    ),
   rekey: parseRekey,
   delete: (body) => asParsed(memberFields(body)),
   'member/scopes': (body) =>
@@ -991,7 +1034,8 @@ export const SPACES_GUEST_PARSERS: GuestParsers = {
       body.records,
       now,
       SPACES_LIMITS.guestPutRecords,
-      SPACES_LIMITS.guestBlobBytes
+      SPACES_LIMITS.guestBlobBytes,
+      SPACES_LIMITS.guestStampSkewMs
     )
     if (!records.ok) return records
     // Only scoped spaces have links, so an id outside their grammar is

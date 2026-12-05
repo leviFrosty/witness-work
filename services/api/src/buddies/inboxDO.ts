@@ -12,6 +12,8 @@ import {
   BUDDIES_LIMITS as LIMITS,
   BUDDIES_LIVE_ACCOUNT_HEADER,
   BUDDIES_LIVE_EXPIRES_HEADER,
+  BUDDIES_LIVE_KEY_EPOCH_HEADER,
+  BUDDIES_LIVE_SESSION_HEADER,
   BUDDIES_LIVE_CLOSE,
   BUDDIES_LIVE_OP,
   INVITE_CLAIMED_KIND,
@@ -165,9 +167,15 @@ const SOCKET_OPEN = 1
 /**
  * Stored on each live socket; survives hibernation. `expiresAt` (epoch ms)
  * is a browser socket's token expiry and `ticket` its ticket's hash
- * (`LIVE_TICKET_HEADER`); native sockets have neither.
+ * (`LIVE_TICKET_HEADER`); native sockets have neither. `sessionId` is the
+ * bearer session that opened the socket (absent for legacy sockets).
  */
-type LiveAttachment = { openedAt: number; expiresAt?: number; ticket?: string }
+type LiveAttachment = {
+  openedAt: number
+  expiresAt?: number
+  ticket?: string
+  sessionId?: string
+}
 
 const attachmentOf = (ws: WebSocket): LiveAttachment | null =>
   (ws.deserializeAttachment() as LiveAttachment | null) ?? null
@@ -179,6 +187,24 @@ const expiryOf = (ws: WebSocket): number | null =>
 
 const ticketOf = (ws: WebSocket): string | null =>
   attachmentOf(ws)?.ticket ?? null
+
+const sessionIdOf = (ws: WebSocket): string | null =>
+  attachmentOf(ws)?.sessionId ?? null
+
+/** Non-negative integer from `BUDDIES_LIVE_KEY_EPOCH_HEADER`, null when absent, undefined when malformed. */
+const readLiveKeyEpoch = (value: string | null): number | null | undefined => {
+  if (value == null) return null
+  const epoch = Number(value)
+  return /^\d{1,16}$/.test(value) && Number.isSafeInteger(epoch)
+    ? epoch
+    : undefined
+}
+
+const KEY_CHANGED: BuddiesFailure = {
+  ok: false,
+  error: 'unauthorized',
+  reason: 'key_changed',
+}
 
 /** Live sockets carry only these tiny signals, never content. */
 type LiveMessage = { type: 'hello' | 'changed'; seq: number }
@@ -194,6 +220,7 @@ const closeQuietly = (ws: WebSocket, code: number, reason: string): void => {
 const liveError = (failure: BuddiesFailure): Response =>
   buddiesErrorResponse(failure.error, {
     retryAfterSeconds: failure.retryAfterSeconds,
+    extras: failure.reason ? { reason: failure.reason } : undefined,
   })
 
 /**
@@ -364,7 +391,8 @@ const OWNER_ACCOUNT_SCHEMA = `CREATE TABLE IF NOT EXISTS owner_account (
    singleton  INTEGER PRIMARY KEY CHECK (singleton = 1),
    account_id TEXT NOT NULL,
    suspended  INTEGER NOT NULL DEFAULT 0,
-   confirmed  INTEGER NOT NULL DEFAULT 0
+   confirmed  INTEGER NOT NULL DEFAULT 0,
+   key_epoch  INTEGER
  )`
 
 /**
@@ -427,7 +455,8 @@ export class BuddyInbox extends DurableObject<Environment> {
    */
   async register(
     call: Signed<RegisterPayload>,
-    accountId: string | null = null
+    accountId: string | null = null,
+    keyEpoch: number | null = null
   ): Promise<BuddiesResult<Empty>> {
     const valid = await verifyBuddiesSignature(
       call.ownerPub,
@@ -465,10 +494,18 @@ export class BuddyInbox extends DurableObject<Environment> {
         if (accountId) {
           this.#ensureOwnerAccount()
           this.#sql.exec(
-            `INSERT INTO owner_account (singleton, account_id, confirmed) VALUES (1, ?, 1)
+            `INSERT INTO owner_account (singleton, account_id, confirmed, key_epoch)
+             VALUES (1, ?, 1, ?)
              ON CONFLICT (singleton) DO UPDATE
-             SET account_id = excluded.account_id, confirmed = 1`,
-            accountId
+             SET account_id = excluded.account_id,
+                 confirmed = 1,
+                 key_epoch = CASE
+                   WHEN excluded.key_epoch IS NULL THEN owner_account.key_epoch
+                   WHEN owner_account.key_epoch IS NULL THEN excluded.key_epoch
+                   ELSE MAX(owner_account.key_epoch, excluded.key_epoch)
+                 END`,
+            accountId,
+            keyEpoch
           )
         }
         return ok({})
@@ -1094,12 +1131,16 @@ export class BuddyInbox extends DurableObject<Environment> {
     )
     if (!admitted.ok) return liveError(admitted)
 
+    const sessionId = isAccountCall(call.value)
+      ? request.headers.get(BUDDIES_LIVE_SESSION_HEADER) || null
+      : null
     const [client, server] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(server)
     const attachment: LiveAttachment = {
       openedAt: Date.now(),
       ...(expiresAt == null ? {} : { expiresAt }),
       ...(ticket == null ? {} : { ticket }),
+      ...(sessionId == null ? {} : { sessionId }),
     }
     server.serializeAttachment(attachment)
     // One socket per device is typical; past the cap the oldest make way.
@@ -1122,8 +1163,18 @@ export class BuddyInbox extends DurableObject<Environment> {
   ): BuddiesResult<OwnerCall<InboxFields>> {
     const accountId = headers.get(BUDDIES_LIVE_ACCOUNT_HEADER)
     if (accountId == null) return readLiveCall(headers, now)
+    const keyEpoch = readLiveKeyEpoch(
+      headers.get(BUDDIES_LIVE_KEY_EPOCH_HEADER)
+    )
+    if (keyEpoch === undefined) return fail('bad_request')
     const fields = readHeaderFields(BUDDIES_LIVE_OP, headers, now)
-    return fields.ok ? ok({ ...fields.value, accountId }) : fields
+    return fields.ok
+      ? ok({
+          ...fields.value,
+          accountId,
+          ...(keyEpoch == null ? {} : { keyEpoch }),
+        })
+      : fields
   }
 
   /** Sockets only listen; anything but the auto-answered `ping` is ignored. */
@@ -1248,17 +1299,28 @@ export class BuddyInbox extends DurableObject<Environment> {
    * applies. Never clears a suspension. Idempotent; a no-op for an inbox
    * that isn't registered.
    */
-  async confirmAccount(accountId: string, suspended: boolean): Promise<void> {
+  async confirmAccount(
+    accountId: string,
+    suspended: boolean,
+    keyEpoch: number | null = null
+  ): Promise<void> {
     if (!this.#ready() || !this.#meta()) return
     this.ctx.storage.transactionSync(() => {
       this.#ensureOwnerAccount()
       this.#sql.exec(
-        `INSERT INTO owner_account (singleton, account_id, suspended, confirmed) VALUES (1, ?, ?, 1)
+        `INSERT INTO owner_account (singleton, account_id, suspended, confirmed, key_epoch)
+         VALUES (1, ?, ?, 1, ?)
          ON CONFLICT (singleton) DO UPDATE
          SET account_id = excluded.account_id, confirmed = 1,
-             suspended = MAX(suspended, excluded.suspended)`,
+             suspended = MAX(suspended, excluded.suspended),
+             key_epoch = CASE
+               WHEN excluded.key_epoch IS NULL THEN owner_account.key_epoch
+               WHEN owner_account.key_epoch IS NULL THEN excluded.key_epoch
+               ELSE MAX(owner_account.key_epoch, excluded.key_epoch)
+             END`,
         accountId,
-        suspended ? 1 : 0
+        suspended ? 1 : 0,
+        keyEpoch
       )
     })
     if (suspended) this.#closeLiveSockets(BUDDIES_LIVE_CLOSE.suspended)
@@ -1286,6 +1348,42 @@ export class BuddyInbox extends DurableObject<Environment> {
       )
     })
     if (suspended) this.#closeLiveSockets(BUDDIES_LIVE_CLOSE.suspended)
+  }
+
+  /**
+   * The inbox's account changed its key (ADR 0039): raises `owner_account`'s
+   * known `key_epoch` so pre-rekey bearer tokens are refused on every owner
+   * op, and closes every open live socket with `4005 "key_changed"`.
+   */
+  async closeForKeyChange(args: { keyEpoch: number }): Promise<void> {
+    if (this.#ready() && this.#hasTable('owner_account')) {
+      this.#sql.exec(
+        `UPDATE owner_account
+         SET key_epoch = CASE
+           WHEN key_epoch IS NULL THEN ?
+           ELSE MAX(key_epoch, ?)
+         END
+         WHERE singleton = 1`,
+        args.keyEpoch,
+        args.keyEpoch
+      )
+    }
+    this.#closeLiveSockets(BUDDIES_LIVE_CLOSE.keyChanged)
+  }
+
+  /**
+   * Sessions of the inbox's account ended (signed out or revoked): closes any
+   * open live socket attached to one of `sessionIds` with `4006 "session_ended"`.
+   */
+  async closeForSessionsEnded(args: { sessionIds: string[] }): Promise<void> {
+    if (!args.sessionIds.length) return
+    const ended = new Set(args.sessionIds)
+    const { code, reason } = BUDDIES_LIVE_CLOSE.sessionEnded
+    for (const ws of this.#liveSockets()) {
+      const sessionId = sessionIdOf(ws)
+      if (sessionId != null && ended.has(sessionId))
+        closeQuietly(ws, code, reason)
+    }
   }
 
   /**
@@ -1356,7 +1454,7 @@ export class BuddyInbox extends DurableObject<Environment> {
     const key = this.#key(call, ref)
     if (!key.ok) return key
     if (isAccountCall(call)) {
-      const refused = this.#refuseAccount(call.accountId)
+      const refused = this.#refuseAccount(call.accountId, call.keyEpoch)
       if (refused) return refused
     } else {
       const valid = await verifyBuddiesSignature(
@@ -1427,10 +1525,13 @@ export class BuddyInbox extends DurableObject<Environment> {
       const key = this.#key(call, ref)
       if (!key.ok) return key
       if (key.value !== verifiedKey) return fail('bad_signature')
-      const denied = isAccountCall(call)
-        ? this.#refuseAccount(call.accountId)?.error
-        : this.#admit(call, now)
-      if (denied) return fail(denied)
+      if (isAccountCall(call)) {
+        const refused = this.#refuseAccount(call.accountId, call.keyEpoch)
+        if (refused) return refused
+      } else {
+        const denied = this.#admit(call, now)
+        if (denied) return fail(denied)
+      }
       if (
         ref === 'writer' &&
         !whileSealed &&
@@ -1450,14 +1551,26 @@ export class BuddyInbox extends DurableObject<Environment> {
 
   /**
    * Whether an account call may act for this inbox: only the account it's
-   * confirmed to be linked to. An inbox registered before accounts, or whose
-   * link the accounts database hasn't confirmed, has none to compare
-   * (`not_linked`); the app links it with `inbox/register` and retries.
+   * confirmed to be linked to, at a key epoch no older than the inbox's known
+   * `key_epoch` (`401 unauthorized`, `reason: "key_changed"` otherwise). An
+   * inbox registered before accounts, or whose link the accounts database
+   * hasn't confirmed, has none to compare (`not_linked`); the app links it
+   * with `inbox/register` and retries.
    */
-  #refuseAccount(accountId: string): BuddiesFailure | null {
-    const linked = this.#confirmedAccountId()
+  #refuseAccount(
+    accountId: string,
+    keyEpoch?: number
+  ): BuddiesFailure | null {
+    const linked = this.#confirmedAccount()
     if (linked == null) return fail('not_linked')
-    return linked === accountId ? null : fail('forbidden')
+    if (linked.accountId !== accountId) return fail('forbidden')
+    if (
+      linked.keyEpoch != null &&
+      keyEpoch != null &&
+      keyEpoch < linked.keyEpoch
+    )
+      return KEY_CHANGED
+    return null
   }
 
   #admit(call: SignedFields, now: number): BuddiesErrorCode | null {
@@ -1544,8 +1657,10 @@ export class BuddyInbox extends DurableObject<Environment> {
   }
 
   /**
-   * `owner_account`, with `confirmed` added in place to a table from before
-   * it (as 0: those links were never checked against the accounts database).
+   * `owner_account`, with `confirmed` and `key_epoch` added in place to a
+   * table from before them (`confirmed` as 0: those links were never checked
+   * against the accounts database; `key_epoch` as NULL for backward
+   * compatibility).
    */
   #ensureOwnerAccount(): void {
     this.#sql.exec(OWNER_ACCOUNT_SCHEMA)
@@ -1553,6 +1668,9 @@ export class BuddyInbox extends DurableObject<Environment> {
       this.#sql.exec(
         'ALTER TABLE owner_account ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0'
       )
+    }
+    if (!this.#hasColumn('owner_account', 'key_epoch')) {
+      this.#sql.exec('ALTER TABLE owner_account ADD COLUMN key_epoch INTEGER')
     }
   }
 
@@ -1612,18 +1730,24 @@ export class BuddyInbox extends DurableObject<Environment> {
       : null
   }
 
-  /** The account this inbox is confirmed to be linked to, or null. */
-  #confirmedAccountId(): string | null {
+  /** The account this inbox is confirmed to be linked to (and its known key epoch), or null. */
+  #confirmedAccount(): { accountId: string; keyEpoch: number | null } | null {
     if (!this.#hasTable('owner_account')) return null
     return (
       this.#sql
         .exec<{
           accountId: string
+          keyEpoch: number | null
         }>(
-          'SELECT account_id AS accountId FROM owner_account WHERE singleton = 1 AND confirmed = 1'
+          'SELECT account_id AS accountId, key_epoch AS keyEpoch FROM owner_account WHERE singleton = 1 AND confirmed = 1'
         )
-        .toArray()[0]?.accountId ?? null
+        .toArray()[0] ?? null
     )
+  }
+
+  /** The account this inbox is confirmed to be linked to, or null. */
+  #confirmedAccountId(): string | null {
+    return this.#confirmedAccount()?.accountId ?? null
   }
 
   /** Whether this inbox's account is suspended. */

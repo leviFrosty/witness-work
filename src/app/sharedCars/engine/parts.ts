@@ -71,7 +71,11 @@ export type KeyManagement = {
   sealingKey: (car: SharedCar) => Uint8Array | null
   waiting: (car: SharedCar) => boolean
   noteWaiting: (car: SharedCar) => void
-  rekeyIfNeeded: (spaceId: string, member: SpaceMemberKeys) => Promise<void>
+  rekeyIfNeeded: (
+    spaceId: string,
+    member: SpaceMemberKeys,
+    options?: { strict?: boolean }
+  ) => Promise<void>
   linkStamp: (car: SharedCar, epoch: number) => number
   linkOwed: (car: SharedCar, epoch: number) => boolean
 
@@ -95,7 +99,8 @@ export type CarSync = {
   movePersonal: (spaceId: string) => void
   runSteps: (
     spaceId: string,
-    member: SpaceMemberKeys
+    member: SpaceMemberKeys,
+    options?: { strictRekey?: boolean }
   ) => Promise<CarSyncOutcome>
   syncCar: (
     spaceId: string,

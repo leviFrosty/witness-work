@@ -155,6 +155,35 @@ describe('other ops', () => {
     expect(parse('create', { ...create, dhPub: undefined }).ok).toBe(false)
   })
 
+  it('reads member/rotate with newMemberId, newDhPub, newTokenHash, and newWrap', () => {
+    const rotate = {
+      ...member(),
+      newMemberId: randomId(),
+      newDhPub: bytes32(),
+      newTokenHash: bytes32(),
+      newWrap: b64u(randomBytes(105)),
+    }
+    const parsed = parse('member/rotate', rotate)
+    expect(parsed.ok && parsed.value).toMatchObject({
+      spaceId: rotate.spaceId,
+      memberId: rotate.memberId,
+      newMemberId: rotate.newMemberId,
+      newDhPub: rotate.newDhPub,
+      newTokenHash: rotate.newTokenHash,
+      newWrap: rotate.newWrap,
+    })
+    for (const bad of [
+      { ...rotate, newMemberId: 'short' },
+      { ...rotate, newDhPub: b64u(randomBytes(31)) },
+      { ...rotate, newTokenHash: 'bad' },
+      { ...rotate, newWrap: b64u(randomBytes(SPACES_LIMITS.wrapBytes + 3)) },
+    ])
+      expect(parse('member/rotate', bad)).toEqual({
+        ok: false,
+        error: 'bad_request',
+      })
+  })
+
   it('reads a rekey to epoch 2 or later with its wraps, each member once', () => {
     const wraps = [{ memberId: randomId(), wrap: b64u(randomBytes(105)) }]
     const link = { stamp: NOW, blob: b64u(randomBytes(90)) }

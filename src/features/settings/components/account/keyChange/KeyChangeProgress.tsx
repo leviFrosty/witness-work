@@ -6,23 +6,17 @@ import {
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
-import type { KeyChangeStage } from '@/lib/accountKey/keyChangeRecord'
+import {
+  type KeyChangeStage,
+  stageIndex,
+} from '@/lib/accountKey/keyChangeRecord'
 import i18n, { type TranslationKey } from '@/lib/locales'
 
 const STEPS: { label: TranslationKey; doneAt: KeyChangeStage }[] = [
   { label: 'accountKeyChange_stageCommit', doneAt: 'committed' },
   { label: 'accountKeyChange_stageStore', doneAt: 'stored' },
   { label: 'accountKeyChange_stageReseal', doneAt: 'resealed' },
-  { label: 'accountKeyChange_stageBuddies', doneAt: 'buddies-reset' },
-]
-
-const ORDER: KeyChangeStage[] = [
-  'pending',
-  'confirmed',
-  'committed',
-  'stored',
-  'resealed',
-  'buddies-reset',
+  { label: 'accountKeyChange_stageBuddies', doneAt: 'spaces-migrated' },
 ]
 
 export default function KeyChangeProgress({
@@ -33,10 +27,10 @@ export default function KeyChangeProgress({
   confirming?: boolean
 }) {
   const theme = useTheme()
-  const reached = stage ? ORDER.indexOf(stage) : -1
+  const reached = stage ? stageIndex(stage) : -1
   const running = confirming
     ? -2
-    : STEPS.findIndex((step) => ORDER.indexOf(step.doneAt) > reached)
+    : STEPS.findIndex((step) => stageIndex(step.doneAt) > reached)
   return (
     <View style={{ gap: 20 }} testID='key-change-progress'>
       <View style={{ alignItems: 'center', gap: 8 }}>

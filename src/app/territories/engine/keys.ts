@@ -165,7 +165,8 @@ export function createKeys(
 
   async function rekeyIfNeeded(
     spaceId: string,
-    member: SpaceMemberKeys
+    member: SpaceMemberKeys,
+    options: { strict?: boolean } = {}
   ): Promise<boolean> {
     for (let attempt = 0; attempt < REKEY_ATTEMPTS; attempt++) {
       const space = ctx.space(spaceId)
@@ -222,6 +223,7 @@ export function createKeys(
         }
         ctx.noteFailure(error)
         ctx.report(error, 'rekey')
+        if (options.strict) throw error
         return false
       }
       trust(spaceId, { epoch, key })

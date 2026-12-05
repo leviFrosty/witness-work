@@ -1,7 +1,11 @@
 import { randomBytes as nodeRandomBytes, randomUUID } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGuestSpacesClient } from '@/lib/sharedSpaces/client'
-import { inScopeRecordId, workedRecordId } from '@/lib/sharedSpaces/records'
+import {
+  inScopeRecordId,
+  streetDoNotCallRecordId,
+  workedRecordId,
+} from '@/lib/sharedSpaces/records'
 import { parseGuestLinkFragment } from '@/lib/sharedSpaces/scopes'
 import {
   createFakeSpacesServer,
@@ -168,6 +172,64 @@ describe('guest session', () => {
 
     const ownerView = await owner.client.sync(space.auth, { since: 0 })
     expect(ownerView.records.map((r) => r.recordId)).toContain(recordId)
+  })
+
+  it('allows deleting a house entry and creating a street Do Not Call, but server refuses deleting or overwriting a street Do Not Call', async () => {
+    const space = await linkSpace()
+    const session = guestFor(space)
+    await session.start()
+    const scopeId = space.scopes[0] as string
+
+    const doorId = randomUUID().toLowerCase()
+    const doorRecordId = inScopeRecordId(scopeId, doorId)
+    session.write([
+      {
+        recordId: doorRecordId,
+        kind: 'door',
+        data: doorData({
+          label: '12',
+          outcome: 'notHome',
+          at: clock,
+          tries: 1,
+          by: randomUUID().toLowerCase(),
+        }),
+      },
+    ])
+    await session.sync()
+    expect(session.getState().refused).toBe(0)
+
+    session.write([{ recordId: doorRecordId, kind: 'door', deleted: true }])
+    await session.sync()
+    expect(session.getState().refused).toBe(0)
+    expect(session.getState().records.get(doorRecordId)?.deleted).toBe(true)
+
+    const dncId = randomUUID().toLowerCase()
+    const dncRecordId = streetDoNotCallRecordId(scopeId, dncId)
+    session.write([
+      {
+        recordId: dncRecordId,
+        kind: 'doNotCall',
+        data: { address: '14 Oak Street', at: clock, label: '14' },
+      },
+    ])
+    await session.sync()
+    expect(session.getState().refused).toBe(0)
+    expect(session.getState().records.get(dncRecordId)?.deleted).toBe(false)
+
+    session.write([{ recordId: dncRecordId, kind: 'doNotCall', deleted: true }])
+    await session.sync()
+    expect(session.getState().refused).toBe(1)
+    expect(session.getState().records.get(dncRecordId)?.deleted).toBe(false)
+
+    session.write([
+      {
+        recordId: dncRecordId,
+        kind: 'doNotCall',
+        data: { address: 'Overwritten', at: clock + 1 },
+      },
+    ])
+    await session.sync()
+    expect(session.getState().refused).toBe(2)
   })
 
   it('sees another person’s record on the next sync', async () => {

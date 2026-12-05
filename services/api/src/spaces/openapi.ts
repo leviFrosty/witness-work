@@ -351,7 +351,7 @@ export const spacesOpDocs: Record<SpacesOp, MiddlewareHandler> = {
       'Stores each record unless the space holds a version of it with a higher `stamp`. On an equal `stamp` a deletion wins, then the lower SHA-256 of the decoded blob (compared as bytes). Each stored record takes the next `seq`, and the space’s live sockets hear `changed`.',
       '`results` lists `{ recordId, stored }` in order. `stored: false` means a newer version is already there, which the next `sync` returns; resending the version the space already holds is `stored: true` and takes no new `seq`.',
       'Reserved ids: `m.<memberId>` is that member’s alone, and `k.<x>` (the key chain) the owner’s. A put naming one of someone else’s is `forbidden`, and nothing in it is stored.',
-      'In a scoped space every id must match `^(h|s\\.[A-Za-z0-9_-]{22}(\\.(w|[0-9a-f-]{36}))?|d\\.[0-9a-f-]{36}|[mig]\\.[A-Za-z0-9_-]{22}|k\\.[1-9][0-9]{0,8})$` (`bad_request` otherwise), and each record is checked against the caller’s role: `h` and `k.` the owner’s; `s.<S>` and `s.<S>.*` whoever may write street `S` now; `d.` the owner and whole members; `i.<inviteId>` the owner, or whoever made that invite; `g.<linkId>` whoever made that link. Any other record is `forbidden`, before `stale_key`.',
+      'In a scoped space every id must match `^(h|s\\.[A-Za-z0-9_-]{22}(\\.(w|d\\.[0-9a-f-]{36}|[0-9a-f-]{36}))?|d\\.[0-9a-f-]{36}|[mig]\\.[A-Za-z0-9_-]{22}|k\\.[1-9][0-9]{0,8})$` (`bad_request` otherwise), and each record is checked against the caller’s role: `h` and `k.` the owner’s; `s.<S>` and `s.<S>.*` whoever may write street `S` now; `d.` the owner and whole members; `i.<inviteId>` the owner, or whoever made that invite; `g.<linkId>` whoever made that link. Any other record is `forbidden`, before `stale_key`.',
       `Limits: ${count(SPACES_LIMITS.putRecords)} records and ${SPACES_LIMITS.putBytes / KIB / KIB} MiB a put, ${SPACES_LIMITS.blobBytes / KIB} KiB a blob, ${count(SPACES_LIMITS.records)} records and ${SPACES_LIMITS.spaceBytes / KIB / KIB} MiB of decoded blobs a space (deletions included), ${SPACES_LIMITS.memberPuts} puts a minute per member (a \`forbidden\` or \`stale_key\` put doesn’t count), ${count(SPACES_LIMITS.spaceRecordsPerDay)} records a rolling day per space, and ${tier('write')}.`
     ),
     requestBody: jsonBody(
@@ -527,6 +527,34 @@ export const spacesOpDocs: Record<SpacesOp, MiddlewareHandler> = {
         bad_request: 'Malformed fields, or `removeId` is you.',
         forbidden:
           'Your member token is wrong, or you aren’t the owner (in a scoped space: nor a holder removing someone they invited).',
+      }),
+    },
+  }),
+  'member/rotate': describeOp({
+    summary: 'Rotate a member’s credentials (account key change)',
+    description: paragraphs(
+      'Replaces the caller’s `memberId`, `dhPub`, `tokenHash`, and `wrap` in place during an account key change, preserving role, `joinedAt`, scopes, and held streets. Rewrites every reference to the old `memberId`, ends every active guest link the caller created (their secrets were derived from the old account key), closes every open invite, sets `rekeyNeeded`, and closes live sockets held by the old `memberId` with `4001 "gone"`.',
+      `Works for suspended accounts so they can still rotate a compromised key. Limits: ${tier('write')}.`
+    ),
+    requestBody: jsonBody(
+      z.object({
+        ...memberShape,
+        newMemberId: buddiesId('Your new member id in this space'),
+        newDhPub: dhPub,
+        newTokenHash: tokenHash,
+        newWrap: wrap,
+      })
+    ),
+    responses: {
+      200: jsonResponse(
+        'Rotated.',
+        z.object({ ok: z.literal(true), seq, epoch })
+      ),
+      ...refusals({
+        ...memberRefusals('write'),
+        bad_request:
+          'Malformed fields, `newMemberId` doesn’t match `newDhPub`, or `newMemberId` equals `memberId`.',
+        conflict: '`newMemberId` is already a member of the space.',
       }),
     },
   }),
@@ -796,7 +824,7 @@ export const spacesGuestDocs: Record<SpacesGuestOp, MiddlewareHandler> = {
   'guest/put': describeGuestOp({
     summary: 'Record on a guest link’s streets',
     description: paragraphs(
-      'Stores records as `put` does, each `s.<S>.w` or `s.<S>.<uuid>` on a street the link may work now. A bare `s.<S>`, or any other record, is `forbidden` and nothing is stored. Then `stale_key` and the space’s caps, as `put`.',
+      'Stores records as `put` does on streets the link may work now: `s.<S>.<uuid>` (create, update, or delete), `s.<S>.w` (create or update; never delete), and `s.<S>.d.<uuid>` (create only; never update or delete). A bare `s.<S>`, any disallowed action, or any other record is `forbidden` and nothing is stored. Then `stale_key` and the space’s caps, as `put`.',
       GUEST_GATES,
       `Limits: ${SPACES_LIMITS.guestPutRecords} records a put, ${SPACES_LIMITS.guestBlobBytes / KIB} KiB a blob, ${SPACES_LIMITS.guestLinkPuts} puts a link a minute, ${count(SPACES_LIMITS.guestLinkRecordsPerDay)} records a link a rolling day.`
     ),
@@ -816,9 +844,9 @@ export const spacesGuestDocs: Record<SpacesGuestOp, MiddlewareHandler> = {
         })
       ),
       ...guestRefusals({
-        bad_request: 'Malformed fields, a `stamp` more than 24 h ahead, or an id outside the scoped grammar.',
+        bad_request: 'Malformed fields, a `stamp` more than 5 minutes ahead, or an id outside the scoped grammar.',
         too_large: `A blob over ${SPACES_LIMITS.guestBlobBytes / KIB} KiB, more than ${SPACES_LIMITS.guestPutRecords} records, or a body over ${SPACES_LIMITS.guestBodyBytes / KIB} KiB.`,
-        forbidden: 'A record isn’t `s.<S>.w` or `s.<S>.<uuid>` on a street the link may work now; nothing was stored.',
+        forbidden: 'A record isn’t permitted on a street the link may work now (e.g. modifying/deleting `s.<S>.d.<uuid>`, deleting `s.<S>.w`, or writing `s.<S>`); nothing was stored.',
         stale_key: 'A record isn’t sealed at the current epoch: read `g.<linkId>` again until it has the new epoch’s keys.',
         limit: 'The put would take the space past its record or byte cap.',
       }),

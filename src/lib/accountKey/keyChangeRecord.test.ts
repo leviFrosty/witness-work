@@ -48,11 +48,11 @@ describe('key change record', () => {
       expect(parseKeyChangeRecord(broken)).toBeNull()
   })
 
-  it('knows when Buddies still needs the old and new inbox', () => {
+  it('knows when Buddies or Shared Spaces still needs the old and new keys', () => {
     expect(isUnfinished(null)).toBe(false)
     expect(
       KeyChangeStage.filter((stage) => isUnfinished({ ...record, stage }))
-    ).toEqual(['stored', 'resealed'])
+    ).toEqual(['stored', 'resealed', 'buddies-reset'])
   })
 
   it('knows which stages come after the server committed', () => {
@@ -63,9 +63,11 @@ describe('key change record', () => {
       'stored',
       'resealed',
       'buddies-reset',
+      'spaces-migrated',
     ])
     expect(isCommitted({ ...record, stage: 'confirmed' })).toBe(false)
     expect(isCommitted({ ...record, stage: 'committed' })).toBe(true)
     expect(isCommitted({ ...record, stage: 'buddies-reset' })).toBe(true)
+    expect(isCommitted({ ...record, stage: 'spaces-migrated' })).toBe(true)
   })
 })

@@ -1,7 +1,9 @@
+import { recordActionForPut } from '@/lib/sharedSpaces/permissions'
 import {
   HEADER_RECORD_ID,
   inScopeRecordId,
-  mayWriteRecord,
+  mayPerformRecordAction,
+  streetDoNotCallRecordId,
   streetRecordId,
   territoryWideRecordId,
   workedRecordId,
@@ -184,18 +186,29 @@ export function diffTerritory(
     const nowDoors = new Map(street.doors.map((door) => [lower(door.id), door]))
     const others = (doorId: string) =>
       (folded?.get(doorId) ?? []).filter((id) => id !== doorId)
+    const dropDoor = (doorId: string) => {
+      drop(inScopeRecordId(scopeId, doorId))
+      drop(streetDoNotCallRecordId(scopeId, doorId))
+    }
     for (const [doorId] of wasDoors) {
       if (nowDoors.has(doorId) || !isUuid(doorId)) continue
-      drop(inScopeRecordId(scopeId, doorId))
-      for (const other of others(doorId)) drop(inScopeRecordId(scopeId, other))
+      dropDoor(doorId)
+      for (const other of others(doorId)) dropDoor(other)
     }
     for (const [doorId, door] of nowDoors) {
       if (!isUuid(doorId)) continue
       const had = wasDoors.get(doorId)
       if (had && sameDoor(had, door)) continue
-      const recordId = inScopeRecordId(scopeId, doorId)
+      const isDnc = door.outcome === 'doNotCall'
+      const recordId = isDnc
+        ? streetDoNotCallRecordId(scopeId, doorId)
+        : inScopeRecordId(scopeId, doorId)
+      const alternateId = isDnc
+        ? inScopeRecordId(scopeId, doorId)
+        : streetDoNotCallRecordId(scopeId, doorId)
       const by = door.by ?? me
-      const stored = space.records[recordId]?.data
+      const stored =
+        space.records[recordId]?.data ?? space.records[alternateId]?.data
       const byName =
         by === me
           ? context.myName
@@ -203,37 +216,63 @@ export function diffTerritory(
             ? (stored.byName as string | undefined)
             : undefined
       put(recordId, 'door', doorData(door, by, byName))
-      for (const other of others(doorId)) drop(inScopeRecordId(scopeId, other))
+      drop(alternateId)
+      for (const other of others(doorId)) dropDoor(other)
     }
   }
 
-  const doNotCallId = (entry: TerritoryDoNotCall) => {
+  const doNotCallTarget = (
+    entry: TerritoryDoNotCall,
+    streets: ReadonlyMap<string, TerritoryStreet>
+  ) => {
     const id = lower(entry.id)
     if (!isUuid(id)) return null
     const streetId = entry.streetId && lower(entry.streetId)
     const scopeId =
-      streetId && nowStreets.has(streetId) ? scopeIdOf(streetId) : null
-    return scopeId ? inScopeRecordId(scopeId, id) : territoryWideRecordId(id)
+      streetId && streets.has(streetId) ? scopeIdOf(streetId) : null
+    return scopeId
+      ? {
+          recordId: streetDoNotCallRecordId(scopeId, id),
+          legacyId: inScopeRecordId(scopeId, id),
+        }
+      : { recordId: territoryWideRecordId(id), legacyId: null }
   }
   const wasDoNotCalls = new Map(
-    was.doNotCalls.map((entry) => [doNotCallId(entry), entry])
+    was.doNotCalls.flatMap((entry) => {
+      const target = doNotCallTarget(entry, wasStreets)
+      return target ? [[target.recordId, { entry, target }] as const] : []
+    })
   )
   const nowDoNotCalls = new Map(
-    after.doNotCalls.map((entry) => [doNotCallId(entry), entry])
+    after.doNotCalls.flatMap((entry) => {
+      const target = doNotCallTarget(entry, nowStreets)
+      return target ? [[target.recordId, { entry, target }] as const] : []
+    })
   )
-  for (const [recordId] of wasDoNotCalls)
-    if (recordId && !nowDoNotCalls.has(recordId)) drop(recordId)
-  for (const [recordId, entry] of nowDoNotCalls) {
-    if (!recordId) continue
-    const had = wasDoNotCalls.get(recordId)
+  for (const [recordId, { target }] of wasDoNotCalls)
+    if (!nowDoNotCalls.has(recordId)) {
+      drop(recordId)
+      if (target.legacyId) drop(target.legacyId)
+    }
+  for (const [recordId, { entry, target }] of nowDoNotCalls) {
+    const had = wasDoNotCalls.get(recordId)?.entry
     if (had && sameData(doNotCallData(had), doNotCallData(entry))) continue
     put(recordId, 'doNotCall', doNotCallData(entry))
+    if (target.legacyId) drop(target.legacyId)
   }
 
   const view = scopedView(space as TerritorySpace)
   const writable = Object.fromEntries(
-    Object.entries(records).filter(([recordId]) =>
-      mayWriteRecord(view, { memberId: me }, recordId)
+    Object.entries(records).filter(([recordId, record]) =>
+      mayPerformRecordAction(
+        view,
+        { memberId: me },
+        recordId,
+        recordActionForPut({
+          deleted: record.deleted,
+          exists: recordId in space.records,
+        })
+      )
     )
   )
   return { records: writable, local }

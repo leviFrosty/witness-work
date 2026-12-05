@@ -117,6 +117,38 @@ describe('live tickets', () => {
       tokenExpiresAt,
       hash: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     })
+    // Carries `keyEpoch` when present and rejects malformed `kep` claims.
+    const inboxId = randomId()
+    const withEpoch = await mintLiveTicket(
+      k,
+      {
+        account: { ...account, keyEpoch: 3 },
+        socket: 'buddies',
+        id: inboxId,
+        tokenExpiresAt,
+      },
+      NOW
+    )
+    expect(
+      (await verifyLiveTicket(k, withEpoch!.ticket, 'buddies', NOW))?.account
+        .keyEpoch
+    ).toBe(3)
+    expect(
+      await verifyLiveTicket(
+        k,
+        await sign(SECRET, claims({ kep: -1 })),
+        'sync',
+        NOW
+      )
+    ).toBeNull()
+    expect(
+      await verifyLiveTicket(
+        k,
+        await sign(SECRET, claims({ kep: '1' })),
+        'sync',
+        NOW
+      )
+    ).toBeNull()
     // The hand-signed form is the same wire format.
     expect(
       await verifyLiveTicket(k, await sign(SECRET, claims()), 'sync', NOW)

@@ -227,7 +227,8 @@ export function createKeyManagement(
 
   async function rekeyIfNeeded(
     spaceId: string,
-    member: SpaceMemberKeys
+    member: SpaceMemberKeys,
+    options: { strict?: boolean } = {}
   ): Promise<void> {
     for (let attempt = 0; attempt < REKEY_ATTEMPTS; attempt++) {
       const car = ctx.cars()[spaceId]
@@ -288,6 +289,7 @@ export function createKeyManagement(
         }
         ctx.noteFailure(error)
         ctx.report(error, 'rekey')
+        if (options.strict) throw error
         return
       }
       ctx.noteAnswered()

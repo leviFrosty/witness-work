@@ -15,6 +15,7 @@ import {
   inScopeRecordId,
   scopedRecordKey,
   sealRecordWithKey,
+  streetDoNotCallRecordId,
   streetRecordId,
   workedRecordId,
 } from '@/lib/sharedSpaces/records'
@@ -184,9 +185,14 @@ export async function createGuestLinkSpace(
           data: { at, by: member.memberId, byName: ownerName },
         })
       )
-    for (const door of houseRecords ? (street.doors ?? []) : [])
+    for (const door of houseRecords ? (street.doors ?? []) : []) {
+      const doorUuid = randomUUID().toLowerCase()
+      const doorRecordId =
+        door.outcome === 'doNotCall'
+          ? streetDoNotCallRecordId(scopeId, doorUuid)
+          : inScopeRecordId(scopeId, doorUuid)
       records.push(
-        seal(inScopeRecordId(scopeId, randomUUID().toLowerCase()), {
+        seal(doorRecordId, {
           kind: 'door',
           data: {
             label: door.label,
@@ -198,9 +204,10 @@ export async function createGuestLinkSpace(
           },
         })
       )
+    }
     for (const entry of street.doNotCalls ?? [])
       records.push(
-        seal(inScopeRecordId(scopeId, randomUUID().toLowerCase()), {
+        seal(streetDoNotCallRecordId(scopeId, randomUUID().toLowerCase()), {
           kind: 'doNotCall',
           data: {
             address: entry.address,
@@ -274,7 +281,11 @@ export async function putOwnerDoor(
 ) {
   const scopeId = space.scopes[street]
   if (!scopeId) throw new Error('No such street in the link')
-  const recordId = inScopeRecordId(scopeId, deps.randomUUID().toLowerCase())
+  const doorUuid = deps.randomUUID().toLowerCase()
+  const recordId =
+    outcome === 'doNotCall'
+      ? streetDoNotCallRecordId(scopeId, doorUuid)
+      : inScopeRecordId(scopeId, doorUuid)
   const stamp = deps.now()
   await deps.client.put(space.auth, [
     sealed(

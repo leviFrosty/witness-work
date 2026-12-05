@@ -72,8 +72,8 @@ type StreetParts = {
   street?: ReturnType<typeof readStreetData>
   deleted: boolean
   worked?: ReturnType<typeof readWorkedData>
-  doors: TerritoryDoor[]
-  doNotCalls: TerritoryDoNotCall[]
+  doors: Map<string, { door: TerritoryDoor; protected: boolean }>
+  doNotCalls: Map<string, { entry: TerritoryDoNotCall; protected: boolean }>
 }
 
 export type DoorGroups = Map<string, string[]>
@@ -122,7 +122,10 @@ export function doorGroupsOf(space: TerritorySpace): Map<string, DoorGroups> {
     if (!part.street) continue
     out.set(
       part.street.id,
-      foldDoors(part.doors, part.street.numbering !== 'none').groups
+      foldDoors(
+        [...part.doors.values()].map(({ door }) => door),
+        part.street.numbering !== 'none'
+      ).groups
     )
   }
   return out
@@ -133,7 +136,12 @@ function collect(space: TerritorySpace) {
   const part = (scopeId: string) => {
     let found = streets.get(scopeId)
     if (!found) {
-      found = { scopeId, deleted: false, doors: [], doNotCalls: [] }
+      found = {
+        scopeId,
+        deleted: false,
+        doors: new Map(),
+        doNotCalls: new Map(),
+      }
       streets.set(scopeId, found)
     }
     return found
@@ -163,18 +171,28 @@ function collect(space: TerritorySpace) {
       if (entry) wide.push({ id: parsed.id, ...entry })
       continue
     }
-    if (parsed.class !== 'inScope') continue
+    if (parsed.class !== 'inScope' && parsed.class !== 'streetDoNotCall')
+      continue
+    const isProtected = parsed.class === 'streetDoNotCall'
     const entry = part(parsed.scopeId)
     if (record.kind === 'door') {
       const door = readDoorData(record.data)
       if (!door) continue
       const { byName, ...fields } = door
       if (fields.by && byName) names.set(fields.by, byName)
-      entry.doors.push({ id: parsed.id, ...fields })
+      if (isProtected || !entry.doors.get(parsed.id)?.protected)
+        entry.doors.set(parsed.id, {
+          door: { id: parsed.id, ...fields },
+          protected: isProtected,
+        })
     } else if (record.kind === 'doNotCall') {
       const dnc = readDoNotCallData(record.data)
-      if (dnc) entry.doNotCalls.push({ id: parsed.id, ...dnc })
-    } else if (record.kind === 'guest') {
+      if (dnc && (isProtected || !entry.doNotCalls.get(parsed.id)?.protected))
+        entry.doNotCalls.set(parsed.id, {
+          entry: { id: parsed.id, ...dnc },
+          protected: isProtected,
+        })
+    } else if (!isProtected && record.kind === 'guest') {
       const guest = readGuestData(record.data)
       if (guest)
         guests.push({
@@ -285,7 +303,10 @@ export function projectSpace(
     if (part.deleted || !part.street) continue
     const id = streetIdIn(part)
     const { doors: folded } = foldDoors(
-      part.doors.map((door) => ({ ...door, by: mine(door.by) })),
+      [...part.doors.values()].map(({ door }) => ({
+        ...door,
+        by: mine(door.by),
+      })),
       part.street.numbering !== 'none'
     )
     const doors = hidesDoors
@@ -333,7 +354,7 @@ export function projectSpace(
       next: taken ? nextUnrecorded(base, stored) : stored,
       order: part.street.order,
     })
-    for (const entry of part.doNotCalls)
+    for (const { entry } of part.doNotCalls.values())
       doNotCalls.push({ ...entry, streetId: id })
   }
   streets.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))

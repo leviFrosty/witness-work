@@ -24,6 +24,7 @@ export type SpaceOp =
   | 'join'
   | 'leave'
   | 'removeMember'
+  | 'rotateMember'
   | 'rekey'
   | 'deleteSpace'
 
@@ -86,6 +87,7 @@ export function hookClient(client: SpacesClient, hooks: ClientHooks) {
     join: stepped('join', client.join),
     leave: stepped('leave', client.leave),
     removeMember: stepped('removeMember', client.removeMember),
+    rotateMember: stepped('rotateMember', client.rotateMember),
     rekey: stepped('rekey', client.rekey),
     deleteSpace: stepped('deleteSpace', client.deleteSpace),
   }

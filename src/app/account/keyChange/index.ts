@@ -77,6 +77,8 @@ import { navigationRef } from '@/features/contacts/lib/linking'
 import i18n from '@/lib/locales'
 import { toast } from '@/stores/toasts'
 import { usePreferences } from '@/stores/preferences'
+import { sharedCarsEngine } from '@/app/sharedCars/sharedCarsService'
+import { territoriesEngine } from '@/app/territories/territoriesService'
 import { createKeyChangeEventGate } from './analytics'
 import { createKeyChangeEngine, KeyChangeError } from './engine'
 import {
@@ -88,6 +90,7 @@ import {
 import { createKeyRetiredHandler } from './retired'
 import { createRetiredKeyListener } from './retiredListener'
 import { createSignedInNote } from './signedIn'
+import { createSpacesMigrateStep } from './spacesMigrate'
 import { useKeyChangeStatus } from './status'
 import { keyChangeStep, registerKeyChangeStep } from './steps'
 import type { WebPasskeyStepUp } from '@/lib/serverAccount/webPasskeyAdd'
@@ -450,6 +453,15 @@ export function installKeyChange(): void {
   registerKeyChangeStep('buddies-reset', async (step) => {
     await resetBuddiesForKeyChange(step)
   })
+  registerKeyChangeStep(
+    'spaces-migrate',
+    createSpacesMigrateStep({
+      migrateSharedCars: (oldKey, newKey) =>
+        sharedCarsEngine.migrateAccountKey(oldKey, newKey),
+      migrateTerritories: (oldKey, newKey) =>
+        territoriesEngine.migrateAccountKey(oldKey, newKey),
+    })
+  )
   resumeKeyChangeAtLaunch()
   void keyChange
     .current()
@@ -460,7 +472,11 @@ export function installKeyChange(): void {
 
   carryOnBuddiesKeyChange()
 
-  onAccountKeySwitched(() => buddiesEngine.dropIdentity())
+  onAccountKeySwitched(() => {
+    buddiesEngine.dropIdentity()
+    sharedCarsEngine.onAccountKeySwitched()
+    territoriesEngine.onAccountKeySwitched()
+  })
   onAccountChange((change) => {
     const signedOut = keyChangedElsewhere()
     if (change === 'session_opened' || (change === 'key_changed' && signedOut))

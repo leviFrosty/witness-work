@@ -34,6 +34,13 @@ import {
   type SpacesLiveMessage,
   type SpacesResult,
 } from './contracts'
+import {
+  mayPerformScopedAction,
+  recordActionForPut,
+  scopedResourceOf,
+  type ScopedAction,
+  type ScopedMemberRole,
+} from './permissions'
 
 /**
  * One SQLite Durable Object per shared space (witness-work ADR 0037;
@@ -147,6 +154,14 @@ export interface JoinSpaceArgs {
 
 export interface RemoveSpaceMemberArgs extends MemberAuth {
   removeId: string
+}
+
+/** `newMemberId` is checked against `newDhPub` by the Worker (`spacesMemberId`). */
+export interface RotateSpaceMemberArgs extends MemberAuth {
+  newMemberId: string
+  newDhPub: string
+  newTokenHash: string
+  newWrap: string
 }
 
 export interface RekeyLinkArgs extends RekeyLink {
@@ -897,10 +912,17 @@ export class SharedSpace extends DurableObject<Environment> {
         this.#prune(now)
         const access = this.#access(space)
         const caller = this.#caller(space, args.memberId)!
-        if (
-          classes.some((record) => !this.#mayWrite(access, caller, record!))
-        )
-          return refusal('forbidden')
+        const seen = new Set<string>()
+        for (let i = 0; i < args.records.length; i++) {
+          const record = args.records[i]
+          const classified = classes[i]!
+          const exists =
+            seen.has(record.recordId) || this.#record(record.recordId) != null
+          const action = recordActionForPut({ deleted: record.deleted, exists })
+          if (!this.#mayWrite(access, caller, classified, action))
+            return refusal('forbidden')
+          seen.add(record.recordId)
+        }
         scopes = classes.map((record) => scopeOf(record!))
       } else if (
         args.records.some(
@@ -1191,6 +1213,94 @@ export class SharedSpace extends DurableObject<Environment> {
     this.#closeInvites('all', now)
     this.#advance()
     return { result: ok({}), changed: true, dropped }
+  }
+
+  /**
+   * Rotates the calling member's identity on the space (during an account key
+   * change): replaces `memberId`, `dhPub`, `tokenHash`, and `wrap` in place,
+   * rewrites every reference to the old member id across tables, ends every
+   * active guest link the member created (their secrets were derived from the
+   * old account key), closes every open invite, sets `rekey_needed = 1`, and
+   * kicks every live socket held by the old member id.
+   */
+  async rotateMember(
+    args: RotateSpaceMemberArgs
+  ): Promise<SpacesResult<{ seq: number; epoch: number }>> {
+    return this.#commit((now): Change<{ seq: number; epoch: number }> => {
+      const auth = this.#authenticate(args)
+      if (!auth.ok) return { result: auth }
+      if (args.newMemberId === args.memberId) return refusal('bad_request')
+      if (this.#member(args.newMemberId)) return refusal('conflict')
+      this.#prune(now)
+      const space = this.#space()!
+
+      this.#sql.exec(
+        `UPDATE member
+         SET member_id = ?, dh_pub = ?, token_hash = ?, wrap = ?
+         WHERE member_id = ?`,
+        args.newMemberId,
+        args.newDhPub,
+        args.newTokenHash,
+        args.newWrap,
+        args.memberId
+      )
+      if (space.ownerId === args.memberId)
+        this.#sql.exec(
+          'UPDATE space SET owner_id = ? WHERE singleton = 1',
+          args.newMemberId
+        )
+      this.#sql.exec(
+        'UPDATE member SET invited_by = ? WHERE invited_by = ?',
+        args.newMemberId,
+        args.memberId
+      )
+      this.#closeInvites('all', now)
+      this.#sql.exec(
+        'UPDATE invite SET invited_by = ? WHERE invited_by = ?',
+        args.newMemberId,
+        args.memberId
+      )
+      this.#sql.exec(
+        `UPDATE invite SET joined_member_id = ?, joined_token_hash = ?
+         WHERE joined_member_id = ?`,
+        args.newMemberId,
+        args.newTokenHash,
+        args.memberId
+      )
+      this.#sql.exec(
+        'UPDATE invite_author SET invited_by = ? WHERE invited_by = ?',
+        args.newMemberId,
+        args.memberId
+      )
+      this.#sql.exec(
+        'UPDATE holder SET member_id = ? WHERE member_id = ?',
+        args.newMemberId,
+        args.memberId
+      )
+      this.#sql.exec(
+        'UPDATE link SET ended_at = ? WHERE created_by = ? AND ended_at IS NULL',
+        now,
+        args.memberId
+      )
+      this.#sql.exec(
+        'UPDATE link SET created_by = ? WHERE created_by = ?',
+        args.newMemberId,
+        args.memberId
+      )
+      this.#sql.exec('DELETE FROM member_put WHERE member_id = ?', args.newMemberId)
+      this.#sql.exec(
+        'UPDATE member_put SET member_id = ? WHERE member_id = ?',
+        args.newMemberId,
+        args.memberId
+      )
+      this.#sql.exec('UPDATE space SET rekey_needed = 1 WHERE singleton = 1')
+      const seq = this.#advance()
+      return {
+        result: ok({ seq, epoch: space.epoch }),
+        changed: true,
+        dropped: [args.memberId],
+      }
+    }).result
   }
 
   /**
@@ -1511,12 +1621,14 @@ export class SharedSpace extends DurableObject<Environment> {
   }
 
   /**
-   * A guest link's page stores records in its streets: `s.<S>.w` and
-   * `s.<S>.<uuid>` only (never `s.<S>`), for streets it may write. Checked
-   * in order: the link, 30 puts a link a rolling minute (`rate_limited`),
-   * the ids' grammar (`bad_request`), each record (`forbidden`, nothing
-   * stored), the epoch (`stale_key`), 2,000 records a link a rolling day
-   * (`rate_limited`), then the space's caps as `put`.
+   * A guest link's page stores records in its streets according to the scoped
+   * permissions matrix (`permissions.ts`): `s.<S>.<uuid>` (create/update/delete),
+   * `s.<S>.w` (create/update, no delete), and `s.<S>.d.<uuid>` (create only,
+   * no update or delete), never `s.<S>` or records outside its writable streets.
+   * Checked in order: the link, 30 puts a link a rolling minute (`rate_limited`),
+   * the ids' grammar (`bad_request`), each record's scope and permission
+   * (`forbidden`, nothing stored), the epoch (`stale_key`), 2,000 records a link
+   * a rolling day (`rate_limited`), then the space's caps as `put`.
    */
   async guestPut(
     args: GuestPutArgs
@@ -1531,12 +1643,19 @@ export class SharedSpace extends DurableObject<Environment> {
       this.#prune(now)
       const space = this.#space()!
       const scopes = this.#guestScopes(space, auth.value)
-      if (
-        classes.some(
-          (record) => record!.kind !== 'inScope' || !scopes.has(record!.scope)
-        )
-      )
-        return refusal('forbidden')
+      const seen = new Set<string>()
+      for (let i = 0; i < args.records.length; i++) {
+        const record = args.records[i]
+        const classified = classes[i]!
+        const scope = scopeOf(classified)
+        if (!scope || !scopes.has(scope)) return refusal('forbidden')
+        const exists =
+          seen.has(record.recordId) || this.#record(record.recordId) != null
+        const action = recordActionForPut({ deleted: record.deleted, exists })
+        if (!mayPerformScopedAction('guest', scopedResourceOf(classified), action))
+          return refusal('forbidden')
+        seen.add(record.recordId)
+      }
       if (args.records.some((record) => record.epoch !== space.epoch))
         return refusal('stale_key')
       const daily = this.#refuseOverLinkRecords(args.linkId, args.records.length, now)
@@ -2122,20 +2241,35 @@ export class SharedSpace extends DurableObject<Environment> {
     return access.linkCreators.get(linkId)!
   }
 
+  #callerRole(access: Access, caller: Caller): ScopedMemberRole {
+    if (caller.isOwner) return 'owner'
+    if (caller.scopes == null) return 'whole'
+    return caller.invitedBy === access.ownerId ? 'street' : 'onward'
+  }
+
   /**
-   * Whether `caller` may put a record of class `record` in a scoped space
-   * (the protocol's "Who reads and writes which records").
+   * Whether `caller` may perform `action` on a record of class `record` in a
+   * scoped space (the protocol's "Who reads and writes which records").
    */
-  #mayWrite(access: Access, caller: Caller, record: ScopedRecordClass): boolean {
+  #mayWrite(
+    access: Access,
+    caller: Caller,
+    record: ScopedRecordClass,
+    action: Exclude<ScopedAction, 'read'>
+  ): boolean {
+    const role = this.#callerRole(access, caller)
+    if (!mayPerformScopedAction(role, scopedResourceOf(record), action))
+      return false
     switch (record.kind) {
       case 'header':
       case 'keys':
-        return caller.isOwner
-      case 'street':
-      case 'inScope':
-        return this.#mayWriteScope(access, caller, record.scope)
       case 'territory':
-        return caller.isOwner || caller.scopes == null
+        return true
+      case 'street':
+      case 'worked':
+      case 'inScope':
+      case 'streetDoNotCall':
+        return this.#mayWriteScope(access, caller, record.scope)
       case 'member':
         return record.id === caller.memberId
       case 'invite':
@@ -2147,16 +2281,20 @@ export class SharedSpace extends DurableObject<Environment> {
 
   /** Whether `caller` may read a record of class `record` in a scoped space. */
   #mayRead(access: Access, caller: Caller, record: ScopedRecordClass): boolean {
+    const role = this.#callerRole(access, caller)
+    if (!mayPerformScopedAction(role, scopedResourceOf(record), 'read'))
+      return false
     switch (record.kind) {
       case 'header':
       case 'keys':
       case 'member':
+      case 'territory':
         return true
       case 'street':
+      case 'worked':
       case 'inScope':
+      case 'streetDoNotCall':
         return this.#mayReadScope(caller, record.scope)
-      case 'territory':
-        return caller.isOwner || caller.scopes == null
       case 'invite':
         return (
           caller.isOwner ||

@@ -166,11 +166,13 @@ const NEXT: Partial<Record<KeyChangeStage, KeyChangeStage>> = {
   committed: 'stored',
   stored: 'resealed',
   resealed: 'buddies-reset',
+  'buddies-reset': 'spaces-migrated',
 }
 
 const STEP: Partial<Record<KeyChangeStage, KeyChangeStepName>> = {
   stored: 'reseal',
   resealed: 'buddies-reset',
+  'buddies-reset': 'spaces-migrate',
 }
 
 const answerLost = (error: unknown) =>
@@ -240,7 +242,7 @@ export function createKeyChangeEngine(deps: KeyChangeEngineDeps) {
   ): Promise<void> {
     let record = start
     const { oldKey, newKey } = keysOf(record)
-    while (record.stage !== 'buddies-reset') {
+    while (record.stage !== 'spaces-migrated') {
       const stage = record.stage
       try {
         if (stage === 'committed') {

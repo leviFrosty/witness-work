@@ -11,6 +11,7 @@ import {
   inviteSecrets,
   liveHeaders,
   photoBlob,
+  randomBytes,
   randomId,
   relayError,
   unsignedEnvelope,
@@ -20,8 +21,19 @@ import {
   type PhotoBlob,
   TEST_WEB_ORIGIN,
 } from '../test/buddies'
-import { bearer, liveTicket, openTestSession, postJson, type TestSession } from '../test/accounts'
-import { inboxLinkMessage } from '../accounts/contracts'
+import {
+  bearer,
+  liveTicket,
+  openTestSession,
+  postJson,
+  requestJson,
+  type TestSession,
+} from '../test/accounts'
+import {
+  accountSignedMessage,
+  inboxLinkMessage,
+  rekeyNewKeyMessage,
+} from '../accounts/contracts'
 import { createAccountsRoutes } from '../accounts/route'
 import { createAccountsAdminRoutes } from '../accounts/admin'
 import { resetAccountStatusCache } from '../accounts/auth'
@@ -29,6 +41,8 @@ import { accessTokenKeys, signAccessToken } from '../accounts/tokens'
 import {
   BUDDIES_CLIENT_HEADER,
   BUDDIES_LIVE_ACCOUNT_HEADER,
+  BUDDIES_LIVE_KEY_EPOCH_HEADER,
+  BUDDIES_LIVE_SESSION_HEADER,
   BUDDIES_LIMITS,
   BUDDIES_OPS,
   type BuddiesSignedOp,
@@ -1305,7 +1319,7 @@ describe('browser live socket', () => {
     })
   })
 
-  it('mints only for a live session; a ticket minted before still opens', async () => {
+  it('mints only for a live session; a ticket minted before still opens, while native live rejects the ended session', async () => {
     const owner = await BearerOwner.create()
     const entries = await offer(owner)
     const response = await accountsApp.request(
@@ -1323,9 +1337,15 @@ describe('browser live socket', () => {
         owner.auth
       )
     ).toMatchObject({ status: 401, body: relayError('unauthorized') })
-    // The upgrade checks no session, as the header path doesn't.
+    // The browser ticket already verified a live session at mint time, so it
+    // still opens within its 30 s window; native bearer upgrades check live
+    // session directly and refuse the ended session.
     expect((await browserLive(entries)).status).toBe(101)
-    expect((await owner.connect()).status).toBe(101)
+    expect(await owner.connect()).toMatchObject({
+      status: 401,
+      body: relayError('unauthorized'),
+      socket: null,
+    })
   })
 
   it('opens one socket per ticket: a copy is 409 while it is open', async () => {
@@ -1825,5 +1845,532 @@ describe('the account activity log (witness-work ADR 0028)', () => {
     expect((await buddiesEntries(owner.session)).map((entry) => entry.kind)).toEqual([
       'buddies.inbox_linked',
     ])
+  })
+})
+
+describe('revoked sessions and pre-rekey tokens on Buddies inboxes', () => {
+  const rekeyAccount = async (
+    s: TestSession
+  ): Promise<TestSession & { key: SigningKey }> => {
+    const newKey = await SigningKey.generate()
+    const [{ key_epoch: keyEpoch }] = h.accountsDb!.db
+      .prepare('SELECT key_epoch FROM accounts WHERE id = ?')
+      .all(s.accountId) as { key_epoch: number }[]
+    const bytes = encoder.encode(
+      JSON.stringify({
+        accountPub: s.key.publicKey,
+        ts: Date.now(),
+        nonce: randomId(),
+        newAccountPub: newKey.publicKey,
+        keyEpoch,
+        history: b64u(randomBytes(300)),
+      })
+    )
+    const response = await requestJson(
+      accountsApp,
+      h.env,
+      'POST',
+      '/account/rekey',
+      {
+        payload: b64u(bytes),
+        signature: b64u(
+          await s.key.sign(accountSignedMessage('account/rekey', bytes))
+        ),
+        newSignature: b64u(await newKey.sign(rekeyNewKeyMessage(bytes))),
+      },
+      bearer(s.accessToken)
+    )
+    expect(response.status).toBe(200)
+    return {
+      ...s,
+      key: newKey,
+      accessToken: response.body.accessToken,
+      accessExpiresAt: response.body.accessExpiresAt,
+    }
+  }
+
+  const deviceFields = () => ({
+    deviceId: randomId(),
+    pushService: 'apns',
+    apnsToken: 'a'.repeat(64),
+    apnsEnvironment: 'production',
+    templates: {
+      'pair.confirmed': { title: 't', body: 'b' },
+    },
+  })
+
+  const linkNewInbox = async (s: TestSession) => {
+    const key = await SigningKey.generate()
+    const inboxId = randomId()
+    const signature = b64u(
+      await s.key.sign(inboxLinkMessage(s.accountId, inboxId, key.publicKey))
+    )
+    const response = await h.post(
+      '/inbox/register',
+      await envelope(
+        'inbox/register',
+        {
+          inboxId,
+          ownerPub: key.publicKey,
+          account: { accountId: s.accountId, signature },
+          ts: Date.now(),
+          nonce: randomId(),
+        },
+        key
+      ),
+      bearer(s.accessToken)
+    )
+    expect(response).toEqual({
+      status: 200,
+      body: { ok: true, accountId: s.accountId },
+    })
+    return { inboxId, key }
+  }
+
+  it('rejects a pre-rekey JWT (kep: 0) with 401 key_changed on the post-rekey inbox', async () => {
+    const owner = await BearerOwner.create()
+    const staleToken = owner.session.accessToken
+    const rekeyed = await rekeyAccount(owner.session)
+
+    // Register newInboxId at key_epoch = 1 and populate it with a slot & photo.
+    const next = await linkNewInbox(rekeyed)
+    const postAuth = bearer(rekeyed.accessToken)
+    const staleAuth = bearer(staleToken)
+    const writerKey = await SigningKey.generate()
+    const slotId = randomId()
+    expect(
+      (
+        await h.post(
+          '/slot/add',
+          { inboxId: next.inboxId, slotId, writerPub: writerKey.publicKey },
+          postAuth
+        )
+      ).status
+    ).toBe(200)
+
+    const blob = await photoBlob()
+    const putBlobOn = async (
+      inboxId: string,
+      b: PhotoBlob,
+      headers: Record<string, string>
+    ) => {
+      const response = await h.request('/blob/put', {
+        method: 'POST',
+        headers: {
+          'cf-connecting-ip': IP,
+          'content-type': 'application/octet-stream',
+          'content-length': String(b.bytes.byteLength),
+          'x-buddies-payload': encodeFields({
+            inboxId,
+            blobId: b.blobId,
+            bytes: b.bytes.byteLength,
+            expiresAt: Date.now() + 30 * DAY_MS,
+            readTokenHash: b.readTokenHash,
+          }),
+          ...headers,
+        },
+        body: b.bytes,
+        ...({ duplex: 'half' } as object),
+      })
+      return { status: response.status, body: await response.json() }
+    }
+    expect((await putBlobOn(next.inboxId, blob, postAuth)).status).toBe(200)
+
+    const keyChanged = {
+      status: 401,
+      body: relayError('unauthorized', { reason: 'key_changed' }),
+    }
+
+    // Pre-rekey token (kep: 0) from the live rekeyed session is refused with
+    // 401 unauthorized + reason: key_changed on every sensitive and DO-guarded op.
+    expect(
+      await h.post('/inbox/delete', { inboxId: next.inboxId }, staleAuth)
+    ).toEqual(keyChanged)
+    expect(
+      await h.post(
+        '/device/register',
+        { inboxId: next.inboxId, ...deviceFields() },
+        staleAuth
+      )
+    ).toEqual(keyChanged)
+    expect(
+      await h.post('/slot/remove', { inboxId: next.inboxId, slotId }, staleAuth)
+    ).toEqual(keyChanged)
+    expect(
+      await h.post(
+        '/blob/delete',
+        { inboxId: next.inboxId, blobIds: [blob.blobId] },
+        staleAuth
+      )
+    ).toEqual(keyChanged)
+    expect(
+      await h.post('/inbox/sync', { inboxId: next.inboxId, since: 0 }, staleAuth)
+    ).toEqual(keyChanged)
+    expect(
+      await h.post(
+        '/roster/put',
+        { inboxId: next.inboxId, blob: blobOfSize(32) },
+        staleAuth
+      )
+    ).toEqual(keyChanged)
+    expect(await putBlobOn(next.inboxId, await photoBlob(), staleAuth)).toEqual(
+      keyChanged
+    )
+    expect(
+      await h.live({
+        upgrade: 'websocket',
+        'x-buddies-payload': encodeFields({ inboxId: next.inboxId }),
+        ...staleAuth,
+        // Client-supplied epoch header must be stripped and ignored.
+        [BUDDIES_LIVE_KEY_EPOCH_HEADER]: '999',
+      })
+    ).toMatchObject({ ...keyChanged, socket: null })
+
+    // Post-rekey token (kep: 1) continues working seamlessly and nothing was wiped.
+    const synced = await h.post(
+      '/inbox/sync',
+      { inboxId: next.inboxId, since: 0 },
+      postAuth
+    )
+    expect(synced.status).toBe(200)
+    expect(synced.body.slots).toHaveLength(1)
+    expect(
+      (
+        await h.post(
+          '/device/register',
+          { inboxId: next.inboxId, ...deviceFields() },
+          postAuth
+        )
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await h.live({
+          upgrade: 'websocket',
+          'x-buddies-payload': encodeFields({ inboxId: next.inboxId }),
+          ...postAuth,
+        })
+      ).status
+    ).toBe(101)
+    // Deleting the old inbox with successor still works with the post-rekey token.
+    expect(
+      await h.post(
+        '/inbox/delete',
+        { inboxId: owner.inboxId, successor: next.inboxId },
+        postAuth
+      )
+    ).toEqual({ status: 200, body: { ok: true } })
+  })
+
+  it('blocks a revoked pre-rekey device that discovers newInboxId via inbox/successor', async () => {
+    const owner = await BearerOwner.create()
+    const attacker = await openTestSession(accountsApp, h.env, owner.session.key)
+    const rekeyed = await rekeyAccount(owner.session)
+    const next = await linkNewInbox(rekeyed)
+    const postAuth = bearer(rekeyed.accessToken)
+    const attackerAuth = bearer(attacker.accessToken)
+
+    // Delete old inbox naming newInboxId as successor.
+    expect(
+      (
+        await h.post(
+          '/inbox/delete',
+          { inboxId: owner.inboxId, successor: next.inboxId },
+          postAuth
+        )
+      ).status
+    ).toBe(200)
+
+    // Attacker discovers newInboxId via inbox/successor (readable by any bearer token).
+    const found = await h.post(
+      '/inbox/successor',
+      { inboxId: owner.inboxId },
+      attackerAuth
+    )
+    expect(found).toEqual({
+      status: 200,
+      body: { ok: true, successor: next.inboxId },
+    })
+
+    // Populate a slot so slot/remove and blob/put can be tested.
+    const writerKey = await SigningKey.generate()
+    const slotId = randomId()
+    expect(
+      (
+        await h.post(
+          '/slot/add',
+          { inboxId: next.inboxId, slotId, writerPub: writerKey.publicKey },
+          postAuth
+        )
+      ).status
+    ).toBe(200)
+
+    // Sensitive routes refuse the revoked session at admitCaller (401 unauthorized).
+    for (const [op, fields] of [
+      ['inbox/delete', {}],
+      ['device/register', deviceFields()],
+      ['slot/remove', { slotId }],
+      ['blob/delete', { blobIds: [b64u(new Uint8Array(32))] }],
+    ] as const) {
+      expect(
+        await h.post(`/${op}`, { inboxId: next.inboxId, ...fields }, attackerAuth),
+        op
+      ).toEqual({ status: 401, body: relayError('unauthorized') })
+    }
+    expect(
+      await h.live({
+        upgrade: 'websocket',
+        'x-buddies-payload': encodeFields({ inboxId: next.inboxId }),
+        ...attackerAuth,
+      })
+    ).toMatchObject({
+      status: 401,
+      body: relayError('unauthorized'),
+      socket: null,
+    })
+
+    // Non-live-session DO routes refuse the pre-rekey token via owner_account.key_epoch
+    // with zero extra D1 reads (401 unauthorized, reason: key_changed).
+    const keyChanged = {
+      status: 401,
+      body: relayError('unauthorized', { reason: 'key_changed' }),
+    }
+    expect(
+      await h.post('/inbox/sync', { inboxId: next.inboxId, since: 0 }, attackerAuth)
+    ).toEqual(keyChanged)
+    expect(
+      await h.post(
+        '/roster/put',
+        { inboxId: next.inboxId, blob: blobOfSize(32) },
+        attackerAuth
+      )
+    ).toEqual(keyChanged)
+    expect(
+      await h.post(
+        '/slot/add',
+        {
+          inboxId: next.inboxId,
+          slotId: randomId(),
+          writerPub: (await SigningKey.generate()).publicKey,
+        },
+        attackerAuth
+      )
+    ).toEqual(keyChanged)
+
+    // Legitimate owner's inbox and slot are intact, with no attacker push device.
+    const synced = await h.post(
+      '/inbox/sync',
+      { inboxId: next.inboxId, since: 0 },
+      postAuth
+    )
+    expect(synced.status).toBe(200)
+    expect(synced.body.slots).toHaveLength(1)
+    expect(
+      h.inboxes
+        .storage(next.inboxId)
+        .query('SELECT COUNT(*) AS n FROM push_device')[0].n
+    ).toBe(0)
+  })
+
+  it('rejects a revoked session JWT on inbox/delete, device/register, slot/remove, blob/delete, and inbox/live', async () => {
+    const owner = await BearerOwner.create()
+    const other = await openTestSession(accountsApp, h.env, owner.session.key)
+    const writer = await owner.addWriter()
+    const blob = await photoBlob()
+    expect((await owner.putBlob(blob)).status).toBe(200)
+
+    const revoked = await postJson(
+      accountsApp,
+      h.env,
+      '/sessions/revoke',
+      { sessionId: other.sessionId },
+      owner.auth
+    )
+    expect(revoked.status).toBe(200)
+
+    const revokedAuth = bearer(other.accessToken)
+    const unauth = { status: 401, body: relayError('unauthorized') }
+    expect(await owner.op('inbox/delete', {}, revokedAuth)).toEqual(unauth)
+    expect(
+      await owner.op('device/register', deviceFields(), revokedAuth)
+    ).toEqual(unauth)
+    expect(
+      await owner.op('slot/remove', { slotId: writer.slotId }, revokedAuth)
+    ).toEqual(unauth)
+    expect(
+      await owner.op('blob/delete', { blobIds: [blob.blobId] }, revokedAuth)
+    ).toEqual(unauth)
+    expect(await owner.connect(revokedAuth)).toMatchObject({
+      ...unauth,
+      socket: null,
+    })
+
+    // Nothing was deleted or modified; the active session still has full access.
+    expect((await owner.sync()).body.slots).toHaveLength(1)
+    expect((await getBlob(owner.inboxId, blob)).status).toBe(200)
+    expect(
+      h.inboxes
+        .storage(owner.inboxId)
+        .query('SELECT COUNT(*) AS n FROM push_device')[0].n
+    ).toBe(0)
+    expect((await owner.connect()).status).toBe(101)
+  })
+
+  it('closes already-open BuddyInbox live sockets with 4005 key_changed on account/rekey and rejects pre-rekey sync on old inbox', async () => {
+    const owner = await BearerOwner.create()
+    const second = await openTestSession(accountsApp, h.env, owner.session.key)
+    const stranger = await BearerOwner.create()
+
+    const s1 = await owner.connect()
+    const s2 = await owner.connect(bearer(second.accessToken))
+    const sOther = await stranger.connect()
+    expect(s1.status).toBe(101)
+    expect(s2.status).toBe(101)
+    expect(sOther.status).toBe(101)
+
+    const rekeyed = await rekeyAccount(owner.session)
+
+    // Both sockets on the rekeyed account's inbox close with 4005 key_changed.
+    expect(s1.socket!.closedBy).toEqual({ code: 4005, reason: 'key_changed' })
+    expect(s2.socket!.closedBy).toEqual({ code: 4005, reason: 'key_changed' })
+    // Another account's inbox socket is untouched.
+    expect(sOther.socket!.closedBy).toBeNull()
+
+    // Old inbox's owner_account.key_epoch was raised to 1, so pre-rekey tokens
+    // can no longer sync it, while the post-rekey token still can.
+    expect(await owner.sync()).toEqual({
+      status: 401,
+      body: relayError('unauthorized', { reason: 'key_changed' }),
+    })
+    expect(await owner.sync(bearer(second.accessToken))).toEqual({
+      status: 401,
+      body: relayError('unauthorized', { reason: 'key_changed' }),
+    })
+    expect((await owner.sync(bearer(rekeyed.accessToken))).status).toBe(200)
+  })
+
+  it('closes only the ended session’s BuddyInbox live sockets with 4006 session_ended on revoke and close', async () => {
+    const owner = await BearerOwner.create()
+    const second = await openTestSession(accountsApp, h.env, owner.session.key)
+    const third = await openTestSession(accountsApp, h.env, owner.session.key)
+
+    const s1 = await owner.connect()
+    const s2 = await owner.connect(bearer(second.accessToken))
+    const s3 = await owner.connect(bearer(third.accessToken))
+    const browserTicket = await liveTicket(
+      accountsApp,
+      h.env,
+      second,
+      'buddies',
+      owner.inboxId
+    )
+    const s2Browser = await h.live({
+      upgrade: 'websocket',
+      origin: TEST_WEB_ORIGIN,
+      'sec-websocket-protocol': `ww.v1, ticket.${browserTicket}`,
+    })
+    expect([s1.status, s2.status, s3.status, s2Browser.status]).toEqual([
+      101, 101, 101, 101,
+    ])
+
+    // Revoking `second` closes both its native and browser sockets, leaving s1 and s3 open.
+    expect(
+      (
+        await postJson(
+          accountsApp,
+          h.env,
+          '/sessions/revoke',
+          { sessionId: second.sessionId },
+          owner.auth
+        )
+      ).status
+    ).toBe(200)
+    expect(s2.socket!.closedBy).toEqual({ code: 4006, reason: 'session_ended' })
+    expect(s2Browser.socket!.closedBy).toEqual({
+      code: 4006,
+      reason: 'session_ended',
+    })
+    expect(s1.socket!.closedBy).toBeNull()
+    expect(s3.socket!.closedBy).toBeNull()
+
+    // Signing out `third` via DELETE /sessions/current closes s3 and leaves s1 open.
+    const closed = await accountsApp.request(
+      '/sessions/current',
+      { method: 'DELETE', headers: bearer(third.accessToken) },
+      h.env
+    )
+    expect(closed.status).toBe(200)
+    expect(s3.socket!.closedBy).toEqual({ code: 4006, reason: 'session_ended' })
+    expect(s1.socket!.closedBy).toBeNull()
+  })
+
+  it('migrates older owner_account tables without key_epoch and enforces once raised', async () => {
+    const owner = await BearerOwner.create()
+    const storage = h.inboxes.storage(owner.inboxId)
+    storage.query('ALTER TABLE owner_account DROP COLUMN key_epoch')
+    h.inboxes.restart(owner.inboxId)
+
+    // Backward-compatible: NULL key_epoch still serves existing bearer calls.
+    expect((await owner.sync()).status).toBe(200)
+
+    // Rekeying raises key_epoch on the migrated inbox and blocks the old token.
+    const rekeyed = await rekeyAccount(owner.session)
+    expect(await owner.sync()).toEqual({
+      status: 401,
+      body: relayError('unauthorized', { reason: 'key_changed' }),
+    })
+    expect((await owner.sync(bearer(rekeyed.accessToken))).status).toBe(200)
+  })
+
+  it('still succeeds on account/rekey and session revoke if notifying a BuddyInbox DO throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const owner = await BearerOwner.create()
+    const second = await openTestSession(accountsApp, h.env, owner.session.key)
+
+    vi.spyOn(BuddyInbox.prototype, 'closeForSessionsEnded').mockRejectedValueOnce(
+      new Error('DO hiccup')
+    )
+    expect(
+      (
+        await postJson(
+          accountsApp,
+          h.env,
+          '/sessions/revoke',
+          { sessionId: second.sessionId },
+          owner.auth
+        )
+      ).status
+    ).toBe(200)
+
+    vi.spyOn(BuddyInbox.prototype, 'closeForKeyChange').mockRejectedValueOnce(
+      new Error('DO hiccup')
+    )
+    const rekeyed = await rekeyAccount(owner.session)
+    expect(rekeyed.accessToken).toBeTruthy()
+  })
+
+  it('strips client-supplied session-id and key-epoch headers on live upgrades', async () => {
+    const owner = await BearerOwner.create()
+    const seen: Request[] = []
+    const realFetch = BuddyInbox.prototype.fetch
+    vi.spyOn(BuddyInbox.prototype, 'fetch').mockImplementation(function (
+      this: BuddyInbox,
+      request: Request
+    ) {
+      seen.push(request)
+      return realFetch.call(this, request)
+    })
+
+    const live = await owner.connect({
+      ...owner.auth,
+      [BUDDIES_LIVE_SESSION_HEADER]: 'spoofed-session-id',
+      [BUDDIES_LIVE_KEY_EPOCH_HEADER]: '999',
+    })
+    expect(live.status).toBe(101)
+    expect(seen).toHaveLength(1)
+    expect(seen[0].headers.get(BUDDIES_LIVE_SESSION_HEADER)).toBe(
+      owner.session.sessionId
+    )
+    expect(seen[0].headers.get(BUDDIES_LIVE_KEY_EPOCH_HEADER)).toBe('0')
   })
 })

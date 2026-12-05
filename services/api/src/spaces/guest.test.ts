@@ -147,6 +147,100 @@ describe('reading and writing only its streets', () => {
     expect(ids(await owner.sync())).toContain(door)
   })
 
+  it('lets guests create, update, and delete house entries (s.<S>.<uuid>)', async () => {
+    const { owner, S, guest } = await linked()
+    const door = `s.${S}.${uuid()}`
+    advance(1_000)
+    expect((await guest.put([{ recordId: door }])).status).toBe(200)
+    advance(1_000)
+    expect((await guest.put([{ recordId: door, blob: 'B'.repeat(40) }])).status).toBe(200)
+    advance(1_000)
+    expect((await guest.put([{ recordId: door, deleted: true }])).status).toBe(200)
+    const synced = (await owner.sync()).body.records.find((r) => r.recordId === door)
+    expect(synced?.deleted).toBe(true)
+  })
+
+  it('lets guests read and create street Do Not Calls (s.<S>.d.<uuid>), but forbids updating or deleting them', async () => {
+    const { owner, S, T, guest } = await linked()
+    const ownerDnc = `s.${S}.d.${uuid()}`
+    const guestDnc = `s.${S}.d.${uuid()}`
+    const uncreatedDnc = `s.${S}.d.${uuid()}`
+    const otherStreetDnc = `s.${T}.d.${uuid()}`
+
+    expect((await owner.put([{ recordId: ownerDnc }])).status).toBe(200)
+    expect(ids(await guest.sync())).toContain(ownerDnc)
+
+    // Guest can create a brand new street Do Not Call.
+    advance(1_000)
+    expect((await guest.put([{ recordId: guestDnc }])).status).toBe(200)
+    expect(ids(await owner.sync())).toContain(guestDnc)
+
+    const seqBefore = (await owner.sync()).body.seq
+    advance(1_000)
+
+    // Guest CANNOT delete an owner's, their own, or even an uncreated street DNC.
+    for (const target of [ownerDnc, guestDnc, uncreatedDnc]) {
+      expect(
+        await guest.put([{ recordId: target, deleted: true }]),
+        `delete ${target}`
+      ).toMatchObject({ status: 403, body: spacesError('forbidden') })
+    }
+
+    // Guest CANNOT overwrite/update an existing street DNC (owner's or their own).
+    for (const target of [ownerDnc, guestDnc]) {
+      expect(
+        await guest.put([{ recordId: target, blob: 'C'.repeat(40) }]),
+        `update ${target}`
+      ).toMatchObject({ status: 403, body: spacesError('forbidden') })
+    }
+
+    // Guest CANNOT create and overwrite the same street DNC within one batch.
+    const dupDnc = `s.${S}.d.${uuid()}`
+    expect(
+      await guest.put([
+        { recordId: dupDnc, stamp: Date.now() },
+        { recordId: dupDnc, stamp: Date.now() + 1 },
+      ])
+    ).toMatchObject({ status: 403, body: spacesError('forbidden') })
+
+    // Guest CANNOT create a street DNC on a street outside its link.
+    expect(
+      await guest.put([{ recordId: otherStreetDnc }])
+    ).toMatchObject({ status: 403, body: spacesError('forbidden') })
+
+    // Guest CANNOT delete s.<S>.w either.
+    expect(
+      await guest.put([{ recordId: `s.${S}.w`, deleted: true }])
+    ).toMatchObject({ status: 403, body: spacesError('forbidden') })
+
+    // Nothing was stored by any of the forbidden puts.
+    expect((await owner.sync()).body.seq).toBe(seqBefore)
+
+    // Owner CAN still update and delete s.<S>.d.<uuid>, and the guest sees it.
+    advance(1_000)
+    expect((await owner.put([{ recordId: guestDnc, blob: 'D'.repeat(40) }])).status).toBe(200)
+    advance(1_000)
+    expect((await owner.put([{ recordId: guestDnc, deleted: true }])).status).toBe(200)
+    const guestSynced = (await guest.sync()).body.records.find((r) => r.recordId === guestDnc)
+    expect(guestSynced?.deleted).toBe(true)
+  })
+
+  it('refuses guest stamps more than 5 minutes in the future before waking the space', async () => {
+    const { guest, S } = await linked()
+    const putSpy = vi.spyOn(SharedSpace.prototype, 'guestPut')
+    for (const ahead of [SPACES_LIMITS.guestStampSkewMs + 1, 10 * MINUTE, DAY]) {
+      expect(
+        await guest.put([{ recordId: `s.${S}.w`, stamp: Date.now() + ahead }]),
+        `+${ahead}ms`
+      ).toMatchObject({ status: 400, body: spacesError('bad_request') })
+    }
+    expect(putSpy).not.toHaveBeenCalled()
+    // Exactly 5 minutes ahead is accepted.
+    expect(
+      (await guest.put([{ recordId: `s.${S}.w`, stamp: Date.now() + SPACES_LIMITS.guestStampSkewMs }])).status
+    ).toBe(200)
+  })
+
   it('refuses stale_key after a rekey, and takes the new epoch', async () => {
     const { owner, S, guest } = await linked()
     expect((await owner.rekey(2, [owner])).status).toBe(200)

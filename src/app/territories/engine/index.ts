@@ -6,6 +6,7 @@ import {
   SPACE_LIMITS,
 } from '@/lib/sharedSpaces/client'
 import {
+  deriveSpaceMember,
   joinVerifier,
   memberTag,
   newSpaceId,
@@ -1369,6 +1370,131 @@ export function createTerritoryEngine(deps: TerritoryEngineDeps) {
         ctx.update(space.spaceId, (s) => ({ ...s, seq: 0 }))
   }
 
+  async function migrateAccountKey(
+    oldKey: Uint8Array,
+    newKey: Uint8Array
+  ): Promise<void> {
+    for (const spaceId of Object.keys(ctx.spaces())) {
+      await ctx.serial(spaceId, async () => {
+        if (!ctx.space(spaceId)) return
+        const oldMember = deriveSpaceMember(oldKey, spaceId)
+        const newMember = deriveSpaceMember(newKey, spaceId)
+
+        let alreadyRotated = false
+        try {
+          await sync.pull(spaceId, oldMember)
+        } catch (error) {
+          if (!isSpaceError(error, 'gone')) throw error
+          try {
+            await sync.pull(spaceId, newMember)
+            alreadyRotated = true
+          } catch (verifyError) {
+            if (isSpaceError(verifyError, 'gone')) {
+              endLocally(spaceId, 'gone', isSpaceDeleted(verifyError))
+              return
+            }
+            throw verifyError
+          }
+        }
+
+        if (!alreadyRotated) {
+          const pulled = ctx.space(spaceId)
+          if (!pulled) return
+          const spaceKey =
+            keys.sealingKey(pulled) ?? keyring.key(spaceId, pulled.epoch)
+          if (!spaceKey) return
+          const newWrap = ctx.wrapTo(spaceKey, newMember.dhPub, {
+            spaceId,
+            epoch: pulled.epoch,
+            memberId: newMember.memberId,
+          })
+          let rotated: { seq: number; epoch: number } | null = null
+          try {
+            rotated = await client.rotateMember(
+              ctx.auth(oldMember),
+              {
+                newMemberId: newMember.memberId,
+                newDhPub: newMember.dhPub,
+                newTokenHash: newMember.tokenHash,
+                newWrap,
+              },
+              ctx.call()
+            )
+          } catch (error) {
+            if (!isSpaceError(error, 'gone')) throw error
+            try {
+              await sync.pull(spaceId, newMember)
+            } catch (verifyError) {
+              if (isSpaceError(verifyError, 'gone')) {
+                endLocally(spaceId, 'gone', isSpaceDeleted(verifyError))
+                return
+              }
+              throw verifyError
+            }
+          }
+          ctx.forgetMember(spaceId)
+          keys.forget(spaceId)
+          if (rotated) {
+            const now = deps.syncNow()
+            const oldOwnId = memberRecordId(oldMember.memberId)
+            ctx.update(spaceId, (space) => {
+              const { [oldOwnId]: _oldRecord, ...records } = space.records
+              return {
+                ...space,
+                myMemberId: newMember.memberId,
+                ownerId:
+                  space.ownerId === oldMember.memberId
+                    ? newMember.memberId
+                    : space.ownerId,
+                members: space.members.map((m) => ({
+                  ...m,
+                  ...(m.memberId === oldMember.memberId && {
+                    memberId: newMember.memberId,
+                    dhPub: newMember.dhPub,
+                  }),
+                  ...(m.invitedBy === oldMember.memberId && {
+                    invitedBy: newMember.memberId,
+                  }),
+                })),
+                holders: space.holders.map((h) =>
+                  h.memberId === oldMember.memberId
+                    ? { ...h, memberId: newMember.memberId }
+                    : h
+                ),
+                links: space.links.map((link) =>
+                  link.createdBy === oldMember.memberId
+                    ? {
+                        ...link,
+                        createdBy: newMember.memberId,
+                        endedAt: link.endedAt ?? now,
+                      }
+                    : link
+                ),
+                invites: [],
+                rekeyNeeded: true,
+                ownRecordChecked: false,
+                sealedOwnRecord: undefined,
+                records,
+                pending: space.pending.filter((id) => id !== oldOwnId),
+                seq: Math.max(space.seq, rotated.seq),
+              }
+            })
+          }
+        } else {
+          ctx.forgetMember(spaceId)
+        }
+
+        if (!ctx.space(spaceId)) return
+        await sync.runSteps(spaceId, newMember, { strictRekey: true })
+      })
+    }
+  }
+
+  function onAccountKeySwitched() {
+    ctx.forgetMembers()
+    keys.forgetAll()
+  }
+
   return {
     ensureSpace,
     shareWithBuddies,
@@ -1393,6 +1519,8 @@ export function createTerritoryEngine(deps: TerritoryEngineDeps) {
     dropFromRoster,
     leaveAll,
     resyncWithoutPrivacy,
+    migrateAccountKey,
+    onAccountKeySwitched,
     streetOfScope: (scopeId: string) => streetIdForScope(scopeId),
     async openLive(spaceId: string) {
       return client.openLive(ctx.auth(await ctx.memberFor(spaceId)))

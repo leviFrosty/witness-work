@@ -298,6 +298,9 @@ export function createSync(
     links: Map<string, Uint8Array>
   ): TerritorySpace {
     keys().openOwnWrap(space.spaceId, page.epoch, page.wrap, member)
+    const rotated =
+      space.myMemberId !== '' && space.myMemberId !== member.memberId
+    const oldOwnId = rotated ? memberRecordId(space.myMemberId) : null
     const scoped = page.scoped
     const open = new Set((scoped?.invites ?? []).map((i) => i.inviteId))
     const settled = !page.rekeyNeeded && page.epoch === space.epoch
@@ -308,6 +311,12 @@ export function createSync(
           )
         )
       : space.sentInvites
+    const records =
+      oldOwnId && oldOwnId in space.records
+        ? Object.fromEntries(
+            Object.entries(space.records).filter(([id]) => id !== oldOwnId)
+          )
+        : space.records
     const next: TerritorySpace = {
       ...space,
       myMemberId: member.memberId,
@@ -325,6 +334,12 @@ export function createSync(
         page.members.some((m) => m.memberId !== member.memberId),
       seq: page.cursor,
       sentInvites,
+      ...(rotated && {
+        ownRecordChecked: false,
+        sealedOwnRecord: undefined,
+        records,
+        pending: space.pending.filter((id) => id !== oldOwnId),
+      }),
     }
     return openRecords(next, page.records, member, links)
   }
@@ -783,14 +798,17 @@ export function createSync(
 
   async function runSteps(
     spaceId: string,
-    member: SpaceMemberKeys
+    member: SpaceMemberKeys,
+    options: { strictRekey?: boolean } = {}
   ): Promise<TerritorySyncOutcome> {
     try {
       await pull(spaceId, member)
       const pulled = ctx.space(spaceId)
       if (!pulled) return 'missing'
       if (!keys().sealingKey(pulled)) return 'waiting'
-      await keys().rekeyIfNeeded(spaceId, member)
+      await keys().rekeyIfNeeded(spaceId, member, {
+        strict: options.strictRekey,
+      })
       await hooks().reissueInvites(spaceId, member)
       await tidy(spaceId, member)
       if (!ctx.space(spaceId)) return 'missing'

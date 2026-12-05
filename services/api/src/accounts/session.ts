@@ -1,6 +1,7 @@
 import type { AppContext } from '../types'
 import { BUDDIES_ID_PATTERN, isPlainObject } from '../buddies/contracts'
 import { buddiesErrorResponse } from '../buddies/errorResponse'
+import { closeBuddySocketsForSessionsEnded } from '../buddies/inboxSockets'
 import {
   ACCOUNT_LIMITS,
   parseAppVersion,
@@ -423,6 +424,9 @@ const handleClose = guarded('session/close', async (c) => {
     auth.account.sessionId
   )
   await noteSessionsEnded(c.env, auth.account.accountId, [auth.account.sessionId])
+  await closeBuddySocketsForSessionsEnded(c.env, auth.account.accountId, [
+    auth.account.sessionId,
+  ])
   return c.json({ ok: true })
 })
 
@@ -492,6 +496,9 @@ const handleRevoke = guarded('session/revoke', async (c) => {
   if (outcome === 'caller_ended') return buddiesErrorResponse('unauthorized')
   // The id may be one a renewal replaced; the index checks the rest itself.
   await noteSessionsEnded(c.env, auth.account.accountId, [body.sessionId])
+  await closeBuddySocketsForSessionsEnded(c.env, auth.account.accountId, [
+    body.sessionId,
+  ])
   return c.json({ ok: true })
 })
 

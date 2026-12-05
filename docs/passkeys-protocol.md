@@ -8,7 +8,7 @@ A passkey is a credential of an existing server account, never an identity of it
 
 | Worker env           | RP ID                      | Web origins for that RP ID                                                                                                   |
 | -------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| production           | `app.witnesswork.app`      | `https://app.witnesswork.app`, `https://beta.app.witnesswork.app`                                                            |
+| production           | `app.witnesswork.app`      | `https://app.witnesswork.app`                                                                                                |
 | beta                 | `beta.app.witnesswork.app` | `https://beta.app.witnesswork.app`                                                                                           |
 | dev (a local worker) | `beta.app.witnesswork.app` | `https://beta.app.witnesswork.app`                                                                                           |
 | dev (a local worker) | `localhost`                | `http://localhost:8081`, `http://localhost:8082`, `http://localhost:19006`, `http://localhost:4173`, `http://localhost:5173` |
@@ -16,7 +16,7 @@ A passkey is a credential of an existing server account, never an identity of it
 - **Pairs.** ww-api checks a response's origin and RP ID as a pair from this table, never as two separate lists, and checks the authenticator data's `rpIdHash` against the RP ID its challenge was issued for.
 - **Android origins** (`android:apk-key-hash:<b64u(SHA-256(signing certificate))>`) pair with the env's first RP ID: production the two release keys of `com.leviwilkerson.jwtime` (Play app signing and upload); dev those two and the debug key of `com.leviwilkerson.jwtimedev`; Beta none, since Android has no Beta app. The pairs are vars (`PASSKEY_RP_IDS`, `PASSKEY_ORIGINS`), so a key can be added without code.
 - iOS sends `https://<RP ID>` as its origin, like the web.
-- **The key boundary.** Any page on the RP ID or under it can ask for PRF output, so whatever runs there can unwrap account keys. For production that's the web app and the web beta's host (`beta.app.witnesswork.app`), which sits under it. The Beta web app, the Beta iOS app and development builds use Beta's own RP ID, `beta.app.witnesswork.app`, so a Beta passkey never shows up when signing in to production. Nothing else is ever hosted under `app.witnesswork.app`: no other subdomain, no wildcard DNS record, no preview URL. Beta deploys are held to the same bar as beta OTA updates (ADR 0037 §4).
+- **The key boundary.** Any page on the RP ID or under it can ask for PRF output, so whatever runs there can unwrap account keys. For production that's the web app (`app.witnesswork.app`) — and at the WebAuthn RP ID level, the web beta's host (`beta.app.witnesswork.app`), which sits under it, even though production ww-api accepts only `https://app.witnesswork.app` in `PASSKEY_ORIGINS`. The Beta web app, the Beta iOS app and development builds use Beta's own RP ID, `beta.app.witnesswork.app`, so a Beta passkey never shows up when signing in to production. Nothing else is ever hosted under `app.witnesswork.app`: no other subdomain, no wildcard DNS record, no preview URL. Beta deploys are held to the same bar as beta OTA updates (ADR 0037 §4).
 - **The RP ID never changes** once the first passkey exists.
 
 ### Association files
@@ -329,7 +329,7 @@ A browser can't set headers on a WebSocket, and Cloudflare's request logs record
 
 ## CORS
 
-- **Origins:** each env's exact list of web origins (`WEB_APP_ORIGINS`): production `https://app.witnesswork.app` and `https://beta.app.witnesswork.app`; Beta `https://beta.app.witnesswork.app`; dev the localhost ports above. No wildcards. `Vary: Origin`.
+- **Origins:** each env's exact list of web origins (`WEB_APP_ORIGINS`): production `https://app.witnesswork.app`; Beta `https://beta.app.witnesswork.app`; dev the localhost ports above. No wildcards. `Vary: Origin`.
 - **Allowed request headers:** `authorization`, `content-type`, `if-match`, `if-none-match`, `x-ww-*` and `x-buddies-*` except `x-ww-admin-token` (and `x-ww-dev-bypass` on a worker without the dev bypass token, so outside dev), `sentry-trace`, `baggage`.
 - **Exposed response headers:** `ETag`, `Retry-After`, `Date`, `WWW-Authenticate`, `x-ww-updated-at`.
 - Every response to an allowed origin carries them, errors included. No cookies (`Access-Control-Allow-Credentials` is never sent). Preflights (`Access-Control-Max-Age: 7200`) are answered before any rate limit and never count against one.

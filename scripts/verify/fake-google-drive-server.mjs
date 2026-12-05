@@ -83,4 +83,6 @@ http
       })
     }
   })
-  .listen(port, () => console.log(`fake Google Drive on ${origin}`))
+  .listen(port, '127.0.0.1', () =>
+    console.log(`fake Google Drive on ${origin}`)
+  )

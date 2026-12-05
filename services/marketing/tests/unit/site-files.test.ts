@@ -46,8 +46,8 @@ describe('_headers', () => {
     const all = rule(headersFile(), '/*')
     expect(all).toContain('X-Content-Type-Options: nosniff')
     expect(all).toContain('Referrer-Policy: strict-origin-when-cross-origin')
-    expect(all.some((h) => h.startsWith('Strict-Transport-Security:'))).toBe(
-      true
+    expect(all).toContain(
+      'Strict-Transport-Security: max-age=31536000; includeSubDomains'
     )
     const csp = all.find((h) => h.startsWith('Content-Security-Policy:'))!
     expect(csp).toContain("script-src 'self';")

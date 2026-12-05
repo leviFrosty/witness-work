@@ -68,6 +68,21 @@ describe('worker', () => {
     const response = await call('/v1/search', { method: 'OPTIONS' })
     expect(response.status).toBe(204)
     expect(response.headers.get('access-control-allow-origin')).toBe('*')
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(response.headers.get('strict-transport-security')).toBe(
+      'max-age=31536000; includeSubDomains'
+    )
+  })
+
+  it('sets nosniff without HSTS on plain HTTP requests', async () => {
+    const response = await worker.fetch(
+      new Request('http://127.0.0.1:8787/v1/health') as never,
+      env,
+      ctx
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(response.headers.get('strict-transport-security')).toBeNull()
   })
 
   it('returns 400 for bad params, with CORS', async () => {

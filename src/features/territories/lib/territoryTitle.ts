@@ -95,8 +95,13 @@ export const territoryProgressText = (territory: Territory): string => {
       }),
     counts.handedOff > 0 &&
       i18n.t('territories.share.handedOffCount', { count: counts.handedOff }),
-    counts.notHome > 0 &&
-      i18n.t('territories.notHomeCount', { count: counts.notHome }),
+    counts.revisit > 0 &&
+      i18n.t(
+        counts.tryLater > 0
+          ? 'territories.revisitCount'
+          : 'territories.notHomeCount',
+        { count: counts.revisit }
+      ),
   ])
 }
 
@@ -132,21 +137,26 @@ export const streetSummary = (
   const counts = doorCounts(
     street.doors.filter((door) => door.outcome !== 'doNotCall')
   )
-  const notHome =
-    counts.notHome > 0 &&
-    i18n.t('territories.notHomeCount', { count: counts.notHome })
+  const revisit =
+    counts.revisit > 0 &&
+    i18n.t(
+      counts.tryLater > 0
+        ? 'territories.revisitCount'
+        : 'territories.notHomeCount',
+      { count: counts.revisit }
+    )
   if (worked)
     return joined([
       i18n.t('territories.streetWorkedOn', {
         date: formatDate(street.workedAt, { style: 'medium' }),
       }),
-      notHome,
+      revisit,
     ])
   if (counts.total === 0) return i18n.t('territories.streetNotWorked')
   return joined([
     i18n.t('territories.streetInProgress'),
     i18n.t('territories.recordedCount', { count: counts.total }),
-    notHome,
+    revisit,
   ])
 }
 

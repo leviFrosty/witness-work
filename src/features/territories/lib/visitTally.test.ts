@@ -264,4 +264,17 @@ describe('addPastVisits', () => {
     expect(tally.territories.t9.title).toBe('Territory 9')
     expect(tally.doors).toEqual({})
   })
+
+  it('counts tryLater as answered for home-time insights', () => {
+    const tally = addPastVisits(
+      EMPTY_TALLY,
+      { id: 't10', title: 'Territory 10' },
+      [
+        { at: SATURDAY_10AM, outcome: 'tryLater' },
+        { at: SATURDAY_10AM, outcome: 'notHome' },
+      ],
+      0
+    )
+    expect(cell(tally, SATURDAY_10AM, 't10')).toEqual([1, 1])
+  })
 })

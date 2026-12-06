@@ -111,7 +111,12 @@ const optional = <T>(field: string, value: T | undefined) =>
   value === undefined ? {} : { [field]: value }
 
 const NUMBERINGS: readonly StreetNumbering[] = ['both', 'odd', 'even', 'none']
-const OUTCOMES: readonly DoorOutcome[] = ['notHome', 'spoke', 'doNotCall']
+const OUTCOMES: readonly DoorOutcome[] = [
+  'notHome',
+  'tryLater',
+  'spoke',
+  'doNotCall',
+]
 const SOURCES: readonly CoordinateSource[] = ['gps', 'manual']
 
 export type TerritoryHeader = Pick<
@@ -309,12 +314,14 @@ export function doorData(
 const OUTCOME_MARK: Record<DoorOutcome, string> = {
   spoke: 's',
   notHome: 'n',
+  tryLater: 't',
   doNotCall: 'd',
 }
 
 const MARK_OUTCOME: Record<string, DoorOutcome> = {
   s: 'spoke',
   n: 'notHome',
+  t: 'tryLater',
   d: 'doNotCall',
 }
 

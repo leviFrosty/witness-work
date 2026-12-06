@@ -73,7 +73,7 @@ export const tallyTotal = (tally: Pick<VisitTally, 'territories'>) =>
 const countable = (visit: TerritoryVisit): CountedVisit | undefined =>
   visit.untimed || visit.outcome === 'doNotCall'
     ? undefined
-    : [visit.at, visit.outcome === 'spoke' ? 's' : 'n']
+    : [visit.at, visit.outcome === 'notHome' ? 'n' : 's']
 
 const visitKey = ([at, mark]: CountedVisit) => `${at}:${mark}`
 

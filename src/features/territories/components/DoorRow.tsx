@@ -4,7 +4,9 @@ import {
   ChevronUp as ChevronUpIcon,
   MapPin as MapPinIcon,
   MapPinPlus as MapPinPlusIcon,
+  Share as ShareIcon,
   Trash2 as Trash2Icon,
+  UserCheck as UserCheckIcon,
   UserPlus as UserPlusIcon,
 } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
@@ -14,8 +16,9 @@ import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
+import DoorOutcomeBadge from '@/features/territories/components/DoorOutcomeBadge'
 import {
-  OUTCOME_ICON,
+  contactDoorColor,
   OUTCOME_LABEL,
   outcomeColor,
 } from '@/features/territories/lib/outcomes'
@@ -24,8 +27,6 @@ import {
   recordedByText,
 } from '@/features/territories/lib/shareText'
 import type { TerritoryDoor } from '@/features/territories/types/territory'
-
-const BADGE = 36
 
 function RowAction({
   icon,
@@ -64,10 +65,13 @@ function RowAction({
 export default function DoorRow({
   door,
   title,
+  contactName,
   open,
   current,
   last,
   onToggle,
+  onOpenContact,
+  onPassContact,
   onAddContact,
   onRemove,
   onPlacePin,
@@ -78,28 +82,29 @@ export default function DoorRow({
 }: {
   door: TerritoryDoor
   title: string
-
+  contactName?: string
   recordedBy?: string
-
   mine?: boolean
-
   fresh?: boolean
-
   plain?: boolean
-
   open: boolean
-
   current: boolean
   last: boolean
   onToggle: () => void
+  onOpenContact?: () => void
+  onPassContact?: () => void
   onAddContact?: () => void
   onRemove?: () => void
-
   onPlacePin?: () => void
 }) {
   const theme = useTheme()
-  const color = outcomeColor(door.outcome, theme.colors)
-  const outcome = i18n.t(OUTCOME_LABEL[door.outcome])
+  const linked = Boolean(contactName) && door.outcome !== 'doNotCall'
+  const color = linked
+    ? contactDoorColor(theme.colors)
+    : outcomeColor(door.outcome, theme.colors)
+  const outcome = linked
+    ? i18n.t('territories.contactRowLabel', { name: contactName })
+    : i18n.t(OUTCOME_LABEL[door.outcome])
   const rest = [
     door.tries > 1 && i18n.t('territories.tries', { count: door.tries }),
     recordedBy && recordedByText(recordedBy, door.at),
@@ -110,19 +115,19 @@ export default function DoorRow({
     .join(' · ')
   const detail = `${outcome} · ${rest}`
   const hasActions =
-    (door.outcome === 'spoke' && !!onAddContact) || !!onPlacePin || !!onRemove
+    (linked && (!!onOpenContact || !!onPassContact)) ||
+    (!linked && door.outcome === 'spoke' && !!onAddContact) ||
+    !!onPlacePin ||
+    !!onRemove
   const expanded = open && hasActions
+  const rowBackground = fresh
+    ? theme.colors.accentTranslucent
+    : expanded || current
+      ? theme.colors.backgroundLighter
+      : undefined
 
   return (
-    <View
-      style={{
-        backgroundColor: fresh
-          ? theme.colors.accentTranslucent
-          : expanded || current
-            ? theme.colors.backgroundLighter
-            : undefined,
-      }}
-    >
+    <View style={{ backgroundColor: rowBackground }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Button
           noTransform
@@ -145,25 +150,16 @@ export default function DoorRow({
             paddingVertical: 10,
             flex: 1,
             paddingLeft: inputLayout.horizontalPadding,
-            paddingRight: inputLayout.horizontalPadding,
+            paddingRight:
+              linked && onOpenContact ? 8 : inputLayout.horizontalPadding,
           }}
         >
-          <View
-            style={{
-              width: BADGE,
-              height: BADGE,
-              borderRadius: BADGE / 2,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: `${color}22`,
-            }}
-          >
-            <LucideIcon
-              icon={OUTCOME_ICON[door.outcome]}
-              size={18}
-              color={color}
-            />
-          </View>
+          <DoorOutcomeBadge
+            outcome={door.outcome}
+            hasContact={linked}
+            size={36}
+            ringGapColor={rowBackground ?? theme.colors.card}
+          />
           <View style={{ flex: 1, gap: 2 }}>
             <Text
               style={{
@@ -174,6 +170,7 @@ export default function DoorRow({
               {title}
             </Text>
             <Text
+              numberOfLines={2}
               style={{
                 fontSize: theme.fontSize('sm'),
                 color: theme.colors.textAlt,
@@ -191,7 +188,7 @@ export default function DoorRow({
               {` · ${rest}`}
             </Text>
           </View>
-          {(plain || hasActions) && (
+          {(!linked || !onOpenContact) && (plain || hasActions) && (
             <LucideIcon
               icon={
                 plain
@@ -205,7 +202,49 @@ export default function DoorRow({
             />
           )}
         </Button>
+
+        {linked && onOpenContact && (
+          <Button
+            onPress={onOpenContact}
+            accessibilityLabel={i18n.t('territories.openContact_a11y', {
+              name: contactName,
+            })}
+            testID={`door-open-contact-${door.label}`}
+            style={{
+              minHeight: 44,
+              justifyContent: 'center',
+              paddingHorizontal: 10,
+              marginEnd: 8,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 999,
+                borderWidth: 1.5,
+                borderColor: color,
+                backgroundColor: `${color}1A`,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: theme.fonts.semiBold,
+                  fontSize: theme.fontSize('xs'),
+                  color: theme.colors.text,
+                }}
+              >
+                {i18n.t('territories.contactAction')}
+              </Text>
+              <LucideIcon icon={ChevronForwardIcon} size={13} color={color} />
+            </View>
+          </Button>
+        )}
       </View>
+
       {expanded && (
         <View
           style={{
@@ -216,7 +255,25 @@ export default function DoorRow({
             paddingBottom: 14,
           }}
         >
-          {door.outcome === 'spoke' && onAddContact && (
+          {linked && onOpenContact && (
+            <RowAction
+              icon={UserCheckIcon}
+              label={i18n.t('territories.openContact')}
+              color={color}
+              onPress={onOpenContact}
+              testID={`door-contact-open-${door.label}`}
+            />
+          )}
+          {linked && onPassContact && (
+            <RowAction
+              icon={ShareIcon}
+              label={i18n.t('territories.quickContact.pass')}
+              color={theme.colors.text}
+              onPress={onPassContact}
+              testID={`door-contact-pass-${door.label}`}
+            />
+          )}
+          {!linked && door.outcome === 'spoke' && onAddContact && (
             <RowAction
               icon={UserPlusIcon}
               label={i18n.t('territories.addContact')}

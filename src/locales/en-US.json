@@ -6971,6 +6971,10 @@
       "one": "%{count} not at home",
       "other": "%{count} not at home"
     },
+    "revisitCount": {
+      "one": "%{count} to revisit",
+      "other": "%{count} to revisit"
+    },
     "doorAddress": "{{number}} {{street}}",
     "doorAddressUnnumbered": "Door {{number}}, {{street}}",
     "number": "Number",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "Its house-by-house records are deleted.",
     "outcome": {
       "notHome": "Not at Home",
+      "tryLater": "Try Later",
       "spoke": "Spoke",
+      "contact": "Contact",
       "doNotCall": "Do Not Call"
+    },
+    "contacted": "Contacted",
+    "contactedPrompt": "{{door}} · Contacted",
+    "contactedDone": "Done",
+    "contactAction": "Contact",
+    "openContact": "Open Contact",
+    "openContact_a11y": "Open contact {{name}}",
+    "contactRowLabel": "Contact · {{name}}",
+    "editHouseNumber_hint": "Tap to type a different house number",
+    "moreDoorActions": "More actions for this door and street",
+    "markDoNotCall_menu": "Do Not Call ({{door}})…",
+    "quickContact": {
+      "kicker": "Contact",
+      "pinned": "Pinned",
+      "namePlaceholder": "Name (optional)",
+      "notePlaceholder": "Quick note (topic, best time to return…)",
+      "fullForm": "More details (phone, follow-up date…)",
+      "save": "Save Contact",
+      "pass": "Pass to Partner",
+      "savedToast": "Saved {{name}} to Contacts",
+      "privacyNote": "Only you see this Contact. Others on this territory see the door as Spoke."
     },
     "previousDoor": "Lower number",
     "nextDoor": "Higher number",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "Next house",
     "filterAll": "All ({{total}})",
     "filterNotHome": "Not at Home ({{total}})",
+    "filterRevisit": "To Revisit ({{total}})",
     "noNotHomes": "No not-at-homes on this street.",
     "privacySwitch": "Territory privacy mode",
     "privacySwitch_info": "When on, WitnessWork keeps only the streets you've worked and do-not-calls with their date. Turning it on deletes the house-by-house records already on this device. It follows EU / GDPR mode until you change it here.",

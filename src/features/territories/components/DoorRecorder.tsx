@@ -10,29 +10,34 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
-  ArrowLeftRight as ArrowLeftRightIcon,
   Ban as BanIcon,
   ChevronUp as ChevronUpIcon,
+  Ellipsis as EllipsisIcon,
 } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
+import type { ContextMenuEntries } from '@/components/ui/ContextMenu.types'
 import { UndoIcon } from '@/components/ui/DirectionalIcon'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import ContentColumn from '@/components/ui/layout/ContentColumn'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
+import PullDownMenu from '@/components/ui/PullDownMenu'
 import TextInput from '@/components/ui/TextInput'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
-import DoorOutcomeButtons from '@/features/territories/components/DoorOutcomeButtons'
+import DoorQuickContactForm, {
+  type DoorQuickContact,
+} from '@/features/territories/components/DoorQuickContactForm'
+import DoorRecorderActions from '@/features/territories/components/DoorRecorderActions'
 import DoorStepper from '@/features/territories/components/DoorStepper'
 import type { DoorOutcome } from '@/features/territories/types/territory'
 
+export type { DoorQuickContact } from '@/features/territories/components/DoorQuickContactForm'
+
 export type DoorDescription = {
   value: string
-
   canSave: boolean
-
   pinned: boolean
   onChange: (value: string) => void
   onSave: () => void
@@ -65,6 +70,11 @@ export default function DoorRecorder({
   doorTitle,
   back,
   describing,
+  quickContact,
+  contactedOpen,
+  onChangeContactedOpen,
+  hasLinkedContact,
+  onStartContact,
   undo,
   onChangeLabel,
   onStep,
@@ -81,34 +91,27 @@ export default function DoorRecorder({
   caption: string
   label: string
   numbered: boolean
-
   blocked: boolean
-
   editing: boolean
-
   doorTitle: string
   back: { label: string; onPress: () => void } | null
-
   describing: DoorDescription | null
-
+  quickContact?: DoorQuickContact | null
+  contactedOpen: boolean
+  onChangeContactedOpen: (open: boolean) => void
+  hasLinkedContact?: boolean
+  onStartContact?: (() => void) | null
   undo?: DoorUndo | null
   onChangeLabel: (label: string) => void
   onStep: (direction: 1 | -1) => void
   onPick: (outcome: DoorOutcome) => void
   onSkip: () => void
-
   onFinishStreet: (() => void) | null
-
   onCancelChange?: () => void
-
   switchSide: { label: string; onPress: () => void } | null
-
   pinControl?: ReactNode
-
   notice?: ReactNode
-
   stow?: DoorRecorderStow
-
   onLayout: (height: number) => void
 }) {
   const theme = useTheme()
@@ -119,6 +122,7 @@ export default function DoorRecorder({
   const progress = useSharedValue(stowed ? 1 : 0)
   const travel = useSharedValue(0)
   const start = useSharedValue(0)
+  const subformOpen = Boolean(describing || quickContact)
 
   useEffect(() => {
     travel.value = Math.max(0, height - stowedHeight)
@@ -135,7 +139,7 @@ export default function DoorRecorder({
   const settle = (down: boolean) => stow?.onChange(down)
 
   const pan = Gesture.Pan()
-    .enabled(!!stow && !describing)
+    .enabled(!!stow && !subformOpen)
     .activeOffsetY([-10, 10])
     .failOffsetX([-24, 24])
     .onBegin(() => {
@@ -170,11 +174,43 @@ export default function DoorRecorder({
     borderRadius: theme.numbers.borderRadiusMd,
     borderCurve: 'continuous' as const,
   }
-  const showUndo = !!undo && !describing && !blocked
+  const showUndo = !!undo && !subformOpen && !blocked
   const accentText = {
     fontFamily: theme.fonts.semiBold,
     color: theme.colors.accent,
   }
+
+  const menuActions: ContextMenuEntries = [
+    !blocked &&
+      label.trim().length > 0 && {
+        id: 'doNotCall',
+        title: i18n.t('territories.markDoNotCall_menu', { door: doorTitle }),
+        destructive: true,
+        systemImage: 'hand.raised.slash',
+        onPress: () => onPick('doNotCall'),
+      },
+    [
+      switchSide &&
+        !back && {
+          id: 'switchSide',
+          title: switchSide.label,
+          systemImage: 'arrow.left.arrow.right',
+          onPress: switchSide.onPress,
+        },
+      onFinishStreet &&
+        !editing && {
+          id: 'finishStreet',
+          title: i18n.t('territories.finishStreet'),
+          systemImage: 'checkmark.circle',
+          onPress: onFinishStreet,
+        },
+    ],
+  ]
+
+  const hasMenu =
+    (!blocked && label.trim().length > 0) ||
+    Boolean(switchSide && !back) ||
+    Boolean(onFinishStreet && !editing)
 
   const bar = (
     <Button
@@ -255,8 +291,8 @@ export default function DoorRecorder({
           {caption}
         </Text>
       )}
-      {!describing && !blocked && pinControl}
-      {onCancelChange && editing && !describing && !blocked && (
+      {!subformOpen && !blocked && pinControl}
+      {onCancelChange && editing && !subformOpen && !blocked && (
         <Button
           onPress={onCancelChange}
           testID='door-change-cancel'
@@ -273,22 +309,36 @@ export default function DoorRecorder({
           </Text>
         </Button>
       )}
-      {onFinishStreet && !describing && !blocked && !editing && (
-        <Button
-          onPress={onFinishStreet}
-          testID='street-finish'
+      {!subformOpen && hasMenu && (
+        <PullDownMenu
+          actions={menuActions}
+          accessibilityLabel={i18n.t('territories.moreDoorActions')}
+          testID='door-more-menu'
+          hoverRadius={MIN_TOUCH_TARGET / 2}
           style={{
-            minHeight: MIN_TOUCH_TARGET,
-            justifyContent: 'center',
-            paddingHorizontal: 12,
+            width: MIN_TOUCH_TARGET,
+            height: MIN_TOUCH_TARGET,
             borderRadius: MIN_TOUCH_TARGET / 2,
+            alignItems: 'center',
+            justifyContent: 'center',
             backgroundColor: theme.colors.backgroundLighter,
           }}
         >
-          <Text style={{ fontFamily: theme.fonts.semiBold }}>
-            {i18n.t('territories.finishStreet')}
-          </Text>
-        </Button>
+          <View
+            style={{
+              width: MIN_TOUCH_TARGET,
+              height: MIN_TOUCH_TARGET,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <LucideIcon
+              icon={EllipsisIcon}
+              size={20}
+              color={theme.colors.text}
+            />
+          </View>
+        </PullDownMenu>
       )}
     </View>
   )
@@ -353,15 +403,17 @@ export default function DoorRecorder({
             gap: 12,
           }}
         >
-          {stowed ? bar : top}
+          {!quickContact && (stowed ? bar : top)}
           <Animated.View
             pointerEvents={stowed ? 'none' : 'auto'}
             accessibilityElementsHidden={stowed}
             importantForAccessibility={stowed ? 'no-hide-descendants' : 'auto'}
             style={[{ gap: 12 }, fade]}
           >
-            {!describing && notice}
-            {describing ? (
+            {!subformOpen && notice}
+            {quickContact ? (
+              <DoorQuickContactForm draft={quickContact} />
+            ) : describing ? (
               <View style={{ gap: 12 }}>
                 <Text style={{ fontFamily: theme.fonts.semiBold }}>
                   {i18n.t('territories.describeDoor')}
@@ -407,6 +459,7 @@ export default function DoorRecorder({
                     </Text>
                   </Button>
                   <Button
+                    submitShortcut
                     onPress={describing.onSave}
                     disabled={!describing.canSave}
                     testID='door-description-save'
@@ -427,70 +480,20 @@ export default function DoorRecorder({
               </View>
             ) : (
               <>
-                {numbered ? (
-                  <DoorStepper
-                    label={label}
-                    numbered={numbered}
-                    onChangeLabel={onChangeLabel}
-                    onStep={onStep}
-                    back={blocked ? null : back}
-                  />
-                ) : (
-                  <View style={{ alignItems: 'center', gap: 6 }}>
-                    <Text
-                      testID='door-label'
-                      style={{
-                        fontFamily: theme.fonts.bold,
-                        fontSize: 40,
-                        lineHeight: 56,
-                      }}
-                    >
-                      {doorTitle}
-                    </Text>
-                    {back && !blocked && (
-                      <Button
-                        onPress={back.onPress}
-                        testID='door-back'
-                        style={{
-                          minHeight: MIN_TOUCH_TARGET,
-                          paddingHorizontal: 12,
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Text style={accentText}>{back.label}</Text>
-                      </Button>
-                    )}
-                  </View>
-                )}
-                {switchSide && !back && !blocked && (
-                  <Button
-                    onPress={switchSide.onPress}
-                    testID='door-switch-side'
-                    style={{
-                      flexDirection: 'row',
-                      alignSelf: 'center',
-                      alignItems: 'center',
-                      gap: 6,
-                      minHeight: MIN_TOUCH_TARGET,
-                      marginVertical: -6,
-                      paddingHorizontal: 12,
-                    }}
-                  >
-                    <LucideIcon
-                      icon={ArrowLeftRightIcon}
-                      size={16}
-                      color={theme.colors.accent}
-                    />
-                    <Text style={accentText}>{switchSide.label}</Text>
-                  </Button>
-                )}
+                <DoorStepper
+                  label={label}
+                  numbered={numbered}
+                  onChangeLabel={onChangeLabel}
+                  onStep={onStep}
+                  back={blocked ? null : back}
+                />
                 {blocked ? (
                   <Button
                     onPress={back ? back.onPress : onSkip}
                     testID='door-skip'
                     style={{
                       ...wide,
-                      minHeight: 84,
+                      minHeight: 72,
                       borderWidth: 1.5,
                       borderColor: theme.colors.border,
                       backgroundColor: theme.colors.background,
@@ -507,7 +510,15 @@ export default function DoorRecorder({
                     </Text>
                   </Button>
                 ) : (
-                  <DoorOutcomeButtons onPick={onPick} />
+                  <DoorRecorderActions
+                    doorTitle={doorTitle}
+                    contactedOpen={contactedOpen}
+                    onOpenContacted={() => onChangeContactedOpen(true)}
+                    onCloseContacted={() => onChangeContactedOpen(false)}
+                    onPick={onPick}
+                    onStartContact={onStartContact}
+                    hasLinkedContact={hasLinkedContact}
+                  />
                 )}
               </>
             )}

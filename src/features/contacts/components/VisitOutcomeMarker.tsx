@@ -50,6 +50,7 @@ const VisitOutcomeMarker = ({
         borderRadius: outcome === 'notAtHome' ? size * 0.28 : size / 2,
 
         borderWidth: size < 16 ? 2 : 1.5,
+        borderStyle: outcome === 'notAtHome' ? 'dashed' : 'solid',
         borderColor: style.borderColor,
         backgroundColor: style.backgroundColor,
         alignItems: 'center',

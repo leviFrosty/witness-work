@@ -16,6 +16,7 @@ import useLocationAccess from '@/hooks/useLocationAccess'
 import { openURL } from '@/lib/links'
 import i18n from '@/lib/locales'
 import { usePreferences } from '@/stores/preferences'
+import useContacts from '@/stores/contactsStore'
 import { toast } from '@/stores/toasts'
 import TerritoryHeaderAction from '@/features/territories/components/TerritoryHeaderAction'
 import TerritoryCardPhotoViewer from '@/features/territories/components/TerritoryCardPhotoViewer'
@@ -56,6 +57,8 @@ export default function TerritoryMapScreen({ route, navigation }: Props) {
   const colorScheme = usePreferences((state) => state.colorScheme)
   const { territoryId } = route.params
   const territory = useTerritory(territoryId)
+  const contacts = useContacts((state) => state.contacts)
+  const contactsById = new Map(contacts.map((contact) => [contact.id, contact]))
   const privacy = useDoorRecordPrivacy()
   const mapRef = useRef<MapView>(null)
   const markers = territory
@@ -92,6 +95,10 @@ export default function TerritoryMapScreen({ route, navigation }: Props) {
   const focused = !!focusStreet
   const showNotice = location.notice && !noticeHidden
   const selected = markers.find((marker) => marker.id === selectedId)
+  const selectedContact =
+    selected?.kind === 'door' && selected.contactId
+      ? contactsById.get(selected.contactId)
+      : undefined
   const selectedStreet = territory.streets.find(
     (street) => street.id === selected?.streetId
   )
@@ -202,6 +209,10 @@ export default function TerritoryMapScreen({ route, navigation }: Props) {
           <TerritoryMapMarker
             key={marker.id}
             marker={marker}
+            hasContact={
+              marker.kind === 'door' &&
+              Boolean(marker.contactId && contactsById.has(marker.contactId))
+            }
             selected={marker.id === selectedId}
             dimmed={focused && marker.streetId !== focus}
             dot={dots}
@@ -309,6 +320,15 @@ export default function TerritoryMapScreen({ route, navigation }: Props) {
             <TerritoryMarkerCard
               marker={selected}
               streetName={selectedStreet?.name}
+              contactName={selectedContact?.name}
+              onOpenContact={
+                selectedContact
+                  ? () =>
+                      navigation.navigate('Contact Details', {
+                        id: selectedContact.id,
+                      })
+                  : null
+              }
               onClose={() => setSelectedId(null)}
               onOpenStreet={
                 selectedStreet

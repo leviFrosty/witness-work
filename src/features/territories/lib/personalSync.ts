@@ -139,6 +139,7 @@ const KNOWN: Record<PersonalKind, readonly string[]> = {
     'byName',
     'untimed',
     'hist',
+    'contactId',
   ],
   doNotCall: [
     'address',
@@ -166,7 +167,9 @@ function keepUnknown(
 
 const personalDoorData = (door: TerritoryDoor): Data => {
   const { by: _by, byName: _byName, ...data } = doorData(door, '', undefined)
-  return data
+  return door.contactId && door.outcome !== 'doNotCall'
+    ? { ...data, contactId: door.contactId }
+    : data
 }
 
 function headerData(territory: Territory): Data {
@@ -595,7 +598,17 @@ export function territoryFromEntry(
       const door = readDoorData(record.data)
       if (!door) continue
       const { by: _by, byName: _byName, ...fields } = door
-      street.doors.push({ id: parts.id, ...fields })
+      const contactId =
+        fields.outcome !== 'doNotCall' &&
+        typeof record.data.contactId === 'string' &&
+        record.data.contactId
+          ? record.data.contactId
+          : undefined
+      street.doors.push({
+        id: parts.id,
+        ...fields,
+        ...(contactId !== undefined && { contactId }),
+      })
     } else if (record.kind === 'doNotCall') {
       const dnc = readDoNotCallData(record.data)
       if (dnc)

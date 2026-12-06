@@ -152,9 +152,11 @@ describe('parsePayload salvage', () => {
   it('reads a file from an older build that still has a removed setting', () => {
     const json = payloadWith((p) => {
       p.preferencesStore.values.displayDetailsOnProgressBarHomeScreen = true
+      p.preferencesStore.values.worshipKind = 'personal'
       p.preferencesStore.values.offDays = [0]
       p.preferencesStore.updatedAt = {
         displayDetailsOnProgressBarHomeScreen: 300,
+        worshipKind: 300,
         offDays: 300,
       }
     })
@@ -164,6 +166,7 @@ describe('parsePayload salvage', () => {
     expect(parsed?.preferencesStore.values).not.toHaveProperty(
       'displayDetailsOnProgressBarHomeScreen'
     )
+    expect(parsed?.preferencesStore.values).not.toHaveProperty('worshipKind')
     expect(parsed?.preferencesStore.values.offDays).toEqual([0])
     expect(dropped).toEqual([])
   })

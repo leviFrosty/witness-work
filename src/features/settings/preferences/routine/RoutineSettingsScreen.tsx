@@ -27,7 +27,6 @@ export default function RoutineSettingsScreen() {
   const midweekPrepLeadDays = usePreferences((s) => s.midweekPrepLeadDays)
   const weekendPrepLeadDays = usePreferences((s) => s.weekendPrepLeadDays)
   const personalStudyGoal = usePreferences((s) => s.personalStudyGoal)
-  const worshipKind = usePreferences((s) => s.worshipKind)
   const worshipDay = usePreferences((s) => s.worshipDay)
   const reminders = usePreferences((s) => s.routineReminders)
   const reminderTime = usePreferences((s) => s.routineReminderTime)
@@ -96,7 +95,6 @@ export default function RoutineSettingsScreen() {
                   meetingDays,
                   midweekPrepLeadDays,
                   weekendPrepLeadDays,
-                  worshipKind,
                   worshipDay,
                   personalStudyGoal,
                 }}

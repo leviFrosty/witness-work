@@ -137,7 +137,7 @@ export function reminderContent(
       return {
         title: i18n.t('routine.reminder.title'),
         body: i18n.t('routine.reminder.body', {
-          habits: habitList(reminder.habits ?? [], reminder.worshipKind),
+          habits: habitList(reminder.habits ?? []),
         }),
         data,
       }

@@ -75,6 +75,4 @@ export const DEFAULT_PERSONAL_STUDY_GOAL: PersonalStudyGoal = {
   times: 1,
 }
 
-export type WorshipKind = 'family' | 'personal'
-
 export const DEFAULT_ROUTINE_HABITS: readonly RoutineHabit[] = ROUTINE_HABITS

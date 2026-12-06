@@ -6596,8 +6596,7 @@
       "personalStudy": "Học cá nhân",
       "midweekPrep": "Chuẩn bị buổi họp giữa tuần",
       "weekendPrep": "Chuẩn bị buổi họp cuối tuần",
-      "worship": "Thờ phượng cùng gia đình",
-      "worshipPersonal": "Buổi tối thờ phượng cá nhân"
+      "worship": "Thờ phượng cùng gia đình"
     },
     "reward": {
       "bibleReading": {
@@ -6814,7 +6813,6 @@
     "setup": {
       "title": "Thói quen thiêng liêng",
       "subtitle": "Chọn những việc bạn muốn duy trì.",
-      "family": "Bạn có sống cùng gia đình không?",
       "petCoins": "Mỗi việc sẽ kiếm xu cho thú cưng của bạn.",
       "save": "Bắt đầu"
     },

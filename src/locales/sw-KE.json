@@ -6596,8 +6596,7 @@
       "personalStudy": "Funzo la kibinafsi",
       "midweekPrep": "Maandalizi ya mkutano wa katikati ya juma",
       "weekendPrep": "Maandalizi ya mkutano wa mwisho wa juma",
-      "worship": "Ibada ya familia",
-      "worshipPersonal": "Jioni ya ibada ya kibinafsi"
+      "worship": "Ibada ya familia"
     },
     "reward": {
       "bibleReading": {
@@ -6814,7 +6813,6 @@
     "setup": {
       "title": "Ratiba ya Kiroho",
       "subtitle": "Chagua unachotaka kudumisha.",
-      "family": "Je, unaishi na familia?",
       "petCoins": "Kila moja hukupatia sarafu kwa ajili ya kipenzi chako.",
       "save": "Anza"
     },

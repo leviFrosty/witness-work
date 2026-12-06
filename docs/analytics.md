@@ -974,7 +974,7 @@ study, meeting prep and family worship (ADR 0057). These events answer whether
 people take the invite, which habits they keep, whether reminders help, whether
 reading plans get started and finished, and how much gets logged. Properties
 are fixed ids, booleans and small counts only: never a portion, book, chapter,
-the worship label, or a day.
+or a day.
 
 Checking a habit sends nothing per tap. Instead, `routine_day_logged` is a
 daily rollup: once a day, for the most recent previous day with any check that

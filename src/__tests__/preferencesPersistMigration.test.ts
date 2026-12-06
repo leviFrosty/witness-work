@@ -26,6 +26,7 @@ import {
   getEffectiveHomeScreenOrder,
   migrateDaysCardToShortList,
   migrateDropProgressBarDetailsPreference,
+  migrateDropWorshipKindPreference,
   migrateMarkInstalledBeforeFreeSync,
   migratePreferencesPersistedState,
   migrateShowPetHomeSection,
@@ -1124,5 +1125,40 @@ describe('preferences persist migrate v18 → v19 (account-wide data protection)
     expect(migrateSeedAccountDataProtection(chosen)).toBe(chosen)
     const on = { dataProtectionMode: true }
     expect(migratePreferencesPersistedState(on, 19)).toBe(on)
+  })
+})
+
+describe('preferences persist migrate v19 → v20 (remove worshipKind)', () => {
+  it('drops worshipKind and its sync timestamp', () => {
+    const migrated = migratePreferencesPersistedState(
+      {
+        worshipKind: 'personal',
+        worshipDay: 4,
+        preferenceUpdatedAt: {
+          worshipKind: 1700000000000,
+          worshipDay: 1700000001000,
+        },
+      },
+      19
+    )
+
+    expect(migrated).not.toHaveProperty('worshipKind')
+    expect(migrated.preferenceUpdatedAt).toEqual({
+      worshipDay: 1700000001000,
+    })
+    expect(migrated.worshipDay).toBe(4)
+  })
+
+  it('drops a stamp left without its value', () => {
+    const migrated = migrateDropWorshipKindPreference({
+      preferenceUpdatedAt: { worshipKind: 1 },
+    })
+    expect(migrated).toEqual({ preferenceUpdatedAt: {} })
+  })
+
+  it('is idempotent and skips v20 blobs', () => {
+    const v20State = { worshipDay: 4, preferenceUpdatedAt: { worshipDay: 1 } }
+    expect(migratePreferencesPersistedState(v20State, 20)).toBe(v20State)
+    expect(migrateDropWorshipKindPreference(v20State)).toBe(v20State)
   })
 })

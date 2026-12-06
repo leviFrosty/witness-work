@@ -28,9 +28,18 @@ const inFlight = new Map<HelpLocale, Promise<void>>()
 const isNewer = (a: HelpBundle, b: HelpBundle | null) =>
   !b || a.generatedAt > b.generatedAt
 
-async function newestLocal(locale: HelpLocale): Promise<HelpBundle> {
-  const snapshot = readSnapshot(locale)
+function safeReadSnapshot(locale: HelpLocale): HelpBundle | null {
+  try {
+    return readSnapshot(locale)
+  } catch {
+    return null
+  }
+}
+
+async function newestLocal(locale: HelpLocale): Promise<HelpBundle | null> {
+  const snapshot = safeReadSnapshot(locale)
   const cached = await readCachedBundle(locale)
+  if (!snapshot) return cached
   return cached && isNewer(cached, snapshot) ? cached : snapshot
 }
 
@@ -46,11 +55,19 @@ export const useHelpCenterStore = create<HelpCenterStore>((set, get) => ({
     }
     const showNewestLocal = async () => {
       const newest = await newestLocal(locale)
-      if (newest.hash !== readSnapshot(locale).hash) show(newest, 'cache')
+      if (!newest) return
+      const snapshot = safeReadSnapshot(locale)
+      if (!snapshot || newest.hash !== snapshot.hash) show(newest, 'cache')
     }
 
-    if (get().locale !== locale || !get().bundle)
-      set({ locale, bundle: readSnapshot(locale), source: 'snapshot' })
+    if (get().locale !== locale || !get().bundle) {
+      const initial = safeReadSnapshot(locale)
+      set({
+        locale,
+        bundle: initial,
+        source: initial ? 'snapshot' : null,
+      })
+    }
 
     const running = inFlight.get(locale)
     if (running) {
@@ -61,11 +78,13 @@ export const useHelpCenterStore = create<HelpCenterStore>((set, get) => ({
       await loadSnapshot(locale).catch((error: unknown) =>
         logger.debug('[HelpCenter] Snapshot not downloaded', error)
       )
-      show(readSnapshot(locale), 'snapshot')
+      const snapshot = safeReadSnapshot(locale)
+      if (snapshot) show(snapshot, 'snapshot')
       const newest = await newestLocal(locale)
-      if (newest.hash !== readSnapshot(locale).hash) show(newest, 'cache')
+      if (newest && (!snapshot || newest.hash !== snapshot.hash))
+        show(newest, 'cache')
 
-      const result = await refreshHelpBundle(locale, newest.hash)
+      const result = await refreshHelpBundle(locale, newest?.hash ?? '')
       const fresh = result.outcome === 'unchanged' ? null : result.bundle
       if (fresh) show(fresh, 'network')
       if (result.outcome === 'failed') {

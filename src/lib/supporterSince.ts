@@ -1,4 +1,4 @@
-import {
+import type {
   CustomerInfo,
   PurchasesEntitlementInfo,
   PurchasesSubscriptionInfo,

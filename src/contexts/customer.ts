@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import { CustomerInfo } from 'react-native-purchases'
+import type { CustomerInfo } from 'react-native-purchases'
 
 export type CustomerCtx = {
   customer: CustomerInfo | null

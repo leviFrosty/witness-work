@@ -12,7 +12,7 @@ import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { analytics } from '@/lib/analytics'
 import TakeoverEnvironment from '@/app/takeover/TakeoverEnvironment'
-import TakeoverHosts from '@/app/takeover/TakeoverHosts'
+import DeferredTakeoverHosts from '@/app/takeover/DeferredTakeoverHosts'
 import { useTakeover } from '@/stores/takeover'
 import { useEffect, useRef, useState } from 'react'
 import { HomeTabStackParamList } from '@/types/homeStack'
@@ -278,7 +278,7 @@ const HomeTabStack = () => {
         )}
       />
       {}
-      <TakeoverHosts
+      <DeferredTakeoverHosts
         launchReveal={launch.action === 'update-reveal'}
         whatsNewSince={
           launch.action === 'whats-new' ? launch.notesSince : undefined

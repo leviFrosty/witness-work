@@ -7,15 +7,8 @@ import {
   type Ref,
 } from 'react'
 import { View } from 'react-native'
-import {
-  Canvas,
-  FilterMode,
-  Image,
-  MipmapMode,
-  type SkImage,
-} from '@shopify/react-native-skia'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
-import { useReducedMotion, useSharedValue } from 'react-native-reanimated'
+import { useReducedMotion } from 'react-native-reanimated'
 import ContextMenu, {
   type ContextMenuEntries,
 } from '@/components/ui/ContextMenu'
@@ -43,8 +36,16 @@ import {
 } from '@/features/pet/lib/patTricks'
 import { sceneTapTarget, startsOnPet } from '@/features/pet/lib/sceneTouch'
 import { createFrameLoop } from '@/features/pet/render/frameLoop'
+import {
+  LivePixelCanvas,
+  type PixelCanvasHandle,
+} from '@/features/pet/render/PixelCanvas'
 import PetSpeechBubble from '@/features/pet/render/PetSpeechBubble'
-import { bufferToSkImage } from '@/features/pet/render/skiaImage'
+import {
+  createPixelImage,
+  disposePixelImage,
+  type PixelImage,
+} from '@/features/pet/render/pixelImage'
 import useOnScreen from '@/hooks/useOnScreen'
 import useSceneActive from '@/features/pet/render/useSceneActive'
 
@@ -59,7 +60,6 @@ const TARGET_HOLD_MS = 200
 const VISITOR_HIT: Viewport = [4, 6, 24, 26]
 
 const GIFT_HIT: Viewport = [RUG_GIFT_POS[0] - 5, RUG_GIFT_POS[1] - 6, 16, 14]
-const SAMPLING = { filter: FilterMode.Nearest, mipmap: MipmapMode.None }
 
 const GIFT_ACTION = 'pickUpGift'
 
@@ -158,7 +158,7 @@ export default function PetSceneView({
   const [hearsVisitors, setHearsVisitors] = useState(0)
   const [bubble, setBubble] = useState<Bubble | null>(null)
   const [visitorBubble, setVisitorBubble] = useState<VisitorBubble | null>(null)
-  const image = useSharedValue<SkImage | null>(null)
+  const canvasRef = useRef<PixelCanvasHandle>(null)
 
   const [targeted, setTargeted] = useState<number | null>(null)
   const hold = useRef<{
@@ -178,7 +178,8 @@ export default function PetSceneView({
     const player = createScenePlayer({ reduceMotion })
     const buffer = createBuffer(SCENE_W, SCENE_H)
 
-    const recent: SkImage[] = []
+    const recent: PixelImage[] = []
+    let latestImage: PixelImage | null = null
     let bubbleId = 0
     const showBubble = (moment: PetSoundMoment) => {
       latest.current.onSay?.(moment)
@@ -207,11 +208,15 @@ export default function PetSceneView({
           buffer
         )
         state.petBox = frame.petBox
-        const next = bufferToSkImage(frame.buffer)
+        const next = createPixelImage(frame.buffer)
         if (next) {
-          image.set(next)
+          latestImage = next
+          canvasRef.current?.setImage(next)
           recent.push(next)
-          if (recent.length > 3) recent.shift()?.dispose()
+          if (recent.length > 3) {
+            const evicted = recent.shift()
+            if (evicted) disposePixelImage(evicted)
+          }
         }
         if (frame.say) showBubble(frame.say)
         if (state.visitorsDue && !frame.hearts && !player.isBusy()) {
@@ -232,11 +237,15 @@ export default function PetSceneView({
       loop,
       state,
       showBubble,
+      paintLatest: () => {
+        if (latestImage) canvasRef.current?.setImage(latestImage)
+      },
       toucher: createPetToucher(player),
       rub: createRubTracker(),
       dispose: () => {
         loop.dispose()
-        recent.splice(0).forEach((img) => img.dispose())
+        latestImage = null
+        recent.splice(0).forEach((img) => disposePixelImage(img))
       },
     }
   })
@@ -359,6 +368,13 @@ export default function PetSceneView({
 
   const scale = width > 0 ? width / viewport[2] : 0
   const height = scale * viewport[3]
+  const hasCanvas = scale > 0
+
+  useEffect(() => {
+    if (!hasCanvas) return
+    scene.paintLatest()
+    scene.loop.kick()
+  }, [scene, hasCanvas])
 
   const takeGift = () => {
     scene.loop.kick()
@@ -461,16 +477,14 @@ export default function PetSceneView({
               style={{ flex: 1 }}
             >
               {scale > 0 && (
-                <Canvas style={{ width, height }} pointerEvents='none'>
-                  <Image
-                    image={image}
-                    x={-viewport[0] * scale}
-                    y={-viewport[1] * scale}
-                    width={SCENE_W * scale}
-                    height={SCENE_H * scale}
-                    sampling={SAMPLING}
-                  />
-                </Canvas>
+                <LivePixelCanvas
+                  ref={canvasRef}
+                  width={width}
+                  height={height}
+                  viewport={viewport}
+                  sourceWidth={SCENE_W}
+                  sourceHeight={SCENE_H}
+                />
               )}
             </View>
             {scale > 0 &&

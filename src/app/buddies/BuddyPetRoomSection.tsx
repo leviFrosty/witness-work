@@ -5,13 +5,13 @@ import Animated, {
   LayoutAnimationConfig,
 } from 'react-native-reanimated'
 import { analytics } from '@/lib/analytics'
-import { canvasKitComponent } from '@/lib/canvasKit/canvasKitComponent'
+import { lazyComponent } from '@/lib/lazyComponent'
 import { usePreferences } from '@/stores/preferences'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 import type { Buddy } from '@/features/buddies/lib/state'
 import type SharedPetRoomCardComponent from '@/features/pet/components/SharedPetRoomCard'
 
-const SharedPetRoomCard = canvasKitComponent(
+const SharedPetRoomCard = lazyComponent(
   (): typeof SharedPetRoomCardComponent =>
     require('@/features/pet/components/SharedPetRoomCard').default
 )

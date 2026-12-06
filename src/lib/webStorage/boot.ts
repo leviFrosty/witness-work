@@ -78,6 +78,9 @@ export function createWebStorageBoot(env: Environment) {
   }
 
   async function clearAllWebData() {
+    try {
+      globalThis.localStorage?.removeItem('ww-web-signed-in')
+    } catch {}
     await env.stores.wipe()
     await env.photos.wipe()
     if (env.secureKv.available) await env.secureKv.clearAll()

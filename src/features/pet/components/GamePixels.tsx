@@ -1,19 +1,11 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
-  AppState,
   PixelRatio,
   View,
   type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
 } from 'react-native'
-import {
-  Canvas,
-  FilterMode,
-  Image,
-  MipmapMode,
-  type SkImage,
-} from '@shopify/react-native-skia'
 import { createLru, type PixelBuffer } from '@/lib/pixelArt'
 import {
   cssColor,
@@ -25,38 +17,22 @@ import {
   type GamePalette,
 } from '@/features/pet/art/gameUi'
 import { crispScale, pixelsIn } from '@/features/pet/render/crispScale'
-import { bufferToSkImage } from '@/features/pet/render/skiaImage'
-
-const SAMPLING = { filter: FilterMode.Nearest, mipmap: MipmapMode.None }
+import { PixelCanvas } from '@/features/pet/render/PixelCanvas'
+import {
+  createPixelImage,
+  pixelImageSize,
+  type PixelImage,
+} from '@/features/pet/render/pixelImage'
 
 const SHOP_PIXEL_PT = 2.4
 
 export const gamePixelScale = (): number =>
   crispScale(SHOP_PIXEL_PT, 1, PixelRatio.get())
 
-const images = createLru<SkImage | null>(96)
+const images = createLru<PixelImage | null>(96)
 
-let canvasEpoch = 0
-const epochListeners = new Set<() => void>()
-let lastAppState = AppState.currentState
-AppState.addEventListener('change', (state) => {
-  const returning = state === 'active' && lastAppState === 'background'
-  lastAppState = state
-  if (!returning) return
-  canvasEpoch += 1
-  epochListeners.forEach((listener) => listener())
-})
-const subscribeEpoch = (listener: () => void) => {
-  epochListeners.add(listener)
-  return () => {
-    epochListeners.delete(listener)
-  }
-}
-const useCanvasEpoch = (): number =>
-  useSyncExternalStore(subscribeEpoch, () => canvasEpoch)
-
-const cachedImage = (key: string, make: () => PixelBuffer): SkImage | null =>
-  images.getOrCreate(key, () => bufferToSkImage(make()))
+const cachedImage = (key: string, make: () => PixelBuffer): PixelImage | null =>
+  images.getOrCreate(key, () => createPixelImage(make()))
 
 export function GamePixelImage({
   cacheKey,
@@ -69,23 +45,19 @@ export function GamePixelImage({
   scale?: number
   style?: StyleProp<ViewStyle>
 }) {
-  const epoch = useCanvasEpoch()
   const image = cachedImage(cacheKey, make)
   if (!image) return null
-  const width = image.width() * scale
-  const height = image.height() * scale
+  const size = pixelImageSize(image)
+  const width = size.width * scale
+  const height = size.height * scale
   return (
     <View style={[{ width, height }, style]} pointerEvents='none'>
-      <Canvas key={epoch} style={{ width, height }}>
-        <Image
-          image={image}
-          x={0}
-          y={0}
-          width={width}
-          height={height}
-          sampling={SAMPLING}
-        />
-      </Canvas>
+      <PixelCanvas
+        image={image}
+        width={width}
+        height={height}
+        remountOnForeground
+      />
     </View>
   )
 }
@@ -127,34 +99,32 @@ function Backdrop({
   h,
   scale,
 }: {
-  image: SkImage | null
+  image: PixelImage | null
   w: number
   h: number
   scale: number
 }) {
-  const epoch = useCanvasEpoch()
   if (!image) return null
+  const width = w * scale
+  const height = h * scale
   return (
-    <Canvas
-      key={epoch}
+    <View
       pointerEvents='none'
       style={{
         position: 'absolute',
         left: 0,
         top: 0,
-        width: w * scale,
-        height: h * scale,
+        width,
+        height,
       }}
     >
-      <Image
+      <PixelCanvas
         image={image}
-        x={0}
-        y={0}
-        width={w * scale}
-        height={h * scale}
-        sampling={SAMPLING}
+        width={width}
+        height={height}
+        remountOnForeground
       />
-    </Canvas>
+    </View>
   )
 }
 

@@ -12,7 +12,7 @@ import { usePreferences } from '@/stores/preferences'
 import { startReward, type RewardLine } from '@/stores/rewardStack'
 import { COIN_ICON_PX } from '@/features/pet/art/gameUi'
 import type { CoinIcon as CoinIconComponent } from '@/features/pet/components/GamePixels'
-import { canvasKitComponent } from '@/lib/canvasKit/canvasKitComponent'
+import { lazyComponent } from '@/lib/lazyComponent'
 import {
   COINS_PER_DAY,
   COINS_PER_MILESTONE,
@@ -145,7 +145,7 @@ export function playPetRewardSample(): boolean {
   )
 }
 
-const CoinIcon = canvasKitComponent(
+const CoinIcon = lazyComponent(
   (): typeof CoinIconComponent =>
     require('@/features/pet/components/GamePixels').CoinIcon,
   ({ size = 'small', scale }) =>

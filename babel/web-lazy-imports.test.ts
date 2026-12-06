@@ -58,16 +58,21 @@ describe('web-lazy-imports', () => {
     expect(code).toContain('getComponent: () => _LazyScreen')
   })
 
-  it("imports a CanvasKit gate's loader instead of requiring it", () => {
+  it("imports a CanvasKit or lazyComponent gate's loader instead of requiring it", () => {
     const code =
       transform(`import { canvasKitComponent } from '@/lib/canvasKit/canvasKitComponent'
+import { lazyComponent } from '@/lib/lazyComponent'
 const Chart = canvasKitComponent((): typeof Chart => require('./Chart').default)
-const getPet = canvasKitScreen(() => require('./Pet').default)`)
+const getPet = canvasKitScreen(() => require('./Pet').default)
+const PetCard = lazyComponent((): typeof PetCard => require('./PetCard').default)`)
     expect(code).toContain(
       "canvasKitComponent(() => import('./Chart').then(module => module.default))"
     )
     expect(code).toContain(
       "canvasKitScreen(() => import('./Pet').then(module => module.default))"
+    )
+    expect(code).toContain(
+      "lazyComponent(() => import('./PetCard').then(module => module.default))"
     )
     expect(code).not.toContain('lazyScreen')
   })

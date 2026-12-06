@@ -55,7 +55,7 @@ const FAQScreen = () => {
   const navigation = useNavigation<RootStackNavigation>()
   const route = useRoute<RouteProp<RootStackParamList, 'FAQ'>>()
   const requestedCategory = route.params?.scrollToCategory
-  const { entries: faqs, categories, locale } = useHelpCenter()
+  const { entries: faqs, categories, locale, ready } = useHelpCenter()
   const targetCategory = categories.some(
     (category) => category.id === requestedCategory
   )
@@ -248,6 +248,17 @@ const FAQScreen = () => {
   )
 
   const foldColumn = useFoldColumn(720)
+  if (!ready) {
+    return (
+      <Wrapper insets='none' style={{ flex: 1 }}>
+        <View
+          style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Spinner />
+        </View>
+      </Wrapper>
+    )
+  }
   return (
     <Wrapper insets='none' style={{ flex: 1 }}>
       {isWide ? (

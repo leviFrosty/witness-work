@@ -7,13 +7,6 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated'
-import {
-  Canvas,
-  FilterMode,
-  Image,
-  MipmapMode,
-  type SkImage,
-} from '@shopify/react-native-skia'
 import i18n from '@/lib/locales'
 import { createLru } from '@/lib/pixelArt'
 import {
@@ -26,21 +19,23 @@ import {
 } from '@/features/pet/art'
 import type { HeartPulse } from '@/features/pet/hooks/usePetReveal'
 import { crispScale } from '@/features/pet/render/crispScale'
-import { bufferToSkImage } from '@/features/pet/render/skiaImage'
+import { PixelCanvas } from '@/features/pet/render/PixelCanvas'
+import {
+  createPixelImage,
+  type PixelImage,
+} from '@/features/pet/render/pixelImage'
 
-const SAMPLING = { filter: FilterMode.Nearest, mipmap: MipmapMode.None }
+const rows = createLru<PixelImage | null>(24)
 
-const rows = createLru<SkImage | null>(24)
-
-function heartsImage(hearts: number, gold: boolean): SkImage | null {
+function heartsImage(hearts: number, gold: boolean): PixelImage | null {
   return rows.getOrCreate(`${hearts}|${gold ? 1 : 0}`, () =>
-    bufferToSkImage(heartsRow(hearts, gold))
+    createPixelImage(heartsRow(hearts, gold))
   )
 }
 
 const fullHeart = (gold: boolean) =>
   rows.getOrCreate(`full|${gold ? 1 : 0}`, () =>
-    bufferToSkImage(heartIcon(1, gold))
+    createPixelImage(heartIcon(1, gold))
   )
 
 const HEART_PITCH = (HEARTS_ROW_W - HEART_ICON_W) / 4
@@ -82,16 +77,11 @@ export default function PixelHearts({
       style={{ width, height: h }}
     >
       <Animated.View style={[{ width, height: h }, shakeStyle]}>
-        <Canvas style={{ width, height: h }} pointerEvents='none'>
-          <Image
-            image={heartsImage(hearts, gold)}
-            x={0}
-            y={0}
-            width={width}
-            height={h}
-            sampling={SAMPLING}
-          />
-        </Canvas>
+        <PixelCanvas
+          image={heartsImage(hearts, gold)}
+          width={width}
+          height={h}
+        />
       </Animated.View>
       {pulse ? (
         <HeartChange
@@ -139,16 +129,7 @@ function HeartChange({
           popStyle,
         ]}
       >
-        <Canvas style={{ width: w, height: h }}>
-          <Image
-            image={fullHeart(gold)}
-            x={0}
-            y={0}
-            width={w}
-            height={h}
-            sampling={SAMPLING}
-          />
-        </Canvas>
+        <PixelCanvas image={fullHeart(gold)} width={w} height={h} />
       </Animated.View>
     )
   return (

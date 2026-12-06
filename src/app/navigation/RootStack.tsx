@@ -14,27 +14,6 @@ import i18n from '@/lib/locales'
 import { settingsDetailScreens } from '@/app/navigation/settingsDetailScreens'
 import { RootStackParamList } from '@/types/rootStack'
 import { useWebOnboardingHold } from '@/app/sync/useWebOnboardingHold'
-import { canvasKitScreen } from '@/lib/canvasKit/canvasKitScreen'
-
-const skiaScreens = {
-  PetPicker: canvasKitScreen(
-    () => require('@/features/pet/screens/PetPickerScreen').default
-  ),
-  PetRoom: canvasKitScreen(() => require('@/app/pet/PetRoomRoute').default),
-  PetShop: canvasKitScreen(
-    () => require('@/features/pet/screens/PetShopScreen').default
-  ),
-  PetRename: canvasKitScreen(
-    () => require('@/features/pet/screens/PetRenameScreen').default
-  ),
-  PetSettings: canvasKitScreen(
-    () => require('@/app/pet/PetSettingsScreen').default
-  ),
-  PetVisits: canvasKitScreen(() => require('@/app/pet/PetVisitsRoute').default),
-  PetShare: canvasKitScreen(
-    () => require('@/features/pet/screens/PetShareScreen').default
-  ),
-}
 
 const RootStack = createSystemBackStackNavigator<RootStackParamList>()
 
@@ -823,17 +802,21 @@ const RootStackComponent = () => {
               : { presentation: 'modal', headerShown: false }
           }
           name='PetPicker'
-          getComponent={skiaScreens.PetPicker}
+          getComponent={() =>
+            require('@/features/pet/screens/PetPickerScreen').default
+          }
         />
         <RootStack.Screen
           options={petLargeScreenOptions}
           name='PetRoom'
-          getComponent={skiaScreens.PetRoom}
+          getComponent={() => require('@/app/pet/PetRoomRoute').default}
         />
         <RootStack.Screen
           options={petLargeScreenOptions}
           name='PetShop'
-          getComponent={skiaScreens.PetShop}
+          getComponent={() =>
+            require('@/features/pet/screens/PetShopScreen').default
+          }
         />
         <RootStack.Screen
           options={
@@ -848,7 +831,9 @@ const RootStackComponent = () => {
               : { presentation: 'modal', headerShown: false }
           }
           name='PetRename'
-          getComponent={skiaScreens.PetRename}
+          getComponent={() =>
+            require('@/features/pet/screens/PetRenameScreen').default
+          }
         />
         <RootStack.Screen
           options={
@@ -863,7 +848,7 @@ const RootStackComponent = () => {
               : { presentation: 'modal', headerShown: false }
           }
           name='PetSettings'
-          getComponent={skiaScreens.PetSettings}
+          getComponent={() => require('@/app/pet/PetSettingsScreen').default}
         />
         <RootStack.Screen
           options={
@@ -878,7 +863,7 @@ const RootStackComponent = () => {
               : { presentation: 'modal', headerShown: false }
           }
           name='PetVisits'
-          getComponent={skiaScreens.PetVisits}
+          getComponent={() => require('@/app/pet/PetVisitsRoute').default}
         />
         <RootStack.Screen
           options={
@@ -893,7 +878,9 @@ const RootStackComponent = () => {
               : { presentation: 'modal', headerShown: false }
           }
           name='PetShare'
-          getComponent={skiaScreens.PetShare}
+          getComponent={() =>
+            require('@/features/pet/screens/PetShareScreen').default
+          }
         />
         <RootStack.Screen
           options={{

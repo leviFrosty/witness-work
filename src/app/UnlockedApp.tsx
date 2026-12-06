@@ -4,7 +4,6 @@ import { useRef } from 'react'
 import SafeAreaProvider from '@/components/ui/layout/SafeAreaProvider'
 import { Platform, useColorScheme } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { useNoteImageCleanup } from '@/app/notes/useNoteImageCleanup'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { TamaguiProvider } from 'tamagui'
 import tamaguiConfig from '../../tamagui.config'
@@ -21,43 +20,21 @@ import WebOfflineRuntime from '@/app/web-offline/WebOfflineRuntime'
 import SystemBars from '@/app/components/SystemBars'
 import DisplayRegionsObserver from '@/components/DisplayRegionsObserver'
 import { markLaunched } from '@/app/launch/launchState'
-import { useAfterLaunch } from '@/app/launch/useAfterLaunch'
 import { captureLaunchTiming } from '@/app/launch/captureLaunchTiming'
 import { perf } from '@/lib/perf'
 import { reportLaunch } from '@/lib/perfProbe'
-import DeepLinkListeners from '@/app/deep-links/DeepLinkListeners'
-import BuddiesRuntime from '@/app/buddies/BuddiesRuntime'
+import PostLaunchRuntimes from '@/app/PostLaunchRuntimes'
 import MileageSharingProvider from '@/app/mileage/MileageSharingProvider'
 import TerritorySharingProvider from '@/app/territories/TerritorySharingProvider'
-import SharedCarsRuntime from '@/app/sharedCars/SharedCarsRuntime'
-import TerritoriesRuntime from '@/app/territories/TerritoriesRuntime'
-import TerritoryVisitTally from '@/app/territories/TerritoryVisitTally'
-import BadgesRuntime from '@/app/badges/BadgesRuntime'
 import NotificationResponseListener from '@/app/notifications/NotificationResponseListener'
 import SilentForegroundAlerts from '@/app/notifications/SilentForegroundAlerts'
 import SystemMenu from '@/app/menu-bar/SystemMenu'
-import { ScribeRoot } from '@/features/scribe'
-import SupporterStoreSync from '@/features/supporter/components/SupporterStoreSync'
 import PlatformSyncDefault from '@/app/sync/components/PlatformSyncDefault'
-import CloudSyncDefault from '@/app/sync/components/CloudSyncDefault'
 import AppIconSync from '@/features/settings/components/AppIconSync'
-import { FeatureFlagsRuntime } from '@/lib/featureFlags'
-import { useSessionReplay } from '@/lib/sessionReplay/useSessionReplay'
 import { usePreferences } from '@/stores/preferences'
 import useUserLocalePrefs from '@/features/settings/hooks/useLocale'
 import { useDevRemountKey } from '@/app/navigation/useDevRemountKey'
 import { useAppMigrations } from '@/app/migrations/useAppMigrations'
-import { useWidgetSync } from '@/app/widgets/useWidgetSync'
-import { useWatchSync } from '@/app/watch/useWatchSync'
-import { useReconciledReminders } from '@/app/notifications/useReconciledReminders'
-import { useLocalAvatarCleanup } from '@/app/sync/useLocalAvatarCleanup'
-import { useTemporaryCopyCleanup } from '@/app/useTemporaryCopyCleanup'
-import { useDeletedContactRetention } from '@/app/useDeletedContactRetention'
-import { useGeocodeRetries } from '@/app/contacts/geocodeRetry'
-import { useTimeEntryCreditNormalization } from '@/app/useTimeEntryCreditNormalization'
-import { useCalendarSync } from '@/app/calendar/useCalendarSync'
-import { useICloudSync } from '@/app/sync/useICloudSync'
-import { useAccountBackup } from '@/app/account/useAccountBackup'
 import { useAppFonts } from '@/app/useAppFonts'
 import {
   linking,
@@ -78,27 +55,6 @@ import UpdateRequiredGate from '@/app/update-required/UpdateRequiredGate'
 
 const isWeb = Platform.OS === 'web'
 
-function LaunchWork() {
-  const afterFirstScreen = useAfterLaunch('firstScreen')
-  const afterReminderDelay = useAfterLaunch(2_000)
-
-  useICloudSync(afterFirstScreen)
-
-  useWidgetSync(useAfterLaunch('idle'))
-  useWatchSync(useAfterLaunch('idle'))
-  useCalendarSync(useAfterLaunch('idle'))
-  useReconciledReminders(afterReminderDelay)
-  useLocalAvatarCleanup(useAfterLaunch('idle'))
-  useNoteImageCleanup(useAfterLaunch('idle'))
-  useTemporaryCopyCleanup(useAfterLaunch('idle'))
-  useDeletedContactRetention(useAfterLaunch('idle'))
-  useGeocodeRetries(useAfterLaunch('idle'))
-  useTimeEntryCreditNormalization(useAfterLaunch('idle'))
-  useAccountBackup(useAfterLaunch('idle'))
-  useSessionReplay(useAfterLaunch('idle'))
-  return null
-}
-
 export default function UnlockedApp() {
   perf.count('render:App')
   perf.mark('appFirstRender')
@@ -118,13 +74,8 @@ export default function UnlockedApp() {
 
   return (
     <CustomerProvider>
-      <LaunchWork />
       <AccountProvider>
-        <FeatureFlagsRuntime />
-        <ScribeRoot />
-        <SupporterStoreSync />
         <PlatformSyncDefault />
-        <CloudSyncDefault />
         <AppIconSync />
         <ThemeProvider>
           <SafeAreaProvider>
@@ -181,12 +132,7 @@ export default function UnlockedApp() {
                         <ConfettiProvider>
                           <AnimationViewProvider>
                             <SurveyProvider>
-                              <DeepLinkListeners />
-                              <BuddiesRuntime />
-                              <SharedCarsRuntime />
-                              <TerritoriesRuntime />
-                              <TerritoryVisitTally />
-                              <BadgesRuntime />
+                              <PostLaunchRuntimes />
                               <NotificationResponseListener />
                               <SilentForegroundAlerts />
                               <SystemMenu language={loadedLocale} />

@@ -9,7 +9,7 @@ import {
 import { addForegroundListener } from '@/lib/appLifecycle'
 import { addReconnectListener } from '@/lib/http/online'
 import { invalidateCustomerInfoCache } from '@/lib/revenueCatBrowser'
-import Purchases from 'react-native-purchases'
+import { loadPurchases } from '@/lib/purchasesModule'
 import { errorTracking } from '@/lib/errorTracking'
 import { toPurchasesError } from '@/lib/purchasesError'
 import debounce from 'lodash/debounce'
@@ -108,18 +108,19 @@ const AccountProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
     if (!cloudSyncOnly() || !pull || !readyRef.current) return
     const id = accountIdRef.current
     if (id === null) return
+    const { default: Purchases } = await loadPurchases()
     const loggedInAs = await Purchases.getAppUserID()
 
     if (accountIdRef.current !== id || loggedInAs !== id) return
     settleRevenueCatId(id, pull)
   }, [])
 
-  const isRevenueCatAnonymous = useCallback(
-    async (): Promise<boolean> =>
-      readyRef.current &&
-      (accountIdRef.current === null || (await Purchases.isAnonymous())),
-    []
-  )
+  const isRevenueCatAnonymous = useCallback(async (): Promise<boolean> => {
+    if (!readyRef.current) return false
+    if (accountIdRef.current === null) return true
+    const { default: Purchases } = await loadPurchases()
+    return Purchases.isAnonymous()
+  }, [])
 
   const inFlightRef = useRef(false)
   const queuedReasonRef = useRef<string | null>(null)
@@ -298,6 +299,7 @@ const AccountProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
             if (!revenueCatConfigured) return
 
             void invalidateCustomerInfoCache()
+            const { default: Purchases } = await loadPurchases()
             const info = await Purchases.getCustomerInfo()
             setCustomer(info)
             const entitledNow = supporterSinceDate(info) !== null

@@ -12,7 +12,7 @@ import {
 import useTakeoverTurn from '@/hooks/useTakeoverTurn'
 import { analytics } from '@/lib/analytics'
 import type { RootStackNavigation } from '@/types/rootStack'
-import { canvasKitComponent } from '@/lib/canvasKit/canvasKitComponent'
+import { lazyComponent } from '@/lib/lazyComponent'
 
 export default function PetUnlockRevealHost() {
   const navigation = useNavigation<RootStackNavigation>()
@@ -43,7 +43,7 @@ export default function PetUnlockRevealHost() {
   )
 }
 
-const PetUnlockReveal = canvasKitComponent(
+const PetUnlockReveal = lazyComponent(
   (): typeof PetUnlockRevealComponent =>
     require('@/features/pet/components/PetUnlockReveal').default
 )

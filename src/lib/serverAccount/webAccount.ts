@@ -114,6 +114,16 @@ export type WebAccountDeps = {
   flushWaitMs?: number
 }
 
+export const WEB_SIGNED_IN_HINT_KEY = 'ww-web-signed-in'
+
+function writeSignedInHint(signedIn: boolean) {
+  try {
+    if (typeof globalThis.localStorage === 'undefined') return
+    if (signedIn) globalThis.localStorage.setItem(WEB_SIGNED_IN_HINT_KEY, '1')
+    else globalThis.localStorage.removeItem(WEB_SIGNED_IN_HINT_KEY)
+  } catch {}
+}
+
 export function createWebAccount(deps: WebAccountDeps) {
   let state: WebAccountState = { status: 'loading' }
   const listeners = new Set<() => void>()
@@ -133,11 +143,14 @@ export function createWebAccount(deps: WebAccountDeps) {
 
   const set = (next: WebAccountState) => {
     state = next
+    if (next.status === 'signedIn') writeSignedInHint(true)
+    else if (next.status === 'signedOut') writeSignedInHint(false)
     for (const listener of listeners) listener()
   }
 
   function wipeAndReload(): Promise<void> {
     wiping ??= (async () => {
+      writeSignedInHint(false)
       deps.accountKey.forget()
       try {
         await deps.markWipePending().catch(() => undefined)
@@ -359,16 +372,20 @@ export function createWebAccount(deps: WebAccountDeps) {
       if (started) return started
       started = (async () => {
         deps.tabs.subscribe(receive)
-        await deps.accountKey.load()
-        await deps.sessions.ready()
+        const [, , pendingResult] = await Promise.all([
+          deps.accountKey.load(),
+          deps.sessions.ready(),
+          deps.keyRetiredPending.read().then(
+            (value) => ({ ok: true as const, value }),
+            () => ({ ok: false as const })
+          ),
+        ])
 
-        let pending: KeyRetiredPending | null
-        try {
-          pending = await deps.keyRetiredPending.read()
-        } catch {
+        if (!pendingResult.ok) {
           await signedOut(null)
           return state
         }
+        const pending = pendingResult.value
         if (pending) {
           const outcome = await forgetRetiredKey(pending, {
             atLaunch: true,

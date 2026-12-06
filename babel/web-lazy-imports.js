@@ -4,7 +4,11 @@ const SOURCE_DIR = path.join(__dirname, '..', 'src') + path.sep
 
 const LAZY_SCREEN = '@/lib/lazyScreen'
 
-const GATES = new Set(['canvasKitComponent', 'canvasKitScreen'])
+const GATES = new Set([
+  'canvasKitComponent',
+  'canvasKitScreen',
+  'lazyComponent',
+])
 
 const isWeb = (state) => state.file.opts.caller?.platform === 'web'
 

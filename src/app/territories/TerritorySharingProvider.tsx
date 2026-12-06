@@ -23,14 +23,10 @@ import {
   sharingFailure,
 } from '@/app/territories/sharingFailure'
 import { startLink } from '@/app/territories/startLink'
-import {
-  prepareTerritoryAccount,
-  territoriesEngine,
-  territoriesFailureName,
-  territoryInvitations,
-} from '@/app/territories/territoriesService'
+const loadTerritories = () => import('@/app/territories/territoriesService')
 
-function failed(error: unknown, context: string): null {
+async function failed(error: unknown, context: string): Promise<null> {
+  const { territoriesFailureName } = await loadTerritories()
   logger.warn(`[territories] ${context}: ${territoriesFailureName(error)}`)
   toast.error(i18n.t(SHARING_FAILURE_TEXT[sharingFailure(error)]))
   return null
@@ -79,23 +75,43 @@ const actions: TerritorySharingActions = {
   share: (territoryId, inboxIds, streetIds) =>
     done(
       'share',
-      () => territoryInvitations.share(territoryId, inboxIds, streetIds),
+      async () =>
+        (await loadTerritories()).territoryInvitations.share(
+          territoryId,
+          inboxIds,
+          streetIds
+        ),
       withBuddies
     ),
   stopSharing: (territoryId, personId) =>
-    done('stop', () => territoryInvitations.stopSharing(territoryId, personId)),
+    done('stop', async () =>
+      (await loadTerritories()).territoryInvitations.stopSharing(
+        territoryId,
+        personId
+      )
+    ),
   handOff: (territoryId, streetId, inboxId) =>
     done(
       'handoff',
-      () => territoryInvitations.handOff(territoryId, streetId, inboxId),
+      async () =>
+        (await loadTerritories()).territoryInvitations.handOff(
+          territoryId,
+          streetId,
+          inboxId
+        ),
       withBuddies
     ),
   endHandoff: (territoryId, streetId) =>
-    done('handoff/end', () =>
-      territoryInvitations.endHandoff(territoryId, streetId)
+    done('handoff/end', async () =>
+      (await loadTerritories()).territoryInvitations.endHandoff(
+        territoryId,
+        streetId
+      )
     ),
   createLink: (territoryId, streetIds, lifetimeMs) =>
     startLink(async () => {
+      const { prepareTerritoryAccount, territoriesEngine } =
+        await loadTerritories()
       await prepareTerritoryAccount()
       return territoriesEngine.createLink(territoryId, streetIds, lifetimeMs)
     }),
@@ -103,6 +119,7 @@ const actions: TerritorySharingActions = {
     const spaceId = spaceIdOf(territoryId)
     if (!spaceId) return null
     try {
+      const { territoriesEngine } = await loadTerritories()
       return await territoriesEngine.linkUrl(spaceId, linkId)
     } catch (error) {
       return failed(error, 'link/url')
@@ -112,21 +129,29 @@ const actions: TerritorySharingActions = {
     done('link/end', async () => {
       const spaceId = spaceIdOf(territoryId)
       if (!spaceId) throw new Error('No shared territory')
-      await territoriesEngine.endLink(spaceId, linkId)
+      await (await loadTerritories()).territoriesEngine.endLink(spaceId, linkId)
     }),
   setLinkLifetime: (territoryId, linkId, lifetimeMs) =>
     done('link/expiry', async () => {
       const spaceId = spaceIdOf(territoryId)
       if (!spaceId) throw new Error('No shared territory')
-      await territoriesEngine.setLinkLifetime(spaceId, linkId, lifetimeMs)
+      await (
+        await loadTerritories()
+      ).territoriesEngine.setLinkLifetime(spaceId, linkId, lifetimeMs)
     }),
   leave: (territoryId) =>
-    done('leave', () => territoriesEngine.leaveTerritory(territoryId)),
+    done('leave', async () =>
+      (await loadTerritories()).territoriesEngine.leaveTerritory(territoryId)
+    ),
   returnTerritory: (territoryId) =>
-    done('return', () => territoriesEngine.returnTerritory(territoryId)),
+    done('return', async () =>
+      (await loadTerritories()).territoriesEngine.returnTerritory(territoryId)
+    ),
   refresh: async (territoryId) => {
     const spaceId = spaceIdOf(territoryId)
     if (!spaceId || !useTerritoriesSession.getState().running) return
+    const { territoriesEngine, territoriesFailureName } =
+      await loadTerritories()
     await territoriesEngine
       .syncSpace(spaceId)
       .then(() => undefined)

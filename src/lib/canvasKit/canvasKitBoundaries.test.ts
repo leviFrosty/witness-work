@@ -9,8 +9,6 @@ const GATES = new Set(['canvasKitComponent', 'canvasKitScreen'])
 const EXTENSIONS = ['.web.tsx', '.web.ts', '.web.js', '.tsx', '.ts', '.js']
 
 const ALLOWED: Record<string, string> = {
-  'app/widgets/widgetSync.ts -> @/features/pet/render/skiaImage': 'iOS only',
-
   'lib/canvasKit/loadCanvasKit.web.ts -> @shopify/react-native-skia/lib/module/web':
     'CanvasKit',
 }

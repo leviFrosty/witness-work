@@ -23,12 +23,14 @@ import {
   precompressExport,
   restoringFiles,
   runBuildSteps,
+  injectBootPreloads,
   splashLabelScript,
   splashLabels,
+  splashPreloadScript,
   unservedReferences,
   writeSplashLabels,
 } from '../web.mjs'
-import { onDemandRevision, precachePatterns } from '../web-sw.mjs'
+import { bootPreloads, onDemandRevision, precachePatterns } from '../web-sw.mjs'
 import { webBillingFor as appWebBillingFor } from '../../src/lib/webBilling.ts'
 
 const directories = []
@@ -384,11 +386,16 @@ test('the export check finds files the export loads but the host would not serve
   assert.deepEqual(unservedReferences(root), [])
 })
 
-test('an export whose service worker misses the shell, an entry chunk or an asset is refused', () => {
+test('an export whose service worker misses the shell, an entry chunk or a preloaded font is refused', () => {
   const root = fixture()
   const entry = '_expo/static/js/web/index-1a2b.js'
-  const font = 'assets/node_modules/@expo-google-fonts/inter/Inter.0f.ttf'
-  write(root, 'index.html', `<script src="/${entry}" defer></script>`)
+  const font =
+    'assets/node_modules/@expo-google-fonts/inter/Inter_400Regular.079af0e2936ccb99b391ddc0bbb73dcb.ttf'
+  write(
+    root,
+    'index.html',
+    `<link rel="preload" as="font" type="font/ttf" href="/${font}" crossorigin><script src="/${entry}" defer></script>`
+  )
   write(root, entry, '')
   write(root, font, 'ttf')
   assert.throws(() => checkServiceWorker(root), /has no sw\.js/)
@@ -408,31 +415,90 @@ test('an export whose service worker misses the shell, an entry chunk or an asse
   assert.throws(() => checkServiceWorker(root), /precache \/index\.html/)
 })
 
-test('the worker precaches English and the on-demand chunks, not the other languages or the session replay recorder', () => {
+test('the worker precaches only the critical boot shell and core fonts, not lazy screens, other languages, iOS icons, or the replay recorder', () => {
   const root = fixture()
   const hash = (n) => String(n).repeat(32).slice(0, 32)
   const dir = '_expo/static/js/web'
   const entry = `${dir}/index-${hash(1)}.js`
-  write(root, 'index.html', `<script src="/${entry}" defer></script>`)
-  for (const name of [
-    `index-${hash(1)}`,
-    `index-${hash(2)}`,
-    `sql-wasm-browser-${hash(3)}`,
-    `en-US-${hash(4)}`,
-    `de-DE-${hash(5)}`,
-    `bem-ZM-${hash(6)}`,
-    `ar-${hash(7)}`,
-    `module.full.no-external-${hash(8)}`,
+  const startApp = `${dir}/startApp-${hash(2)}.js`
+  const sharedBoot = `${dir}/__shared-boot-${hash(3)}.js`
+  const unlocked = `${dir}/UnlockedApp-${hash(4)}.js`
+  const addTime = `${dir}/AddTimeScreen-${hash(5)}.js`
+  const inter400 = `assets/node_modules/@expo-google-fonts/inter/Inter_400Regular.${hash(6)}.ttf`
+  const inter100 = `assets/node_modules/@expo-google-fonts/inter/Inter_100Thin.${hash(7)}.ttf`
+  const iosIcon = `assets/src/assets/icons/previews/Dark.${hash(8)}.png`
+  const helpImg = `assets/src/assets/help-center/images/a.${hash(9)}.webp`
+  write(
+    root,
+    'index.html',
+    `<head></head><body><script src="/launch-splash.js" async></script><script src="/${entry}" defer></script></body>`
+  )
+  write(root, 'launch-splash.js', '/* splash */\n')
+  write(root, entry, `paths:{"1":["/${startApp}","/${sharedBoot}"]}`)
+  write(root, startApp, `paths:{"2":["/${unlocked}","/${sharedBoot}"]}`)
+  write(root, unlocked, `paths:{"3":["/${addTime}"]}`)
+  for (const file of [
+    sharedBoot,
+    addTime,
+    `${dir}/ProgressScreen-${hash('a')}.js`,
+    `${dir}/de-DE-${hash('b')}.js`,
+    `${dir}/module.full.no-external-${hash('c')}.js`,
+    inter400,
+    inter100,
+    iosIcon,
+    helpImg,
   ])
-    write(root, `${dir}/${name}.js`, '')
-  const chunks = precachePatterns(root)
-    .filter((pattern) => pattern.startsWith(dir))
-    .map((pattern) => path.basename(pattern).replace(/-[0-9a-f]{32}/, ''))
-  assert.deepEqual([...new Set(chunks)].sort(), [
-    'en-US.js',
-    'index.js',
-    'sql-wasm-browser.js',
+    write(root, file, '')
+
+  const patterns = precachePatterns(root)
+  assert.deepEqual(
+    patterns,
+    [
+      unlocked,
+      sharedBoot,
+      addTime,
+      entry,
+      startApp,
+      inter400,
+      'index.html',
+      'launch-splash.js',
+    ].sort()
+  )
+
+  const preloads = bootPreloads(root)
+  assert.deepEqual(preloads, {
+    fonts: [`/${inter400}`],
+    app: [`/${sharedBoot}`, `/${startApp}`],
+    unlocked: [`/${unlocked}`],
+  })
+
+  injectBootPreloads(root, preloads)
+  const splash = fs.readFileSync(path.join(root, 'launch-splash.js'), 'utf8')
+  const runPreload = (pathname, signedIn) => {
+    const links = []
+    vm.runInNewContext(splashPreloadScript(preloads), {
+      location: { pathname },
+      localStorage: { getItem: () => (signedIn ? '1' : null) },
+      document: {
+        head: { appendChild: (el) => links.push(el) },
+        createElement: () => ({}),
+      },
+    })
+    return links.map((l) => l.href)
+  }
+  assert.deepEqual(runPreload('/territories/guest', true), [`/${inter400}`])
+  assert.deepEqual(runPreload('/', false), [
+    `/${inter400}`,
+    `/${sharedBoot}`,
+    `/${startApp}`,
   ])
+  assert.deepEqual(runPreload('/', true), [
+    `/${inter400}`,
+    `/${sharedBoot}`,
+    `/${startApp}`,
+    `/${unlocked}`,
+  ])
+  assert.ok(splash.includes('preloadBootChunks'))
 })
 
 test('the worker leaves the wasm files to download on demand, kept under their revision', () => {

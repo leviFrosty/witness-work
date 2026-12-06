@@ -15,7 +15,7 @@ import {
 } from '@/features/pet/art'
 import { ROOM_TAB_ICONS } from '@/features/pet/components/roomTabIcons'
 import { petShareImage, type PetShareStats } from '@/features/pet/lib/share'
-import { bufferToPngBase64 } from '@/features/pet/render/skiaImage'
+import { bufferToPngBase64 } from '@/features/pet/render/pixelImage'
 
 const PAD = 16
 

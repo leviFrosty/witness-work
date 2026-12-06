@@ -9,7 +9,7 @@ import {
 } from '@/features/pet/lib/roomOptions'
 import { unlockedPart } from '@/features/pet/lib/unlockNews'
 import type { RoomItemId } from '@/types/pet'
-import { canvasKitComponent } from '@/lib/canvasKit/canvasKitComponent'
+import { lazyComponent } from '@/lib/lazyComponent'
 
 export default function PetUnlockArt({
   item,
@@ -58,7 +58,7 @@ export default function PetUnlockArt({
   )
 }
 
-const RoomOptionThumb = canvasKitComponent(
+const RoomOptionThumb = lazyComponent(
   (): typeof RoomOptionThumbComponent =>
     require('@/features/pet/components/RoomOptionThumb').default
 )

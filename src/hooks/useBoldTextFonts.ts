@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import * as Font from 'expo-font'
-import { Inter_800ExtraBold } from '@expo-google-fonts/inter'
 import { fonts, type Fonts } from '@/constants/theme'
 import { boldTextFonts, EXTRA_BOLD_FONT } from '@/lib/boldTextFonts'
 import { loadFonts } from '@/lib/fonts/loadFonts'
 import useBoldTextEnabled from '@/hooks/useBoldTextEnabled'
+
+const Inter_800ExtraBold =
+  require('@expo-google-fonts/inter/Inter_800ExtraBold.ttf') as number
 
 export default function useBoldTextFonts(): Fonts {
   const boldText = useBoldTextEnabled()

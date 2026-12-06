@@ -11,6 +11,41 @@ export type HomeChecklistItemId =
 
 export const LOGGED_DAYS_GOAL = 3
 
+export const ALL_CHECKLIST_ITEM_IDS: readonly HomeChecklistItemId[] = [
+  'setMonthlyGoal',
+  'logFirstMinute',
+  'addFirstContact',
+  'logThreeDays',
+]
+
+export const isHomeChecklistComplete = ({
+  showsTimeEntry,
+  hasAnyPlan,
+  loggedDays,
+  hasAnyContact,
+  homeChecklistAllDoneCelebrated,
+  homeChecklistManualCompletions,
+}: {
+  showsTimeEntry: boolean
+  hasAnyPlan: boolean
+  loggedDays: number
+  hasAnyContact: boolean
+  homeChecklistAllDoneCelebrated: boolean
+  homeChecklistManualCompletions: readonly string[]
+}): boolean => {
+  if (homeChecklistAllDoneCelebrated) return true
+  const manual = resolveManualCompletions(homeChecklistManualCompletions)
+  const auto = new Set<HomeChecklistItemId>()
+  if (hasAnyPlan) auto.add('setMonthlyGoal')
+  if (loggedDays > 0) auto.add('logFirstMinute')
+  if (hasAnyContact) auto.add('addFirstContact')
+  if (loggedDays >= LOGGED_DAYS_GOAL) auto.add('logThreeDays')
+  const ids = ALL_CHECKLIST_ITEM_IDS.filter(
+    (id) => id !== 'logThreeDays' || showsTimeEntry
+  )
+  return ids.every((id) => auto.has(id) || manual.has(id))
+}
+
 const RETIRED_ITEM_IDS: Record<string, HomeChecklistItemId> = {
   sendFirstReport: 'logThreeDays',
 }

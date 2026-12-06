@@ -16,8 +16,8 @@ name: Turn on mileage from Home, add a car, log a trip, and see it in this month
     timeout: 60000
 # The card sits below the week strip, under the tab bar on an iPhone.
 - scrollUntilVisible:
-    element: 'Yes'
-- tapOn: 'Yes'
+    element: 'Turn on'
+- tapOn: 'Turn on'
 # "Yes" opens Add Car, with the premade Gasoline already chosen as its fuel.
 # A row's label names its field too, so pick the field.
 - assertVisible: Fuel Economy (mpg)

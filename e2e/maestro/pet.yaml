@@ -1,6 +1,6 @@
 # seed: pioneer
 # A seed doesn't release a pet made earlier on the device, so start from the offer.
-# setup: (() => { __WW_DEV__.pet.release(); __WW_DEV__.pet.resetPrompt(); return true })()
+# setup: (() => { __WW_DEV__.pet.release(); __WW_DEV__.pet.resetPrompt(); __WW_DEV__.stores.preferences.setState({ routineEnabled: false }); return true })()
 # assert: __WW_DEV__.stores.pet.getState().pet?.species === 'cat'
 # assert: __WW_DEV__.stores.pet.getState().pet?.name === 'Biscuit'
 # assert: __WW_DEV__.state().route.name === 'PetRoom'

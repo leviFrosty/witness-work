@@ -31,12 +31,13 @@ export default function StudiesCard() {
         style={{
           fontSize: theme.fontSize('3xl'),
           fontFamily: theme.fonts.bold,
+          fontVariant: ['tabular-nums'],
         }}
       >
         {studies}
       </Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <LucideIcon icon={StudyIcon} size={14} color={theme.colors.accent} />
+        <LucideIcon icon={StudyIcon} size={14} color={theme.colors.textAlt} />
         <Text
           {...fit}
           style={{

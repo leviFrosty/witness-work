@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { View } from 'react-native'
-import { BookOpenCheck as BookOpenCheckIcon } from 'lucide-react-native'
+import { ChecklistIcon } from '@/components/ui/DirectionalIcon'
 import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
 import LucideIcon from '@/components/ui/LucideIcon'
@@ -28,17 +28,28 @@ export default function RoutinePromptCard() {
     minHeight: MIN_TOUCH_TARGET,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    borderRadius: theme.numbers.borderRadiusMd,
+    borderRadius: 999,
   }
 
   return (
     <Card style={{ gap: 14 }}>
-      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-        <LucideIcon
-          icon={BookOpenCheckIcon}
-          size={22}
-          color={theme.colors.accent}
-        />
+      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
+        <View
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 18,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: theme.colors.accentTranslucent,
+          }}
+        >
+          <LucideIcon
+            icon={ChecklistIcon}
+            size={18}
+            color={theme.colors.accent}
+          />
+        </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text
             style={{
@@ -69,7 +80,12 @@ export default function RoutinePromptCard() {
             borderColor: theme.colors.border,
           }}
         >
-          <Text style={{ fontFamily: theme.fonts.semiBold }}>
+          <Text
+            style={{
+              fontFamily: theme.fonts.semiBold,
+              color: theme.colors.text,
+            }}
+          >
             {i18n.t('routine.home.promptNotNow')}
           </Text>
         </Button>
@@ -77,12 +93,17 @@ export default function RoutinePromptCard() {
           accessibilityRole='button'
           onPress={() => setSetupOpen(true)}
           testID='routine-prompt-set-up'
-          style={{ ...buttonStyle, backgroundColor: theme.colors.accent }}
+          style={{
+            ...buttonStyle,
+            backgroundColor: theme.colors.accentTranslucent,
+            borderWidth: 1,
+            borderColor: theme.colors.accent,
+          }}
         >
           <Text
             style={{
               fontFamily: theme.fonts.semiBold,
-              color: theme.colors.textInverse,
+              color: theme.colors.accent,
             }}
           >
             {i18n.t('routine.home.promptSetUp')}

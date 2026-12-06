@@ -1,10 +1,11 @@
 import { View } from 'react-native'
-import moment from 'moment'
 import { ArrowForwardIcon } from '@/components/ui/DirectionalIcon'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
+import { lightModeColors } from '@/constants/theme'
 import useMonthlyGoal from '@/hooks/useMonthlyGoal'
+import { formatDisplay } from '@/lib/dates'
 import i18n from '@/lib/locales'
 import { formatMinutes } from '@/lib/minutes'
 import { normalizeDateForStorage } from '@/lib/normalizeDate'
@@ -19,6 +20,8 @@ import type { TimeEntry } from '@/types/timeEntry'
 
 const MonthPreview = (props: { entry: TimeEntry }) => {
   const theme = useTheme()
+  const isLight = theme.colors.background === lightModeColors.background
+  const trackFill = isLight ? 'rgba(118,118,128,0.16)' : theme.colors.card
   const { serviceReports } = useServiceReport()
   const {
     role: currentRole,
@@ -55,7 +58,7 @@ const MonthPreview = (props: { entry: TimeEntry }) => {
   const changes = after !== before
   const share = (minutes: number): `${number}%` =>
     `${goal ? Math.min(100, Math.max(0, (minutes / goal) * 100)) : 0}%`
-  const month = moment(props.entry.date).format('MMMM')
+  const month = formatDisplay(props.entry.date, 'MMMM')
 
   return (
     <View
@@ -93,14 +96,15 @@ const MonthPreview = (props: { entry: TimeEntry }) => {
           {month}
         </Text>
         <Text
-          style={
+          style={[
+            {
+              fontSize: theme.fontSize('sm'),
+              fontVariant: ['tabular-nums'],
+            },
             changes
-              ? { fontSize: theme.fontSize('sm'), color: theme.colors.textAlt }
-              : {
-                  fontSize: theme.fontSize('sm'),
-                  fontFamily: theme.fonts.semiBold,
-                }
-          }
+              ? { color: theme.colors.textAlt }
+              : { fontFamily: theme.fonts.semiBold },
+          ]}
         >
           {format(before)}
         </Text>
@@ -115,63 +119,64 @@ const MonthPreview = (props: { entry: TimeEntry }) => {
               style={{
                 fontSize: theme.fontSize('sm'),
                 fontFamily: theme.fonts.bold,
+                fontVariant: ['tabular-nums'],
               }}
             >
               {format(after)}
             </Text>
           </>
         )}
-      </View>
-      {!!goal && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View
-            style={{
-              flex: 1,
-              height: 8,
-              borderRadius: 4,
-              backgroundColor: 'rgba(118,118,128,0.2)',
-              overflow: 'hidden',
-            }}
-          >
-            {after > before && (
-              <View
-                style={{
-                  position: 'absolute',
-                  start: share(before),
-                  top: 0,
-                  bottom: 0,
-                  width: share(after - before),
-                  minWidth: 12,
-
-                  borderStartWidth: 2,
-                  borderStartColor: theme.colors.background,
-
-                  backgroundColor: `${theme.colors.accent}99`,
-                  borderTopEndRadius: 4,
-                  borderBottomEndRadius: 4,
-                }}
-              />
-            )}
-            <View
-              style={{
-                position: 'absolute',
-                start: 0,
-                top: 0,
-                bottom: 0,
-                width: share(Math.min(before, after)),
-                backgroundColor: theme.colors.accent,
-                borderRadius: 4,
-              }}
-            />
-          </View>
+        {!!goal && (
           <Text
             style={{
               fontSize: theme.fontSize('sm'),
               color: theme.colors.textAlt,
+              fontVariant: ['tabular-nums'],
             }}
           >
             {i18n.t('timeForm_ofGoal', { goal: format(goal) })}
           </Text>
+        )}
+      </View>
+      {!!goal && (
+        <View
+          style={{
+            height: 8,
+            borderRadius: 999,
+            backgroundColor: trackFill,
+            overflow: 'hidden',
+          }}
+        >
+          {after > before && (
+            <View
+              style={{
+                position: 'absolute',
+                start: share(before),
+                top: 0,
+                bottom: 0,
+                width: share(after - before),
+                minWidth: 12,
+
+                borderStartWidth: 2,
+                borderStartColor: theme.colors.background,
+
+                backgroundColor: `${theme.colors.accent}99`,
+                borderTopEndRadius: 999,
+                borderBottomEndRadius: 999,
+              }}
+            />
+          )}
+          <View
+            style={{
+              position: 'absolute',
+              start: 0,
+              top: 0,
+              bottom: 0,
+              width: share(Math.min(before, after)),
+              backgroundColor: theme.colors.accent,
+              borderRadius: 999,
+            }}
+          />
         </View>
       )}
     </View>

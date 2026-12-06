@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Keyboard, Platform, View } from 'react-native'
+import { Keyboard, Platform, StyleSheet, View } from 'react-native'
 import moment from 'moment'
 import { CalendarDays as CalendarDaysIcon } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
@@ -29,7 +29,7 @@ import {
 
 export type DateInputMethod = 'day' | 'calendar'
 
-const CELL_HEIGHT = 56
+const PILL_HEIGHT = 48
 
 const dayLabel = (date: Date, today: Date) => {
   const day = moment(date)
@@ -93,7 +93,8 @@ const EntryDayPicker = (props: {
         testID='time-entry-date-row'
         style={{
           minHeight: MIN_TOUCH_TARGET,
-          paddingHorizontal: 4,
+          paddingHorizontal: 2,
+          marginBottom: 4,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 12,
@@ -103,23 +104,34 @@ const EntryDayPicker = (props: {
           numberOfLines={1}
           style={{
             flex: 1,
-            fontFamily: theme.fonts.medium,
-            fontSize: theme.fontSize('sm'),
-            color: theme.colors.textAlt,
+            fontFamily: theme.fonts.semiBold,
+            fontSize: theme.fontSize('md'),
+            color: theme.colors.text,
           }}
         >
           {dayLabel(props.date, today)}
         </Text>
-        <LucideIcon
-          icon={CalendarDaysIcon}
-          size={18}
-          color={theme.colors.textAlt}
-        />
+        <View
+          style={{
+            width: 32,
+            height: 32,
+            borderRadius: 999,
+            backgroundColor: theme.colors.card,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <LucideIcon
+            icon={CalendarDaysIcon}
+            size={16}
+            color={theme.colors.text}
+          />
+        </View>
       </Button>
       <View
         accessibilityRole='radiogroup'
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        style={{ flexDirection: 'row' }}
+        style={{ flexDirection: 'row', gap: 2 }}
       >
         {days.map((day) => {
           const key = localDayKey(day)
@@ -143,49 +155,61 @@ const EntryDayPicker = (props: {
               testID={`time-entry-day-${key}`}
               style={{
                 flex: 1,
-                height: CELL_HEIGHT,
-                borderRadius: theme.numbers.borderRadiusMd,
                 alignItems: 'center',
-                justifyContent: 'center',
-                gap: 1,
-                backgroundColor: selected ? theme.colors.card : 'transparent',
               }}
             >
-              <Text
-                numberOfLines={1}
+              <View
                 style={{
-                  fontSize: 11,
-                  fontFamily:
-                    key === todayKey ? theme.fonts.bold : theme.fonts.medium,
-                  color:
-                    selected || key === todayKey
-                      ? theme.colors.text
-                      : theme.colors.textAlt,
+                  width: '100%',
+                  height: PILL_HEIGHT,
+                  borderRadius: theme.numbers.borderRadiusMd,
+                  borderCurve: 'continuous',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 1,
+                  backgroundColor: selected ? theme.colors.card : 'transparent',
+                  borderWidth: selected ? StyleSheet.hairlineWidth : 0,
+                  borderColor: theme.colors.border,
                 }}
               >
-                {formatDisplay(day, 'ddd')}
-              </Text>
-              <Text
-                style={{
-                  fontSize: 16,
-                  lineHeight: 20,
-                  fontFamily: selected
-                    ? theme.fonts.bold
-                    : theme.fonts.semiBold,
-                  color: selected ? theme.colors.text : theme.colors.textAlt,
-                  fontVariant: ['tabular-nums'],
-                }}
-              >
-                {formatPlainNumber(day.getDate())}
-              </Text>
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: theme.fontSize('xs'),
+                    fontFamily:
+                      key === todayKey ? theme.fonts.bold : theme.fonts.medium,
+                    color:
+                      selected || key === todayKey
+                        ? theme.colors.text
+                        : theme.colors.textAlt,
+                  }}
+                >
+                  {formatDisplay(day, 'ddd')}
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 16,
+                    lineHeight: 20,
+                    fontFamily: selected
+                      ? theme.fonts.bold
+                      : theme.fonts.semiBold,
+                    color: theme.colors.text,
+                    fontVariant: ['tabular-nums'],
+                  }}
+                >
+                  {formatPlainNumber(day.getDate())}
+                </Text>
+              </View>
               <Text
                 numberOfLines={1}
                 style={{
                   fontSize: 11,
                   lineHeight: 14,
                   minHeight: 14,
+                  marginTop: 3,
                   fontFamily: theme.fonts.semiBold,
                   color: loggedColor,
+                  fontVariant: ['tabular-nums'],
                 }}
               >
                 {formatMinutesCompact(minutes)}

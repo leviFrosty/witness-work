@@ -4,9 +4,10 @@ import {
   DoorOpen as DoorOpenIcon,
   IdCard as IdCardIcon,
 } from 'lucide-react-native'
-import { View, useWindowDimensions } from 'react-native'
+import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import * as Crypto from 'expo-crypto'
 import { useNavigation } from '@react-navigation/native'
+import { useShallow } from 'zustand/react/shallow'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Text from '@/components/ui/MyText'
@@ -16,8 +17,9 @@ import useTheme from '@/contexts/theme'
 import useAccessibilityTextSize from '@/hooks/useAccessibilityTextSize'
 import usePublisher from '@/hooks/usePublisher'
 import { analytics } from '@/lib/analytics'
+import { isHomeSectionOn } from '@/lib/homeSections'
 import i18n, { type TranslationKey } from '@/lib/locales'
-import { tracking } from '@/lib/tracking'
+import { usePreferences } from '@/stores/preferences'
 import type { RootStackNavigation } from '@/types/rootStack'
 import { useOpenScribe } from '@/features/scribe/components/openScribe'
 import { scribeKey } from '@/features/scribe/components/scribeCopy'
@@ -44,7 +46,6 @@ const TILES: Record<
   plan: { icon: CalendarIcon, label: 'quickActions_plan', a11y: 'createPlan' },
 }
 
-const DAY_CELL_HEIGHT = 50
 const TILE_GAP = 8
 
 const NARROW_WINDOW = 360
@@ -56,36 +57,12 @@ const SectionLabel = ({ largeText }: { largeText: boolean }) => {
       numberOfLines={largeText ? undefined : 1}
       style={{
         fontFamily: theme.fonts.semiBold,
-        color: theme.colors.textAlt,
-        fontSize: theme.fontSize('sm'),
-        textTransform: 'uppercase',
-        letterSpacing: tracking(0.5),
+        color: theme.colors.text,
+        fontSize: theme.fontSize('lg'),
       }}
     >
       {i18n.t('quickActions_sectionTitle')}
     </Text>
-  )
-}
-
-const DayColumnStrut = () => {
-  const theme = useTheme()
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility='no-hide-descendants'
-      pointerEvents='none'
-      style={{ width: 0, gap: 4, opacity: 0 }}
-    >
-      <Text
-        style={{
-          fontSize: theme.fontSize('xs'),
-          fontFamily: theme.fonts.medium,
-        }}
-      >
-        M
-      </Text>
-      <View style={{ height: DAY_CELL_HEIGHT }} />
-    </View>
   )
 }
 
@@ -108,26 +85,31 @@ const TileButton = ({
       accessibilityLabel={i18n.t(a11y)}
       style={[
         {
-          borderRadius: theme.numbers.borderRadiusMd + 2,
-          backgroundColor: theme.colors.background,
+          borderRadius: 14,
+          backgroundColor: theme.colors.backgroundLighter,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: theme.colors.border,
           alignItems: 'center',
         },
         stacked
           ? {
               flexDirection: 'row',
+              minHeight: 48,
               gap: 12,
               paddingHorizontal: 14,
               paddingVertical: 10,
             }
           : {
               flex: 1,
+              minHeight: 58,
               justifyContent: 'center',
-              gap: 7,
-              paddingHorizontal: 4,
+              gap: 6,
+              paddingVertical: 10,
+              paddingHorizontal: 6,
             },
       ]}
     >
-      <LucideIcon icon={icon} size={22} color={theme.colors.accent} />
+      <LucideIcon icon={icon} size={20} color={theme.colors.accent} />
       <Text
         numberOfLines={stacked ? undefined : 1}
         adjustsFontSizeToFit={!stacked}
@@ -149,11 +131,26 @@ const ScribeQuickActionsCard = () => {
   const theme = useTheme()
   const navigation = useNavigation<RootStackNavigation>()
   const { showsTimeEntry } = usePublisher()
+  const { homeScreenElements, homeChecklistDismissed } = usePreferences(
+    useShallow((s) => ({
+      homeScreenElements: s.homeScreenElements,
+      homeChecklistDismissed: s.homeChecklistDismissed,
+    }))
+  )
+  const serviceReportShown = isHomeSectionOn(
+    'serviceReport',
+    homeScreenElements,
+    homeChecklistDismissed
+  )
   const scribe = useOpenScribe()
   const largeText = useAccessibilityTextSize()
   const narrow = useWindowDimensions().width < NARROW_WINDOW
   const orbBelow = largeText || narrow
-  const tiles: Tile[] = [showsTimeEntry ? 'time' : 'visit', 'contact', 'plan']
+  const tiles: Tile[] = [
+    showsTimeEntry && !serviceReportShown ? 'time' : 'visit',
+    'contact',
+    'plan',
+  ]
 
   const run = (tile: Tile) => {
     analytics.capture('quick_actions_tile_tapped', { tile })
@@ -184,28 +181,23 @@ const ScribeQuickActionsCard = () => {
   const tileRow = largeText ? (
     <View style={{ gap: TILE_GAP }}>{tileButtons}</View>
   ) : (
-    <View style={{ flexDirection: 'row' }}>
-      <DayColumnStrut />
-      {}
-      <View
-        style={{
-          flex: 1,
-          flexDirection: 'row',
-          marginHorizontal: -TILE_GAP / 2,
-        }}
-      >
-        {tileButtons.map((button) => (
-          <View
-            key={button.key}
-            style={{
-              width: `${100 / tiles.length}%`,
-              paddingHorizontal: TILE_GAP / 2,
-            }}
-          >
-            {button}
-          </View>
-        ))}
-      </View>
+    <View
+      style={{
+        flexDirection: 'row',
+        marginHorizontal: -TILE_GAP / 2,
+      }}
+    >
+      {tileButtons.map((button) => (
+        <View
+          key={button.key}
+          style={{
+            width: `${100 / tiles.length}%`,
+            paddingHorizontal: TILE_GAP / 2,
+          }}
+        >
+          {button}
+        </View>
+      ))}
     </View>
   )
   const orbLabel = i18n.t(
@@ -218,7 +210,7 @@ const ScribeQuickActionsCard = () => {
         accessible={false}
         hoverRadius={theme.numbers.borderRadiusLg}
       >
-        <Card style={{ paddingHorizontal: 16, gap: 12 }}>
+        <Card style={{ gap: 12 }}>
           <SectionLabel largeText={largeText} />
           {tileRow}
           {!scribe.hidden && (
@@ -236,13 +228,13 @@ const ScribeQuickActionsCard = () => {
               }}
             >
               <ScribeMicOrb
-                box={64}
-                canvas={96}
+                box={56}
+                canvas={84}
                 core={0.235}
-                iconSize={20}
+                iconSize={18}
                 offline={scribe.offline}
                 surface={theme.colors.card}
-                badgeOffset={8}
+                badgeOffset={7}
               />
               <ScribeLabel muted={scribe.offline} wrap />
             </Button>
@@ -256,7 +248,7 @@ const ScribeQuickActionsCard = () => {
       accessible={false}
       hoverRadius={theme.numbers.borderRadiusLg}
     >
-      <Card style={{ paddingHorizontal: 16, gap: 0, flexDirection: 'row' }}>
+      <Card style={{ gap: 0, flexDirection: 'row' }}>
         <View style={{ flex: 1, gap: 12 }}>
           <SectionLabel largeText={false} />
           {tileRow}
@@ -265,7 +257,7 @@ const ScribeQuickActionsCard = () => {
           <>
             <View
               style={{
-                width: 1,
+                width: StyleSheet.hairlineWidth,
                 marginVertical: 4,
                 marginHorizontal: 14,
                 backgroundColor: theme.colors.border,
@@ -276,25 +268,23 @@ const ScribeQuickActionsCard = () => {
               onPress={() => scribe.open('home_orb')}
               accessibilityLabel={orbLabel}
               style={{
-                width: 88,
-
-                marginVertical: -8,
+                width: 72,
                 alignSelf: 'center',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 2,
+                gap: 4,
                 backgroundColor: 'transparent',
                 borderRadius: theme.numbers.borderRadiusMd,
               }}
             >
               <ScribeMicOrb
-                box={84}
-                canvas={128}
+                box={56}
+                canvas={84}
                 core={0.235}
-                iconSize={22}
+                iconSize={18}
                 offline={scribe.offline}
                 surface={theme.colors.card}
-                badgeOffset={10}
+                badgeOffset={7}
                 pausesOffscreen
               />
               <ScribeLabel muted={scribe.offline} />

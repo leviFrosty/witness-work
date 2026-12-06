@@ -43,13 +43,24 @@ export default function MileagePromptCard() {
     minHeight: MIN_TOUCH_TARGET,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    borderRadius: theme.numbers.borderRadiusMd,
+    borderRadius: 999,
   }
 
   return (
     <Card style={{ gap: 14 }}>
-      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-        <LucideIcon icon={CarIcon} size={22} color={theme.colors.accent} />
+      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
+        <View
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 18,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: theme.colors.accentTranslucent,
+          }}
+        >
+          <LucideIcon icon={CarIcon} size={18} color={theme.colors.accent} />
+        </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text
             style={{
@@ -79,19 +90,29 @@ export default function MileagePromptCard() {
             borderColor: theme.colors.border,
           }}
         >
-          <Text style={{ fontFamily: theme.fonts.semiBold }}>
+          <Text
+            style={{
+              fontFamily: theme.fonts.semiBold,
+              color: theme.colors.text,
+            }}
+          >
             {i18n.t('mileage.promptNo')}
           </Text>
         </Button>
         <Button
           accessibilityRole='button'
           onPress={() => answer(true)}
-          style={{ ...buttonStyle, backgroundColor: theme.colors.accent }}
+          style={{
+            ...buttonStyle,
+            backgroundColor: theme.colors.accentTranslucent,
+            borderWidth: 1,
+            borderColor: theme.colors.accent,
+          }}
         >
           <Text
             style={{
               fontFamily: theme.fonts.semiBold,
-              color: theme.colors.textInverse,
+              color: theme.colors.accent,
             }}
           >
             {i18n.t('mileage.promptYes')}

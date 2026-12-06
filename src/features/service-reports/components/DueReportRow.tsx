@@ -1,5 +1,5 @@
 import moment from 'moment'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { Send as SendIcon } from 'lucide-react-native'
 import { useNavigation } from '@react-navigation/native'
 import ContextMenu from '@/components/ui/ContextMenu'
@@ -47,9 +47,9 @@ const DueReportRow = ({ month, year }: { month: number; year: number }) => {
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
+        gap: 16,
         paddingEnd: 20,
-        borderTopWidth: 1,
+        borderTopWidth: StyleSheet.hairlineWidth,
         borderTopColor: theme.colors.border,
       }}
     >
@@ -65,10 +65,10 @@ const DueReportRow = ({ month, year }: { month: number; year: number }) => {
             flexDirection: 'row',
             alignItems: 'center',
             gap: 10,
-            minHeight: 48,
+            minHeight: 52,
             paddingStart: 20,
-            paddingEnd: 12,
-            paddingVertical: 10,
+            paddingEnd: 4,
+            paddingVertical: 8,
           }}
         >
           {largeText ? null : (
@@ -83,15 +83,29 @@ const DueReportRow = ({ month, year }: { month: number; year: number }) => {
           >
             {i18n.t('monthsReportDue', { month: monthName })}
           </Text>
-          <Text
+          <View
             style={{
-              color: theme.colors.accent,
-              fontFamily: theme.fonts.semiBold,
-              fontSize: theme.fontSize('sm'),
+              minHeight: 40,
+              paddingHorizontal: 16,
+              paddingVertical: 8,
+              borderRadius: 999,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: theme.colors.accentTranslucent,
+              borderWidth: 1,
+              borderColor: `${theme.colors.accent}55`,
             }}
           >
-            {i18n.t('submit')}
-          </Text>
+            <Text
+              style={{
+                color: theme.colors.accent,
+                fontFamily: theme.fonts.semiBold,
+                fontSize: theme.fontSize('sm'),
+              }}
+            >
+              {i18n.t('submit')}
+            </Text>
+          </View>
         </View>
       </ContextMenu>
       <PullDownMenu

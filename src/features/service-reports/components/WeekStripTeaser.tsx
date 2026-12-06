@@ -23,7 +23,6 @@ import {
 import { HomeTabStackNavigation } from '@/types/homeStack'
 import CalendarDay, { type DateData } from '@/components/CalendarDay'
 import HomeSectionMenu from '@/components/HomeSectionMenu'
-import { tracking } from '@/lib/tracking'
 
 type Props = {
   month: number
@@ -125,10 +124,8 @@ const WeekStripTeaser = ({
       <Text
         style={{
           fontFamily: theme.fonts.semiBold,
-          color: theme.colors.textAlt,
-          fontSize: theme.fontSize('sm'),
-          textTransform: 'uppercase',
-          letterSpacing: tracking(0.5),
+          color: theme.colors.text,
+          fontSize: theme.fontSize('lg'),
         }}
       >
         {isCurrentMonth ? i18n.t('thisWeek') : i18n.t('schedule')}
@@ -153,7 +150,7 @@ const WeekStripTeaser = ({
         </Text>
         <LucideIcon
           icon={ChevronForwardIcon}
-          size={12}
+          size={14}
           color={theme.colors.textAlt}
         />
       </View>
@@ -181,16 +178,16 @@ const WeekStripTeaser = ({
         return (
           <View
             key={dateString}
-            style={{ flex: 1, alignItems: 'center', gap: 4 }}
+            style={{ flex: 1, alignItems: 'center', gap: 6 }}
           >
             {}
             <Text
               accessibilityElementsHidden
               importantForAccessibility='no'
               style={{
-                fontSize: theme.fontSize('xs'),
+                fontSize: theme.fontSize('sm'),
                 color: theme.colors.textAlt,
-                fontFamily: theme.fonts.medium,
+                fontFamily: theme.fonts.semiBold,
               }}
             >
               {day.format('dd').charAt(0)}
@@ -214,7 +211,15 @@ const WeekStripTeaser = ({
     return (
       <Card>
         <View style={{ gap: 12 }}>
-          <Button onPress={openSchedule} noTransform>
+          <Button
+            onPress={openSchedule}
+            noTransform
+            style={{
+              minHeight: 44,
+              justifyContent: 'center',
+              marginVertical: -6,
+            }}
+          >
             {header}
           </Button>
           {strip}
@@ -245,7 +250,10 @@ const WeekStripTeaser = ({
             accessibilityLabel={i18n.t('viewFullSchedule')}
             accessibilityActions={[{ name: 'activate' }]}
             onAccessibilityAction={openSchedule}
-            style={webRowTargetFrame(15)}
+            style={[
+              { minHeight: 44, justifyContent: 'center', marginVertical: -6 },
+              webRowTargetFrame(15),
+            ]}
           >
             {header}
           </View>

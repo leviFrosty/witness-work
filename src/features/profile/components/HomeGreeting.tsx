@@ -62,17 +62,18 @@ const HomeGreeting = ({
       style={{
         flexDirection: 'row',
         alignItems: 'center',
+        minHeight: 32,
         gap: 12,
-        marginHorizontal: 5,
-        marginBottom: 15,
+        marginHorizontal: 4,
+        marginBottom: 10,
       }}
     >
       <Text
         style={{
           flex: 1,
-          fontFamily: theme.fonts.semiBold,
-          fontSize: theme.fontSize('lg'),
-          color: theme.colors.text,
+          fontFamily: theme.fonts.medium,
+          fontSize: theme.fontSize('md'),
+          color: theme.colors.textAlt,
         }}
       >
         {i18n.t(greeting.key)}

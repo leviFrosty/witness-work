@@ -8,7 +8,6 @@ import React, { useState } from 'react'
 import { View } from 'react-native'
 import Text from '@/components/ui/MyText'
 import Card from '@/components/ui/Card'
-import IconButton from '@/components/ui/IconButton'
 import LucideIcon from '@/components/ui/LucideIcon'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import i18n from '@/lib/locales'
@@ -31,7 +30,6 @@ import Button from '@/components/ui/Button'
 import { useNavigation } from '@react-navigation/native'
 import { RootStackNavigation } from '@/types/rootStack'
 import HomeSectionMenu from '@/components/HomeSectionMenu'
-import { tracking } from '@/lib/tracking'
 import confirmDestructive from '@/lib/confirmDestructive'
 import { formatSecondsSpoken } from '@/lib/minutes'
 import useAppActive from '@/hooks/useAppActive'
@@ -40,9 +38,11 @@ import useShownInTab from '@/hooks/useShownInTab'
 const TimerReadout = ({
   state,
   onPress,
+  compact = false,
 }: {
   state: StopwatchState
   onPress: () => void
+  compact?: boolean
 }) => {
   const theme = useTheme()
   const shown = useShownInTab()
@@ -61,19 +61,21 @@ const TimerReadout = ({
         alignSelf: 'flex-start',
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 10,
+        gap: compact ? 6 : 10,
         minHeight: MIN_TOUCH_TARGET,
         paddingHorizontal: 10,
         marginHorizontal: -10,
-        borderRadius: theme.numbers.borderRadiusSm,
+        marginVertical: compact ? -8 : 0,
+        borderRadius: 999,
       }}
     >
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
         style={{
-          fontSize: theme.fontSize('3xl'),
-          fontFamily: theme.fonts.bold,
+          fontSize: compact ? theme.fontSize('md') : theme.fontSize('3xl'),
+          fontFamily: compact ? theme.fonts.semiBold : theme.fonts.bold,
+          color: compact ? theme.colors.textAlt : theme.colors.text,
           fontVariant: ['tabular-nums'],
         }}
       >
@@ -81,7 +83,7 @@ const TimerReadout = ({
       </Text>
       <LucideIcon
         icon={PencilIcon}
-        size={18}
+        size={compact ? 14 : 18}
         strokeWidth={2}
         color={theme.colors.textAlt}
       />
@@ -131,6 +133,8 @@ export const TimerSection = () => {
     })
   }
 
+  const isIdle = !hasStarted
+
   return (
     <>
       <HomeSectionMenu
@@ -166,88 +170,185 @@ export const TimerSection = () => {
           ],
         ]}
       >
-        <Card>
-          <View accessible accessibilityRole='header'>
-            <Text
-              style={{
-                fontFamily: theme.fonts.semiBold,
-                color: theme.colors.textAlt,
-                fontSize: theme.fontSize('sm'),
-                textTransform: 'uppercase',
-                letterSpacing: tracking(0.5),
-              }}
-            >
-              {i18n.t('timer')}
-            </Text>
-          </View>
-          <TimerReadout state={state} onPress={openAdjust} />
-          <XView>
+        {isIdle ? (
+          <Card
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              paddingVertical: 14,
+            }}
+          >
+            <View style={{ flex: 1, gap: 2 }}>
+              <View accessible accessibilityRole='header'>
+                <Text
+                  style={{
+                    fontFamily: theme.fonts.semiBold,
+                    color: theme.colors.text,
+                    fontSize: theme.fontSize('lg'),
+                  }}
+                >
+                  {i18n.t('timer')}
+                </Text>
+              </View>
+              <TimerReadout state={state} onPress={openAdjust} compact />
+            </View>
             <Button
               accessibilityRole='button'
-              accessibilityLabel={i18n.t(
-                isRunning ? 'timerPause' : 'timerStart'
-              )}
+              accessibilityLabel={i18n.t('timerStart')}
+              onPress={start}
               style={{
-                paddingVertical: 12,
-                paddingHorizontal: 24,
-                borderRadius: theme.numbers.borderRadiusSm,
-                borderColor: isRunning
-                  ? theme.colors.error
-                  : theme.colors.accent,
+                minHeight: MIN_TOUCH_TARGET,
+                paddingHorizontal: 18,
+                paddingVertical: 10,
+                borderRadius: 999,
                 borderWidth: 1,
-                backgroundColor: isRunning
-                  ? theme.colors.errorTranslucent
-                  : theme.colors.accentTranslucent,
-                flex: 1,
+                borderColor: theme.colors.accent,
+                backgroundColor: theme.colors.accentTranslucent,
+                flexDirection: 'row',
                 alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
               }}
-              onPress={isRunning ? stop : start}
             >
-              <IconButton
-                icon={isRunning ? PauseIcon : PlayIcon}
-                color={isRunning ? theme.colors.error : theme.colors.accent}
-                size={theme.fontSize('lg')}
+              <LucideIcon
+                icon={PlayIcon}
+                size={16}
+                color={theme.colors.accent}
               />
-            </Button>
-            <Button
-              accessibilityRole='button'
-              accessibilityLabel={i18n.t('reset')}
-              variant='outline'
-              style={{
-                paddingVertical: 12,
-                borderRadius: theme.numbers.borderRadiusSm,
-                flex: 1,
-                justifyContent: 'center',
-              }}
-              onPress={handleReset}
-            >
-              <IconButton icon={RotateCcwIcon} size={theme.fontSize('lg')} />
-            </Button>
-
-            <Button
-              onPress={handleSave}
-              disabled={!hasTime}
-              variant='outline'
-              style={{
-                paddingVertical: 12,
-                borderRadius: theme.numbers.borderRadiusSm,
-                flex: 1,
-                justifyContent: 'center',
-              }}
-            >
               <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
                 style={{
-                  textDecorationLine: 'underline',
-                  color: hasTime ? theme.colors.text : theme.colors.textAlt,
+                  color: theme.colors.accent,
+                  fontFamily: theme.fonts.semiBold,
+                  fontSize: theme.fontSize('md'),
                 }}
               >
-                {i18n.t('save')}
+                {i18n.t('timerStartShort')}
               </Text>
             </Button>
-          </XView>
-        </Card>
+          </Card>
+        ) : (
+          <Card>
+            <View accessible accessibilityRole='header'>
+              <Text
+                style={{
+                  fontFamily: theme.fonts.semiBold,
+                  color: theme.colors.text,
+                  fontSize: theme.fontSize('lg'),
+                }}
+              >
+                {i18n.t('timer')}
+              </Text>
+            </View>
+            <TimerReadout state={state} onPress={openAdjust} />
+            <XView style={{ gap: 10 }}>
+              <Button
+                accessibilityRole='button'
+                accessibilityLabel={i18n.t(
+                  isRunning ? 'timerPause' : 'timerStart'
+                )}
+                style={{
+                  minHeight: 46,
+                  paddingVertical: 11,
+                  paddingHorizontal: 14,
+                  borderRadius: 999,
+                  borderColor: isRunning
+                    ? theme.colors.error
+                    : theme.colors.accent,
+                  borderWidth: 1,
+                  backgroundColor: isRunning
+                    ? theme.colors.errorTranslucent
+                    : theme.colors.accentTranslucent,
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
+                onPress={isRunning ? stop : start}
+              >
+                <LucideIcon
+                  icon={isRunning ? PauseIcon : PlayIcon}
+                  color={isRunning ? theme.colors.error : theme.colors.accent}
+                  size={16}
+                />
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{
+                    color: isRunning ? theme.colors.error : theme.colors.accent,
+                    fontFamily: theme.fonts.semiBold,
+                    fontSize: theme.fontSize('sm'),
+                  }}
+                >
+                  {i18n.t(isRunning ? 'timerPauseShort' : 'timerStartShort')}
+                </Text>
+              </Button>
+              <Button
+                accessibilityRole='button'
+                accessibilityLabel={i18n.t('reset')}
+                variant='outline'
+                style={{
+                  minHeight: 46,
+                  paddingVertical: 11,
+                  paddingHorizontal: 12,
+                  borderRadius: 999,
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
+                onPress={handleReset}
+              >
+                <LucideIcon
+                  icon={RotateCcwIcon}
+                  size={16}
+                  color={theme.colors.text}
+                />
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{
+                    color: theme.colors.text,
+                    fontFamily: theme.fonts.semiBold,
+                    fontSize: theme.fontSize('sm'),
+                  }}
+                >
+                  {i18n.t('reset')}
+                </Text>
+              </Button>
+
+              <Button
+                onPress={handleSave}
+                disabled={!hasTime}
+                variant='outline'
+                style={{
+                  minHeight: 46,
+                  paddingVertical: 11,
+                  paddingHorizontal: 12,
+                  borderRadius: 999,
+                  flex: 1,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{
+                    fontFamily: theme.fonts.semiBold,
+                    fontSize: theme.fontSize('sm'),
+                    color: hasTime ? theme.colors.text : theme.colors.textAlt,
+                  }}
+                >
+                  {i18n.t('save')}
+                </Text>
+              </Button>
+            </XView>
+          </Card>
+        )}
       </HomeSectionMenu>
       <TimerAdjustSheet
         open={adjusting}

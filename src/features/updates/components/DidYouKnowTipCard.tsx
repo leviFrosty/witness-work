@@ -39,9 +39,11 @@ const DidYouKnowTipCard = ({ style }: { style?: StyleProp<ViewStyle> }) => {
       style={[
         {
           flexDirection: 'row',
+          alignItems: 'flex-start',
           gap: 10,
-          paddingTop: 14,
-          paddingBottom: 4,
+          paddingTop: 16,
+          paddingBottom: 6,
+          paddingHorizontal: 16,
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: theme.colors.border,
         },
@@ -61,10 +63,10 @@ const DidYouKnowTipCard = ({ style }: { style?: StyleProp<ViewStyle> }) => {
         ]}
       >
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ paddingTop: 2 }}>
+          <View style={{ paddingTop: 3 }}>
             <LucideIcon
               icon={tip.icon}
-              size={12}
+              size={14}
               color={theme.colors.textAlt}
             />
           </View>
@@ -72,7 +74,7 @@ const DidYouKnowTipCard = ({ style }: { style?: StyleProp<ViewStyle> }) => {
           <View style={{ flex: 1, gap: 2 }}>
             <Text
               style={{
-                fontSize: theme.fontSize('xs'),
+                fontSize: theme.fontSize('sm'),
                 color: theme.colors.textAlt,
               }}
             >
@@ -80,7 +82,7 @@ const DidYouKnowTipCard = ({ style }: { style?: StyleProp<ViewStyle> }) => {
             </Text>
             <Text
               style={{
-                fontSize: theme.fontSize('sm'),
+                fontSize: theme.fontSize('md'),
                 fontFamily: theme.fonts.semiBold,
                 color: theme.colors.text,
               }}
@@ -89,9 +91,9 @@ const DidYouKnowTipCard = ({ style }: { style?: StyleProp<ViewStyle> }) => {
             </Text>
             <Text
               style={{
-                fontSize: theme.fontSize('xs'),
+                fontSize: theme.fontSize('sm'),
                 color: theme.colors.textAlt,
-                lineHeight: 16,
+                lineHeight: 18,
               }}
             >
               {i18n.t(`didYouKnow_${tip.id}_body` as TranslationKey)}
@@ -105,9 +107,14 @@ const DidYouKnowTipCard = ({ style }: { style?: StyleProp<ViewStyle> }) => {
           onPress={handleDismiss}
           accessibilityRole='button'
           accessibilityLabel={i18n.t('gotIt')}
-          style={{ ...touchTargetFrame(16), borderRadius: 999 }}
+          style={{
+            ...touchTargetFrame(16),
+            marginEnd: -10,
+            marginTop: -10,
+            borderRadius: 999,
+          }}
         >
-          <LucideIcon icon={XIcon} size={12} color={theme.colors.textAlt} />
+          <LucideIcon icon={XIcon} size={14} color={theme.colors.textAlt} />
         </Pressable>
       </PointerHover>
     </View>

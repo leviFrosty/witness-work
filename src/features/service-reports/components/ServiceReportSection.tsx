@@ -1,4 +1,4 @@
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { Plus as PlusIcon } from 'lucide-react-native'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import useTheme from '@/contexts/theme'
@@ -117,7 +117,7 @@ const ServiceReportSection = () => {
             <Text
               style={{
                 color: theme.colors.textAlt,
-                fontSize: theme.fontSize('xs'),
+                fontSize: theme.fontSize('sm'),
               }}
             >
               {today.format('MMMM')}
@@ -143,7 +143,7 @@ const ServiceReportSection = () => {
           gap: 18,
           padding: 20,
           paddingTop: 16,
-          borderTopWidth: 1,
+          borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: theme.colors.border,
         }}
       >
@@ -167,7 +167,7 @@ const ServiceReportSection = () => {
             containerStyle={{
               flex: 1,
               paddingStart: 18,
-              borderStartWidth: 1,
+              borderStartWidth: StyleSheet.hairlineWidth,
               borderStartColor: theme.colors.border,
             }}
           >
@@ -191,7 +191,7 @@ const ServiceReportSection = () => {
               justifyContent: 'center',
               gap: 8,
               backgroundColor: theme.colors.accent,
-              borderRadius: theme.numbers.borderRadiusMd,
+              borderRadius: 999,
             }}
           >
             <LucideIcon

@@ -43,7 +43,7 @@ export default function PetPromptCard() {
     minHeight: 44,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    borderRadius: theme.numbers.borderRadiusMd,
+    borderRadius: 999,
   }
 
   return (
@@ -83,7 +83,7 @@ export default function PetPromptCard() {
             onPress={() => choose(species)}
             style={{
               padding: 4,
-              borderRadius: theme.numbers.borderRadiusMd,
+              borderRadius: 14,
               backgroundColor: theme.colors.backgroundLighter,
             }}
           >
@@ -107,19 +107,29 @@ export default function PetPromptCard() {
             borderColor: theme.colors.border,
           }}
         >
-          <Text style={{ fontFamily: theme.fonts.semiBold }}>
+          <Text
+            style={{
+              fontFamily: theme.fonts.semiBold,
+              color: theme.colors.text,
+            }}
+          >
             {i18n.t('pet.promptNotNow')}
           </Text>
         </Button>
         <Button
           accessibilityRole='button'
           onPress={() => choose()}
-          style={{ ...buttonStyle, backgroundColor: theme.colors.accent }}
+          style={{
+            ...buttonStyle,
+            backgroundColor: theme.colors.accentTranslucent,
+            borderWidth: 1,
+            borderColor: theme.colors.accent,
+          }}
         >
           <Text
             style={{
               fontFamily: theme.fonts.semiBold,
-              color: theme.colors.textInverse,
+              color: theme.colors.accent,
             }}
           >
             {i18n.t('pet.promptChoose')}

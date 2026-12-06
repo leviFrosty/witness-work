@@ -1,11 +1,12 @@
 import { useRef } from 'react'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { Tag as TagIcon } from 'lucide-react-native'
 import Text from '@/components/ui/MyText'
 import {
   FORM_ROW_MIN_HEIGHT,
   FORM_ROW_PADDING_X,
 } from '@/components/ui/inputs/FormRow'
+import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import { useDockedFormLayout } from '@/components/ui/layout/DockedFormLayout'
 import TypeSelectorRow, {
   CUSTOM_TYPE_VALUE,
@@ -33,7 +34,12 @@ const TypeFormRow = (props: {
     <View
       ref={row}
       style={{
-        borderTopWidth: props.divider === false ? 0 : 1,
+        borderTopWidth:
+          props.divider === false
+            ? 0
+            : props.plain
+              ? StyleSheet.hairlineWidth
+              : 1,
         borderTopColor: theme.colors.border,
       }}
     >
@@ -51,7 +57,9 @@ const TypeFormRow = (props: {
         onCustomNameFocus={() => layout.fieldFocused({ container: row })}
         lastInSection
         style={{
-          minHeight: FORM_ROW_MIN_HEIGHT,
+          minHeight: props.plain
+            ? inputLayout.rowMinHeight
+            : FORM_ROW_MIN_HEIGHT,
           paddingTop: 6,
           paddingBottom: 6,
           paddingLeft: paddingX,

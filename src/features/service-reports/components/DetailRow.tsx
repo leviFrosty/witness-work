@@ -1,9 +1,9 @@
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import Button from '@/components/ui/Button'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
+import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
-import { FORM_ROW_MIN_HEIGHT } from '@/components/ui/inputs/FormRow'
 import useTheme from '@/contexts/theme'
 import { alignText } from '@/lib/direction'
 
@@ -25,18 +25,27 @@ const DetailRow = (props: {
       accessibilityLabel={props.label}
       accessibilityValue={{ text: props.value }}
       testID={props.testID}
-      style={{
-        borderTopWidth: props.divider ? 1 : 0,
-        borderTopColor: theme.colors.border,
-      }}
     >
+      {props.divider && (
+        <View
+          pointerEvents='none'
+          style={{
+            position: 'absolute',
+            top: 0,
+            start: props.paddingX,
+            end: props.paddingX,
+            height: StyleSheet.hairlineWidth,
+            backgroundColor: theme.colors.border,
+          }}
+        />
+      )}
       <View
         style={{
-          minHeight: FORM_ROW_MIN_HEIGHT,
+          minHeight: inputLayout.rowMinHeight,
           paddingHorizontal: props.paddingX,
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 12,
+          gap: 8,
         }}
       >
         <Text
@@ -59,11 +68,13 @@ const DetailRow = (props: {
         >
           {props.value}
         </Text>
-        <LucideIcon
-          icon={ChevronForwardIcon}
-          size={18}
-          color={theme.colors.textAlt}
-        />
+        <View style={{ width: 18, alignItems: 'center' }}>
+          <LucideIcon
+            icon={ChevronForwardIcon}
+            size={16}
+            color={theme.colors.textAlt}
+          />
+        </View>
       </View>
     </Button>
   )

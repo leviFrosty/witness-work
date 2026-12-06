@@ -1,5 +1,5 @@
 import useFormValidation from '@/hooks/useFormValidation'
-import { Alert, View } from 'react-native'
+import { Alert, StyleSheet, View } from 'react-native'
 import { noteUserAction } from '@/lib/userAction'
 import { richTextImages } from '@/lib/richText/inspect'
 import {
@@ -555,6 +555,7 @@ const TimeEntryForm = (props: Props) => {
   const saveButton = (
     <ActionButton
       onPress={existingServiceReport ? save : submit}
+      subdued={!existingServiceReport && total <= 0}
       testID='time-entry-save'
     >
       {existingServiceReport
@@ -566,7 +567,7 @@ const TimeEntryForm = (props: Props) => {
   )
 
   const inline = props.layout === 'inline'
-  const paddingX = inline ? 0 : 16
+  const paddingX = inline ? 0 : 18
 
   const durationControl = (
     <DurationInput
@@ -611,14 +612,23 @@ const TimeEntryForm = (props: Props) => {
       <View
         testID='time-entry-note-row'
         style={{
-          borderTopWidth: 1,
-          borderTopColor: theme.colors.border,
           paddingHorizontal: paddingX,
           paddingTop: 16,
           paddingBottom: 16,
           gap: 10,
         }}
       >
+        <View
+          pointerEvents='none'
+          style={{
+            position: 'absolute',
+            top: 0,
+            start: paddingX,
+            end: paddingX,
+            height: StyleSheet.hairlineWidth,
+            backgroundColor: theme.colors.border,
+          }}
+        />
         <Text
           style={{
             fontFamily: theme.fonts.medium,
@@ -683,18 +693,17 @@ const TimeEntryForm = (props: Props) => {
               width: '100%',
               maxWidth: inputLayout.contentMaxWidth,
               alignSelf: 'center',
-              gap: 10,
+              gap: 12,
             }}
           >
-            <View style={{ paddingHorizontal: 4 }}>
-              <MonthPreview entry={savedEntry()} />
-            </View>
+            <MonthPreview entry={savedEntry()} />
             {saveButton}
           </View>
         </View>
       }
       contentContainerStyle={{
         flexGrow: 1,
+        paddingTop: 4,
         paddingBottom: 8,
         paddingHorizontal: inputLayout.horizontalPadding,
         width: '100%',
@@ -713,9 +722,8 @@ const TimeEntryForm = (props: Props) => {
           }}
         />
       )}
-      <View style={{ flexGrow: formAtTop ? 0 : 1, minHeight: 16 }} />
       {planned && (
-        <View style={{ marginBottom: 16 }}>
+        <View style={{ marginTop: 10 }}>
           <DayPlanSuggestion
             minutes={planned.minutes}
             applied={total === planned.minutes}
@@ -723,9 +731,10 @@ const TimeEntryForm = (props: Props) => {
           />
         </View>
       )}
+      <View style={{ flexGrow: formAtTop ? 0 : 0.55, minHeight: 20 }} />
       {durationControl}
       {notice}
-      <View style={{ height: 16 }} />
+      <View style={{ height: 18 }} />
       <View style={{ ...cardStyle, shadowOpacity: 0 }}>
         {typeRow}
         {noteRow}
@@ -753,6 +762,7 @@ const TimeEntryForm = (props: Props) => {
           </Text>
         </Button>
       )}
+      <View style={{ flexGrow: formAtTop ? 0 : 0.45, minHeight: 16 }} />
     </DockedFormLayout>
   )
 }

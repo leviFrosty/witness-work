@@ -3,17 +3,24 @@ import InfoPopover from '@/components/ui/InfoPopover'
 import type { InputRef } from 'tamagui'
 import { useRef, useState } from 'react'
 import {
+  Platform,
   StyleProp,
   TextInput as NativeTextInput,
   View,
   ViewStyle,
 } from 'react-native'
-import type { AppIcon } from '@/components/ui/LucideIcon'
+import {
+  ChevronDown as ChevronDownIcon,
+  ChevronsUpDown as ChevronsUpDownIcon,
+} from 'lucide-react-native'
+import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Switch from '@/components/ui/Switch'
 import * as Crypto from 'expo-crypto'
 
+import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import InputRowContainer from '@/components/ui/inputs/InputRowContainer'
 import Select from '@/components/ui/Select'
+import SelectMenu from '@/components/ui/SelectMenu'
 import TextInput from '@/components/ui/TextInput'
 import Button from '@/components/ui/Button'
 import Text from '@/components/ui/MyText'
@@ -176,30 +183,88 @@ const TypeSelectorRow = ({
     value === CUSTOM_TYPE_VALUE ||
     Boolean(selectedCategory && !selectedCategory.builtin)
 
+  const selectedOptionLabel =
+    typeOptions.find((option) => option.value === value)?.label ?? ''
+
   return (
     <>
-      <InputRowContainer
-        label={i18n.t('type')}
-        leftIcon={leftIcon}
-        style={style}
-        lastInSection={!hasDetails && lastInSection}
-        justifyContent='space-between'
-        controlWidth={plain ? 'auto' : 'compact'}
-      >
-        <Select
-          variant={plain ? 'plain' : 'field'}
-          data={typeOptions}
-          onChange={({ value: c }) => handleSelect(c)}
-          value={value}
-        />
-      </InputRowContainer>
+      {plain ? (
+        <SelectMenu
+          fill
+          items={typeOptions.map((item) => ({
+            id: item.value,
+            label: item.label,
+            selected: item.value === value,
+          }))}
+          accessibilityLabel={i18n.t('type')}
+          accessibilityValue={selectedOptionLabel}
+          hoverRadius={inputLayout.sectionRadius}
+          onSelect={handleSelect}
+        >
+          <InputRowContainer
+            label={i18n.t('type')}
+            labelReadByControl
+            leftIcon={leftIcon}
+            style={style}
+            lastInSection={!hasDetails && lastInSection}
+            justifyContent='space-between'
+            controlWidth='auto'
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                gap: 8,
+              }}
+            >
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: theme.colors.textAlt,
+                  fontSize: theme.fontSize('md'),
+                  flexShrink: 1,
+                }}
+              >
+                {selectedOptionLabel}
+              </Text>
+              <View style={{ width: 18, alignItems: 'center' }}>
+                <LucideIcon
+                  icon={
+                    Platform.OS === 'ios' ? ChevronsUpDownIcon : ChevronDownIcon
+                  }
+                  color={theme.colors.textAlt}
+                  size={16}
+                />
+              </View>
+            </View>
+          </InputRowContainer>
+        </SelectMenu>
+      ) : (
+        <InputRowContainer
+          label={i18n.t('type')}
+          leftIcon={leftIcon}
+          style={style}
+          lastInSection={!hasDetails && lastInSection}
+          justifyContent='space-between'
+          controlWidth='compact'
+        >
+          <Select
+            variant='field'
+            accessibilityLabel={i18n.t('type')}
+            data={typeOptions}
+            onChange={({ value: c }) => handleSelect(c)}
+            value={value}
+          />
+        </InputRowContainer>
+      )}
 
       {value === CUSTOM_TYPE_VALUE ? (
         <InputRowContainer
           controlWidth='full'
           lastInSection={lastInSection}
           style={{ gap: 8 }}
-          controlStyle={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
+          controlStyle={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
         >
           <View style={{ flex: 1, flexGrow: 1 }}>
             <TextInput
@@ -208,9 +273,10 @@ const TypeSelectorRow = ({
               style={{
                 borderColor: theme.colors.border,
                 borderWidth: 1,
-                borderRadius: theme.numbers.borderRadiusSm,
-                paddingVertical: 15,
-                paddingHorizontal: 10,
+                borderRadius: theme.numbers.borderRadiusMd,
+                borderCurve: 'continuous',
+                paddingVertical: 12,
+                paddingHorizontal: 14,
                 color: theme.colors.text,
               }}
               ref={customNameInput}
@@ -228,8 +294,11 @@ const TypeSelectorRow = ({
           <Button
             style={{
               backgroundColor: theme.colors.accent,
-              borderRadius: theme.numbers.borderRadiusSm,
-              paddingVertical: 15,
+              borderRadius: 999,
+              borderCurve: 'continuous',
+              minHeight: 44,
+              paddingHorizontal: 18,
+              paddingVertical: 12,
             }}
             variant='outline'
             onPress={handleAddCustomCategory}

@@ -3,7 +3,6 @@ import {
   Check as CheckIcon,
 } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
-import { useCardStyle } from '@/components/ui/Card'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
@@ -17,7 +16,6 @@ const DayPlanSuggestion = (props: {
   onPress: () => void
 }) => {
   const theme = useTheme()
-  const cardStyle = useCardStyle()
   const accent = useReadableAccent()
   const { formatted } = useFormattedMinutes(props.minutes)
   return (
@@ -29,10 +27,11 @@ const DayPlanSuggestion = (props: {
       accessibilityState={{ selected: props.applied }}
       testID='time-entry-use-plan'
       style={{
-        ...cardStyle,
-        shadowOpacity: 0,
+        backgroundColor: theme.colors.card,
+        borderRadius: 999,
+        borderCurve: 'continuous',
         minHeight: 48,
-        paddingHorizontal: 16,
+        paddingHorizontal: 18,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,

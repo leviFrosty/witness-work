@@ -73,7 +73,12 @@ export const NOTES_MAX_STREETS = 100
 export const fitsScribe = (text: string) =>
   text.length <= NOTES_MAX_CHARS && noteLines(text).length <= NOTES_MAX_LINES
 
-const OUTCOMES: readonly DoorOutcome[] = ['notHome', 'spoke', 'doNotCall']
+const OUTCOMES: readonly DoorOutcome[] = [
+  'notHome',
+  'tryLater',
+  'spoke',
+  'doNotCall',
+]
 const SIDES = ['all', 'odd', 'even'] as const
 const DOOR_LABEL = /^[\p{L}\p{N}][\p{L}\p{N} ./#-]*$/u
 const MAX_DOOR_CHARS = 24

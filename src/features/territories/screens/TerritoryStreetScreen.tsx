@@ -52,14 +52,10 @@ import StreetActionChips from '@/features/territories/components/sharing/StreetA
 import StreetReceivedFrom from '@/features/territories/components/sharing/StreetReceivedFrom'
 import StreetHandoffCard from '@/features/territories/components/sharing/StreetHandoffCard'
 import TerritoryHeaderActions from '@/features/territories/components/sharing/TerritoryHeaderActions'
-import useFreshDoors from '@/features/territories/hooks/useFreshDoors'
-import { hasOthers, personName } from '@/features/territories/lib/shareText'
-import {
-  isReceivedLive,
-  territoryAccess,
-} from '@/features/territories/lib/sharing'
+import useDoorContactFlow from '@/features/territories/hooks/useDoorContactFlow'
 import useDoorPinning from '@/features/territories/hooks/useDoorPinning'
 import useDoorRecordPrivacy from '@/features/territories/hooks/useDoorRecordPrivacy'
+import useFreshDoors from '@/features/territories/hooks/useFreshDoors'
 import { doNotCallDate } from '@/features/territories/lib/doNotCallDate'
 import {
   doNotCallAt,
@@ -75,12 +71,19 @@ import {
   updateStreet,
   wholeNumber,
 } from '@/features/territories/lib/doors'
-import { forgetDoorVisits } from '@/features/territories/stores/territoryVisits'
 import {
+  CONTACT_DOOR_ICON,
+  contactDoorColor,
+  isRevisitOutcome,
   OUTCOME_ICON,
   OUTCOME_LABEL,
   outcomeColor,
 } from '@/features/territories/lib/outcomes'
+import { hasOthers, personName } from '@/features/territories/lib/shareText'
+import {
+  isReceivedLive,
+  territoryAccess,
+} from '@/features/territories/lib/sharing'
 import {
   doorTitle,
   formatDoorAddress,
@@ -91,6 +94,8 @@ import {
   useTerritories,
   useTerritory,
 } from '@/features/territories/stores/territories'
+import { forgetDoorVisits } from '@/features/territories/stores/territoryVisits'
+import type { Coordinate } from '@/types/contact'
 import type {
   DoorOutcome,
   TerritoryStreet,
@@ -120,6 +125,7 @@ function StreetScreen({ route, navigation }: Props) {
 
   const [typed, setTyped] = useState<string | null>(null)
   const [stowed, setStowed] = useState(false)
+  const [contactedOpen, setContactedOpen] = useState(false)
   const [undo, setUndo] = useState<
     (Omit<DoorUndo, 'onPress'> & { before: TerritoryStreet }) | null
   >(null)
@@ -154,7 +160,6 @@ function StreetScreen({ route, navigation }: Props) {
   }, [undo])
 
   const unnumbered = street?.numbering === 'none'
-
   const finished = territory?.finishedAt !== undefined
   const handedOff = street?.handoff !== undefined
   const recording =
@@ -165,38 +170,50 @@ function StreetScreen({ route, navigation }: Props) {
     !!territory &&
     isReceivedLive(territory)
   useToastDock(recording ? dockHeight : 0)
-  const pinning = useDoorPinning({
-    territoryId,
-    street,
-    recording,
-    change: (apply) =>
-      update(territoryId, (current) => updateStreet(current, streetId, apply)),
-  })
-  const fresh = useFreshDoors(street?.doors ?? [])
-
-  if (!territory || !street) return null
 
   const change = (apply: (current: TerritoryStreet) => TerritoryStreet) =>
     update(territoryId, (current) => updateStreet(current, streetId, apply))
 
-  const label = typed ?? String(street.next)
-  const recorded = street.doors.find((door) => door.label === label.trim())
-  const blocked = doNotCallAt(territory, street, label, formatDoorAddress)
-  const away = typed !== null && typed.trim() !== String(street.next)
-  const counts = doorCounts(street.doors)
-  const worked = street.workedAt !== undefined
-  const upNext = nextStreet(territory, street.id)
-  const docked = recording && (!worked || typed !== null)
-  const access = territoryAccess(territory)
-  const dockInset = docked
-    ? dockHeight + Math.max(0, keyboardHeight - insets.bottom)
-    : 0
+  const pinning = useDoorPinning({
+    territoryId,
+    street,
+    recording,
+    change,
+  })
+  const fresh = useFreshDoors(street?.doors ?? [])
 
-  const undoable = (shown: Omit<DoorUndo, 'onPress'>) =>
-    setUndo({ ...shown, before: street })
+  const label = street ? (typed ?? String(street.next)) : ''
+  const editingDoor = street
+    ? street.doors.find((door) => door.id === openId)
+    : undefined
+  const recorded = street
+    ? (editingDoor ?? street.doors.find((door) => door.label === label.trim()))
+    : undefined
+  const access = territory ? territoryAccess(territory) : 'owner'
 
-  const record = (outcome: DoorOutcome, described?: string) => {
-    const logged = label.trim()
+  const show = (value: string | null, keepOpen = false) => {
+    setTyped(value)
+    setUndo(null)
+    setContactedOpen(false)
+    if (!keepOpen) setOpenId(null)
+  }
+
+  const undoable = (shown: Omit<DoorUndo, 'onPress'>) => {
+    if (street) setUndo({ ...shown, before: street })
+  }
+
+  const record = (
+    outcome: DoorOutcome,
+    options?: {
+      described?: string
+      contactId?: string
+      label?: string
+      onPinned?: (coordinate: Coordinate) => void
+    }
+  ) => {
+    if (!street) return
+    const logged = (options?.label ?? label).trim()
+    if (!logged) return
     void Haptics.light()
     change((current) =>
       logDoor(current, {
@@ -204,29 +221,61 @@ function StreetScreen({ route, navigation }: Props) {
         label: logged,
         outcome,
         at: Date.now(),
-        description: described?.trim() || undefined,
+        description: options?.described?.trim() || undefined,
+        contactId: options?.contactId,
+        replaceId: openId ?? undefined,
       })
     )
     analytics.capture('territory_door_recorded', { access })
     show(null)
-    setOpenId(null)
     setDescription(null)
+    const linked = Boolean(options?.contactId) && outcome !== 'doNotCall'
     undoable({
-      icon: OUTCOME_ICON[outcome],
-      color: outcomeColor(outcome, theme.colors),
+      icon: linked ? CONTACT_DOOR_ICON : OUTCOME_ICON[outcome],
+      color: linked
+        ? contactDoorColor(theme.colors)
+        : outcomeColor(outcome, theme.colors),
       text: doorTitle(street, logged),
       label: i18n.t('territories.doorRecorded', {
         door: doorTitle(street, logged),
-        outcome: i18n.t(OUTCOME_LABEL[outcome]),
+        outcome: i18n.t(
+          linked ? 'territories.outcome.contact' : OUTCOME_LABEL[outcome]
+        ),
       }),
     })
-    pinning.pinDoor(logged)
+    pinning.pinDoor(logged, options?.onPinned)
   }
+
+  const contactFlow = useDoorContactFlow({
+    street,
+    label,
+    recorded,
+    pinned: pinning.pinsNow,
+    sharedTerritory: Boolean(territory && hasOthers(territory)),
+    navigation,
+    change,
+    recordDoor: record,
+  })
+
+  if (!territory || !street) return null
+
+  const blocked = doNotCallAt(territory, street, label, formatDoorAddress)
+  const away = typed !== null && typed.trim() !== String(street.next)
+  const counts = doorCounts(street.doors)
+  const worked = street.workedAt !== undefined
+  const upNext = nextStreet(territory, street.id)
+  const docked = recording && (!worked || typed !== null || openId !== null)
+  const dockInset = docked
+    ? dockHeight + Math.max(0, keyboardHeight - insets.bottom)
+    : 0
 
   const pick = (outcome: DoorOutcome) => {
     if (!label.trim()) return
     if (outcome !== 'doNotCall') return record(outcome)
-    if (unnumbered) return setDescription('')
+    if (unnumbered) {
+      setContactedOpen(false)
+      return setDescription('')
+    }
     confirmDestructive({
       title: i18n.t('territories.doNotCallConfirm_title', {
         address: formatDoorAddress(street, { label: label.trim() }),
@@ -237,11 +286,6 @@ function StreetScreen({ route, navigation }: Props) {
     })
   }
 
-  const show = (value: string | null) => {
-    setTyped(value)
-    setUndo(null)
-  }
-
   const step = (by: 1 | -1) => {
     const to = stepNumber(street, wholeNumber(label) ?? street.next, by)
     show(to === street.next ? null : String(to))
@@ -249,7 +293,7 @@ function StreetScreen({ route, navigation }: Props) {
 
   const stow = () => {
     Keyboard.dismiss()
-    if (description === null) setStowed(true)
+    if (description === null && !contactFlow.quickContact) setStowed(true)
   }
 
   const goNext = () =>
@@ -300,7 +344,7 @@ function StreetScreen({ route, navigation }: Props) {
   const called = street.doors.filter((door) => door.outcome !== 'doNotCall')
   const shown = doorsInWalkingOrder(
     filter === 'notHome'
-      ? called.filter((door) => door.outcome === 'notHome')
+      ? called.filter((door) => isRevisitOutcome(door.outcome))
       : called,
     street.descending
   )
@@ -360,6 +404,8 @@ function StreetScreen({ route, navigation }: Props) {
       }
     />
   )
+
+  const recordedContact = contactFlow.contactForDoor(recorded)
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
@@ -481,9 +527,14 @@ function StreetScreen({ route, navigation }: Props) {
                       },
                       {
                         key: 'notHome',
-                        label: i18n.t('territories.filterNotHome', {
-                          total: formatNumber(counts.notHome),
-                        }),
+                        label: i18n.t(
+                          counts.tryLater > 0
+                            ? 'territories.filterRevisit'
+                            : 'territories.filterNotHome',
+                          {
+                            total: formatNumber(counts.revisit),
+                          }
+                        ),
                         testID: 'door-filter-notHome',
                       },
                     ]}
@@ -517,76 +568,100 @@ function StreetScreen({ route, navigation }: Props) {
                       hint(i18n.t('territories.noNotHomes'))}
                     {(shown.length > 0 || notesShown) && (
                       <Section>
-                        {shown.map((door, index) => (
-                          <DoorRow
-                            key={door.id}
-                            door={door}
-                            title={doorTitle(street, door.label)}
-                            open={door.id === openId}
-                            current={door.id === recorded?.id}
-                            last={index === shown.length - 1 && !notesShown}
-                            fresh={fresh.has(door.id)}
-                            recordedBy={
-                              door.by
-                                ? personName(territory, door.by)
-                                : undefined
-                            }
-                            mine={hasOthers(territory)}
-                            onToggle={() => {
-                              const opening = openId !== door.id
-                              setOpenId(opening ? door.id : null)
-                              if (!recording || description !== null) return
-                              setStowed(false)
-                              show(
-                                !opening ||
-                                  (door.label === String(street.next) &&
-                                    !worked)
-                                  ? null
-                                  : door.label
-                              )
-                            }}
-                            onAddContact={() =>
-                              navigation.navigate('Contact Form', {
-                                id: Crypto.randomUUID(),
-                                initialCoordinate: door.coordinate,
-                                initialAddressLine:
-                                  street.numbering === 'none'
-                                    ? street.name
-                                    : formatDoorAddress(street, door),
-                              })
-                            }
-                            onPlacePin={
-                              finished
-                                ? undefined
-                                : () =>
-                                    navigation.navigate('TerritoryDoorPin', {
-                                      territoryId,
-                                      streetId,
-                                      doorId: door.id,
-                                    })
-                            }
-                            onRemove={
-                              finished
-                                ? undefined
-                                : () => {
-                                    show(null)
-                                    setOpenId(null)
-                                    forgetDoorVisits([door.id])
-                                    change((current) =>
-                                      removeDoor(current, door.id)
-                                    )
-                                    undoable({
-                                      icon: Trash2Icon,
-                                      color: theme.colors.error,
-                                      text: doorTitle(street, door.label),
-                                      label: i18n.t('territories.doorRemoved', {
-                                        door: doorTitle(street, door.label),
-                                      }),
-                                    })
-                                  }
-                            }
-                          />
-                        ))}
+                        {shown.map((door, index) => {
+                          const linkedContact = contactFlow.contactForDoor(door)
+                          return (
+                            <DoorRow
+                              key={door.id}
+                              door={door}
+                              title={doorTitle(street, door.label)}
+                              contactName={linkedContact?.name}
+                              open={door.id === openId}
+                              current={door.id === recorded?.id}
+                              last={index === shown.length - 1 && !notesShown}
+                              fresh={fresh.has(door.id)}
+                              recordedBy={
+                                door.by
+                                  ? personName(territory, door.by)
+                                  : undefined
+                              }
+                              mine={hasOthers(territory)}
+                              onToggle={() => {
+                                const opening = openId !== door.id
+                                setOpenId(opening ? door.id : null)
+                                if (
+                                  !recording ||
+                                  description !== null ||
+                                  contactFlow.quickContact
+                                )
+                                  return
+                                setStowed(false)
+                                show(
+                                  !opening ||
+                                    (door.label === String(street.next) &&
+                                      !worked)
+                                    ? null
+                                    : door.label,
+                                  opening
+                                )
+                              }}
+                              onOpenContact={
+                                linkedContact
+                                  ? () =>
+                                      contactFlow.openContactDetails(
+                                        linkedContact.id
+                                      )
+                                  : undefined
+                              }
+                              onPassContact={
+                                linkedContact && contactFlow.canPass
+                                  ? () =>
+                                      contactFlow.passSavedContact(
+                                        linkedContact
+                                      )
+                                  : undefined
+                              }
+                              onAddContact={() =>
+                                contactFlow.openFullForm({
+                                  targetLabel: door.label,
+                                  door,
+                                })
+                              }
+                              onPlacePin={
+                                finished
+                                  ? undefined
+                                  : () =>
+                                      navigation.navigate('TerritoryDoorPin', {
+                                        territoryId,
+                                        streetId,
+                                        doorId: door.id,
+                                      })
+                              }
+                              onRemove={
+                                finished
+                                  ? undefined
+                                  : () => {
+                                      show(null)
+                                      forgetDoorVisits([door.id])
+                                      change((current) =>
+                                        removeDoor(current, door.id)
+                                      )
+                                      undoable({
+                                        icon: Trash2Icon,
+                                        color: theme.colors.error,
+                                        text: doorTitle(street, door.label),
+                                        label: i18n.t(
+                                          'territories.doorRemoved',
+                                          {
+                                            door: doorTitle(street, door.label),
+                                          }
+                                        ),
+                                      })
+                                    }
+                              }
+                            />
+                          )
+                        })}
                         {notesShown && notesRow}
                       </Section>
                     )}
@@ -606,7 +681,7 @@ function StreetScreen({ route, navigation }: Props) {
           </ContentColumn>
         </Pressable>
       </ScrollView>
-      {recording && worked && typed === null && (
+      {recording && worked && typed === null && openId === null && (
         <StreetWorkedDock
           onLayout={setDockHeight}
           title={i18n.t('territories.streetWorkedOn', {
@@ -690,7 +765,11 @@ function StreetScreen({ route, navigation }: Props) {
                     })
                   : recorded
                     ? i18n.t('territories.pins.changeCaption', {
-                        outcome: i18n.t(OUTCOME_LABEL[recorded.outcome]),
+                        outcome: recordedContact
+                          ? i18n.t('territories.contactRowLabel', {
+                              name: recordedContact.name,
+                            })
+                          : i18n.t(OUTCOME_LABEL[recorded.outcome]),
                       })
                     : i18n.t(
                         unnumbered
@@ -708,22 +787,32 @@ function StreetScreen({ route, navigation }: Props) {
                     onChange: setDescription,
                     canSave: description.trim().length > 0 || pinning.pinsNow,
                     pinned: pinning.pinsNow,
-                    onSave: () => record('doNotCall', description),
+                    onSave: () =>
+                      record('doNotCall', { described: description }),
                     onBack: () => setDescription(null),
                   }
             }
+            quickContact={contactFlow.quickContact}
+            contactedOpen={contactedOpen}
+            onChangeContactedOpen={setContactedOpen}
+            hasLinkedContact={Boolean(recordedContact)}
+            onStartContact={() => {
+              setContactedOpen(false)
+              contactFlow.openQuickOrContact()
+            }}
             onFinishStreet={worked ? null : finishStreet}
+            onCancelChange={() => show(null)}
             label={label}
             numbered={!unnumbered}
             blocked={!!blocked}
             editing={!!recorded && !blocked}
             doorTitle={doorTitle(street, label)}
-            onChangeLabel={show}
+            onChangeLabel={(nextValue) => show(nextValue, openId !== null)}
             onStep={step}
             onPick={pick}
             onSkip={skip}
             back={
-              worked && typed !== null
+              worked && (typed !== null || openId !== null)
                 ? { label: i18n.t('cancel'), onPress: () => show(null) }
                 : null
             }

@@ -36,7 +36,7 @@ const FILTERS: Record<
   (territory: Territory, now: number) => boolean
 > = {
   overdue: isOverdue,
-  notHome: (territory) => territoryCounts(territory).notHome > 0,
+  notHome: (territory) => territoryCounts(territory).revisit > 0,
   streetsLeft: (territory) =>
     territory.finishedAt === undefined &&
     workingStreets(territory).some((street) => street.workedAt === undefined),

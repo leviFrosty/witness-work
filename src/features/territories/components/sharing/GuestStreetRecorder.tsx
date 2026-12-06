@@ -69,6 +69,7 @@ export default function GuestStreetRecorder({
   const insets = useSafeAreaInsets()
   const [typed, setTyped] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [contactedOpen, setContactedOpen] = useState(false)
   const [dockHeight, setDockHeight] = useState(0)
   useKeyboardControllerEnabled()
   const fresh = useFreshDoors(street.doors, guestId)
@@ -96,6 +97,7 @@ export default function GuestStreetRecorder({
     )
     setTyped(null)
     setOpenId(null)
+    setContactedOpen(false)
     const toastTitle = i18n.t('territories.doorRecorded', {
       door: formatDoorAddress(street, { label: logged }),
       outcome: i18n.t(OUTCOME_LABEL[outcome]),
@@ -262,6 +264,8 @@ export default function GuestStreetRecorder({
                   )
           }
           describing={null}
+          contactedOpen={contactedOpen}
+          onChangeContactedOpen={setContactedOpen}
           onFinishStreet={street.workedAt === undefined ? finishStreet : null}
           label={label}
           numbered={!unnumbered}

@@ -22,6 +22,7 @@ export type DoorMarker = {
   at: number
   tries: number
   by?: TerritoryPerson
+  contactId?: string
 }
 
 export type DoNotCallMarker = {
@@ -58,6 +59,9 @@ export const territoryMapMarkers = (
                   by: door.by
                     ? people.find((person) => person.id === door.by)
                     : undefined,
+                  ...(door.contactId !== undefined && {
+                    contactId: door.contactId,
+                  }),
                 },
               ]
             : []

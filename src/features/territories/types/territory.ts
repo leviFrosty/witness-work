@@ -1,6 +1,6 @@
 import type { Coordinate } from '@/types/contact'
 
-export type DoorOutcome = 'notHome' | 'spoke' | 'doNotCall'
+export type DoorOutcome = 'notHome' | 'tryLater' | 'spoke' | 'doNotCall'
 
 export type TerritoryPerson = {
   id: string
@@ -45,6 +45,8 @@ export type TerritoryDoor = {
   description?: string
 
   by?: string
+
+  contactId?: string
 }
 
 export type StreetNumbering = 'both' | 'odd' | 'even' | 'none'

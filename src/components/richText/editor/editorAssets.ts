@@ -2,7 +2,6 @@ import { Platform } from 'react-native'
 import * as FileSystem from 'expo-file-system/legacy'
 import * as ImageManipulator from 'expo-image-manipulator'
 import { Asset } from 'expo-asset'
-import { Inter_400Regular, Inter_700Bold } from '@expo-google-fonts/inter'
 import type { EditorFonts } from '@/components/richText/editor/editorProtocol'
 import { getWebPhotoBlob } from '@/lib/files/webPhotoStore'
 import { noteImagePath } from '@/lib/richText/noteImages'
@@ -56,8 +55,8 @@ export function editorFonts(): Promise<EditorFonts> {
   if (__DEV__) return Promise.resolve({})
   fonts ??= Promise.all(
     [
-      Inter_400Regular,
-      Inter_700Bold,
+      require('@expo-google-fonts/inter/Inter_400Regular.ttf'),
+      require('@expo-google-fonts/inter/Inter_700Bold.ttf'),
       require('@/assets/fonts/Inter_400Regular_Italic.ttf'),
       require('@/assets/fonts/Inter_700Bold_Italic.ttf'),
     ].map(async (module: number) => {

@@ -71,10 +71,23 @@ const matches = (entry, request, originModulePath) =>
 const isPackageRequest = (request, name) =>
   request === name || request.startsWith(`${name}/`)
 
+const LOTTIE_ASSET = /(?:^|\/)assets\/lottie\/[^/]+\.json$/
+
 function bundleRedirect(request, originModulePath, platform) {
   if (commonJsPackages.some((name) => isPackageRequest(request, name)))
     return { commonJs: true }
   if (platform === 'web') {
+    if (LOTTIE_ASSET.test(request))
+      return {
+        stub: path.join(
+          __dirname,
+          '..',
+          'src',
+          'vendor',
+          'web',
+          'emptyLottie.json'
+        ),
+      }
     const web = webModules.find((entry) =>
       matches(entry, request, originModulePath)
     )

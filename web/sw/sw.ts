@@ -9,11 +9,14 @@ import { registerRoute } from 'workbox-routing'
 import { CacheFirst, StaleWhileRevalidate } from 'workbox-strategies'
 import { partialResponse } from '../host/src/range'
 import {
+  ASSET_CACHE,
+  CHUNK_CACHE,
   GUEST_CACHE,
   KEEP_FILES,
   ON_DEMAND_CACHE_PREFIX,
   SHELL_URL,
   guestFilesToKeep,
+  isAssetRequest,
   isChunkRequest,
   isGuestFile,
   isGuestScope,
@@ -136,7 +139,11 @@ function appWorker() {
     ({ request, url }) =>
       request.headers.has('Range') && !isNeverCached(url, self.location.origin),
     async ({ request }) => {
-      const cached = await precache.matchPrecache(request.url)
+      const cached =
+        (await precache.matchPrecache(request.url)) ??
+        (await caches
+          .open(ASSET_CACHE)
+          .then((cache) => cache.match(request.url)))
       return cached
         ? partialResponse(request.headers.get('Range') ?? '', cached)
         : fetch(request)
@@ -148,7 +155,7 @@ function appWorker() {
   registerRoute(
     ({ url }) => isChunkRequest(url, self.location.origin),
     new CacheFirst({
-      cacheName: 'ww-chunks',
+      cacheName: CHUNK_CACHE,
       plugins: [
         {
           cacheWillUpdate: async ({ response }) =>
@@ -159,7 +166,27 @@ function appWorker() {
               : null,
         },
 
-        new ExpirationPlugin({ maxEntries: 120, purgeOnQuotaError: true }),
+        new ExpirationPlugin({ maxEntries: 400, purgeOnQuotaError: true }),
+      ],
+    })
+  )
+
+  registerRoute(
+    ({ request, url }) =>
+      !request.headers.has('Range') &&
+      isAssetRequest(url, self.location.origin),
+    new CacheFirst({
+      cacheName: ASSET_CACHE,
+      plugins: [
+        {
+          cacheWillUpdate: async ({ response }) =>
+            isStorableFile(response) ? response : null,
+          cachedResponseWillBeUsed: async ({ cachedResponse }) =>
+            cachedResponse && isStorableFile(cachedResponse)
+              ? cachedResponse
+              : null,
+        },
+        new ExpirationPlugin({ maxEntries: 200, purgeOnQuotaError: true }),
       ],
     })
   )

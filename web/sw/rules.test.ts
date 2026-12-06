@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   guestFilesToKeep,
+  isAssetRequest,
   isChunkRequest,
   isGuestFile,
   isGuestScope,
@@ -47,6 +48,23 @@ describe('what the service worker never caches', () => {
     expect(
       isChunkRequest(
         new URL('https://evil.example/_expo/static/js/web/a.js'),
+        ORIGIN
+      )
+    ).toBe(false)
+  })
+
+  it('takes hashed assets of this origin only', () => {
+    const HASH = '0123456789abcdef0123456789abcdef'
+    expect(
+      isAssetRequest(url(`/assets/src/assets/audio/chime.${HASH}.mp3`), ORIGIN)
+    ).toBe(true)
+    expect(isAssetRequest(url('/assets/unhashed.png'), ORIGIN)).toBe(false)
+    expect(
+      isAssetRequest(url(`/assets/src/assets/icon.${HASH}.png?v=1`), ORIGIN)
+    ).toBe(false)
+    expect(
+      isAssetRequest(
+        new URL(`https://evil.example/assets/a.${HASH}.png`),
         ORIGIN
       )
     ).toBe(false)

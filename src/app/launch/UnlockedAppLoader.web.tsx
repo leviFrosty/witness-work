@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import InlineNotice from '@/components/ui/InlineNotice'
-import i18n, { _i18n } from '@/lib/locales'
+import i18n from '@/lib/locales'
 import { logger } from '@/lib/logger'
-import { helpLocaleFor } from '@/features/updates/lib/helpCenter/locale'
-import { loadSnapshot } from '@/features/updates/lib/helpCenter/snapshot'
 import LaunchSplash from '@/app/launch/LaunchSplash'
 import SignInPage from '@/app/web-sign-in/components/SignInPage'
 import WebSignInRoot from '@/app/web-sign-in/WebSignInRoot'
@@ -15,11 +13,8 @@ let loaded: UnlockedAppModule | null = null
 let loading: Promise<UnlockedAppModule> | null = null
 
 function load(): Promise<UnlockedAppModule> {
-  loading ??= Promise.all([
-    import('@/app/UnlockedApp'),
-    loadSnapshot(helpLocaleFor(_i18n.locale)).catch(() => {}),
-  ]).then(
-    ([module]) => (loaded = module),
+  loading ??= import('@/app/UnlockedApp').then(
+    (module) => (loaded = module),
     (error: unknown) => {
       loading = null
       throw error

@@ -21,10 +21,17 @@ const WASM = '/canvaskit.wasm'
 async function load(): Promise<void> {
   if (!hasWebGL()) throw new Error('This browser has no WebGL')
 
-  const response = await fetch(WASM)
-  if (!response.ok)
-    throw new Error(`CanvasKit didn't download (${response.status})`)
-  await response.arrayBuffer()
+  const probe = await fetch(WASM, { method: 'HEAD' }).catch(() => null)
+  if (!probe?.ok) {
+    const cached =
+      typeof caches !== 'undefined'
+        ? await caches.match(WASM).catch(() => undefined)
+        : undefined
+    if (!cached || navigator.onLine !== false)
+      throw new Error(
+        `CanvasKit didn't download (${probe ? probe.status : 'offline'})`
+      )
+  }
   const { LoadSkiaWeb } = await import(
     '@shopify/react-native-skia/lib/module/web'
   )

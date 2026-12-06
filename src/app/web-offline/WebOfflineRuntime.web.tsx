@@ -16,12 +16,25 @@ import { toast } from '@/stores/toasts'
 const PROMPT_MS = 20_000
 const PRECACHE_AFTER_LAUNCH_MS = 10_000
 const CHUNK_PATH = '/_expo/static/js/web/'
+const ASSET_PATH = '/assets/'
 
-function keepLoadedChunks() {
-  for (const entry of performance.getEntriesByType('resource')) {
+async function keepLoadedResources() {
+  const seen = new Set<string>()
+  for (const entry of performance.getEntriesByType(
+    'resource'
+  ) as PerformanceResourceTiming[]) {
+    if (entry.workerStart > 0) continue
     const url = new URL(entry.name, location.href)
-    if (url.origin === location.origin && url.pathname.startsWith(CHUNK_PATH))
-      fetch(url.href).catch(() => undefined)
+    if (url.origin !== location.origin) continue
+    if (
+      !url.pathname.startsWith(CHUNK_PATH) &&
+      !url.pathname.startsWith(ASSET_PATH)
+    )
+      continue
+    if (seen.has(url.href)) continue
+    seen.add(url.href)
+    const cached = await caches.match(url.href).catch(() => undefined)
+    if (!cached) fetch(url.href).catch(() => undefined)
   }
 }
 
@@ -29,22 +42,30 @@ type RegisteredWorker = Awaited<ReturnType<typeof registerWorker>>
 
 function ServiceWorkerUpdates() {
   const registered = useRef<RegisteredWorker | null>(null)
+  const hadController = useRef(
+    typeof navigator !== 'undefined' &&
+      'serviceWorker' in navigator &&
+      navigator.serviceWorker.controller !== null
+  )
+  const firstScreen = useAfterLaunch('firstScreen')
   const settled = useAfterLaunch(PRECACHE_AFTER_LAUNCH_MS)
-  const settledRef = useRef(settled)
+  const precacheDue = hadController.current ? settled : firstScreen
+  const precacheDueRef = useRef(precacheDue)
 
   useEffect(() => {
-    settledRef.current = settled
-    if (settled) registered.current?.allowPrecache()
-  }, [settled])
+    precacheDueRef.current = precacheDue
+    if (precacheDue) registered.current?.allowPrecache()
+  }, [precacheDue])
 
   useEffect(() => {
     if (__DEV__ || !('serviceWorker' in navigator)) return
     let worker: RegisteredWorker | null = null
     let kept = false
     const keep = () => {
-      if (kept || !navigator.serviceWorker.controller) return
+      if (kept || hadController.current || !navigator.serviceWorker.controller)
+        return
       kept = true
-      keepLoadedChunks()
+      void keepLoadedResources()
     }
     const controller = createUpdateController({
       skipWaiting: () => worker?.skip() ?? false,
@@ -87,7 +108,7 @@ function ServiceWorkerUpdates() {
       .then((result) => {
         worker = result
         registered.current = result
-        if (settledRef.current) result.allowPrecache()
+        if (precacheDueRef.current) result.allowPrecache()
       })
       .catch((error) => logger.warn('[webOffline] no service worker', error))
     const appState = AppState.addEventListener('change', (state) => {

@@ -16,19 +16,17 @@ import {
   type MileageSharing,
   type SharedCarsLeft,
 } from '@/features/mileage/hooks/useMileageSharing'
-import {
-  leaveAllSharedCars,
-  sharedCarsFailureName,
-  syncSharedCars,
-} from '@/app/sharedCars/sharedCarsService'
+const loadSharedCars = () => import('@/app/sharedCars/sharedCarsService')
 
 const sync = async () => {
+  const { syncSharedCars, sharedCarsFailureName } = await loadSharedCars()
   await syncSharedCars().catch((error: unknown) =>
     logger.warn(`[sharedCars] refresh: ${sharedCarsFailureName(error)}`)
   )
 }
 
 const leaveAll = async (): Promise<SharedCarsLeft> => {
+  const { leaveAllSharedCars, sharedCarsFailureName } = await loadSharedCars()
   try {
     return await leaveAllSharedCars()
   } catch (error) {

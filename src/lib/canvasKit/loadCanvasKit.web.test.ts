@@ -7,7 +7,7 @@ describe('loadCanvasKit (web)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('clears a failed load promise so a subsequent attempt retries', async () => {
+  it('uses a HEAD probe and clears a failed load promise so a subsequent attempt retries', async () => {
     const loseContext = vi.fn()
     vi.stubGlobal('document', {
       createElement: () => ({
@@ -17,10 +17,7 @@ describe('loadCanvasKit (web)', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({ ok: false, status: 503 })
-      .mockResolvedValueOnce({
-        ok: true,
-        arrayBuffer: async () => new ArrayBuffer(8),
-      })
+      .mockResolvedValueOnce({ ok: true, status: 200 })
     vi.stubGlobal('fetch', fetchMock)
 
     const loadSkiaWeb = vi.fn().mockResolvedValue(undefined)
@@ -35,6 +32,12 @@ describe('loadCanvasKit (web)', () => {
     )
     await expect(loadCanvasKit()).resolves.toBeUndefined()
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/canvaskit.wasm', {
+      method: 'HEAD',
+    })
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/canvaskit.wasm', {
+      method: 'HEAD',
+    })
     expect(loadSkiaWeb).toHaveBeenCalledTimes(1)
   })
 })

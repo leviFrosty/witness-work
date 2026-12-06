@@ -1,5 +1,5 @@
 import { useNavigation } from '@react-navigation/native'
-import { parsePhoneNumber } from '@/lib/parsePhoneNumber'
+import { parsePhoneNumberAsync } from '@/lib/parsePhoneNumberAsync'
 import { getLocales } from 'expo-localization'
 
 import type {
@@ -118,12 +118,15 @@ export default function useContactMenuActions(
 
   if (!contact) return []
 
-  const phone = contact.phone
-    ? parsePhoneNumber(contact.phone, {
-        regionCode:
-          contact.phoneRegionCode || getLocales()[0]?.regionCode || '',
-      })
-    : null
+  const phoneInput = contact.phone?.trim() || null
+  const regionCode =
+    contact.phoneRegionCode || getLocales()[0]?.regionCode || ''
+  const withParsedPhone = (
+    run: (parsed: Awaited<ReturnType<typeof parsePhoneNumberAsync>>) => void
+  ) => {
+    if (!phoneInput) return
+    void parsePhoneNumberAsync(phoneInput, { regionCode }).then(run)
+  }
   const hasLocation = !!addressToString(contact.address) || !!contact.coordinate
 
   const addVisit = (notAtHome: boolean) =>
@@ -146,17 +149,21 @@ export default function useContactMenuActions(
         systemImage: 'door.left.hand.closed',
         onPress: () => addVisit(true),
       },
-      phone && {
+      !!phoneInput && {
         id: 'call',
         title: i18n.t('call'),
         systemImage: 'phone',
-        onPress: () => handleCall(contact, phone, navigation),
+        onPress: () =>
+          withParsedPhone((parsed) => handleCall(contact, parsed, navigation)),
       },
-      phone && {
+      !!phoneInput && {
         id: 'message',
         title: i18n.t('message'),
         systemImage: 'message',
-        onPress: () => handleMessage(contact, phone, navigation),
+        onPress: () =>
+          withParsedPhone((parsed) =>
+            handleMessage(contact, parsed, navigation)
+          ),
       },
       hasLocation && {
         id: 'navigate',

@@ -22,15 +22,22 @@ export default function useHelpCenter() {
     open(locale)
   }, [open, locale])
 
-  const shown = storeLocale === locale && bundle ? bundle : readSnapshot(locale)
-  const entries = visibleEntries(
-    shown,
-    Platform.OS,
-    Application.nativeApplicationVersion
-  )
+  let fallback = null
+  if (storeLocale !== locale || !bundle) {
+    try {
+      fallback = readSnapshot(locale)
+    } catch {
+      fallback = null
+    }
+  }
+  const shown = storeLocale === locale && bundle ? bundle : fallback
+  const entries = shown
+    ? visibleEntries(shown, Platform.OS, Application.nativeApplicationVersion)
+    : []
   return {
-    locale: shown.locale,
+    locale: shown?.locale ?? locale,
     entries,
-    categories: categoriesFor(shown, entries),
+    categories: shown ? categoriesFor(shown, entries) : [],
+    ready: shown !== null,
   }
 }

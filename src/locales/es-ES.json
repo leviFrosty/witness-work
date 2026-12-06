@@ -6596,8 +6596,7 @@
       "personalStudy": "Estudio personal",
       "midweekPrep": "Preparación de la reunión de entre semana",
       "weekendPrep": "Preparación de la reunión del fin de semana",
-      "worship": "Adoración en familia",
-      "worshipPersonal": "Noche de adoración personal"
+      "worship": "Adoración en familia"
     },
     "reward": {
       "bibleReading": {
@@ -6814,7 +6813,6 @@
     "setup": {
       "title": "Rutina espiritual",
       "subtitle": "Elige qué mantener.",
-      "family": "¿Vives con tu familia?",
       "petCoins": "Cada uno gana monedas para tu mascota.",
       "save": "Empezar"
     },

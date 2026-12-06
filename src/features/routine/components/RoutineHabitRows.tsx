@@ -5,7 +5,6 @@ import {
   type PersonalStudyGoal,
   ROUTINE_HABITS,
   type RoutineHabit,
-  type WorshipKind,
 } from '@/types/routine'
 import {
   MidweekMeetingRow,
@@ -30,7 +29,6 @@ export type RoutineFieldValues = {
   meetingDays: number[]
   midweekPrepLeadDays: number
   weekendPrepLeadDays: number
-  worshipKind: WorshipKind
   worshipDay: number | null
   personalStudyGoal: PersonalStudyGoal
 }
@@ -50,14 +48,14 @@ export default function RoutineHabitRows({
   renderReading: (lastInSection: boolean) => ReactElement
   lastInSection?: boolean
 }) {
-  const { habits, meetingDays, worshipKind } = values
+  const { habits, meetingDays } = values
   const rows: ((last: boolean) => ReactElement)[] = []
   for (const habit of ROUTINE_HABITS) {
     const on = habits.includes(habit)
     rows.push((last) => (
       <InputRowSwitch
         key={habit}
-        label={habitName(habit, worshipKind)}
+        label={habitName(habit)}
         leftIcon={HABIT_ICONS[habit]}
         value={on}
         onValueChange={(next) => onToggleHabit(habit, next)}
@@ -125,9 +123,7 @@ export default function RoutineHabitRows({
       rows.push((last) => (
         <WorshipFields
           key='worshipFields'
-          kind={worshipKind}
           day={values.worshipDay}
-          onKindChange={(kind) => onChange({ worshipKind: kind })}
           onDayChange={(day) => onChange({ worshipDay: day })}
           indented
           lastInSection={last}

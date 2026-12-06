@@ -915,10 +915,7 @@ const RootStackComponent = () => {
             header: () => (
               <Header
                 buttonType='back'
-                title={habitLabel(
-                  route.params.habit,
-                  usePreferences.getState().worshipKind
-                )}
+                title={habitLabel(route.params.habit)}
                 rightElement={<RoutineSettingsButton />}
               />
             ),

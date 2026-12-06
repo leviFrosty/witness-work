@@ -39,7 +39,7 @@ import {
   routineReminderDates,
   type RoutineReminderSources,
 } from '@/lib/routine/reminderSchedule'
-import type { RoutineHabit, WorshipKind } from '@/types/routine'
+import type { RoutineHabit } from '@/types/routine'
 import {
   contingentNextFollowUpDate,
   type AutoRescheduleSettings,
@@ -78,8 +78,6 @@ export type LocalReminder = {
   streak?: { count: number; kind: StreakKind }
 
   habits?: RoutineHabit[]
-
-  worshipKind?: WorshipKind
 
   contingent?: true
 }
@@ -205,7 +203,7 @@ type ReminderSources = {
 
   weekPlan?: WeekPlanSources
 
-  routine?: RoutineReminderSources & { worshipKind?: WorshipKind }
+  routine?: RoutineReminderSources
 
   autoReschedule?: AutoRescheduleSettings
 }
@@ -363,9 +361,6 @@ export function reminderOccurrences(
         day,
         anchor: date,
         habits,
-        ...(args.routine.worshipKind
-          ? { worshipKind: args.routine.worshipKind }
-          : {}),
       })
   }
   return reminders.filter((reminder) =>

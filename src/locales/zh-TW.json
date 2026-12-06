@@ -6596,8 +6596,7 @@
       "personalStudy": "個人研讀",
       "midweekPrep": "週間聚會準備",
       "weekendPrep": "週末聚會準備",
-      "worship": "家庭崇拜",
-      "worshipPersonal": "個人崇拜晚上"
+      "worship": "家庭崇拜"
     },
     "reward": {
       "bibleReading": {
@@ -6814,7 +6813,6 @@
     "setup": {
       "title": "屬靈作息",
       "subtitle": "選擇你想持守的項目。",
-      "family": "你和家人同住嗎？",
       "petCoins": "每完成一項，就能為你的寵物賺取金幣。",
       "save": "開始"
     },

@@ -6596,8 +6596,7 @@
       "personalStudy": "Persoonlijke studie",
       "midweekPrep": "Voorbereiding doordeweekse vergadering",
       "weekendPrep": "Voorbereiding weekendvergadering",
-      "worship": "Gezinsaanbidding",
-      "worshipPersonal": "Persoonlijke aanbiddingsavond"
+      "worship": "Gezinsaanbidding"
     },
     "reward": {
       "bibleReading": {
@@ -6814,7 +6813,6 @@
     "setup": {
       "title": "Geestelijke routine",
       "subtitle": "Kies wat je wilt volhouden.",
-      "family": "Woon je met je gezin?",
       "petCoins": "Elk onderdeel levert munten op voor je huisdier.",
       "save": "Starten"
     },

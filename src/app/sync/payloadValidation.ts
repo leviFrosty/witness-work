@@ -714,7 +714,6 @@ const preferenceShapes = z
       ])
       .optional(),
     worshipDay: z.number().int().min(0).max(6).nullable().optional(),
-    worshipKind: z.enum(['family', 'personal']).optional(),
     routineReminders: z.boolean().optional(),
     routineReminderTime: z.number().int().min(0).max(1439).optional(),
   })

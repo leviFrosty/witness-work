@@ -29,7 +29,7 @@ export default function RoutineHabitScreen({ route, navigation }: Props) {
 
   if (!isRoutineHabit(habit)) return null
 
-  const label = habitLabel(habit, routine.worshipKind)
+  const label = habitLabel(habit)
   const done = isChecked(entriesById(entries), habit, today)
   const reading = habit === 'bibleReading'
 

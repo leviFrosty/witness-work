@@ -6596,8 +6596,7 @@
       "personalStudy": "個人研究",
       "midweekPrep": "週中の集会の準備",
       "weekendPrep": "週末の集会の準備",
-      "worship": "家族の崇拝",
-      "worshipPersonal": "個人の崇拝の夕べ"
+      "worship": "家族の崇拝"
     },
     "reward": {
       "bibleReading": {
@@ -6814,7 +6813,6 @@
     "setup": {
       "title": "霊的な日課",
       "subtitle": "続けたいものを選びましょう。",
-      "family": "家族と同居していますか?",
       "petCoins": "それぞれ、ペットのコインがもらえます。",
       "save": "始める"
     },

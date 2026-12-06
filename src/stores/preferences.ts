@@ -64,7 +64,6 @@ import {
   DEFAULT_ROUTINE_HABITS,
   type PersonalStudyGoal,
   type RoutineHabit,
-  type WorshipKind,
 } from '@/types/routine'
 import { DEFAULT_MONTH_REPORT_REMINDER_TIME } from '@/lib/monthReportReminders'
 import {
@@ -783,8 +782,6 @@ export const PREFERENCE_DEFAULTS = {
 
   worshipDay: null as number | null,
 
-  worshipKind: 'family' as WorshipKind,
-
   midweekPrepLeadDays: DEFAULT_PREP_LEAD_DAYS,
 
   weekendPrepLeadDays: DEFAULT_PREP_LEAD_DAYS,
@@ -858,8 +855,14 @@ export const migratePreferencesPersistedState = (
   if (version < 19) {
     next = migrateSeedAccountDataProtection(next)
   }
+  if (version < 20) {
+    next = migrateDropWorshipKindPreference(next)
+  }
   return next
 }
+
+export const migrateDropWorshipKindPreference = (state: unknown): unknown =>
+  dropPreferenceKey(state, 'worshipKind')
 
 export const migrateSeedAccountDataProtection = (state: unknown): unknown => {
   if (!state || typeof state !== 'object') return state
@@ -931,16 +934,13 @@ export const migrateMarkInstalledBeforeFreeSync = (state: unknown): unknown => {
   return next
 }
 
-export const migrateDropProgressBarDetailsPreference = (
-  state: unknown
-): unknown => {
+const dropPreferenceKey = (state: unknown, key: string): unknown => {
   if (!state || typeof state !== 'object') return state
   const record = state as Record<string, unknown>
   const timestamps =
     record.preferenceUpdatedAt && typeof record.preferenceUpdatedAt === 'object'
       ? (record.preferenceUpdatedAt as Record<string, unknown>)
       : null
-  const key = 'displayDetailsOnProgressBarHomeScreen'
   if (!(key in record) && !(timestamps && key in timestamps)) return state
 
   const { [key]: _value, ...rest } = record
@@ -951,6 +951,10 @@ export const migrateDropProgressBarDetailsPreference = (
   }
   return next
 }
+
+export const migrateDropProgressBarDetailsPreference = (
+  state: unknown
+): unknown => dropPreferenceKey(state, 'displayDetailsOnProgressBarHomeScreen')
 
 const showMissingHomeSection = (
   state: unknown,
@@ -1655,7 +1659,7 @@ export const usePreferences = create(
     {
       name: 'preferences',
       storage: createPreferencesStorage(),
-      version: 19,
+      version: 20,
       migrate: (persistedState, version) =>
         migratePreferencesPersistedState(persistedState, version),
     }

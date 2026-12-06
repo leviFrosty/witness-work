@@ -19,7 +19,7 @@ import { openHabit } from '@/features/routine/lib/openHabit'
 export default function RoutineScreen() {
   const theme = useTheme()
   const navigation = useNavigation<RootStackNavigation>()
-  const { today, settings, entries, worshipKind } = useRoutineToday()
+  const { today, settings, entries } = useRoutineToday()
   const byId = entriesById(entries)
 
   return (
@@ -55,7 +55,7 @@ export default function RoutineScreen() {
                     <RoutineHabitRow
                       habit={habit}
                       testID={`routine-card-${habit}`}
-                      label={habitLabel(habit, worshipKind)}
+                      label={habitLabel(habit)}
                       detail={monthCountLabel(habit, entries, today)}
                       done={done}
                       onOpen={() => openHabit(navigation, habit, 'routine')}

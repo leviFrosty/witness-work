@@ -6596,8 +6596,7 @@
       "personalStudy": "Kwiyigisha",
       "midweekPrep": "Kwitegura iteraniro ryo mu mibyizi",
       "weekendPrep": "Kwitegura iteraniro ryo mu mpera z'icyumweru",
-      "worship": "Gahunda y'iby'umwuka mu muryango",
-      "worshipPersonal": "Umugoroba w'iby'umwuka wihariye"
+      "worship": "Gahunda y'iby'umwuka mu muryango"
     },
     "reward": {
       "bibleReading": {
@@ -6814,7 +6813,6 @@
     "setup": {
       "title": "Gahunda y'iby'umwuka",
       "subtitle": "Hitamo ibyo ushaka gukomeza.",
-      "family": "Ese uba mu muryango?",
       "petCoins": "Buri kimwe gihesha itungo ryawe ibiceri.",
       "save": "Tangira"
     },

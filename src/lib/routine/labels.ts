@@ -2,7 +2,7 @@ import moment from 'moment'
 import i18n, { type TranslationKey } from '@/lib/locales'
 import { bookId, type Chapter } from '@/lib/routine/bible'
 import { chapterRanges, type Portion } from '@/lib/routine/readingPlans'
-import type { RoutineHabit, WorshipKind } from '@/types/routine'
+import type { RoutineHabit } from '@/types/routine'
 
 export const bookName = (book: number): string =>
   i18n.t(`routine.bible.book.${bookId(book)}` as TranslationKey)
@@ -40,13 +40,8 @@ export function portionLabel(
       })
 }
 
-export const habitLabel = (
-  habit: RoutineHabit,
-  worshipKind: WorshipKind = 'family'
-): string =>
-  habit === 'worship' && worshipKind === 'personal'
-    ? i18n.t('routine.habit.worshipPersonal')
-    : i18n.t(`routine.habit.${habit}` as TranslationKey)
+export const habitLabel = (habit: RoutineHabit): string =>
+  i18n.t(`routine.habit.${habit}` as TranslationKey)
 
 export const weekdayName = (weekday: number): string =>
   moment().day(weekday).format('dddd')

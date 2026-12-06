@@ -165,7 +165,7 @@ export default function RoutineHomeSection() {
               key={habit}
               habit={habit}
               testID={`routine-habit-${habit}`}
-              label={habitLabel(habit, routine.worshipKind)}
+              label={habitLabel(habit)}
               detail={itemDetail({
                 habit,
                 done,

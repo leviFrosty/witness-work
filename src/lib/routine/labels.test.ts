@@ -34,9 +34,8 @@ describe('routine labels', () => {
     expect(chaptersLabel([])).toBe('')
   })
 
-  it('names worship for the household', () => {
+  it('names each habit', () => {
     expect(habitLabel('worship')).toBe('Family worship')
-    expect(habitLabel('worship', 'personal')).toBe('Personal worship evening')
-    expect(habitLabel('bibleReading', 'personal')).toBe('Bible reading')
+    expect(habitLabel('bibleReading')).toBe('Bible reading')
   })
 })

@@ -6596,8 +6596,7 @@
       "personalStudy": "Isambililo lya pa lwenu",
       "midweekPrep": "Ukuipekanishisha ukulongana kwa mukati ka mulungu",
       "weekendPrep": "Ukuipekanishisha ukulongana kwa mpela ya mulungu",
-      "worship": "Ukupepa kwa lupwa",
-      "worshipPersonal": "Icungulo ca kupepa pa lwenu"
+      "worship": "Ukupepa kwa lupwa"
     },
     "reward": {
       "bibleReading": {
@@ -6814,7 +6813,6 @@
     "setup": {
       "title": "Imisango ya ku Mupashi",
       "subtitle": "Saleni ifyo mulefwaya ukutwalilila.",
-      "family": "Bushe mwikala no lupwa?",
       "petCoins": "Cila cimo cimupeela indalama sha cinyama cenu.",
       "save": "Tendekeni"
     },

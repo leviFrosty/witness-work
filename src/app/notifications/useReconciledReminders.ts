@@ -98,15 +98,8 @@ async function retractErasedReminders() {
   }
 }
 
-const routineSourcesFor = (
-  prefs: ReturnType<typeof usePreferences.getState>
-) => {
-  const sources = routineReminderSources(
-    useRoutine.getState().routineEntries,
-    prefs
-  )
-  return sources ? { ...sources, worshipKind: prefs.worshipKind } : undefined
-}
+const routineSourcesFor = (prefs: ReturnType<typeof usePreferences.getState>) =>
+  routineReminderSources(useRoutine.getState().routineEntries, prefs)
 
 export const RECONCILE_DELAY_MS = 250
 const OWN_PREFIX = 'witness-work-'
@@ -460,7 +453,6 @@ export function useReconciledReminders(ready: boolean | undefined) {
         state.weekendPrepLeadDays !== previous.weekendPrepLeadDays ||
         state.personalStudyGoal !== previous.personalStudyGoal ||
         state.worshipDay !== previous.worshipDay ||
-        state.worshipKind !== previous.worshipKind ||
         state.startOfWeek !== previous.startOfWeek ||
         state.formatRegion !== previous.formatRegion ||
         state.role !== previous.role ||

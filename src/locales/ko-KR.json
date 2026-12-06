@@ -6596,8 +6596,7 @@
       "personalStudy": "개인 연구",
       "midweekPrep": "주중 집회 준비",
       "weekendPrep": "주말 집회 준비",
-      "worship": "가족 숭배",
-      "worshipPersonal": "개인 숭배 저녁"
+      "worship": "가족 숭배"
     },
     "reward": {
       "bibleReading": {
@@ -6814,7 +6813,6 @@
     "setup": {
       "title": "영적 일과",
       "subtitle": "꾸준히 이어 갈 항목을 선택하세요.",
-      "family": "가족과 함께 사시나요?",
       "petCoins": "항목마다 반려동물을 위한 코인을 받습니다.",
       "save": "시작"
     },

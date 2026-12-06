@@ -16,7 +16,6 @@ vi.mock('@/lib/analytics', () => ({ analytics: { capture: vi.fn() } }))
 vi.mock('@/stores/preferences', async () => ({
   usePreferences: (await import('zustand')).create(() => ({
     readingPlanRunId: 'plan-1' as string | null,
-    worshipKind: 'family',
   })),
 }))
 vi.mock('@/stores/pet', async () => ({

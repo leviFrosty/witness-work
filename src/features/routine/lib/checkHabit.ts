@@ -45,9 +45,6 @@ function finishIfDone(run: ReadingPlanRun, today: string): boolean {
   return true
 }
 
-const label = (habit: RoutineHabit) =>
-  habitLabel(habit, usePreferences.getState().worshipKind)
-
 function undoCheck(
   habit: RoutineHabit,
   day: string,
@@ -81,7 +78,7 @@ function checkToday(
   if (!useRoutine.getState().check(habit, today, options)) return
   const finished = run ? finishIfDone(run, today) : false
   const accessory = earned()
-  const title = i18n.t('routine.home.checked', { habit: label(habit) })
+  const title = i18n.t('routine.home.checked', { habit: habitLabel(habit) })
   if (undoable)
     toast.undo({
       title,
@@ -98,7 +95,7 @@ function checkEarlier(habit: RoutineHabit, day: string, today: string) {
   if (!useRoutine.getState().check(habit, day)) return
   toast.success(
     i18n.t('routine.home.loggedFor', {
-      habit: label(habit),
+      habit: habitLabel(habit),
       date: formatDate(moment(day, 'YYYY-MM-DD')),
     })
   )
@@ -114,7 +111,7 @@ function uncheck(habit: RoutineHabit, day: string) {
   if (!before || !useRoutine.getState().uncheck(habit, day)) return
   void Haptics.light().catch(() => {})
   toast.undo({
-    title: i18n.t('routine.home.unchecked', { habit: label(habit) }),
+    title: i18n.t('routine.home.unchecked', { habit: habitLabel(habit) }),
     onUndo: () => {
       const { check } = useRoutine.getState()
       if (before.run && before.portions?.length)

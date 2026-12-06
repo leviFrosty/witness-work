@@ -86,20 +86,16 @@ describe('routine reminders', () => {
       plans: [],
       visitOffset: { amount: 1, unit: 'hours' },
       planOffset: { amount: 1, unit: 'hours' },
-      routine: {
-        ...routineReminderSources(
-          [read('2026-11-05')],
-          prefs({ routineHabits: [...ROUTINE_HABITS] })
-        )!,
-        worshipKind: 'personal',
-      },
+      routine: routineReminderSources(
+        [read('2026-11-05')],
+        prefs({ routineHabits: [...ROUTINE_HABITS] })
+      )!,
       now: NOW,
     })
     const today = schedule.find((reminder) => reminder.day === '2026-11-05')
     expect(today).toMatchObject({
       id: 'witness-work-routine-2026-11-05',
       kind: 'routine',
-      worshipKind: 'personal',
     })
     expect(today?.habits).not.toContain('bibleReading')
     expect(today?.habits).toContain('personalStudy')

@@ -30,7 +30,6 @@ const initialValues = (): RoutineFieldValues => {
     meetingDays: current.meetingDays,
     midweekPrepLeadDays: current.midweekPrepLeadDays,
     weekendPrepLeadDays: current.weekendPrepLeadDays,
-    worshipKind: current.worshipKind,
     worshipDay: current.worshipDay,
     personalStudyGoal: current.personalStudyGoal,
   }

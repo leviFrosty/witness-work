@@ -22,7 +22,6 @@ export default function useRoutineToday() {
       weekendPrepLeadDays: s.weekendPrepLeadDays,
       personalStudyGoal: s.personalStudyGoal,
       worshipDay: s.worshipDay,
-      worshipKind: s.worshipKind,
       readingPlanRunId: s.readingPlanRunId,
     }))
   )
@@ -49,7 +48,6 @@ export default function useRoutineToday() {
     today,
     settings,
     entries,
-    worshipKind: prefs.worshipKind,
     items: todayItems(settings, entries, today),
     studiesThisWeek: studiesThisWeek(entries, today),
     plan,

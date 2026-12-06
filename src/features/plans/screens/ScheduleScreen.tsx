@@ -206,6 +206,8 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
           : undefined
       }
       bottomInset={bottomInset}
+      collapsedBottomInset={Math.max(insets.bottom, 12) + 8}
+      barsHidden={bars.hidden}
       scrollBars={bars.scrollProps}
       onPressDay={pressDay}
       editableGoal={editableGoal}

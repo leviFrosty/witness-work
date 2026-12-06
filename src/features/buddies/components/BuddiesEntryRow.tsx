@@ -93,11 +93,14 @@ export default function BuddiesEntryRow({
           alignItems: 'center',
           gap: 10,
           minHeight: MIN_TOUCH_TARGET,
-          paddingHorizontal: 12,
-          borderRadius: theme.numbers.borderRadiusLg,
-          borderWidth: 1,
+          paddingHorizontal: stacked ? 12 : 16,
+          borderRadius: stacked ? theme.numbers.borderRadiusMd : 999,
+          borderCurve: 'continuous',
+          borderWidth: stacked ? 1 : 0,
           borderColor: theme.colors.border,
-          backgroundColor: theme.colors.backgroundLighter,
+          backgroundColor: stacked
+            ? theme.colors.backgroundLighter
+            : theme.colors.card,
           opacity: disabled ? 0.5 : 1,
         },
         style,
@@ -112,7 +115,9 @@ export default function BuddiesEntryRow({
                 marginStart: index === 0 ? 0 : -6,
                 borderRadius: AVATAR_SIZE,
                 borderWidth: 2,
-                borderColor: theme.colors.backgroundLighter,
+                borderColor: stacked
+                  ? theme.colors.backgroundLighter
+                  : theme.colors.card,
               }}
             >
               <BuddyAvatar

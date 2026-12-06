@@ -25,6 +25,8 @@ type Props = {
   selectedKey?: string
 
   bottomInset: number
+  collapsedBottomInset?: number
+  barsHidden?: boolean
 
   scrollBars?: HideBarsScrollProps
   onPressDay: (date: Date) => void
@@ -38,6 +40,8 @@ export default function ScheduleCalendarStage({
   buddyMarkers,
   selectedKey,
   bottomInset,
+  collapsedBottomInset,
+  barsHidden,
   scrollBars,
   onPressDay,
   editableGoal,
@@ -159,6 +163,8 @@ export default function ScheduleCalendarStage({
             yearServiceYear > currentServiceYear ? 'backward' : 'forward'
           }
           bottom={bottomInset - 28}
+          collapsedBottom={collapsedBottomInset}
+          barsHidden={barsHidden}
           onPress={monthActive ? jumpToToday : showCurrentServiceYear}
         />
       </View>
@@ -172,6 +178,8 @@ function TodayButton({
   yearVisible,
   yearDirection,
   bottom,
+  collapsedBottom,
+  barsHidden,
   onPress,
 }: {
   focusStore: ScheduleFocusStore
@@ -179,6 +187,8 @@ function TodayButton({
   yearVisible: boolean
   yearDirection: 'backward' | 'forward'
   bottom: number
+  collapsedBottom?: number
+  barsHidden?: boolean
   onPress: () => void
 }) {
   const todayDirection = useScheduleFocus(focusStore, (f) => f.todayDirection)
@@ -189,6 +199,8 @@ function TodayButton({
         monthActive ? (todayDirection === 'up' ? 'up' : 'down') : yearDirection
       }
       bottom={bottom}
+      collapsedBottom={collapsedBottom}
+      barsHidden={barsHidden}
       onPress={onPress}
     />
   )

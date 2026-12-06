@@ -45,6 +45,37 @@ export const useFormattedMinutes = (minutes: number) => {
   return formatMinutes(minutes, timeDisplayFormat)
 }
 
+export const formatMinutesConcise = (
+  totalMinutes: number,
+  format: MinuteDisplayFormat
+): string => {
+  if (format === 'decimal') {
+    return formatMinutes(totalMinutes, 'decimal').formatted
+  }
+
+  const wholeMinutes = round(totalMinutes, 0)
+  const sign = wholeMinutes < 0 ? '−' : ''
+  const magnitude = Math.abs(wholeMinutes)
+  const absHours = Math.floor(magnitude / 60)
+  const absMinutes = magnitude % 60
+
+  if (absHours === 0 && absMinutes === 0) {
+    return i18n.t('hoursShort', { count: 0 })
+  }
+  if (absHours === 0) {
+    return `${sign}${i18n.t('minutesShort', { count: absMinutes })}`
+  }
+  if (absMinutes === 0) {
+    return `${sign}${i18n.t('hoursShort', { count: absHours })}`
+  }
+  return formatMinutes(totalMinutes, 'short').formatted
+}
+
+export const useFormattedMinutesConcise = (minutes: number): string => {
+  const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
+  return formatMinutesConcise(minutes, timeDisplayFormat)
+}
+
 export type CompactDurationOptions = {
   unit?: 'minutes' | 'hours'
 }

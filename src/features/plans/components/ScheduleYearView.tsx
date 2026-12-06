@@ -248,6 +248,7 @@ export default function ScheduleYearView({
               goalMinutes={hasAnnualGoal ? pace.goalMinutes : 0}
               loggedMinutes={projection.loggedMinutes}
               plannedMinutes={plannedMinutes}
+              remainingPlannedMinutes={projection.plannedMinutes}
               tense={getPeriodTense(
                 { kind: 'serviceYear', serviceYear },
                 today

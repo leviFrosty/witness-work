@@ -51,6 +51,7 @@ export default function MonthGoalMeter({
       goalMinutes={goalMinutes}
       loggedMinutes={projection.loggedMinutes}
       plannedMinutes={plannedMinutes}
+      remainingPlannedMinutes={projection.plannedMinutes}
       tense={getPeriodTense({ kind: 'month', month, year }, today)}
       schedule={schedule}
       onPress={onPress}

@@ -21,6 +21,7 @@ export { profiles }
 
 export const INTEGRATION_BRANCH = 'main'
 export const PRODUCTION_TOKEN_ITEM = 'WitnessWork web deploy (production)'
+export const PRODUCTION_TOKEN_VAULT = 'Agents'
 export const WRANGLER_CONFIG = 'web/host/wrangler.jsonc'
 
 export const WELL_KNOWN_CONFIG = 'web/host/wrangler.well-known.jsonc'
@@ -199,7 +200,7 @@ export function deployPlan(
     }),
     credential:
       target === 'production'
-        ? `"${PRODUCTION_TOKEN_ITEM}" through the 1Password app, approved on this Mac`
+        ? `"${PRODUCTION_TOKEN_ITEM}" from the ${PRODUCTION_TOKEN_VAULT} vault in 1Password`
         : "wrangler's own login on this Mac",
     command: [
       'wrangler',
@@ -211,12 +212,13 @@ export function deployPlan(
 
 export function deployTokenRead(inherited = process.env) {
   const env = { ...inherited }
-  delete env.OP_SERVICE_ACCOUNT_TOKEN
   return {
     args: [
       'item',
       'get',
       PRODUCTION_TOKEN_ITEM,
+      '--vault',
+      PRODUCTION_TOKEN_VAULT,
       '--fields',
       'credential',
       '--reveal',
@@ -327,7 +329,7 @@ function readProductionToken() {
   const token = read.stdout?.trim()
   if (read.status !== 0 || !token)
     throw new Error(
-      `Couldn't read "${PRODUCTION_TOKEN_ITEM}" through the 1Password app; approve the prompt on this Mac (see docs/web-hosting.md)`
+      `Couldn't read "${PRODUCTION_TOKEN_ITEM}" from the ${PRODUCTION_TOKEN_VAULT} vault in 1Password (see docs/web-hosting.md)`
     )
   return token
 }

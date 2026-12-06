@@ -70,7 +70,7 @@ test('production needs the keyword, even for a dry run, and the release commit',
   assert.deepEqual(ok.blocked, [])
   assert.equal(ok.worker, 'ww-verify')
   assert.equal(ok.host, 'verify.witnesswork.app')
-  assert.match(ok.credential, /1Password app/)
+  assert.match(ok.credential, /Agents vault in 1Password/)
 })
 
 test('refuses unknown targets and arguments', () => {

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { isConfirmed, refusal } from './release-confirm.mjs'
 import {
   PRODUCTION_TOKEN_ITEM,
+  PRODUCTION_TOKEN_VAULT,
   deployTokenRead,
   profiles,
   wranglerEnv,
@@ -124,7 +125,7 @@ export function deployPlan(
     build: `node scripts/web-verify.mjs build ${target}`,
     credential:
       target === 'production'
-        ? `"${PRODUCTION_TOKEN_ITEM}" through the 1Password app, approved on this Mac`
+        ? `"${PRODUCTION_TOKEN_ITEM}" from the ${PRODUCTION_TOKEN_VAULT} vault in 1Password`
         : "wrangler's own login on this Mac",
     command: ['wrangler', ...wranglerArgs(target, { commit: git.head })],
     blocked,
@@ -153,7 +154,7 @@ function readProductionToken() {
   const token = read.stdout?.trim()
   if (read.status !== 0 || !token)
     throw new Error(
-      `Couldn't read "${PRODUCTION_TOKEN_ITEM}" through the 1Password app; approve the prompt on this Mac (docs/web-hosting.md)`
+      `Couldn't read "${PRODUCTION_TOKEN_ITEM}" from the ${PRODUCTION_TOKEN_VAULT} vault in 1Password (docs/web-hosting.md)`
     )
   return token
 }

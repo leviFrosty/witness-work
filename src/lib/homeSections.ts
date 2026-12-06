@@ -108,6 +108,44 @@ export const isHomeSectionShown = (
   !(key === 'pet' && !hasPet && petPromptDismissed) &&
   !(key === 'routine' && routineEnabled === false)
 
+export const stageHomeSections = (
+  shown: readonly HomeScreenElementKey[],
+  {
+    editing = false,
+    checklistIncomplete = false,
+    routinePrompt = false,
+    petPrompt = false,
+    mileagePrompt = false,
+  }: {
+    editing?: boolean
+    checklistIncomplete?: boolean
+    routinePrompt?: boolean
+    petPrompt?: boolean
+    mileagePrompt?: boolean
+  }
+): HomeScreenElementKey[] => {
+  if (editing) return [...shown]
+  const isPrompt = (key: HomeScreenElementKey) =>
+    (key === 'routine' && routinePrompt) ||
+    (key === 'pet' && petPrompt) ||
+    (key === 'mileage' && mileagePrompt)
+
+  const core: HomeScreenElementKey[] = []
+  const prompts: HomeScreenElementKey[] = []
+  for (const key of shown) {
+    if (isPrompt(key)) prompts.push(key)
+    else core.push(key)
+  }
+  if (checklistIncomplete || prompts.length === 0) return core
+
+  const activePrompt = prompts[0]
+  const tipIndex = core.indexOf('didYouKnow')
+  if (tipIndex === -1) return [...core, activePrompt]
+  const out = [...core]
+  out.splice(tipIndex, 0, activePrompt)
+  return out
+}
+
 export const setHomeSectionShown = (
   key: HomeScreenElementKey,
   shown: boolean

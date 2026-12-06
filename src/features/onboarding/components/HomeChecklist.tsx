@@ -31,6 +31,8 @@ import useAnimation from '@/hooks/useAnimation'
 import { CONFETTI_DELAY_MS } from '@/providers/AnimationViewProvider'
 import Haptics from '@/lib/haptics'
 import Button from '@/components/ui/Button'
+import Card from '@/components/ui/Card'
+import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import { HomeTabStackNavigation } from '@/types/homeStack'
 import { RootStackNavigation } from '@/types/rootStack'
 import DismissableCard from '@/components/DismissableCard'
@@ -282,6 +284,76 @@ const HomeChecklist = () => {
 
   if (homeChecklistDismissed) return null
 
+  if (allDone) {
+    return (
+      <Card
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          paddingVertical: 14,
+          paddingHorizontal: 18,
+          minHeight: 64,
+        }}
+      >
+        <Animated.View
+          style={[
+            {
+              width: 36,
+              height: 36,
+              borderRadius: 18,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: theme.colors.accentTranslucent,
+            },
+            sealAnimatedStyle,
+          ]}
+        >
+          <LucideIcon
+            icon={CircleCheckIcon}
+            size={20}
+            style={{ color: theme.colors.accent }}
+          />
+        </Animated.View>
+        <Text
+          style={{
+            flex: 1,
+            fontSize: theme.fontSize('md'),
+            color: theme.colors.text,
+            fontFamily: theme.fonts.semiBold,
+          }}
+        >
+          {i18n.t('homeChecklistFooter')}
+        </Text>
+        <Button
+          onPress={handleDismiss}
+          accessibilityRole='button'
+          accessibilityLabel={i18n.t('homeChecklistDismissCta')}
+          style={{
+            minHeight: MIN_TOUCH_TARGET,
+            paddingHorizontal: 16,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 999,
+            backgroundColor: theme.colors.backgroundLighter,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+          }}
+        >
+          <Text
+            style={{
+              color: theme.colors.text,
+              fontFamily: theme.fonts.semiBold,
+              fontSize: theme.fontSize('sm'),
+            }}
+          >
+            {i18n.t('hide')}
+          </Text>
+        </Button>
+      </Card>
+    )
+  }
+
   return (
     <DismissableCard
       onDismiss={handleDismiss}
@@ -413,12 +485,16 @@ const HomeChecklist = () => {
                     },
                 ]}
               >
-                <XView style={{ gap: 8, alignItems: 'flex-start' }}>
+                <XView
+                  style={{
+                    gap: 8,
+                    alignItems: 'center',
+                    minHeight: MIN_TOUCH_TARGET - 8,
+                  }}
+                >
                   <Text
                     style={{
                       flex: 1,
-                      minHeight: NODE_SIZE,
-                      paddingTop: 2,
                       fontSize: theme.fontSize('md'),
                       fontFamily: isNext ? theme.fonts.semiBold : undefined,
                       color: done ? theme.colors.textAlt : theme.colors.text,
@@ -429,7 +505,6 @@ const HomeChecklist = () => {
                   {!done && item.progress && (
                     <Text
                       style={{
-                        paddingTop: 2,
                         fontSize: theme.fontSize('sm'),
                         fontFamily: theme.fonts.semiBold,
                         color: theme.colors.textAlt,
@@ -445,59 +520,6 @@ const HomeChecklist = () => {
           )
         })}
       </View>
-      {allDone && (
-        <View style={{ alignItems: 'center', gap: 10, marginTop: 8 }}>
-          <Animated.View
-            style={[
-              {
-                width: 56,
-                height: 56,
-                borderRadius: 28,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: theme.colors.accentTranslucent,
-              },
-              sealAnimatedStyle,
-            ]}
-          >
-            <LucideIcon
-              icon={CircleCheckIcon}
-              size={theme.fontSize('3xl')}
-              style={{ color: theme.colors.accent }}
-            />
-          </Animated.View>
-          <Text
-            style={{
-              fontSize: theme.fontSize('lg'),
-              color: theme.colors.text,
-              fontFamily: theme.fonts.semiBold,
-              textAlign: 'center',
-            }}
-          >
-            {i18n.t('homeChecklistFooter')}
-          </Text>
-          <Button
-            onPress={handleDismiss}
-            style={{
-              marginTop: 4,
-              paddingVertical: 10,
-              paddingHorizontal: 18,
-              borderRadius: theme.numbers.borderRadiusSm,
-              backgroundColor: theme.colors.accent,
-            }}
-          >
-            <Text
-              style={{
-                color: theme.colors.textInverse,
-                fontFamily: theme.fonts.semiBold,
-                fontSize: theme.fontSize('sm'),
-              }}
-            >
-              {i18n.t('homeChecklistDismissCta')}
-            </Text>
-          </Button>
-        </View>
-      )}
     </DismissableCard>
   )
 }

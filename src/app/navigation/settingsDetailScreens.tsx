@@ -131,6 +131,13 @@ export const settingsDetailScreens: SettingsDetailScreen[] = [
     title: () => i18n.t('routine.title'),
   },
   {
+    name: 'RoutineReminders',
+    getComponent: () =>
+      require('@/features/settings/preferences/routine/RoutineRemindersScreen')
+        .default,
+    title: () => i18n.t('routine.reminder.byHabitTitle'),
+  },
+  {
     name: 'PreferencesTabOrder',
     getComponent: () =>
       require('@/features/settings/preferences/home-and-layout/PreferencesTabOrderScreen')

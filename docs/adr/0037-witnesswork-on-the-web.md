@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0069]
 ---
 
 # WitnessWork on the web
+
+> Partly superseded by ADR 0069: production web deploys read their Cloudflare token from the `Agents` vault in 1Password (honoring `OP_SERVICE_ACCOUNT_TOKEN` when set) instead of forcing a desktop 1Password app prompt.
 
 > Hosts updated since: the deployed dev hosts (`app-dev`, `maps-dev`, `verify-dev`) are gone, and the web beta calls the Beta API and its own Beta frames, see [readme.md#environments](../../readme.md#environments).
 

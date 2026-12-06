@@ -84,7 +84,7 @@ test('production needs the keyword, even for a dry run, and the release commit',
   const ok = plan('production', ['--dry-run'], keyword, release)
   assert.deepEqual(ok.blocked, [])
   assert.equal(ok.worker, 'ww-maps')
-  assert.match(ok.credential, /1Password app/)
+  assert.match(ok.credential, /Agents vault in 1Password/)
   assert.throws(
     () => plan('production', ['--dry-run', '--preview'], keyword, release),
     /Only beta/

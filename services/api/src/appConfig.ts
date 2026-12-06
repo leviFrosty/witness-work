@@ -1,4 +1,5 @@
 import type { AppContext, Environment } from './types'
+import { cachedKvGet } from './kvCache'
 import { parseMinAppVersion } from './notesImport/config'
 import {
   entitlementForApp,
@@ -31,14 +32,16 @@ const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/
  * seconds.
  */
 export const resolveAppMinVersion = async (
-  env: Pick<Environment, 'APP_MIN_VERSION'> & {
-    NOTES_KV: Pick<KVNamespace, 'get'>
-  }
+  env: Pick<Environment, 'APP_MIN_VERSION'> &
+    Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>> & {
+      NOTES_KV: Pick<KVNamespace, 'get'>
+    }
 ): Promise<string | null> => {
   let raw: string | null = null
   try {
-    raw = await env.NOTES_KV.get(APP_MIN_VERSION_KEY, {
-      cacheTtl: CACHE_TTL_SECONDS,
+    raw = await cachedKvGet(env.NOTES_KV, APP_MIN_VERSION_KEY, {
+      env,
+      ttlSeconds: CACHE_TTL_SECONDS,
     })
   } catch {
     console.warn('app: min-version KV read failed; using APP_MIN_VERSION')

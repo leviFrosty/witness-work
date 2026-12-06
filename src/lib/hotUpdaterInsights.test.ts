@@ -57,13 +57,18 @@ it('sends nothing while anonymous analytics are off', async () => {
   expect(fetch).not.toHaveBeenCalled()
 })
 
-it('reports a launch when they are on, and follows the switch as it changes', async () => {
+it('skips routine UNCHANGED launches and reports real OTA transitions when analytics are on', async () => {
   let allowed = false
   const hooks = anonymousInsights(() => allowed).setup(context)!.hooks!
-  await hooks.onAppReady?.(launch as never)
+  const promoted = { ...launch, status: 'PROMOTED' } as const
+  await hooks.onAppReady?.(promoted as never)
   expect(fetch).not.toHaveBeenCalled()
+
   allowed = true
   await hooks.onAppReady?.(launch as never)
+  expect(fetch).not.toHaveBeenCalled()
+
+  await hooks.onAppReady?.(promoted as never)
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
   const [path, init] = fetch.mock.calls[0]
   expect(path).toBe('events')

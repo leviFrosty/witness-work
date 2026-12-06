@@ -20,7 +20,7 @@ export interface MemoryR2 {
    */
   calls: string[];
   /** Makes the next call of `method` throw (an R2 outage). */
-  failNext(method: "put" | "get" | "delete" | "list"): void;
+  failNext(method: "put" | "get" | "head" | "delete" | "list"): void;
   put(
     key: string,
     value: ArrayBuffer | ArrayBufferView,
@@ -38,7 +38,13 @@ export interface MemoryR2 {
     uploaded: Date;
     customMetadata?: Record<string, string>;
   } | null>;
-  head(key: string): Promise<{ key: string; size: number } | null>;
+  head(key: string): Promise<{
+    key: string;
+    size: number;
+    etag: string;
+    uploaded: Date;
+    customMetadata?: Record<string, string>;
+  } | null>;
   delete(keys: string | string[]): Promise<void>;
   /** Keys in order, `limit` (default 1,000) at a time; `cursor` is the last key. */
   list(options?: { prefix?: string; cursor?: string; limit?: number }): Promise<
@@ -139,8 +145,19 @@ export const makeMemoryR2 = (): MemoryR2 => {
       };
     },
     head: async (key) => {
+      calls.push(`head ${key}`);
+      check("head");
       const object = objects.get(key);
-      return object ? { key, size: object.bytes.byteLength } : null;
+      if (!object) return null;
+      return {
+        key,
+        size: object.bytes.byteLength,
+        etag: object.etag,
+        uploaded: new Date(object.uploaded),
+        ...(object.customMetadata
+          ? { customMetadata: { ...object.customMetadata } }
+          : {}),
+      };
     },
     delete: async (keys) => {
       const list = typeof keys === "string" ? [keys] : keys;

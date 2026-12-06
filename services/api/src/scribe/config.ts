@@ -1,3 +1,4 @@
+import { cachedKvGet } from '../kvCache'
 import type { Environment } from '../types'
 import { resolveDevBypassToken } from '../devBypass'
 import type { AccountAuth } from '../accounts/auth'
@@ -470,10 +471,11 @@ export interface ScribeKv {
 /** A KV read that reports failure as `failed` instead of throwing. */
 export const readKv = (
   kv: ScribeKv,
-  key: string
+  key: string,
+  env?: Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>>
 ): Promise<{ value: string | null; failed: boolean }> =>
   Promise.resolve()
-    .then(() => kv.get(key, { cacheTtl: KV_CACHE_TTL_SECONDS }))
+    .then(() => cachedKvGet(kv, key, { env, ttlSeconds: KV_CACHE_TTL_SECONDS }))
     .then(
       (value) => ({ value, failed: false }),
       () => ({ value: null, failed: true })
@@ -499,12 +501,12 @@ export const resolveScribeConfig = async (
 ): Promise<ScribeConfig> => {
   const [enabled, disabledTools, protocolMin, minVersion, limits, model] =
     await Promise.all([
-      readKv(kv, SCRIBE_KV.enabled),
-      readKv(kv, SCRIBE_KV.disabledTools),
-      readKv(kv, SCRIBE_KV.protocolMin),
-      readKv(kv, SCRIBE_KV.minVersion),
-      readKv(kv, SCRIBE_KV.limits),
-      readKv(kv, SCRIBE_KV.model),
+      readKv(kv, SCRIBE_KV.enabled, env),
+      readKv(kv, SCRIBE_KV.disabledTools, env),
+      readKv(kv, SCRIBE_KV.protocolMin, env),
+      readKv(kv, SCRIBE_KV.minVersion, env),
+      readKv(kv, SCRIBE_KV.limits, env),
+      readKv(kv, SCRIBE_KV.model, env),
     ])
   return {
     enabled: parseEnabled(enabled.value),

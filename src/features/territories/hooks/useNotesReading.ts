@@ -33,8 +33,17 @@ export default function useNotesReading(ai: NotesAi) {
       parsed: parseDoorNotes(text, options),
       reader: { kind: 'device', reason },
     })
-    if (ai.mode !== 'available') return onDevice(fallbackReasonFor(ai.mode))
-    if (!fitsScribe(text)) return onDevice('tooLong')
+    const local = parseDoorNotes(text, options)
+    if (local.entries.length > 0 && local.unrecognised.length === 0) {
+      return { parsed: local, reader: { kind: 'device', reason: 'notOffered' } }
+    }
+    if (ai.mode !== 'available')
+      return {
+        parsed: local,
+        reader: { kind: 'device', reason: fallbackReasonFor(ai.mode) },
+      }
+    if (!fitsScribe(text))
+      return { parsed: local, reader: { kind: 'device', reason: 'tooLong' } }
     if (running.current) return null
 
     const controller = new AbortController()

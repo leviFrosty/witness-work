@@ -256,6 +256,7 @@ export function createServerTransport(
   let olderKeysByName = new Map<string, PhotoKeys>()
 
   let listedPhotos = new Map<string, { name: string; size: number }>()
+  let photoListInFlight: Promise<BinaryFileInfo[]> | null = null
 
   let openedWith: string | null = null
 
@@ -742,77 +743,87 @@ export function createServerTransport(
     },
 
     async listBinaryFiles() {
-      const { current } = await photoAccess()
-      const { photoKey, nameKey } = current.photoKeys
-      const files: BinaryFileInfo[] = []
-      const listed = new Set<string>()
-      const names = new Map<string, { name: string; size: number }>()
-      let cursor: string | null = null
-      let last: SyncPhotoUsage | null = null
-      do {
-        let page: Awaited<ReturnType<typeof listSyncPhotos>>
-        try {
-          page = await listSyncPhotos(current.options, cursor)
-        } catch (error) {
-          return photoFail(error)
-        }
-        for (const photo of page.photos) {
-          listed.add(photo.name)
-          let filename = photoFilenames.get(photo.name)
-          if (filename === undefined) {
-            const address = { accountId: current.accountId, name: photo.name }
-            filename = openPhotoMeta(
-              photoKey,
-              photo.meta,
-              address,
-              nameKey,
-              isCloudSyncPhotoFilename
-            )
-            for (const older of current.olderPhotoKeys ?? []) {
-              if (filename) break
+      if (photoListInFlight) return [...(await photoListInFlight)]
+
+      const run = (async () => {
+        const { current } = await photoAccess()
+        const { photoKey, nameKey } = current.photoKeys
+        const files: BinaryFileInfo[] = []
+        const listed = new Set<string>()
+        const names = new Map<string, { name: string; size: number }>()
+        let cursor: string | null = null
+        let last: SyncPhotoUsage | null = null
+        do {
+          let page: Awaited<ReturnType<typeof listSyncPhotos>>
+          try {
+            page = await listSyncPhotos(current.options, cursor)
+          } catch (error) {
+            return photoFail(error)
+          }
+          for (const photo of page.photos) {
+            listed.add(photo.name)
+            let filename = photoFilenames.get(photo.name)
+            if (filename === undefined) {
+              const address = { accountId: current.accountId, name: photo.name }
               filename = openPhotoMeta(
-                older.photoKey,
+                photoKey,
                 photo.meta,
                 address,
-                older.nameKey,
+                nameKey,
                 isCloudSyncPhotoFilename
               )
-              if (filename) olderKeysByName.set(photo.name, older)
+              for (const older of current.olderPhotoKeys ?? []) {
+                if (filename) break
+                filename = openPhotoMeta(
+                  older.photoKey,
+                  photo.meta,
+                  address,
+                  older.nameKey,
+                  isCloudSyncPhotoFilename
+                )
+                if (filename) olderKeysByName.set(photo.name, older)
+              }
+              photoFilenames.set(photo.name, filename)
             }
-            photoFilenames.set(photo.name, filename)
-          }
-          if (!filename) continue
+            if (!filename) continue
 
-          const seen = names.get(filename)
-          if (seen !== undefined) {
-            if (
-              olderKeysByName.has(photo.name) ||
-              !olderKeysByName.has(seen.name)
-            )
-              continue
-            files.splice(
-              files.findIndex((file) => file.filename === filename),
-              1
-            )
+            const seen = names.get(filename)
+            if (seen !== undefined) {
+              if (
+                olderKeysByName.has(photo.name) ||
+                !olderKeysByName.has(seen.name)
+              )
+                continue
+              files.splice(
+                files.findIndex((file) => file.filename === filename),
+                1
+              )
+            }
+            names.set(filename, { name: photo.name, size: photo.size })
+            files.push({
+              filename,
+              modifiedAt: photo.createdAt,
+              size: photo.size,
+            })
           }
-          names.set(filename, { name: photo.name, size: photo.size })
-          files.push({
-            filename,
-            modifiedAt: photo.createdAt,
-            size: photo.size,
-          })
-        }
-        last = page.usage ?? last
-        cursor = page.cursor
-      } while (cursor)
-      for (const name of photoFilenames.keys())
-        if (!listed.has(name)) {
-          photoFilenames.delete(name)
-          olderKeysByName.delete(name)
-        }
-      listedPhotos = names
-      usage(last, 'list')
-      return files
+          last = page.usage ?? last
+          cursor = page.cursor
+        } while (cursor)
+        for (const name of photoFilenames.keys())
+          if (!listed.has(name)) {
+            photoFilenames.delete(name)
+            olderKeysByName.delete(name)
+          }
+        listedPhotos = names
+        usage(last, 'list')
+        return files
+      })()
+      photoListInFlight = run
+      try {
+        return [...(await run)]
+      } finally {
+        if (photoListInFlight === run) photoListInFlight = null
+      }
     },
 
     async deleteBinaryFile(filename) {
@@ -902,6 +913,7 @@ export function createServerTransport(
       photoFilenames = new Map()
       olderKeysByName = new Map()
       listedPhotos = new Map()
+      photoListInFlight = null
       openedWith = null
       cacheAccount = null
       seq = 0

@@ -1,4 +1,5 @@
 import type { Environment } from '../types'
+import { cachedKvGet } from '../kvCache'
 import { SPACES_LIMITS } from './contracts'
 
 /**
@@ -21,16 +22,22 @@ export const SPACES_GUESTS_KEY = 'spaces:guests'
 export const SPACES_MAX_MEMBERS_KEY = 'spaces:maxMembers'
 const CACHE_TTL_SECONDS = 60
 
-export type SpacesSwitchEnv = Pick<Environment, 'SPACES_ENABLED' | 'SPACES_GUESTS'> & {
-  NOTES_KV: Pick<KVNamespace, 'get'>
-}
+export type SpacesSwitchEnv = Pick<Environment, 'SPACES_ENABLED' | 'SPACES_GUESTS'> &
+  Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>> & {
+    NOTES_KV: Pick<KVNamespace, 'get'>
+  }
 
 const read = async (
-  env: Pick<SpacesSwitchEnv, 'NOTES_KV'>,
+  env: Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>> & {
+    NOTES_KV: Pick<KVNamespace, 'get'>
+  },
   key: string
 ): Promise<string | null> => {
   try {
-    return await env.NOTES_KV.get(key, { cacheTtl: CACHE_TTL_SECONDS })
+    return await cachedKvGet(env.NOTES_KV, key, {
+      env,
+      ttlSeconds: CACHE_TTL_SECONDS,
+    })
   } catch {
     console.warn('spaces: switch KV read failed; using the default', { key })
     return null

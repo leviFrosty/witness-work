@@ -1,4 +1,5 @@
 import type { Environment } from '../types'
+import { cachedKvGet } from '../kvCache'
 import { buddiesErrorResponse } from '../buddies/errorResponse'
 
 /**
@@ -21,9 +22,10 @@ const CACHE_TTL_SECONDS = 60
 const OFF = new Set(['off', 'false'])
 const ON = new Set(['on', 'true'])
 
-export type LegacySwitchEnv = Pick<Environment, 'AUTH_LEGACY'> & {
-  NOTES_KV: Pick<KVNamespace, 'get'>
-}
+export type LegacySwitchEnv = Pick<Environment, 'AUTH_LEGACY'> &
+  Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>> & {
+    NOTES_KV: Pick<KVNamespace, 'get'>
+  }
 
 /**
  * A KV on/off switch: `"off"`/`"false"` or `"on"`/`"true"` in KV `key`
@@ -34,11 +36,19 @@ export const readKvSwitch = async (
   kv: Pick<KVNamespace, 'get'>,
   key: string,
   fallback: string | undefined,
-  { onReadFailure, name }: { onReadFailure: boolean; name: string }
+  {
+    onReadFailure,
+    name,
+    env,
+  }: {
+    onReadFailure: boolean
+    name: string
+    env?: Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>>
+  }
 ): Promise<boolean> => {
   let value: string | null = null
   try {
-    value = await kv.get(key, { cacheTtl: CACHE_TTL_SECONDS })
+    value = await cachedKvGet(kv, key, { env, ttlSeconds: CACHE_TTL_SECONDS })
   } catch {
     console.warn(`accounts: ${name} KV read failed; ${onReadFailure ? 'on' : 'off'}`)
     return onReadFailure
@@ -54,6 +64,7 @@ export const isLegacyAuthEnabled = (env: LegacySwitchEnv): Promise<boolean> =>
     // ADR 0038 §11: never back on because KV is down.
     onReadFailure: false,
     name: 'legacy switch',
+    env,
   })
 
 /** 426 `upgrade_required`, without `Retry-After`: only updating helps. */

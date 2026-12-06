@@ -26,7 +26,7 @@ export const LEGACY_STATUS_PATH = '/notes-import/status'
 export const LEGACY_USAGE_PATH = '/notes-import/usage'
 
 export const isLegacyNotesImportAllowed = async (env: Environment): Promise<boolean> => {
-  const read = await readKv(env.NOTES_KV, SCRIBE_KV.legacyNotesImport)
+  const read = await readKv(env.NOTES_KV, SCRIBE_KV.legacyNotesImport, env)
   if (read.failed) console.warn('scribe: legacy Notes Import KV read failed; off')
   return !read.failed && parseLegacyNotesImport(read.value)
 }

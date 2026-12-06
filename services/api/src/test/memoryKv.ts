@@ -1,3 +1,5 @@
+import { invalidateKvCache } from '../kvCache'
+
 /** In-memory KV stand-in for tests. Implements the get/put/delete/list subset
  * our modules use; cast to the needed `Pick<KVNamespace, ...>` at the call site. */
 export interface MemoryKv {
@@ -14,14 +16,16 @@ export interface MemoryKv {
 
 export const makeMemoryKv = (): MemoryKv => {
   const store = new Map<string, string>()
-  return {
+  const kv: MemoryKv = {
     store,
     get: async (key: string) => (store.has(key) ? store.get(key)! : null),
     put: async (key: string, value: string) => {
       store.set(key, value)
+      invalidateKvCache(kv, key)
     },
     delete: async (key: string) => {
       store.delete(key)
+      invalidateKvCache(kv, key)
     },
     list: async ({ prefix = '' } = {}) => ({
       keys: [...store.keys()]
@@ -31,4 +35,5 @@ export const makeMemoryKv = (): MemoryKv => {
       list_complete: true,
     }),
   }
+  return kv
 }

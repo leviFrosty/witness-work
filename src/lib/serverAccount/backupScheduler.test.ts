@@ -399,20 +399,25 @@ describe('backup scheduler', () => {
       expect(t.world.uploads).toEqual([])
       const checks = t.world.serverChecks.length
       t.world.serverHas = false
-      await t.advance(2 * BACKUP_SERVER_CHECK_MS)
+      await t.advance(BACKUP_SERVER_CHECK_MS)
       expect(t.world.serverChecks.length).toBeGreaterThan(checks)
       expect(t.world.uploads).toHaveLength(1)
     })
 
-    it('notices within 15 minutes while open, even while edits keep re-planning', async () => {
+    it('notices within the check interval while open, even while edits keep re-planning', async () => {
       const t = setup({ schedule: uploadedHourAgo })
       t.scheduler.onForeground()
       await t.advance(60_000)
       t.world.serverHas = false
 
-      for (let minute = 1; minute < 16; minute += 3) {
+      const stepMs = 60 * 60_000
+      for (
+        let elapsed = 60_000;
+        elapsed < BACKUP_SERVER_CHECK_MS;
+        elapsed += stepMs
+      ) {
         t.scheduler.noteChange()
-        await t.advance(3 * 60_000)
+        await t.advance(stepMs)
       }
       expect(t.world.serverChecks).toEqual([
         START,
@@ -423,13 +428,13 @@ describe('backup scheduler', () => {
       ])
     })
 
-    it('checks every 15 minutes while open, and never more often', async () => {
+    it('checks every 6 hours while open, and never more often', async () => {
       const t = setup({ schedule: uploadedHourAgo })
       t.scheduler.onForeground()
-      await t.advance(2 * 60 * 60_000)
+      await t.advance(3 * BACKUP_SERVER_CHECK_MS)
       expect(t.world.serverChecks).toEqual(
         Array.from(
-          { length: 9 },
+          { length: 4 },
           (_, index) => START + index * BACKUP_SERVER_CHECK_MS
         )
       )
@@ -450,11 +455,14 @@ describe('backup scheduler', () => {
       t.scheduler.onForeground()
       await t.flush()
       t.scheduler.onBackground()
-      await t.advance(60 * 60_000)
+      await t.advance(BACKUP_SERVER_CHECK_MS + 60_000)
       expect(t.world.serverChecks).toEqual([START])
       t.scheduler.onForeground()
       await t.flush()
-      expect(t.world.serverChecks).toEqual([START, START + 60 * 60_000])
+      expect(t.world.serverChecks).toEqual([
+        START,
+        START + BACKUP_SERVER_CHECK_MS + 60_000,
+      ])
 
       t.scheduler.onInactive()
       await t.advance(BACKUP_SERVER_CHECK_MS)

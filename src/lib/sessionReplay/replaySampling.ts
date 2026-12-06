@@ -1,4 +1,4 @@
-export const REPLAY_SAMPLE_RATE = 0.1
+export const REPLAY_SAMPLE_RATE = 0.03
 
 const STORAGE_KEY = 'ww-replay-draw'
 

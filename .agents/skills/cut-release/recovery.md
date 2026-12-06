@@ -15,7 +15,7 @@ Record as known:
 - Android build log, AAB path/SHA-256, package, source SHA, `versionName`/`versionCode`, upload certificate and artifact verification results.
 - Shared localized store-notes path/checksum, ASC-to-Play locale mapping and per-store note verification.
 - Play edit IDs when available, uploaded bundle checksum, production draft/release identity, processing/preflight results, publishing mode, lifecycle state and Console link.
-- Shared gate evidence/timestamp and separate submission attempts, observed states and withdrawal results for both stores.
+- Shared gate evidence/timestamp, separate submission attempts, observed states and withdrawal results for both stores, and the non-blocking `Beta ship` commit status for the release SHA.
 
 A journal is a checkpoint, not evidence of remote success. On resume inspect Git, artifacts, processes, ASC and Google Play before repeating effects. Retain the selected version and immutable published tag. Incomplete generated files belong to the recorded release: do not treat them as unrelated user work and bump again. Older iOS-only journals do not satisfy the shared gate: reconcile any existing ASC submission and establish Android state before further release actions.
 

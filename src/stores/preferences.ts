@@ -64,6 +64,7 @@ import {
   DEFAULT_ROUTINE_HABITS,
   type PersonalStudyGoal,
   type RoutineHabit,
+  type RoutineHabitReminders,
 } from '@/types/routine'
 import { DEFAULT_MONTH_REPORT_REMINDER_TIME } from '@/lib/monthReportReminders'
 import {
@@ -789,6 +790,8 @@ export const PREFERENCE_DEFAULTS = {
   routineReminders: false,
 
   routineReminderTime: DEFAULT_ROUTINE_REMINDER_TIME,
+
+  routineHabitReminders: {} as RoutineHabitReminders,
 }
 
 export { NON_SYNCABLE_PREFERENCE_KEYS } from '@/lib/syncPreferencePolicy'

@@ -21,8 +21,8 @@ import { unloggedDay, unloggedDaySources } from '@/lib/unloggedDayReminders'
 import { monthReportDue, monthReportSources } from '@/lib/monthReportReminders'
 import { weekNeedsPlan, weekPlanSources } from '@/lib/weekPlanReminders'
 import {
-  openHabitsOn,
   routineReminderSources,
+  routineReminderStillOpen,
 } from '@/lib/routine/reminderSchedule'
 import useRoutine from '@/stores/routine'
 import { currentServiceStreak } from '@/lib/currentServiceStreak'
@@ -87,7 +87,12 @@ async function retractErasedReminders() {
                 : reminder.kind === 'weekPlan'
                   ? !!weekPlan && weekNeedsPlan(reminder.id, weekPlan)
                   : reminder.kind === 'routine'
-                    ? !!routine && openHabitsOn(routine, reminder.id).length > 0
+                    ? !!routine &&
+                      routineReminderStillOpen(
+                        routine,
+                        reminder.day ?? reminder.id,
+                        reminder.habits
+                      )
                     : reminder.day
                       ? recurringPlanExists(reminder.id, reminder.day)
                       : plans.has(reminder.id)
@@ -417,6 +422,7 @@ export function useReconciledReminders(ready: boolean | undefined) {
         state.offDays !== previous.offDays ||
         state.routineEnabled !== previous.routineEnabled ||
         state.routineReminders !== previous.routineReminders ||
+        state.routineHabitReminders !== previous.routineHabitReminders ||
         state.routineHabits !== previous.routineHabits
       )
         retract()
@@ -447,6 +453,7 @@ export function useReconciledReminders(ready: boolean | undefined) {
         state.routineEnabled !== previous.routineEnabled ||
         state.routineReminders !== previous.routineReminders ||
         state.routineReminderTime !== previous.routineReminderTime ||
+        state.routineHabitReminders !== previous.routineHabitReminders ||
         state.routineHabits !== previous.routineHabits ||
         state.meetingDays !== previous.meetingDays ||
         state.midweekPrepLeadDays !== previous.midweekPrepLeadDays ||

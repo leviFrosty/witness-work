@@ -1,6 +1,7 @@
 import moment from 'moment'
 import { navigationRef } from '@/features/contacts/lib/linking'
 import type { ReminderData } from '@/lib/notificationData'
+import { isRoutineHabit } from '@/types/routine'
 import { currentServiceStreak } from '@/lib/currentServiceStreak'
 import { recurringPlanOnDay } from '@/lib/reminderSchedule'
 import { logPlannedDayParams, unloggedDay } from '@/lib/unloggedDayReminders'
@@ -86,9 +87,15 @@ export function openReminderTarget(target: ReminderData): boolean {
       })
       return true
     }
-    case 'routine':
-      navigationRef.navigate('Routine' as never)
+    case 'routine': {
+      const habit =
+        target.habits?.length === 1 && isRoutineHabit(target.habits[0])
+          ? target.habits[0]
+          : null
+      if (habit) navigationRef.navigate('RoutineHabit', { habit })
+      else navigationRef.navigate('Routine' as never)
       return true
+    }
     case 'weekPlan': {
       const week = moment(target.id, 'YYYY-MM-DD', true)
       if (!week.isValid()) return false

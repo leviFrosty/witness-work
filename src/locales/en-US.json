@@ -6699,11 +6699,24 @@
     "reminder": {
       "title": "Spiritual Routine",
       "body": "Still open today: {{habits}}",
+      "singleBody": "On your spiritual routine today.",
       "separator": ", ",
       "label": "Daily reminder",
       "time": "Reminder time",
       "settingsLabel": "Daily Routine Reminder",
-      "info": "One reminder a day listing what’s still open. It’s skipped once everything is done."
+      "info": "One reminder a day listing what’s still open. You can also set custom times by habit. Reminders are skipped once done.",
+      "byHabit": "By habit",
+      "byHabitTitle": "Habit Reminders",
+      "summaryGrouped": "Grouped",
+      "summaryAllOff": "All off",
+      "summaryCustom": {
+        "one": "{{count}} custom",
+        "other": "{{count}} custom"
+      },
+      "modeDefault": "Default",
+      "modeCustom": "Custom time",
+      "modeOff": "Off",
+      "byHabitFooter": "Habits set to Default are grouped into your {{time}} reminder. Habits with the same custom time are grouped together."
     },
     "home": {
       "promptTitle": "Keep up your spiritual routine",

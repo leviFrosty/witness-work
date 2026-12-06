@@ -10,7 +10,7 @@ import { formatMinutes } from '@/lib/minutes'
 import type { MinuteDisplayFormat } from '@/types/timeEntry'
 import type { LocalReminder } from '@/lib/reminderSchedule'
 import type { ReminderData } from '@/lib/notificationData'
-import { habitList } from '@/lib/routine/habitNames'
+import { habitList, habitName } from '@/lib/routine/habitNames'
 
 const LEAD_KEYS = {
   minutes: 'reminderLeadMinutes',
@@ -41,6 +41,9 @@ export function reminderContent(
       id: reminder.targetId,
       ...(reminder.contactId ? { contactId: reminder.contactId } : {}),
       ...(reminder.day ? { day: reminder.day } : {}),
+      ...(reminder.kind === 'routine' && reminder.habits?.length
+        ? { habits: reminder.habits }
+        : {}),
     },
   }
   const lead = reminderLead(reminder.anchor, reminder.date)
@@ -133,14 +136,22 @@ export function reminderContent(
         }),
         data,
       }
-    case 'routine':
+    case 'routine': {
+      const habits = reminder.habits ?? []
+      if (reminder.customRoutine && habits.length === 1)
+        return {
+          title: habitName(habits[0]),
+          body: i18n.t('routine.reminder.singleBody'),
+          data,
+        }
       return {
         title: i18n.t('routine.reminder.title'),
         body: i18n.t('routine.reminder.body', {
-          habits: habitList(reminder.habits ?? []),
+          habits: habitList(habits),
         }),
         data,
       }
+    }
     case 'contact':
       return {
         title: i18n.t('contactAvailableAgain'),

@@ -1,3 +1,4 @@
+import { useNavigation } from '@react-navigation/native'
 import {
   Bell as BellIcon,
   BookOpenCheck as BookOpenCheckIcon,
@@ -10,6 +11,7 @@ import { analytics } from '@/lib/analytics'
 import { hasCapability } from '@/lib/platformCapabilities'
 import i18n from '@/lib/locales'
 import { usePreferences } from '@/stores/preferences'
+import type { RootStackNavigation } from '@/types/rootStack'
 import type { RoutineHabit } from '@/types/routine'
 import ReadingPlanRows from '@/features/routine/components/ReadingPlanRows'
 import RoutineHabitRows, {
@@ -30,7 +32,9 @@ export default function RoutineSettingsScreen() {
   const worshipDay = usePreferences((s) => s.worshipDay)
   const reminders = usePreferences((s) => s.routineReminders)
   const reminderTime = usePreferences((s) => s.routineReminderTime)
+  const habitReminders = usePreferences((s) => s.routineHabitReminders)
   const set = usePreferences((s) => s.set)
+  const navigation = useNavigation<RootStackNavigation>()
   const notifications = useNotifications()
 
   const toggleRoutine = (on: boolean) => {
@@ -110,8 +114,13 @@ export default function RoutineSettingsScreen() {
                   leftIcon={BellIcon}
                   enabled={reminders}
                   time={reminderTime}
+                  habits={habits}
+                  habitReminders={habitReminders}
                   onEnabledChange={(on) => void toggleReminders(on)}
                   onTimeChange={(time) => set({ routineReminderTime: time })}
+                  onCustomizePress={() =>
+                    navigation.navigate('RoutineReminders')
+                  }
                 />
               )}
             </Group>

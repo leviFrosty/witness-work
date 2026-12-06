@@ -1,4 +1,5 @@
 import type * as Notifications from 'expo-notifications'
+import { isRoutineHabit, type RoutineHabit } from '@/types/routine'
 
 export type ReminderKind =
   | 'visit'
@@ -18,6 +19,8 @@ export type ReminderData = {
   contactId?: string
 
   day?: string
+
+  habits?: RoutineHabit[]
 }
 
 export type BuddiesPushData = {
@@ -72,6 +75,9 @@ export function reminderData(
     kind !== 'routine'
   )
     return null
+  const habits = Array.isArray(reminder.habits)
+    ? reminder.habits.filter(isRoutineHabit)
+    : undefined
   return {
     kind,
     id: reminder.id,
@@ -79,5 +85,6 @@ export function reminderData(
       ? { contactId: reminder.contactId }
       : {}),
     ...(typeof reminder.day === 'string' ? { day: reminder.day } : {}),
+    ...(habits?.length ? { habits } : {}),
   }
 }

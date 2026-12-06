@@ -192,12 +192,15 @@ and Hot Updater config reject an unguarded production deployment. Use the
 wrapper to publish; direct `hot-updater deploy` is refused.
 
 The first Beta ship after migration takes the native path. Later builds
-compare the installed TestFlight build's `Hot Updater runtime:` note with the
-local fingerprint. A match permits an iOS OTA. After a background update has
-downloaded, swipe Beta away and reopen it, or use Check for update to apply it
-immediately. Android can publish to Beta via `pnpm update:beta android`; Android
-Beta currently uses the existing shared Android package identity, so use a
-dedicated emulator for testing rather than installing over production records.
+compare both the latest TestFlight build's `Hot Updater runtime:` note with the
+local fingerprint and its `preReleaseVersion` with `package.json`'s version.
+Both must match for an automatic iOS OTA; a release version bump cuts a new
+native TestFlight build instead so Beta stays on the same version as production.
+After a background update has downloaded, swipe Beta away and reopen it, or use
+Check for update to apply it immediately. Android can publish to Beta via
+`pnpm update:beta android`; Android Beta currently uses the existing shared
+Android package identity, so use a dedicated emulator for testing rather than
+installing over production records.
 
 ## Verification and rollout
 

@@ -55,7 +55,7 @@ Beta is the tip of `main`. A merge to `main` starts everything that puts it ther
 
 - **API deploy** deploys the Beta API when `services/api` changed.
 - **Website deploy** deploys the Beta website and Help Center when `services/` changed.
-- **Beta ship** waits for the Beta API, then ships the iOS Beta app (an over-the-air update when only JavaScript changed, a new TestFlight build otherwise) and deploys the web beta.
+- **Beta ship** waits for the Beta API, then ships the iOS Beta app (an over-the-air update when only JavaScript changed on the same version, a new TestFlight build when native code changed or a release bumped the version) and deploys the web beta.
 
 The commit's **Beta ship** status on GitHub turns green when that commit is on Beta. Beta has its own accounts and data: nothing you do there touches production, and a production account does not exist there.
 

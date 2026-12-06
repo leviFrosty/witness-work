@@ -75,7 +75,7 @@ It refuses without the keyword for this exact version, outside `origin/main`, or
 
 ## Beta
 
-Beta is the tip of `main`. Every push to `main` starts the **Beta ship** workflow (`beta-ship.yml`), which asks the private `leviFrosty/ww-runners` repository to run `scripts/build-beta.sh --mode auto` on one of our own Macs. The script waits for the Beta API first (below), then publishes a Hot Updater bundle when native code is unchanged, or builds and uploads a TestFlight build when it changed, then deploys the Beta maps and Turnstile frames and the web beta. Beta calls the Beta API (`api-beta.witnesswork.app`), with its own accounts and data, never production's.
+Beta is the tip of `main`. Every push to `main` starts the **Beta ship** workflow (`beta-ship.yml`), which asks the private `leviFrosty/ww-runners` repository to run `scripts/build-beta.sh --mode auto` on one of our own Macs. The script waits for the Beta API first (below), then publishes a Hot Updater bundle when both native code and the marketing version match the latest TestFlight build, or builds and uploads a full native TestFlight build when either changed (so a release cut's version bump always produces a new native Beta build rather than an OTA), then deploys the Beta maps and Turnstile frames and the web beta. Beta calls the Beta API (`api-beta.witnesswork.app`), with its own accounts and data, never production's.
 
 - **Where to look:** the commit's **Beta ship** status. Green means that commit is on Beta. A burst of merges ends in one ship of the newest commit.
 - **Don't ship Beta by hand,** and don't offer to. Merge the change; it ships.

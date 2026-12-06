@@ -79,6 +79,8 @@ export type LocalReminder = {
 
   habits?: RoutineHabit[]
 
+  customRoutine?: true
+
   contingent?: true
 }
 
@@ -349,19 +351,22 @@ export function reminderOccurrences(
       })
   }
   if (args.routine) {
-    for (const { date, day, habits } of routineReminderDates(
+    for (const { date, day, time, habits, custom } of routineReminderDates(
       args.routine,
       args.now ?? Date.now()
-    ))
+    )) {
+      const targetId = time === args.routine.remindAt ? day : `${day}-${time}`
       reminders.push({
-        id: reminderRequestId('routine', day),
+        id: reminderRequestId('routine', targetId),
         date,
         kind: 'routine',
-        targetId: day,
+        targetId,
         day,
         anchor: date,
         habits,
+        ...(custom ? { customRoutine: true as const } : {}),
       })
+    }
   }
   return reminders.filter((reminder) =>
     Number.isFinite(reminder.date.getTime())

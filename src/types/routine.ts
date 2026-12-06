@@ -75,4 +75,12 @@ export const DEFAULT_PERSONAL_STUDY_GOAL: PersonalStudyGoal = {
   times: 1,
 }
 
+export type RoutineHabitReminder = number | null
+
+export type RoutineHabitReminders = Partial<
+  Record<RoutineHabit, RoutineHabitReminder>
+>
+
+export type RoutineHabitReminderMode = 'default' | 'custom' | 'off'
+
 export const DEFAULT_ROUTINE_HABITS: readonly RoutineHabit[] = ROUTINE_HABITS

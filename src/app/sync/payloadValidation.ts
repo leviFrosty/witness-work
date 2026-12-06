@@ -716,6 +716,12 @@ const preferenceShapes = z
     worshipDay: z.number().int().min(0).max(6).nullable().optional(),
     routineReminders: z.boolean().optional(),
     routineReminderTime: z.number().int().min(0).max(1439).optional(),
+    routineHabitReminders: z
+      .record(
+        z.enum(ROUTINE_HABITS),
+        z.number().int().min(0).max(1439).nullable()
+      )
+      .optional(),
   })
   .passthrough()
 

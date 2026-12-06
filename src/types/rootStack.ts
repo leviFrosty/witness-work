@@ -153,6 +153,7 @@ export type RootStackParamList = {
   PreferencesAudioAndHaptics: undefined
   PreferencesRewards: undefined
   RoutineSettings: undefined
+  RoutineReminders: undefined
   PreferencesTabOrder: undefined
   PreferencesHomeScreen: undefined
   PreferencesScheduleScreen: undefined

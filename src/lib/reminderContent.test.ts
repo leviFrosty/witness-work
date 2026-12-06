@@ -220,4 +220,57 @@ describe('reminderContent', () => {
       })
     })
   })
+
+  describe('spiritual routine reminders', () => {
+    it('groups open habits under Spiritual Routine', () => {
+      const content = reminderContent(
+        {
+          id: 'witness-work-routine-2026-05-03',
+          kind: 'routine',
+          targetId: '2026-05-03',
+          day: '2026-05-03',
+          anchor: new Date(2026, 4, 3, 19),
+          date: new Date(2026, 4, 3, 19),
+          habits: ['bibleReading', 'worship'],
+        },
+        options
+      )
+      expect(content.title).toBe('routine.reminder.title')
+      expect(content.body).toContain('routine.reminder.body')
+      expect(content.data).toEqual({
+        reminder: {
+          kind: 'routine',
+          id: '2026-05-03',
+          day: '2026-05-03',
+          habits: ['bibleReading', 'worship'],
+        },
+      })
+    })
+
+    it('titles a single custom-time habit with the habit name', () => {
+      const content = reminderContent(
+        {
+          id: 'witness-work-routine-2026-05-03-420',
+          kind: 'routine',
+          targetId: '2026-05-03-420',
+          day: '2026-05-03',
+          anchor: new Date(2026, 4, 3, 7),
+          date: new Date(2026, 4, 3, 7),
+          habits: ['personalStudy'],
+          customRoutine: true,
+        },
+        options
+      )
+      expect(content.title).toBe('routine.habit.personalStudy')
+      expect(content.body).toBe('routine.reminder.singleBody')
+      expect(content.data).toEqual({
+        reminder: {
+          kind: 'routine',
+          id: '2026-05-03-420',
+          day: '2026-05-03',
+          habits: ['personalStudy'],
+        },
+      })
+    })
+  })
 })

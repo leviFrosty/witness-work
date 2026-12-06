@@ -25,6 +25,19 @@ const CORS = {
   'access-control-max-age': '86400',
 }
 
+const HSTS = 'max-age=31536000; includeSubDomains'
+
+const withSecurityHeaders = (response: Response, https: boolean): Response => {
+  const headers = new Headers(response.headers)
+  headers.set('x-content-type-options', 'nosniff')
+  if (https) headers.set('strict-transport-security', HSTS)
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
 const CACHE_SECONDS = 300
 
 async function searchIndex(
@@ -160,28 +173,37 @@ async function handleAdminSync(request: Request, env: Env): Promise<Response> {
   }
 }
 
+async function route(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
+  const { pathname } = new URL(request.url)
+  if (request.method === 'OPTIONS')
+    return new Response(null, { status: 204, headers: CORS })
+
+  if (pathname === '/v1/health') return json({ ok: true })
+  if (pathname === '/v1/search') {
+    if (request.method !== 'GET')
+      return json({ error: 'method_not_allowed' }, 405)
+    return handleSearch(request, env, ctx)
+  }
+  if (pathname.startsWith('/v1/admin/')) {
+    if (request.method !== 'POST')
+      return json({ error: 'method_not_allowed' }, 405)
+    if (!(await isAdmin(request, env)))
+      return json({ error: 'unauthorized' }, 401)
+    if (pathname === '/v1/admin/sync') return handleAdminSync(request, env)
+    if (pathname === '/v1/admin/explain')
+      return handleAdminExplain(request, env, ctx)
+  }
+  return json({ error: 'not_found' }, 404)
+}
+
 export default {
   async fetch(request, env, ctx): Promise<Response> {
-    const { pathname } = new URL(request.url)
-    if (request.method === 'OPTIONS')
-      return new Response(null, { status: 204, headers: CORS })
-
-    if (pathname === '/v1/health') return json({ ok: true })
-    if (pathname === '/v1/search') {
-      if (request.method !== 'GET')
-        return json({ error: 'method_not_allowed' }, 405)
-      return handleSearch(request, env, ctx)
-    }
-    if (pathname.startsWith('/v1/admin/')) {
-      if (request.method !== 'POST')
-        return json({ error: 'method_not_allowed' }, 405)
-      if (!(await isAdmin(request, env)))
-        return json({ error: 'unauthorized' }, 401)
-      if (pathname === '/v1/admin/sync') return handleAdminSync(request, env)
-      if (pathname === '/v1/admin/explain')
-        return handleAdminExplain(request, env, ctx)
-    }
-    return json({ error: 'not_found' }, 404)
+    const https = new URL(request.url).protocol === 'https:'
+    return withSecurityHeaders(await route(request, env, ctx), https)
   },
 
   async scheduled(_controller, env, ctx) {

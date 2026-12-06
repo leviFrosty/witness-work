@@ -84,7 +84,15 @@ export default function PetShareScreen({ navigation }: Props) {
         palette={palette}
         onPress={async () => {
           setSharing(true)
-          await share(card, scene.name, hasSign && showSign)
+          await share({
+            card,
+            input: scene.input,
+            name: scene.name,
+            hearts: scene.life.hearts,
+            gold: scene.life.gold,
+            stats,
+            showSign: hasSign && showSign,
+          })
           setSharing(false)
         }}
       />

@@ -5,10 +5,11 @@ import {
   Skia,
   type SkImage,
 } from '@shopify/react-native-skia'
-
 import type { PixelBuffer } from '@/lib/pixelArt'
 
-export function bufferToSkImage(buffer: PixelBuffer): SkImage | null {
+export type PixelImage = SkImage
+
+export function createPixelImage(buffer: PixelBuffer): PixelImage | null {
   const data = Skia.Data.fromBytes(
     new Uint8Array(
       buffer.data.buffer,
@@ -28,8 +29,23 @@ export function bufferToSkImage(buffer: PixelBuffer): SkImage | null {
   )
 }
 
+export function disposePixelImage(image: PixelImage): void {
+  image.dispose()
+}
+
+export function pixelImageSize(image: PixelImage): {
+  width: number
+  height: number
+} {
+  return { width: image.width(), height: image.height() }
+}
+
 export function bufferToPngBase64(buffer: PixelBuffer): string | null {
-  const image = bufferToSkImage(buffer)
+  const image = createPixelImage(buffer)
   if (!image) return null
-  return image.encodeToBase64(ImageFormat.PNG, 100)
+  try {
+    return image.encodeToBase64(ImageFormat.PNG, 100)
+  } finally {
+    image.dispose()
+  }
 }

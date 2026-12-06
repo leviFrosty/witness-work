@@ -1,5 +1,3 @@
-import type { RefObject } from 'react'
-import type { View } from 'react-native'
 import { ImageFormat, makeImageFromView } from '@shopify/react-native-skia'
 import { analytics } from '@/lib/analytics'
 import {
@@ -12,13 +10,10 @@ import { toast } from '@/stores/toasts'
 import { logger } from '@/lib/logger'
 import { localDayKey } from '@/features/pet/lib/dayKeys'
 import { petShareFileName } from '@/features/pet/lib/share'
+import type { PetShareRequest } from '@/features/pet/hooks/useSharePet.types'
 
 export default function useSharePet() {
-  return async (
-    card: RefObject<View | null>,
-    name: string,
-    showSign: boolean
-  ) => {
+  return async ({ card, name, showSign }: PetShareRequest) => {
     try {
       const image = await makeImageFromView(card)
       const png = image?.encodeToBase64(ImageFormat.PNG, 100)

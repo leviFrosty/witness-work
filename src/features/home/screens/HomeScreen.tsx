@@ -76,7 +76,7 @@ import {
 import useAvailableHomeSections from '@/hooks/useAvailableHomeSections'
 import { useFoldColumn } from '@/components/ui/layout/FoldPane'
 import { pageFrameInset } from '@/components/ui/layout/pageLayout'
-import { canvasKitComponent } from '@/lib/canvasKit/canvasKitComponent'
+import { lazyComponent } from '@/lib/lazyComponent'
 
 const SECTION_GAP = 20
 
@@ -466,12 +466,12 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
   )
 }
 
-const PetPromptCard = canvasKitComponent(
+const PetPromptCard = lazyComponent(
   (): typeof PetPromptCardComponent =>
     require('@/features/pet/components/PetPromptCard').default
 )
 
-const PetHomeSection = canvasKitComponent(
+const PetHomeSection = lazyComponent(
   (): typeof PetHomeSectionComponent =>
     require('@/features/pet/components/PetHomeSection').default
 )

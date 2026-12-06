@@ -32,6 +32,9 @@ async function load(): Promise<void> {
 }
 
 export function loadCanvasKit(): Promise<void> {
-  loading ??= load()
+  loading ??= load().catch((error) => {
+    loading = undefined
+    throw error
+  })
   return loading
 }

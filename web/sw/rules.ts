@@ -1,5 +1,11 @@
 export const CHUNK_PREFIX = '/_expo/static/js/web/'
 
+export const ASSET_PREFIX = '/assets/'
+
+export const CHUNK_CACHE = 'ww-chunks'
+
+export const ASSET_CACHE = 'ww-assets'
+
 export const SHELL_URL = '/index.html'
 
 export const WORKER_URL = '/sw.js'
@@ -19,6 +25,15 @@ export function isChunkRequest(url: URL, origin: string): boolean {
     !isNeverCached(url, origin) &&
     url.pathname.startsWith(CHUNK_PREFIX) &&
     url.pathname.endsWith('.js')
+  )
+}
+
+export function isAssetRequest(url: URL, origin: string): boolean {
+  return (
+    !isNeverCached(url, origin) &&
+    !url.search &&
+    url.pathname.startsWith(ASSET_PREFIX) &&
+    HASHED_FILE.test(url.pathname)
   )
 }
 

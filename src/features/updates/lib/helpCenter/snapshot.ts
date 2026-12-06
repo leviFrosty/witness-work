@@ -59,8 +59,11 @@ export const unpackSnapshot = (packed: unknown): Snapshot | undefined =>
 const unpacked = new Map<HelpLocale, Snapshot | undefined>()
 
 function unpack(locale: HelpLocale) {
-  if (!unpacked.has(locale))
-    unpacked.set(locale, unpackSnapshot(snapshots[locale]?.()))
+  if (!unpacked.has(locale)) {
+    const value = unpackSnapshot(snapshots[locale]?.())
+    if (value !== undefined) unpacked.set(locale, value)
+    return value
+  }
   return unpacked.get(locale)
 }
 

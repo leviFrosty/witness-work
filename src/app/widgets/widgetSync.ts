@@ -34,7 +34,7 @@ import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { currentBuddyDayMarkers } from '@/features/buddies/lib/currentBuddyDayMarkers'
 import type { BuddyDayMarker } from '@/features/buddies/lib/calendarMarkers'
 import { usePet } from '@/stores/pet'
-import type * as SkiaImage from '@/features/pet/render/skiaImage'
+import type * as PixelImageModule from '@/features/pet/render/pixelImage'
 import { planPetWidgetSnapshot } from '@/app/widgets/petWidgetInput'
 import { renderPetWidget } from '@/app/widgets/petWidget'
 import { createPetWidgetWriter } from '@/app/widgets/petWidgetWriter'
@@ -95,7 +95,7 @@ const petWriter = createPetWidgetWriter({
   render: (plan) => {
     const {
       bufferToPngBase64,
-    }: typeof SkiaImage = require('@/features/pet/render/skiaImage')
+    }: typeof PixelImageModule = require('@/features/pet/render/pixelImage')
     return renderPetWidget(plan, bufferToPngBase64)
   },
   onError: (message, error) => {

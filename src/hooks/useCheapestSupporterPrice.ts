@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import Purchases from 'react-native-purchases'
+import { loadPurchases } from '@/lib/purchasesModule'
 import { errorTracking } from '@/lib/errorTracking'
 import { toPurchasesError } from '@/lib/purchasesError'
 import useCustomer from '@/hooks/useCustomer'
@@ -34,7 +34,8 @@ const useCheapestSupporterPrice = () => {
     if (!ready || hasFetched.current) return
     hasFetched.current = true
 
-    Purchases.getOfferings()
+    loadPurchases()
+      .then(({ default: Purchases }) => Purchases.getOfferings())
       .then((offerings) => {
         const candidates: { perMonth: number; display: string }[] = []
         for (const key of Object.keys(offerings.all)) {

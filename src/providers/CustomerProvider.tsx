@@ -8,7 +8,12 @@ import {
   useState,
 } from 'react'
 import { CustomerContext, CustomerCtx } from '@/contexts/customer'
-import Purchases, { CustomerInfo, LOG_LEVEL } from 'react-native-purchases'
+import type { CustomerInfo } from 'react-native-purchases'
+import {
+  getPurchasesSync,
+  loadPurchases,
+  type PurchasesModule,
+} from '@/lib/purchasesModule'
 import { errorTracking } from '@/lib/errorTracking'
 import { toPurchasesError } from '@/lib/purchasesError'
 import { logger } from '@/lib/logger'
@@ -32,6 +37,7 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
 
   const getCustomerInfo = useCallback(async () => {
     try {
+      const { default: Purchases } = await loadPurchases()
       const customerInfo = await Purchases.getCustomerInfo()
       setCustomer(customerInfo)
     } catch (error) {
@@ -87,67 +93,94 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
         errorTracking.captureException(error)
     }
 
-    try {
-      if (__DEV__) Purchases.setLogLevel(LOG_LEVEL.DEBUG)
+    const startWith = (mod: PurchasesModule) => {
+      const Purchases = mod.default
+      try {
+        if (__DEV__) Purchases.setLogLevel(mod.LOG_LEVEL.DEBUG)
 
-      Purchases.configure(
-        Platform.OS === 'web' && accountId
-          ? { apiKey, appUserID: accountId }
-          : { apiKey }
-      )
-      forgetBrowserAppUserId()
-      logger.log('[CustomerProvider] Purchases.configure completed')
-      setReady(true)
-    } catch (error) {
-      logger.error('[CustomerProvider] Purchases.configure threw', error)
-      errorTracking.captureException(error)
-      setUnavailable(true)
+        Purchases.configure(
+          Platform.OS === 'web' && accountId
+            ? { apiKey, appUserID: accountId }
+            : { apiKey }
+        )
+        forgetBrowserAppUserId()
+        logger.log('[CustomerProvider] Purchases.configure completed')
+        setReady(true)
+      } catch (error) {
+        logger.error('[CustomerProvider] Purchases.configure threw', error)
+        errorTracking.captureException(error)
+        setUnavailable(true)
+        return
+      }
+
+      const seedCustomer = (info: CustomerInfo) => {
+        logger.log('[CustomerProvider] initial customer info', {
+          activeEntitlements: Object.keys(info.entitlements.active),
+        })
+        setCustomer(info)
+
+        void ensureRevenueCatLinked({ reason: 'launch' })
+      }
+
+      perf.count('rc:identify')
+      const identify = accountId
+        ? Purchases.logIn(accountId).then(({ customerInfo, created }) => {
+            logger.log('[CustomerProvider] Purchases.logIn completed', {
+              created,
+            })
+            noteRevenueCatAppUserId(accountId)
+            seedCustomer(customerInfo)
+          })
+        : Purchases.getCustomerInfo().then(seedCustomer)
+
+      identify.catch((error) => {
+        if (accountId && !isOfflineError(error)) {
+          logger.warn('[CustomerProvider] Purchases.logIn failed', error)
+          errorTracking.captureException(
+            toPurchasesError(error, { background: true })
+          )
+        } else {
+          logger.warn('[CustomerProvider] initial customer info failed', error)
+        }
+
+        if (accountId) {
+          Purchases.getCustomerInfo()
+            .then(async (info) => {
+              try {
+                noteRevenueCatAppUserId(await Purchases.getAppUserID())
+              } catch {
+                noteRevenueCatAppUserId(null)
+              }
+              seedCustomer(info)
+            })
+            .catch(() => {})
+        }
+      })
+    }
+
+    const syncPurchases = getPurchasesSync()
+    if (syncPurchases) {
+      startWith(syncPurchases)
       return
     }
 
-    const seedCustomer = (info: CustomerInfo) => {
-      logger.log('[CustomerProvider] initial customer info', {
-        activeEntitlements: Object.keys(info.entitlements.active),
-      })
-      setCustomer(info)
-
-      void ensureRevenueCatLinked({ reason: 'launch' })
-    }
-
-    perf.count('rc:identify')
-    const identify = accountId
-      ? Purchases.logIn(accountId).then(({ customerInfo, created }) => {
-          logger.log('[CustomerProvider] Purchases.logIn completed', {
-            created,
-          })
-          noteRevenueCatAppUserId(accountId)
-          seedCustomer(customerInfo)
-        })
-      : Purchases.getCustomerInfo().then(seedCustomer)
-
-    identify.catch((error) => {
-      if (accountId && !isOfflineError(error)) {
-        logger.warn('[CustomerProvider] Purchases.logIn failed', error)
-        errorTracking.captureException(
-          toPurchasesError(error, { background: true })
-        )
-      } else {
-        logger.warn('[CustomerProvider] initial customer info failed', error)
-      }
-
-      if (accountId) {
-        Purchases.getCustomerInfo()
-          .then(async (info) => {
-            try {
-              noteRevenueCatAppUserId(await Purchases.getAppUserID())
-            } catch {
-              noteRevenueCatAppUserId(null)
-            }
-            seedCustomer(info)
-          })
-          .catch(() => {})
-      }
+    let cancelled = false
+    const frame = requestAnimationFrame(() => {
+      void loadPurchases().then(
+        (mod) => {
+          if (!cancelled) startWith(mod)
+        },
+        (error) => {
+          if (cancelled) return
+          logger.error('[CustomerProvider] Purchases module load failed', error)
+          setUnavailable(true)
+        }
+      )
     })
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+    }
   }, [])
 
   useEffect(() => {

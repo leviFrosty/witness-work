@@ -68,9 +68,11 @@ export function createSealedSecrets({
 
   return {
     async read(name: string): Promise<Uint8Array | null> {
-      const sealed = await kv.get(entry(name))
+      const [sealed, key] = await Promise.all([
+        kv.get(entry(name)),
+        getWrapKey(false),
+      ])
       if (sealed === undefined) return null
-      const key = await getWrapKey(false)
       if (!key || !isSealed(sealed)) {
         onUnreadable?.(
           name,

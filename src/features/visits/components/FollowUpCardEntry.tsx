@@ -8,7 +8,7 @@ import {
 } from 'lucide-react-native'
 import moment from 'moment'
 import { View } from 'react-native'
-import { parsePhoneNumber } from '@/lib/parsePhoneNumber'
+import { parsePhoneNumberAsync } from '@/lib/parsePhoneNumberAsync'
 import { getLocales } from 'expo-localization'
 import { useNavigation } from '@react-navigation/native'
 import useTheme from '@/contexts/theme'
@@ -58,12 +58,15 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
   const followUpDate = moment(visit.followUp.date)
   const isToday = followUpDate.isSame(moment(), 'day')
   const address = addressToString(contact.address)
-  const phone = contact.phone
-    ? parsePhoneNumber(contact.phone, {
-        regionCode:
-          contact.phoneRegionCode || getLocales()[0]?.regionCode || '',
-      })
-    : null
+  const phoneInput = contact.phone?.trim() || null
+  const regionCode =
+    contact.phoneRegionCode || getLocales()[0]?.regionCode || ''
+  const withParsedPhone = (
+    run: (parsed: Awaited<ReturnType<typeof parsePhoneNumberAsync>>) => void
+  ) => {
+    if (!phoneInput) return
+    void parsePhoneNumberAsync(phoneInput, { regionCode }).then(run)
+  }
 
   const when = followUpDate.isAfter(moment())
     ? `${formatCalendar(followUpDate)} · ${formatRelative(followUpDate)}`
@@ -92,17 +95,21 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
 
   const actions: ContextMenuEntries = [
     [
-      phone && {
+      !!phoneInput && {
         id: 'call',
         title: i18n.t('call'),
         systemImage: 'phone',
-        onPress: () => handleCall(contact, phone, navigation),
+        onPress: () =>
+          withParsedPhone((parsed) => handleCall(contact, parsed, navigation)),
       },
-      phone && {
+      !!phoneInput && {
         id: 'message',
         title: i18n.t('message'),
         systemImage: 'message',
-        onPress: () => handleMessage(contact, phone, navigation),
+        onPress: () =>
+          withParsedPhone((parsed) =>
+            handleMessage(contact, parsed, navigation)
+          ),
       },
       (!!address || !!contact.coordinate) && {
         id: 'navigate',

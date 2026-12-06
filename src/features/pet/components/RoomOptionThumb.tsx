@@ -1,12 +1,5 @@
 import { PixelRatio, View } from 'react-native'
 import {
-  Canvas,
-  FilterMode,
-  Image,
-  MipmapMode,
-  type SkImage,
-} from '@shopify/react-native-skia'
-import {
   createLru,
   crop,
   type PixelBuffer,
@@ -19,11 +12,13 @@ import {
   type SilhouetteStyle,
 } from '@/features/pet/art'
 import { crispScale } from '@/features/pet/render/crispScale'
-import { bufferToSkImage } from '@/features/pet/render/skiaImage'
+import { PixelCanvas } from '@/features/pet/render/PixelCanvas'
+import {
+  createPixelImage,
+  type PixelImage,
+} from '@/features/pet/render/pixelImage'
 
-const SAMPLING = { filter: FilterMode.Nearest, mipmap: MipmapMode.None }
-
-const thumbs = createLru<SkImage | null>(320)
+const thumbs = createLru<PixelImage | null>(320)
 
 const references = createLru<PixelBuffer>(24)
 
@@ -44,11 +39,11 @@ function thumbImage(
   input: SceneInput,
   view: Viewport,
   silhouette?: ThumbSilhouette
-): SkImage | null {
+): PixelImage | null {
   return thumbs.getOrCreate(JSON.stringify([input, view, silhouette]), () => {
     const shown = still(input, view)
-    if (!silhouette) return bufferToSkImage(shown)
-    return bufferToSkImage(
+    if (!silhouette) return createPixelImage(shown)
+    return createPixelImage(
       silhouetteOf(
         shown,
         silhouette.references.map((ref) => referenceStill(ref, view)),
@@ -88,18 +83,7 @@ export default function RoomOptionThumb({
         overflow: 'hidden',
       }}
     >
-      {image && (
-        <Canvas style={{ width: w, height: h }} pointerEvents='none'>
-          <Image
-            image={image}
-            x={0}
-            y={0}
-            width={w}
-            height={h}
-            sampling={SAMPLING}
-          />
-        </Canvas>
-      )}
+      {image && <PixelCanvas image={image} width={w} height={h} />}
     </View>
   )
 }

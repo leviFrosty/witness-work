@@ -402,13 +402,21 @@ export function checkServiceWorker(directory) {
   const entries = [...html.matchAll(/(?:src|href)="(\/_expo\/[^"]+)"/g)].map(
     (match) => match[1]
   )
+  const preloadedFonts = [
+    ...html.matchAll(
+      /<link[^>]*\srel="preload"[^>]*\shref="(\/assets\/[^"]+\.ttf)"/g
+    ),
+  ].map((match) => match[1])
+  const splash = fs.existsSync(path.join(directory, SPLASH_LABELS_FILE))
+    ? [`/${SPLASH_LABELS_FILE}`]
+    : []
 
-  const assets = listFiles(path.join(directory, 'assets'))
-    .filter((file) => !file.endsWith('.br'))
-    .map((file) => `/assets/${file}`)
-  const missing = ['/index.html', ...entries, ...assets].filter(
-    (url) => !worker.includes(`"${url}"`)
-  )
+  const missing = [
+    '/index.html',
+    ...splash,
+    ...entries,
+    ...preloadedFonts,
+  ].filter((url) => !worker.includes(`"${url}"`))
   if (missing.length > 0)
     throw new Error(`sw.js doesn't precache ${missing.slice(0, 5).join(', ')}`)
 }
@@ -546,6 +554,59 @@ function nameSplashBar(labels) {
 export const splashLabelScript = (labels) =>
   `(${nameSplashBar})(${JSON.stringify(labels)})\n`
 
+export function splashPreloadScript({
+  fonts = [],
+  app = [],
+  unlocked = [],
+} = {}) {
+  if (fonts.length === 0 && app.length === 0 && unlocked.length === 0) return ''
+  function preloadBootChunks(fontUrls, appUrls, unlockedUrls) {
+    const { document, location } = globalThis
+    const head = document?.head
+    if (!head) return
+    for (const href of fontUrls) {
+      const link = document.createElement('link')
+      link.rel = 'preload'
+      link.as = 'font'
+      link.type = 'font/ttf'
+      link.crossOrigin = 'anonymous'
+      link.href = href
+      head.appendChild(link)
+    }
+    const pathname = location?.pathname ?? ''
+    if (
+      pathname === '/territories/guest' ||
+      pathname.startsWith('/territories/guest/')
+    )
+      return
+    const addScript = (href) => {
+      const link = document.createElement('link')
+      link.rel = 'preload'
+      link.as = 'script'
+      link.href = href
+      head.appendChild(link)
+    }
+    for (const href of appUrls) addScript(href)
+    try {
+      if (globalThis.localStorage?.getItem('ww-web-signed-in') === '1') {
+        for (const href of unlockedUrls) addScript(href)
+      }
+    } catch {}
+  }
+  return `;(${preloadBootChunks})(${JSON.stringify(fonts)},${JSON.stringify(app)},${JSON.stringify(unlocked)})\n`
+}
+
+export function injectBootPreloads(directory, preloads) {
+  const splashPath = path.join(directory, SPLASH_LABELS_FILE)
+  const preloadCode = splashPreloadScript(preloads)
+  if (preloadCode && fs.existsSync(splashPath)) {
+    const existing = fs.readFileSync(splashPath, 'utf8')
+    if (!existing.includes('preloadBootChunks')) {
+      fs.writeFileSync(splashPath, `${existing}${preloadCode}`)
+    }
+  }
+}
+
 export function writeSplashLabels(root) {
   const labels = splashLabels(root)
   if (!labels['en-US'])
@@ -647,7 +708,8 @@ async function main() {
   try {
     writeAssociationFiles(output, profile)
 
-    const { buildServiceWorker } = await import('./web-sw.mjs')
+    const { bootPreloads, buildServiceWorker } = await import('./web-sw.mjs')
+    injectBootPreloads(output, bootPreloads(output))
     const worker = await buildServiceWorker(output)
     console.log(
       `[web] Service worker precaches ${worker.count} files, ${(worker.size / 1024 / 1024).toFixed(1)} MiB`

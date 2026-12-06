@@ -107,6 +107,12 @@ describe('bundleRedirect', () => {
     expect(
       bundleRedirect('expo-notifications/build/Notifications.types', app, 'web')
     ).toBeNull()
+    expect(
+      bundleRedirect('@/assets/lottie/confetti.json', app, 'web')?.stub
+    ).toBe(path.join(root, 'src/vendor/web/emptyLottie.json'))
+    expect(
+      bundleRedirect('@/assets/lottie/confetti.json', app, 'ios')
+    ).toBeNull()
   })
 
   it('points at modules that exist', () => {

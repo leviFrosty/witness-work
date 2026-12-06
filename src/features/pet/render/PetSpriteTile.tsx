@@ -1,13 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { PixelRatio } from 'react-native'
-import {
-  Canvas,
-  FilterMode,
-  Image,
-  MipmapMode,
-  type SkImage,
-} from '@shopify/react-native-skia'
-import { useReducedMotion, useSharedValue } from 'react-native-reanimated'
+import { useReducedMotion } from 'react-native-reanimated'
 import { createLru } from '@/lib/pixelArt'
 import type { PetSpecies } from '@/types/pet'
 import {
@@ -23,20 +16,25 @@ import {
 } from '@/features/pet/art'
 import { crispScale } from '@/features/pet/render/crispScale'
 import { PET_FPS } from '@/features/pet/render/frameLoop'
-import { bufferToSkImage } from '@/features/pet/render/skiaImage'
+import {
+  LivePixelCanvas,
+  type PixelCanvasHandle,
+} from '@/features/pet/render/PixelCanvas'
+import {
+  createPixelImage,
+  type PixelImage,
+} from '@/features/pet/render/pixelImage'
 import useSceneActive from '@/features/pet/render/useSceneActive'
 
-const SAMPLING = { filter: FilterMode.Nearest, mipmap: MipmapMode.None }
-
-const images = createLru<SkImage | null>(160)
+const images = createLru<PixelImage | null>(160)
 
 function spriteImage(
   species: PetSpecies,
   coat: string,
   key: SpriteKey
-): SkImage | null {
+): PixelImage | null {
   return images.getOrCreate(spriteKey(species, coat, key), () =>
-    bufferToSkImage(petSprite(species, coat, key))
+    createPixelImage(petSprite(species, coat, key))
   )
 }
 
@@ -82,9 +80,8 @@ export default function PetSpriteTile({
   const reduceMotion = useReducedMotion()
   const active = useSceneActive(paused)
   const side = crispScale(size, SPRITE_SIZE, PixelRatio.get()) * SPRITE_SIZE
-  const image = useSharedValue<SkImage | null>(
-    spriteImage(species, coat, frameKey(mood, 0, seed))
-  )
+  const initialImage = spriteImage(species, coat, frameKey(mood, 0, seed))
+  const canvasRef = useRef<PixelCanvasHandle>(null)
   const shownMood = useRef(mood)
 
   useEffect(() => {
@@ -95,7 +92,9 @@ export default function PetSpriteTile({
       !mouthOpen(faceOf(mood))
     shownMood.current = mood
     const still = frameKey(mood, 0, seed)
-    image.set(spriteImage(species, coat, { ...still, mouthClosing: closing }))
+    canvasRef.current?.setImage(
+      spriteImage(species, coat, { ...still, mouthClosing: closing })
+    )
     if (reduceMotion || !active) return
     const closingUntil = closing ? performance.now() + MOUTH_CLOSING_MS : 0
     let last = ''
@@ -105,20 +104,16 @@ export default function PetSpriteTile({
       const id = spriteKey(species, coat, key)
       if (id === last) return
       last = id
-      image.set(spriteImage(species, coat, key))
+      canvasRef.current?.setImage(spriteImage(species, coat, key))
     })
-  }, [image, species, coat, mood, seed, reduceMotion, active])
+  }, [species, coat, mood, seed, reduceMotion, active])
 
   return (
-    <Canvas style={{ width: side, height: side }} pointerEvents='none'>
-      <Image
-        image={image}
-        x={0}
-        y={0}
-        width={side}
-        height={side}
-        sampling={SAMPLING}
-      />
-    </Canvas>
+    <LivePixelCanvas
+      ref={canvasRef}
+      initialImage={initialImage}
+      width={side}
+      height={side}
+    />
   )
 }

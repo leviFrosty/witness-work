@@ -71,7 +71,7 @@ pnpm web:deploy:production --dry-run      # plan only, reads no credential
 pnpm web:deploy:production
 ```
 
-It refuses without the keyword for this exact version, outside `origin/main`, or unless `vX.Y.Z` points at `HEAD`. Its Cloudflare token is read through the 1Password app, so a person approves it on this Mac. Never deploy it from CI. Beta deploys the web beta with every Beta ship (see [Beta](#beta)). Each web release must work alongside the previous native version, which may still be in review. Hosts, headers and gates: `docs/web-hosting.md`.
+It refuses without the keyword for this exact version, outside `origin/main`, or unless `vX.Y.Z` points at `HEAD`. Its Cloudflare token is read from the `Agents` vault in 1Password (using `OP_SERVICE_ACCOUNT_TOKEN` when set, or the 1Password app otherwise). Never deploy it from CI. Beta deploys the web beta with every Beta ship (see [Beta](#beta)). Each web release must work alongside the previous native version, which may still be in review. Hosts, headers and gates: `docs/web-hosting.md`.
 
 ## Beta
 

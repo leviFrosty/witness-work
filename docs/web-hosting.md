@@ -253,12 +253,12 @@ pnpm web:deploy:<beta|production> --well-known-only [--dry-run] [--replace-app]
   - It deploys only the release commit: on `origin/main`, tagged
     `v<version>`.
   - Its Cloudflare API token comes from the 1Password item
-    `WitnessWork web deploy (production)`, an API Credential whose
-    `credential` field holds the token. It's read through the 1Password app, never the agents' service
-    account, so a person approves the read on this Mac, as with the production
-    OTA signing key (`docs/ota-updates.md`). The token should be limited to
-    Workers Scripts edit on this account and Workers routes on
-    `witnesswork.app`.
+    `WitnessWork web deploy (production)` in the `Agents` vault, an API
+    Credential whose `credential` field holds the token. When
+    `OP_SERVICE_ACCOUNT_TOKEN` is set, `op` reads it through the agents'
+    service account without a desktop prompt; otherwise it falls back to the
+    1Password app on this Mac. The token should be limited to Workers Scripts
+    edit on this account and Workers routes on `witnesswork.app`.
   - It's read only after the build, right before wrangler runs, and wrangler
     gets that token and no other credential.
 - **Compatibility:** a web release goes live while the native build may still
@@ -289,8 +289,8 @@ if it answers there with anything but the holding page or an error.
 
 - **Gates:** a clean tree on a commit that's on `origin/main` or
   `origin/feat/web-device-sign-in`. No release tag is needed. Production still
-  needs the `SHIP-PROD-<package.json version>` keyword and its 1Password
-  token approval, as above. It can't be combined with `--prebuilt`.
+  needs the `SHIP-PROD-<package.json version>` keyword and the production
+  deploy token from the `Agents` vault, as above. It can't be combined with `--prebuilt`.
 - **Output:** it prints every file it uploads with its size and SHA-256, then
   both association files in full, before it reads a credential or uploads
   (`--dry-run` prints the same plan and stops).
@@ -311,8 +311,8 @@ WW_RELEASE_CONFIRM=SHIP-PROD-<version> pnpm web:deploy:production --well-known-o
 
 `<version>` is the `package.json` version of the commit you switched to,
 usually a release that has already shipped. The owner types the keyword
-fresh for this deploy, and approves the token read in 1Password, as for any
-production deploy. Beta's host gets its
+fresh for this deploy, and the script reads the deploy token from the
+`Agents` vault in 1Password, as for any production deploy. Beta's host gets its
 full app with the next Beta build, so it needs this only if no Beta web
 deploy has run yet: `pnpm web:deploy:beta --well-known-only`.
 

@@ -10,6 +10,7 @@ import { unstable_readConfig } from 'wrangler'
 import {
   HOLDING_PAGE,
   PRODUCTION_TOKEN_ITEM,
+  PRODUCTION_TOKEN_VAULT,
   STAMP,
   WELL_KNOWN_CONFIG,
   WELL_KNOWN_DIR,
@@ -215,13 +216,21 @@ test('every environment serves the app on the link routes "Continue on the web" 
   }
 })
 
-test('the production token is read through the 1Password app, never the service account', () => {
+test('the production token is read from the Agents vault in 1Password, preserving service account auth', () => {
   const inherited = { OP_SERVICE_ACCOUNT_TOKEN: 'ops_token', PATH: '/bin' }
   const read = deployTokenRead(inherited)
-  assert.equal(read.env.OP_SERVICE_ACCOUNT_TOKEN, undefined)
+  assert.equal(read.env.OP_SERVICE_ACCOUNT_TOKEN, 'ops_token')
   assert.equal(read.env.PATH, '/bin')
-  assert.ok(!read.args.includes('--vault'))
-  assert.equal(read.args[2], PRODUCTION_TOKEN_ITEM)
+  assert.deepEqual(read.args, [
+    'item',
+    'get',
+    PRODUCTION_TOKEN_ITEM,
+    '--vault',
+    PRODUCTION_TOKEN_VAULT,
+    '--fields',
+    'credential',
+    '--reveal',
+  ])
   assert.equal(inherited.OP_SERVICE_ACCOUNT_TOKEN, 'ops_token')
 })
 

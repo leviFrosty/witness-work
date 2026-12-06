@@ -187,8 +187,8 @@ uncommitted files; `beta` deploys only a clean checkout at `origin/main`
 (the Beta ship does it, `scripts/build-beta.sh`), and
 `--preview` uploads a `workers.dev` version from any clean branch; `production`
 needs the typed `SHIP-PROD-<version>` (dry runs too), the tagged release commit
-on `origin/main`, and the `WitnessWork web deploy (production)` token read
-through the 1Password app. Never `wrangler deploy` by hand.
+on `origin/main`, and the `WitnessWork web deploy (production)` token from the
+`Agents` vault in 1Password. Never `wrangler deploy` by hand.
 
 `ww-maps` (production) is configured but not deployed yet, and
 `maps.witnesswork.app` has no DNS record yet; see the runbook below.

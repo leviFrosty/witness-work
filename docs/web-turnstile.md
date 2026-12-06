@@ -91,7 +91,7 @@ can be checked against its frame before it lands; the Beta ship deploys it
 from `main` (`scripts/build-beta.sh`). It uses wrangler's own login.
 `production` needs the typed `SHIP-PROD-<version>` (dry runs too), the tagged
 release commit on `origin/main`, and the `WitnessWork web deploy (production)`
-token read through the 1Password app. Never `wrangler deploy` by hand.
+token from the `Agents` vault in 1Password. Never `wrangler deploy` by hand.
 
 ### Before any production web deploy: prove a real widget on Beta
 

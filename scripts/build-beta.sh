@@ -2,15 +2,15 @@
 # Ship the current commit to the WitnessWork Beta app (internal TestFlight).
 #
 # Publishes a Hot Updater bundle to the `beta` channel when HEAD's native fingerprint
-# matches the latest TestFlight beta build; otherwise builds locally and
-# uploads a new TestFlight build. Waits first for the Beta API
-# (api-beta.witnesswork.app) to serve main's services/api
+# and marketing version both match the latest TestFlight beta build; otherwise builds
+# locally and uploads a new TestFlight build (including after a release version bump).
+# Waits first for the Beta API (api-beta.witnesswork.app) to serve main's services/api
 # (scripts/release-api.sh --env beta), and deploys the web beta
 # (beta.app.witnesswork.app). Run for every push to main by the Beta ship
 # workflow, on one of our own Macs (.github/workflows/beta-ship.yml).
 #
 # Usage: scripts/build-beta.sh [--mode auto|ota|native] [--interactive] [--dry-run]
-#   --mode         auto (default) picks OTA vs native from the fingerprint.
+#   --mode         auto (default) picks OTA vs native from the fingerprint and version.
 #   --interactive  Let EAS prompt (Apple login for first-time signing setup).
 #   --dry-run      Report the chosen mode and pending API release without shipping anything.
 set -euo pipefail
@@ -115,25 +115,26 @@ APP_ID=com.leviwilkerson.jwtimebeta
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 SHA=$(git rev-parse --short HEAD)
 SUBJECT=$(git log -1 --format=%s)
+APP_VERSION=$(node -p "require('./package.json').version")
 
 RUNTIME=$(node scripts/ota-fingerprint.mjs ios)
 echo "Commit:   $BRANCH @ $SHA — $SUBJECT"
+echo "Version:  $APP_VERSION"
 echo "Runtime:  $RUNTIME"
 
-# The latest beta build records its runtime in its What to Test notes.
+# The latest beta build records its runtime in its What to Test notes, and its
+# marketing version on its preReleaseVersion. Both must match for an automatic
+# OTA; a release version bump cuts a new full native TestFlight build instead.
 LATEST_RUNTIME=$(asc builds test-notes view --app "$APP_ID" --latest --exclude-expired --locale en-US --output json 2>/dev/null |
-  node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const m=JSON.stringify(JSON.parse(s)).match(/Hot Updater runtime: ([0-9a-f]{40})/);console.log(m?m[1]:'')}catch{console.log('')}})" ||
-  true)
+  node scripts/lib/beta-mode.mjs parse-runtime || true)
+LATEST_VERSION=$(asc builds pre-release-version view --app "$APP_ID" --latest --exclude-expired --output json 2>/dev/null |
+  node scripts/lib/beta-mode.mjs parse-version || true)
+echo "Latest TestFlight version: ${LATEST_VERSION:-none}"
 echo "Latest TestFlight runtime: ${LATEST_RUNTIME:-none}"
 
-if [ "$MODE" = auto ]; then
-  if [ "$RUNTIME" = "$LATEST_RUNTIME" ]; then MODE=ota; else MODE=native; fi
-fi
-if [ "$MODE" = ota ] && [ "$RUNTIME" != "$LATEST_RUNTIME" ]; then
-  echo "error: native code differs from the latest TestFlight build; an update would not reach it. Use --mode native." >&2
-  exit 1
-fi
-echo "Mode:     $MODE"
+RESOLVED=$(node scripts/lib/beta-mode.mjs resolve "$MODE" "$RUNTIME" "$LATEST_RUNTIME" "$APP_VERSION" "$LATEST_VERSION")
+read -r MODE MODE_REASON <<<"$RESOLVED"
+echo "Mode:     $MODE ($MODE_REASON)"
 
 # Beta calls the Beta API, which the API deploy workflow deploys from main.
 # Wait for it, so the backend is live before the app that needs it.
@@ -172,7 +173,7 @@ ship_web() {
 
 if [ "$DRY_RUN" = true ]; then
   ship_web || true
-  echo "BETA_RESULT mode=$MODE sha=$SHA runtime=$RUNTIME dry_run=true"
+  echo "BETA_RESULT mode=$MODE reason=$MODE_REASON sha=$SHA version=$APP_VERSION runtime=$RUNTIME dry_run=true"
   exit 0
 fi
 

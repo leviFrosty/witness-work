@@ -2,6 +2,8 @@
 
 **Always build code cleanly, modularly, and with proper architecture and separation of concerns.** Never simply bolt on a feature because I asked for it. If you can't find an easy way to build it naturally, and you'd recommend a refactor to make the whole thing cleanly, stop your work ahead of time and say so.
 
+**Final replies: at most 3 sentences, no matter what.** Once you finish a task, feature, or fix, reply with at most 3 sentences total and only expound if asked. Do not refer to specific files (no file names, paths, or links). Still include before-and-after screenshots when UI changes are available (see [Screenshots of UI changes](#screenshots-of-ui-changes)).
+
 WitnessWork = iOS, Android and web field-service tracker for Jehovah's Witnesses. It helps publishers schedule their service time toward their goals, track contacts & appointments, and see progress without mental math.
 
 ## Backend Service
@@ -44,17 +46,17 @@ Every agent's simulators, emulators and native builds share one Mac mini, and ev
 - **Web changes go through `wwv web test`.** It runs Playwright against this worktree's own web dev server, kept running between checks so edits rebundle in under a second; the skill's [Web](./.agents/skills/verify-witnesswork/SKILL.md#web) section has the loop. Chromium at desktop size by default; add WebKit, Firefox or the phone size only where the change could differ there. A full export (`--export`, `pnpm web:build`) is slow and runs one at a time: use it only for the service worker, offline, hosting headers, the splash, or when asked. `wwv web down` when done.
 - **Heavy commands queue.** `pnpm testFinal`, `typecheck`, `lint`, `web:build`, `web:test` and `web` wait for a slot and say why. Let them wait. Exit status 75 means the queue timed out or the user paused verification (`wwv hold`): report the check as unverified.
 - **One iPhone simulator by default.** Most users are on iPhone. Run the development loop (reproduce, fix, re-check) and the proof on one iOS iPhone simulator.
-- **Add a device only where the change could break.** Decide for yourself, and say in the report what you skipped and why. When the user asks for a platform or device, check it.
+- **Add a device only where the change could break.** Decide for yourself, and note skipped devices and why in the PR (or if asked). When the user asks for a platform or device, check it.
   - **Android** when the change has Android-specific code: `Platform.OS` branches, `.android.*` files, Android native modules, `android/`, Gradle, or a native API, permission, notification, purchase, or map behavior implemented separately for Android, or a bug that only shows on Android. The emulator is the costliest device on this Mac.
   - **Web** when the change has web-specific code (`.web.*` files, `hasCapability`, `Platform.select` web branches) or touches something a browser handles differently.
   - **iPad, iPhone Duo, iPad mini, iPhone SE** when the change reworks a screen's layout or how it adapts to size: columns, splits, sidebars, bars, `useAdaptiveLayout`, `FoldSplit`, `FoldPane`. Check the one or two sizes the change could break. Keep the full sweep for large layout work.
   - **Dark mode, one appearance.** Verify and capture in dark mode. Right after `wwv up`, run `wwv ad settings appearance dark` if the device isn't already dark; on the web, set Playwright's `colorScheme: 'dark'`. Send only dark mode screenshots, even when a change touches colors. Capture light mode only when the user explicitly asks about light mode.
   - **Rounded containers** when a change touches a card, section, sheet, or control shape or its padding: check the screens that use it for content crowding the corners (see [Rounded containers](#rounded-containers)).
 - **One device at a time.** Run `wwv down` on one device before you bring up the next, unless the feature needs two at once (Buddies, Shared Cars).
-- **Prove the change, not the app.** Note unrelated problems you spot in the report instead of fixing them. After a follow-up that only changes copy, spacing, or a review nit, re-check with unit tests or one screenshot, not a full re-drive.
+- **Prove the change, not the app.** Note unrelated problems you spot in the PR (or if asked) instead of fixing them. After a follow-up that only changes copy, spacing, or a review nit, re-check with unit tests or one screenshot, not a full re-drive.
 - **Delegate the driving to a cheaper subagent.** Every tap, snapshot and screenshot re-reads your whole conversation, so driving the app from a long thread is our biggest token cost. Hand the device run to a subagent on the cheapest model your harness offers (for example Claude Haiku). You still decide what to prove and judge the evidence. The skill's [Delegate the drive](./.agents/skills/verify-witnesswork/SKILL.md#delegate-the-drive) says what to hand off, what to keep, and how to brief it.
 - **`wwv down` as soon as the proof is done.** An idle simulator or emulator keeps using CPU for every other agent.
-- **Report evidence:** devices, commands, artifact paths, and what stayed unverified (see the skill's Limits), including devices you chose to skip, and why.
+- **Record evidence in the PR (or if asked):** devices, commands, artifact paths, and what stayed unverified (see the skill's Limits), including devices you chose to skip, and why. Do not put evidence lists or file paths in your final chat reply (keep it to at most 3 sentences).
 
 ## Pointer hover (iPad trackpad, mouse, Pencil)
 

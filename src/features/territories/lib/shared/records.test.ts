@@ -542,6 +542,44 @@ describe('roles and privacy', () => {
     expect(view.shared?.houseRecords).toBe(false)
     expect(view.streets[0]?.doors).toEqual([])
   })
+
+  it('keeps linked contactId local to the device and never puts it in shared records', () => {
+    const space = seeded()
+    const view = project(space)
+    const doorId = view.streets[0]!.doors[0]!.id
+    const edited: Territory = {
+      ...view,
+      streets: view.streets.map((s, index) =>
+        index === 0
+          ? {
+              ...s,
+              doors: s.doors.map((d) =>
+                d.id === doorId
+                  ? { ...d, outcome: 'spoke', contactId: 'c-local' }
+                  : d
+              ),
+            }
+          : s
+      ),
+    }
+    const changes = diffTerritory(view, edited, space, {
+      me: ME,
+      houseRecords: true,
+      stamp,
+    })
+    expect(changes.local.contacts).toEqual({ [doorId]: 'c-local' })
+    for (const record of Object.values(changes.records)) {
+      expect(record.data?.contactId).toBeUndefined()
+    }
+    const reprojected = project({
+      ...space,
+      records: { ...space.records, ...changes.records },
+      local: changes.local,
+    })
+    expect(
+      reprojected.streets[0]?.doors.find((d) => d.id === doorId)?.contactId
+    ).toBe('c-local')
+  })
 })
 
 describe('migration from the prototype', () => {

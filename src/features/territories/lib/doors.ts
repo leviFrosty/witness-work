@@ -118,27 +118,47 @@ export const logDoor = (
     description?: string
     by?: string
     untimed?: boolean
+    contactId?: string
+    replaceId?: string
   }
 ): TerritoryStreet => {
   const label = entry.label.trim()
-  const existing = street.doors.find((door) => door.label === label)
+  const replaced = entry.replaceId
+    ? street.doors.find((door) => door.id === entry.replaceId)
+    : undefined
+  const byLabel = street.doors.find(
+    (door) => door.label === label && door.id !== replaced?.id
+  )
+  const existing = byLabel ?? replaced
+  const nextContactId =
+    entry.outcome === 'doNotCall'
+      ? undefined
+      : (entry.contactId ?? existing?.contactId ?? replaced?.contactId)
   const doors = existing
-    ? street.doors.map((door) =>
-        door === existing
-          ? {
-              ...door,
-              outcome: entry.outcome,
-              at: entry.at,
-              tries: countsAsAnotherTry(door, entry.at)
-                ? door.tries + 1
-                : door.tries,
-              description: entry.description,
-              by: entry.by,
-              untimed: entry.untimed || undefined,
-              history: historyAfter(door, entry.at),
-            }
-          : door
-      )
+    ? street.doors
+        .filter(
+          (door) => !replaced || door.id !== replaced.id || door === existing
+        )
+        .map((door) =>
+          door === existing
+            ? {
+                ...door,
+                label,
+                outcome: entry.outcome,
+                at: entry.at,
+                tries: countsAsAnotherTry(door, entry.at)
+                  ? door.tries + 1
+                  : door.tries,
+                description: entry.description,
+                by: entry.by,
+                untimed: entry.untimed || undefined,
+                history: historyAfter(door, entry.at),
+                ...(nextContactId !== undefined
+                  ? { contactId: nextContactId }
+                  : { contactId: undefined }),
+              }
+            : door
+        )
     : [
         ...street.doors,
         {
@@ -150,6 +170,7 @@ export const logDoor = (
           description: entry.description,
           by: entry.by,
           ...(entry.untimed && { untimed: true }),
+          ...(nextContactId !== undefined && { contactId: nextContactId }),
         },
       ]
   const number = wholeNumber(label)
@@ -162,6 +183,22 @@ export const logDoor = (
         : nextUnrecorded({ ...street, doors }, onSide(street, number)),
   }
 }
+
+export const linkDoorContact = (
+  street: TerritoryStreet,
+  doorId: string,
+  contactId: string | undefined
+): TerritoryStreet => ({
+  ...street,
+  doors: street.doors.map((door) =>
+    door.id === doorId
+      ? {
+          ...door,
+          contactId: door.outcome === 'doNotCall' ? undefined : contactId,
+        }
+      : door
+  ),
+})
 
 export const removeDoor = (
   street: TerritoryStreet,
@@ -201,16 +238,24 @@ export const removeStreet = (
 export type DoorCounts = {
   total: number
   notHome: number
+  tryLater: number
+  revisit: number
   spoke: number
   doNotCall: number
 }
 
-export const doorCounts = (doors: readonly TerritoryDoor[]): DoorCounts => ({
-  total: doors.length,
-  notHome: doors.filter((door) => door.outcome === 'notHome').length,
-  spoke: doors.filter((door) => door.outcome === 'spoke').length,
-  doNotCall: doors.filter((door) => door.outcome === 'doNotCall').length,
-})
+export const doorCounts = (doors: readonly TerritoryDoor[]): DoorCounts => {
+  const notHome = doors.filter((door) => door.outcome === 'notHome').length
+  const tryLater = doors.filter((door) => door.outcome === 'tryLater').length
+  return {
+    total: doors.length,
+    notHome,
+    tryLater,
+    revisit: notHome + tryLater,
+    spoke: doors.filter((door) => door.outcome === 'spoke').length,
+    doNotCall: doors.filter((door) => door.outcome === 'doNotCall').length,
+  }
+}
 
 export const isHandedOff = (street: Pick<TerritoryStreet, 'handoff'>) =>
   street.handoff !== undefined

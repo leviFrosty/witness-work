@@ -224,6 +224,10 @@ export const mergeDoor = (
     coordinateSource: winner.coordinate
       ? winner.coordinateSource
       : other.coordinateSource,
+    contactId:
+      winner.outcome === 'doNotCall'
+        ? undefined
+        : (winner.contactId ?? other.contactId),
     history: mergedHistory(winner, other),
   }
 }

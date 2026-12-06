@@ -1,11 +1,11 @@
 import { View } from 'react-native'
 import { Marker } from 'react-native-maps'
-import LucideIcon from '@/components/ui/LucideIcon'
 import useTheme from '@/contexts/theme'
 import useMarkerRedraw from '@/hooks/useMarkerRedraw'
 import i18n from '@/lib/locales'
+import DoorOutcomeBadge from '@/features/territories/components/DoorOutcomeBadge'
 import {
-  OUTCOME_ICON,
+  contactDoorColor,
   OUTCOME_LABEL,
   outcomeColor,
 } from '@/features/territories/lib/outcomes'
@@ -17,16 +17,18 @@ import {
 
 const SELECTED = 40
 const DIMMED = 22
-const DOT = 12
+const DOT = 13
 
 export default function TerritoryMapMarker({
   marker,
+  hasContact = false,
   selected,
   dimmed,
   dot,
   onPress,
 }: {
   marker: TerritoryMarker
+  hasContact?: boolean
   selected: boolean
   dimmed: boolean
   dot: boolean
@@ -34,11 +36,22 @@ export default function TerritoryMapMarker({
 }) {
   const theme = useTheme()
   const outcome = marker.kind === 'door' ? marker.outcome : 'doNotCall'
-  const color = outcomeColor(outcome, theme.colors)
+  const linked = marker.kind === 'door' && hasContact
+  const color = linked
+    ? contactDoorColor(theme.colors)
+    : outcomeColor(outcome, theme.colors)
   const plain = drawsAsDot(marker, dot) && !selected
   const size = selected ? SELECTED : plain ? DOT : dimmed ? DIMMED : MARKER_SIZE
   const redraw = useMarkerRedraw(
-    [size, color, theme.colors.card, theme.colors.textInverse].join('|')
+    [
+      size,
+      outcome,
+      linked ? 'c' : '',
+      selected ? 's' : '',
+      color,
+      theme.colors.card,
+      theme.colors.textInverse,
+    ].join('|')
   )
   return (
     <Marker
@@ -49,9 +62,19 @@ export default function TerritoryMapMarker({
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={redraw.tracksViewChanges}
       zIndex={
-        selected ? 30 : dimmed ? 1 : marker.kind === 'doNotCall' ? 20 : 10
+        selected
+          ? 30
+          : dimmed
+            ? 1
+            : marker.kind === 'doNotCall'
+              ? 20
+              : linked
+                ? 15
+                : 10
       }
-      accessibilityLabel={`${marker.address}, ${i18n.t(OUTCOME_LABEL[outcome])}`}
+      accessibilityLabel={`${marker.address}, ${i18n.t(
+        linked ? 'territories.outcome.contact' : OUTCOME_LABEL[outcome]
+      )}`}
       onPress={(event) => {
         event?.stopPropagation?.()
         onPress()
@@ -63,29 +86,17 @@ export default function TerritoryMapMarker({
           height: SELECTED,
           alignItems: 'center',
           justifyContent: 'center',
+          opacity: dimmed ? 0.55 : 1,
         }}
       >
-        <View
-          style={{
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: color,
-            borderWidth: selected ? 3 : plain ? 1.5 : 2,
-            borderColor: theme.colors.card,
-            opacity: dimmed ? 0.55 : 1,
-          }}
-        >
-          {!plain && (
-            <LucideIcon
-              icon={OUTCOME_ICON[outcome]}
-              size={Math.round(size * 0.5)}
-              color={theme.colors.textInverse}
-            />
-          )}
-        </View>
+        <DoorOutcomeBadge
+          outcome={outcome}
+          hasContact={linked}
+          size={size}
+          withIcon={!plain}
+          solidSurface
+          selected={selected}
+        />
       </View>
     </Marker>
   )

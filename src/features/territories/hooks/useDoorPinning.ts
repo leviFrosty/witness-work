@@ -72,13 +72,17 @@ export default function useDoorPinning({
     if (on && location.granted) look()
   }, [on, location.granted])
 
-  const pinDoor = (label: string) => {
+  const pinDoor = (
+    label: string,
+    onPinned?: (coordinate: Coordinate) => void
+  ) => {
     if (!on || location.notice) return
     void location.request().then(async (granted) => {
       if (!granted) return
       const coordinate = await currentDoorCoordinate()
       if (!coordinate || isAway(coordinate, { label, coordinate })) return
       change((current) => autoPinDoor(current, label, coordinate))
+      onPinned?.(coordinate)
     })
   }
 

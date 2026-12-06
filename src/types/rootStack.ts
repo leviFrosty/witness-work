@@ -70,6 +70,8 @@ export type RootStackParamList = {
     planFollowUp?: boolean
 
     followUpVisitId?: string
+
+    initialNote?: string
   }
   'Contact Details': {
     id: string
@@ -88,6 +90,10 @@ export type RootStackParamList = {
     initialAddressLine?: string
 
     name?: string
+
+    initialNote?: string
+
+    returnOnSave?: boolean
 
     logVisit?: LogVisitAttribution
   }

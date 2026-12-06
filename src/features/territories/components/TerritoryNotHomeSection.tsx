@@ -7,6 +7,7 @@ import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import TerritorySectionTitle from '@/features/territories/components/TerritorySectionTitle'
 import { doorsInWalkingOrder } from '@/features/territories/lib/doors'
+import { isRevisitOutcome } from '@/features/territories/lib/outcomes'
 import { doorTitle } from '@/features/territories/lib/territoryTitle'
 import type { TerritoryStreet } from '@/features/territories/types/territory'
 
@@ -20,7 +21,7 @@ export default function TerritoryNotHomeSection({
   const theme = useTheme()
   const rows = streets.flatMap((street) => {
     const doors = doorsInWalkingOrder(
-      street.doors.filter((door) => door.outcome === 'notHome'),
+      street.doors.filter((door) => isRevisitOutcome(door.outcome)),
       street.descending
     )
     return doors.length > 0 ? [{ street, doors }] : []

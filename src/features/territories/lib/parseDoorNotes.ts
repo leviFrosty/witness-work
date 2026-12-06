@@ -62,6 +62,15 @@ export const OUTCOME_WORDS: Record<DoorOutcome, readonly string[]> = {
     'out',
     'away',
   ],
+  tryLater: [
+    'busy',
+    'try later',
+    'try again',
+    'come back',
+    'call back',
+    'cb',
+    'c/b',
+  ],
   spoke: [
     'spoke',
     'spoke to',

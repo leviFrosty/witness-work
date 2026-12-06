@@ -338,6 +338,9 @@ const VisitFormScreen = ({
       },
       isBibleStudy: bibleStudyPrefilled,
       notAtHome,
+      ...(params.initialNote?.trim()
+        ? { note: params.initialNote.trim() }
+        : {}),
     }
   }
 
@@ -483,7 +486,7 @@ const VisitFormScreen = ({
               <Button
                 style={webTextTargetFrame('start')}
                 onPress={() =>
-                  params.returnToContacts
+                  params.returnToContacts || params.returnOnSave
                     ? navigation.goBack()
                     : openContact({ id: params.contactId! }, 'replace')
                 }

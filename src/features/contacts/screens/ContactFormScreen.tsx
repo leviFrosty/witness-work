@@ -671,6 +671,8 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
                     contactId: (params as { id: string }).id,
                     fromContactForm: true,
                     returnToContacts: route.params.returnToContacts,
+                    returnOnSave: route.params.returnOnSave,
+                    initialNote: route.params.initialNote,
                     logVisit: route.params.logVisit,
                   })
                 }}
@@ -697,6 +699,8 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
     contact.customFields,
     editMode,
     route.params.returnToContacts,
+    route.params.returnOnSave,
+    route.params.initialNote,
     route.params.logVisit,
     fetching,
     navigation,

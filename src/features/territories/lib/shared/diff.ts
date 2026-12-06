@@ -120,11 +120,17 @@ export function diffTerritory(
     )
   put(HEADER_RECORD_ID, 'territory', headerOf(after))
 
+  const contacts: Record<string, string> = {}
+  for (const street of after.streets)
+    for (const door of street.doors)
+      if (door.contactId && door.outcome !== 'doNotCall')
+        contacts[door.id] = door.contactId
   const local: TerritorySpaceLocal = {
     ...(after.photo !== undefined && { photo: after.photo }),
     next: Object.fromEntries(
       after.streets.map((street) => [street.id, street.next])
     ),
+    ...(Object.keys(contacts).length > 0 && { contacts }),
   }
 
   const wasStreets = new Map(was.streets.map((s) => [lower(s.id), s]))

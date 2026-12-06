@@ -38,6 +38,8 @@ function StepButton({
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: theme.colors.backgroundLighter,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
       }}
     >
       <LucideIcon icon={icon} size={24} color={theme.colors.text} />
@@ -53,11 +55,9 @@ export default function DoorStepper({
   back,
 }: {
   label: string
-
   numbered: boolean
   onChangeLabel: (label: string) => void
   onStep: (direction: 1 | -1) => void
-
   back: { label: string; onPress: () => void } | null
 }) {
   const theme = useTheme()
@@ -85,26 +85,32 @@ export default function DoorStepper({
             accessibilityLabel={i18n.t(
               numbered ? 'territories.houseNumber' : 'territories.doorNumber'
             )}
+            accessibilityHint={i18n.t('territories.editHouseNumber_hint')}
             keyboardType='numbers-and-punctuation'
             autoCapitalize='characters'
             autoCorrect={false}
             selectTextOnFocus
             onFocus={() => setEditing(true)}
             onBlur={() => setEditing(false)}
-            maxLength={8}
+            maxLength={12}
             testID='door-label'
             textAlign='center'
+            borderWidth={1.5}
+            borderColor={
+              editing ? theme.colors.accent : `${theme.colors.textAlt}55`
+            }
             style={{
               fontFamily: theme.fonts.bold,
-              fontSize: 40,
-              minHeight: 64,
+              fontSize: 36,
+              minHeight: 60,
               paddingVertical: 4,
+              paddingHorizontal: 36,
             }}
           />
           {!editing && (
             <View
               pointerEvents='none'
-              style={{ position: 'absolute', right: 16 }}
+              style={{ position: 'absolute', right: 14 }}
             >
               <LucideIcon
                 icon={PencilIcon}

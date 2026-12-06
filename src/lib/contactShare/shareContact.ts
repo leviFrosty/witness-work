@@ -1,0 +1,103 @@
+import { Alert } from 'react-native'
+import moment from 'moment'
+import { toast } from '@/stores/toasts'
+import {
+  buildContactShareLink,
+  ContactShareLinkTooLargeError,
+} from '@/lib/contactShare/contactShareLink'
+import { buildContactShareFile } from '@/lib/contactShare/contactShareFormat'
+import i18n from '@/lib/locales'
+import { deliverExport, prepareExport } from '@/lib/files/exportFile'
+import { logger } from '@/lib/logger'
+import { redactLink } from '@/lib/redactLink'
+import { shareUrl } from '@/lib/share'
+import type { Contact } from '@/types/contact'
+import type { CustomFieldDefinition } from '@/types/customField'
+import type { Visit } from '@/types/visit'
+
+const shareContactAsFile = async (
+  contact: Contact,
+  visits: Visit[],
+  customFieldDefs: CustomFieldDefinition[]
+) => {
+  const jsonString = buildContactShareFile(contact, visits, customFieldDefs)
+  const sanitizedName = contact.name.replace(/[^a-zA-Z0-9]/g, '_')
+  const timestamp = moment().format('YYYY-MM-DD')
+  const fileName = `${sanitizedName}_${timestamp}.witnesswork`
+
+  try {
+    await deliverExport(
+      await prepareExport({
+        fileName,
+        mimeType: 'application/witnesswork+json',
+        uti: 'com.leviwilkerson.witnesswork.contact',
+        dialogTitle: i18n.t('exportContact'),
+        text: jsonString,
+        purpose: 'send',
+      })
+    )
+  } catch (error) {
+    logger.error('Error sharing contact file:', error)
+    Alert.alert(
+      i18n.t('shareContactFileFailed_title'),
+      i18n.t('shareContactFileFailed_description')
+    )
+  }
+}
+
+export async function shareContactPayload(
+  contact: Contact,
+  visits: Visit[],
+  customFieldDefs: CustomFieldDefinition[] = []
+): Promise<boolean> {
+  try {
+    const { url, includedConversations, trimmed } = buildContactShareLink(
+      contact,
+      visits,
+      customFieldDefs
+    )
+    logger.log('[ContactShareLink] generated url =', redactLink(url))
+    logger.log('[ContactShareLink] length =', url.length, 'bytes')
+
+    await shareUrl(url, i18n.t('exportContact'))
+    if (trimmed) {
+      toast.info(i18n.t('shareContact'), {
+        message: i18n.t('shareContactTrimmed', {
+          included: includedConversations,
+          total: visits.length,
+        }),
+      })
+    }
+    return true
+  } catch (error) {
+    if (error instanceof ContactShareLinkTooLargeError) {
+      logger.log(
+        '[ContactShareLink] payload too large, prompting user',
+        error.bareUrlBytes,
+        '/',
+        error.maxUrlBytes
+      )
+      Alert.alert(
+        i18n.t('shareContactTooLarge_title'),
+        i18n.t('shareContactTooLarge_description'),
+        [
+          { text: i18n.t('cancel'), style: 'cancel' },
+          {
+            text: i18n.t('shareContactTooLarge_shareAsFile'),
+            onPress: () => {
+              void shareContactAsFile(contact, visits, customFieldDefs)
+            },
+          },
+        ]
+      )
+      return false
+    }
+
+    logger.error('Unexpected error building contact share link:', error)
+    Alert.alert(
+      i18n.t('shareContactFileFailed_title'),
+      i18n.t('shareContactFileFailed_description')
+    )
+    return false
+  }
+}

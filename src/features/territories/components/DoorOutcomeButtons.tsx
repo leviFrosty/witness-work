@@ -6,80 +6,124 @@ import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import {
-  DOOR_OUTCOMES,
   OUTCOME_ICON,
   OUTCOME_LABEL,
   outcomeColor,
 } from '@/features/territories/lib/outcomes'
 import type { DoorOutcome } from '@/features/territories/types/territory'
 
+const REGULAR_OUTCOMES: readonly Exclude<DoorOutcome, 'doNotCall'>[] = [
+  'notHome',
+  'tryLater',
+  'spoke',
+]
+
 export default function DoorOutcomeButtons({
   onPick,
   testIDPrefix = 'door-outcome',
   current,
+  showDoNotCall = true,
 }: {
   onPick: (outcome: DoorOutcome) => void
-
   testIDPrefix?: string
-
   current?: DoorOutcome
+  showDoNotCall?: boolean
 }) {
   const theme = useTheme()
+  const dncColor = outcomeColor('doNotCall', theme.colors)
   return (
-    <View style={{ flexDirection: 'row', gap: 10 }}>
-      {DOOR_OUTCOMES.map((outcome) => {
-        const color = outcomeColor(outcome, theme.colors)
-        const quiet = outcome === 'doNotCall'
-        const ink = quiet ? theme.colors.text : theme.colors.textInverse
-        return (
-          <View
-            key={outcome}
-            style={{
-              flex: 1,
-              opacity: current && outcome !== current ? 0.4 : 1,
-            }}
-          >
-            <Button
-              onPress={() => onPick(outcome)}
-              accessibilityLabel={i18n.t(OUTCOME_LABEL[outcome])}
-              testID={`${testIDPrefix}-${outcome}`}
-              accessibilityState={
-                current ? { selected: outcome === current } : undefined
-              }
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {REGULAR_OUTCOMES.map((outcome) => {
+          const color = outcomeColor(outcome, theme.colors)
+          const selected = outcome === current
+          const dashed = outcome === 'notHome'
+          return (
+            <View
+              key={outcome}
               style={{
-                minHeight: 84,
-                paddingVertical: 12,
-                paddingHorizontal: 6,
-                gap: 6,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: theme.numbers.borderRadiusMd,
-                borderCurve: 'continuous',
-                borderWidth: outcome === current ? 3 : 1.5,
-                borderColor: outcome === current ? theme.colors.text : color,
-                backgroundColor: quiet ? `${color}22` : color,
+                flex: 1,
+                opacity: current && !selected ? 0.45 : 1,
               }}
             >
-              <LucideIcon
-                icon={outcome === current ? CheckIcon : OUTCOME_ICON[outcome]}
-                size={26}
-                color={quiet ? color : ink}
-              />
-              <Text
-                numberOfLines={2}
+              <Button
+                onPress={() => onPick(outcome)}
+                accessibilityLabel={i18n.t(OUTCOME_LABEL[outcome])}
+                testID={`${testIDPrefix}-${outcome}`}
+                accessibilityState={current ? { selected } : undefined}
                 style={{
-                  textAlign: 'center',
-                  fontFamily: theme.fonts.bold,
-                  fontSize: theme.fontSize('sm'),
-                  color: ink,
+                  minHeight: 78,
+                  paddingVertical: 10,
+                  paddingHorizontal: 6,
+                  gap: 6,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: theme.numbers.borderRadiusMd,
+                  borderCurve: 'continuous',
+                  borderWidth: selected ? 2.5 : 1.75,
+                  borderStyle: dashed && !selected ? 'dashed' : 'solid',
+                  borderColor: selected ? theme.colors.text : color,
+                  backgroundColor: `${color}1F`,
                 }}
               >
-                {i18n.t(OUTCOME_LABEL[outcome])}
-              </Text>
-            </Button>
-          </View>
-        )
-      })}
+                <LucideIcon
+                  icon={selected ? CheckIcon : OUTCOME_ICON[outcome]}
+                  size={24}
+                  color={color}
+                />
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    textAlign: 'center',
+                    fontFamily: theme.fonts.bold,
+                    fontSize: theme.fontSize('sm'),
+                    color: theme.colors.text,
+                  }}
+                >
+                  {i18n.t(OUTCOME_LABEL[outcome])}
+                </Text>
+              </Button>
+            </View>
+          )
+        })}
+      </View>
+      {showDoNotCall && (
+        <Button
+          onPress={() => onPick('doNotCall')}
+          accessibilityLabel={i18n.t(OUTCOME_LABEL.doNotCall)}
+          testID={`${testIDPrefix}-doNotCall`}
+          accessibilityState={
+            current ? { selected: current === 'doNotCall' } : undefined
+          }
+          style={{
+            minHeight: 44,
+            paddingHorizontal: 14,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            borderRadius: 22,
+            borderWidth: current === 'doNotCall' ? 2 : 1,
+            borderColor:
+              current === 'doNotCall' ? theme.colors.text : `${dncColor}66`,
+            backgroundColor: `${dncColor}18`,
+          }}
+        >
+          <LucideIcon
+            icon={current === 'doNotCall' ? CheckIcon : OUTCOME_ICON.doNotCall}
+            size={18}
+            color={dncColor}
+          />
+          <Text
+            style={{
+              fontFamily: theme.fonts.semiBold,
+              color: dncColor,
+            }}
+          >
+            {i18n.t(OUTCOME_LABEL.doNotCall)}
+          </Text>
+        </Button>
+      )}
     </View>
   )
 }

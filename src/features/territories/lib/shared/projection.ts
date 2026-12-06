@@ -303,10 +303,17 @@ export function projectSpace(
     if (part.deleted || !part.street) continue
     const id = streetIdIn(part)
     const { doors: folded } = foldDoors(
-      [...part.doors.values()].map(({ door }) => ({
-        ...door,
-        by: mine(door.by),
-      })),
+      [...part.doors.values()].map(({ door }) => {
+        const contactId =
+          door.outcome !== 'doNotCall'
+            ? space.local.contacts?.[door.id]
+            : undefined
+        return {
+          ...door,
+          by: mine(door.by),
+          ...(contactId !== undefined && { contactId }),
+        }
+      }),
       part.street.numbering !== 'none'
     )
     const doors = hidesDoors

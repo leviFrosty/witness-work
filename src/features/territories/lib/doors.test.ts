@@ -12,6 +12,7 @@ import {
   finishTerritory,
   sharesWithOthers,
   isOverdue,
+  linkDoorContact,
   logDoor,
   nextStreet,
   territoryWorkState,
@@ -376,6 +377,8 @@ describe('counts', () => {
     expect(doorCounts(worked)).toEqual({
       total: 4,
       notHome: 2,
+      tryLater: 0,
+      revisit: 2,
       spoke: 1,
       doNotCall: 1,
     })
@@ -734,5 +737,65 @@ describe('isOverdue', () => {
     expect(
       isOverdue({ checkedOutAt, finishedAt: 1 }, new Date(2027, 0, 1).getTime())
     ).toBe(false)
+  })
+})
+
+describe('tryLater, door renaming, and contact linking', () => {
+  it('counts tryLater alongside notHome in revisit totals', () => {
+    const counts = doorCounts([
+      { id: 'a', label: '2', outcome: 'notHome', at: 1, tries: 1 },
+      { id: 'b', label: '4', outcome: 'tryLater', at: 2, tries: 1 },
+      { id: 'c', label: '6', outcome: 'spoke', at: 3, tries: 1 },
+    ])
+    expect(counts).toEqual({
+      total: 3,
+      notHome: 1,
+      tryLater: 1,
+      revisit: 2,
+      spoke: 1,
+      doNotCall: 0,
+    })
+  })
+
+  it('renames a recorded door in place when replaceId is passed', () => {
+    const first = logDoor(street(), {
+      id: 'd1',
+      label: '103',
+      outcome: 'notHome',
+      at: 1,
+    })
+    const renamed = logDoor(first, {
+      id: 'd2',
+      label: '105',
+      outcome: 'spoke',
+      at: 2,
+      replaceId: 'd1',
+    })
+    expect(renamed.doors).toHaveLength(1)
+    expect(renamed.doors[0]).toMatchObject({
+      id: 'd1',
+      label: '105',
+      outcome: 'spoke',
+    })
+  })
+
+  it('links and preserves contactId on spoke doors and clears it on doNotCall', () => {
+    const spoke = logDoor(street(), {
+      id: 'd1',
+      label: '12',
+      outcome: 'spoke',
+      at: 1,
+      contactId: 'c1',
+    })
+    expect(spoke.doors[0]?.contactId).toBe('c1')
+    const relinked = linkDoorContact(spoke, 'd1', 'c2')
+    expect(relinked.doors[0]?.contactId).toBe('c2')
+    const blocked = logDoor(relinked, {
+      id: 'd2',
+      label: '12',
+      outcome: 'doNotCall',
+      at: 2,
+    })
+    expect(blocked.doors[0]?.contactId).toBeUndefined()
   })
 })

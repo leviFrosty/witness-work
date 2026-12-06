@@ -11,9 +11,9 @@ import { formatDate } from '@/lib/dates'
 import i18n from '@/lib/locales'
 import { countsAsAnotherTry } from '@/features/territories/lib/doors'
 import type { NoteFlags } from '@/features/territories/lib/noteReview'
+import DoorOutcomeBadge from '@/features/territories/components/DoorOutcomeBadge'
 import {
   DOOR_OUTCOMES,
-  OUTCOME_ICON,
   OUTCOME_LABEL,
   outcomeColor,
 } from '@/features/territories/lib/outcomes'
@@ -165,11 +165,7 @@ export default function DoorNoteEntryRow({
               backgroundColor: `${color}1F`,
             }}
           >
-            <LucideIcon
-              icon={OUTCOME_ICON[entry.outcome]}
-              size={16}
-              color={color}
-            />
+            <DoorOutcomeBadge outcome={entry.outcome} size={22} />
             <Text
               numberOfLines={1}
               style={{ fontFamily: theme.fonts.semiBold, color, flexShrink: 1 }}

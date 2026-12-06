@@ -40,6 +40,8 @@ export type TerritorySpaceLocal = {
   photo?: string
 
   next: Record<string, number>
+
+  contacts?: Record<string, string>
 }
 
 export type TerritorySpace = {

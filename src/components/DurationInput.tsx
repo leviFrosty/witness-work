@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Keyboard, View } from 'react-native'
+import { Keyboard, StyleSheet, View } from 'react-native'
 import {
   Minus as MinusIcon,
   Pencil as PencilIcon,
   Plus as PlusIcon,
 } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
+import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import PickerSheet from '@/components/ui/PickerSheet'
@@ -52,9 +53,18 @@ type Props = {
 
 const useControlColors = () => {
   const theme = useTheme()
-  return theme.colors.background === lightModeColors.background
-    ? { fill: 'rgba(118,118,128,0.16)', pillFill: 'rgba(118,118,128,0.08)' }
-    : { fill: 'rgba(118,118,128,0.32)', pillFill: 'rgba(118,118,128,0.16)' }
+  const isLight = theme.colors.background === lightModeColors.background
+  return isLight
+    ? {
+        stepFill: theme.colors.card,
+        stepDisabledFill: 'rgba(118,118,128,0.08)',
+        compactPillFill: 'rgba(118,118,128,0.08)',
+      }
+    : {
+        stepFill: theme.colors.card,
+        stepDisabledFill: 'rgba(255,255,255,0.07)',
+        compactPillFill: 'rgba(118,118,128,0.16)',
+      }
 }
 
 const Step = (props: {
@@ -64,7 +74,7 @@ const Step = (props: {
   onPress: () => void
 }) => {
   const theme = useTheme()
-  const { fill } = useControlColors()
+  const { stepFill, stepDisabledFill } = useControlColors()
   return (
     <Button
       noTransform
@@ -73,20 +83,20 @@ const Step = (props: {
       accessibilityLabel={props.label}
       accessibilityState={{ disabled: !!props.disabled }}
       style={{
-        opacity: props.disabled ? 0.45 : 1,
         width: 48,
         height: 48,
         borderRadius: 24,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: fill,
+        backgroundColor: props.disabled ? stepDisabledFill : stepFill,
       }}
     >
       <LucideIcon
         icon={props.icon}
         size={22}
         strokeWidth={2.25}
-        color={theme.colors.text}
+        color={props.disabled ? theme.colors.textAlt : theme.colors.text}
+        style={props.disabled ? { opacity: 0.7 } : undefined}
       />
     </Button>
   )
@@ -113,6 +123,7 @@ const DurationValue = (props: {
         fontFamily: theme.fonts.bold,
         color: props.minutes ? theme.colors.text : theme.colors.textAlt,
         fontVariant: ['tabular-nums'],
+        textAlign: 'center',
       }}
     >
       {parts.map((part, index) =>
@@ -145,7 +156,7 @@ const Presets = (props: {
   return (
     <View
       accessibilityRole='radiogroup'
-      style={{ flexDirection: 'row', gap: 6 }}
+      style={{ flexDirection: 'row', gap: 8 }}
     >
       {DURATION_PRESETS.map((preset) => {
         const active = preset === props.value
@@ -154,7 +165,8 @@ const Presets = (props: {
             key={preset}
             style={{
               flex: 1,
-              borderRadius: theme.numbers.borderRadiusMd,
+              borderRadius: 999,
+              borderCurve: 'continuous',
               backgroundColor: theme.colors.card,
             }}
           >
@@ -167,14 +179,15 @@ const Presets = (props: {
               testID={`${props.testID}-preset-${preset}`}
               style={{
                 height: MIN_TOUCH_TARGET,
-                borderRadius: theme.numbers.borderRadiusMd,
+                borderRadius: 999,
+                borderCurve: 'continuous',
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: active
                   ? theme.colors.accentTranslucent
                   : 'transparent',
-                borderWidth: active ? 1.5 : 1,
-                borderColor: active ? theme.colors.accent : theme.colors.border,
+                borderWidth: active ? 1.5 : 0,
+                borderColor: theme.colors.accent,
               }}
             >
               <Text
@@ -182,6 +195,7 @@ const Presets = (props: {
                   fontSize: theme.fontSize('md'),
                   color: theme.colors.text,
                   fontFamily: active ? theme.fonts.bold : theme.fonts.semiBold,
+                  fontVariant: ['tabular-nums'],
                 }}
               >
                 {format === 'decimal'
@@ -198,7 +212,7 @@ const Presets = (props: {
 
 const DurationInput = (props: Props) => {
   const theme = useTheme()
-  const { pillFill } = useControlColors()
+  const { compactPillFill } = useControlColors()
   const total = entryMinutes(props)
   const { formatted } = useFormattedMinutes(total)
   const format = usePreferences((s) => s.timeDisplayFormat)
@@ -232,7 +246,7 @@ const DurationInput = (props: Props) => {
 
   return (
     <View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Step
           icon={MinusIcon}
           label={i18n.t('timeForm_less', {
@@ -252,40 +266,47 @@ const DurationInput = (props: Props) => {
           style={{
             flex: 1,
             minHeight: large ? 76 : 64,
-            paddingHorizontal: 14,
-            borderRadius: theme.numbers.borderRadiusMd,
+            paddingHorizontal: 18,
+            borderRadius: large
+              ? inputLayout.sectionRadius
+              : theme.numbers.borderRadiusMd,
             borderCurve: 'continuous',
-            backgroundColor: pillFill,
+            backgroundColor: large ? theme.colors.card : compactPillFill,
 
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
 
-            borderWidth: props.invalid ? 1.5 : 1,
+            borderWidth: props.invalid
+              ? 1.5
+              : large
+                ? 0
+                : StyleSheet.hairlineWidth,
             borderColor: props.invalid
               ? theme.colors.error
               : theme.colors.border,
           }}
         >
-          {}
-          <View style={{ flexShrink: 1, marginHorizontal: large ? 28 : 24 }}>
+          <View style={{ flexShrink: 1, marginHorizontal: large ? 22 : 19 }}>
             <DurationValue minutes={total} size={props.size} />
             <View
+              pointerEvents='none'
               style={{
                 position: 'absolute',
                 start: '100%',
                 top: 0,
                 bottom: 0,
                 justifyContent: 'center',
-                paddingStart: 8,
-                paddingTop: large ? 10 : 8,
+                paddingStart: large ? 7 : 6,
+                paddingTop: large ? 14 : 8,
               }}
             >
               <LucideIcon
                 icon={PencilIcon}
-                size={large ? 20 : 16}
-                strokeWidth={2}
+                size={large ? 15 : 13}
+                strokeWidth={1.75}
                 color={theme.colors.textAlt}
+                style={{ opacity: 0.55 }}
               />
             </View>
           </View>

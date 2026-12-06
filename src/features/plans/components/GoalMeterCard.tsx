@@ -1,5 +1,6 @@
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import ContextMenu from '@/components/ui/ContextMenu'
+import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
@@ -9,11 +10,10 @@ import useAccessibilityTextSize from '@/hooks/useAccessibilityTextSize'
 import useScheduleStatusPresentation from '@/hooks/useScheduleStatusPresentation'
 import i18n from '@/lib/locales'
 import {
-  formatMinutesCompact,
   formatMinutesSpoken,
   useFormattedMinutes,
+  useFormattedMinutesConcise,
 } from '@/lib/minutes'
-import { formatPlainNumber } from '@/lib/numbers'
 import type { PeriodTense } from '@/lib/projectedTotalCopy'
 import type { ScheduleStatus } from '@/lib/scheduleStatus'
 import GoalSplitBar from '@/features/plans/components/GoalSplitBar'
@@ -24,6 +24,7 @@ type Props = {
   loggedMinutes: number
 
   plannedMinutes: number
+  remainingPlannedMinutes?: number
   tense: PeriodTense
 
   schedule: ScheduleStatus
@@ -37,6 +38,7 @@ export default function GoalMeterCard({
   goalMinutes,
   loggedMinutes,
   plannedMinutes,
+  remainingPlannedMinutes,
   tense,
   schedule,
   onPress,
@@ -48,9 +50,8 @@ export default function GoalMeterCard({
   const wrap = largeText ? 'wrap' : 'nowrap'
   const oneLine = largeText ? undefined : 1
   const hasGoal = goalMinutes > 0
-  const logged = useFormattedMinutes(loggedMinutes)
   const loggedLabel = i18n.t('scheduleCalendar.logged', {
-    value: logged.formatted,
+    value: useFormattedMinutesConcise(loggedMinutes),
   })
   const { color: paceColor, icon: paceIcon } =
     useScheduleStatusPresentation(schedule)
@@ -70,15 +71,15 @@ export default function GoalMeterCard({
           ? i18n.t('scheduleCalendar.onPlan')
           : undefined
 
-  const total =
-    formatMinutesCompact(tense === 'past' ? loggedMinutes : plannedMinutes) ||
-    formatPlainNumber(0)
+  const totalMinutes = tense === 'past' ? loggedMinutes : plannedMinutes
+  const total = useFormattedMinutesConcise(totalMinutes)
+  const formattedGoal = useFormattedMinutesConcise(goalMinutes)
   const amount = hasGoal
     ? i18n.t(
         tense === 'past'
           ? 'scheduleCalendar.ofGoalLogged'
           : 'scheduleCalendar.ofGoalPlanned',
-        { value: total, goal: formatMinutesCompact(goalMinutes) }
+        { value: total, goal: formattedGoal }
       )
     : i18n.t(
         tense === 'past'
@@ -87,9 +88,17 @@ export default function GoalMeterCard({
         { value: total }
       )
 
-  const spokenTotal = formatMinutesSpoken(
-    tense === 'past' ? loggedMinutes : plannedMinutes
-  )
+  const barPlannedMinutes =
+    tense === 'past'
+      ? 0
+      : (remainingPlannedMinutes ?? Math.max(0, plannedMinutes - loggedMinutes))
+  const isEmptyUpcoming =
+    tense !== 'past' &&
+    loggedMinutes === 0 &&
+    plannedMinutes === 0 &&
+    barPlannedMinutes === 0
+
+  const spokenTotal = formatMinutesSpoken(totalMinutes)
   const spokenAmount = hasGoal
     ? i18n.t(
         tense === 'past'
@@ -115,9 +124,11 @@ export default function GoalMeterCard({
   const accessibilityLabel = [
     title,
     spokenAmount,
-    i18n.t('scheduleCalendar.logged', {
-      value: formatMinutesSpoken(loggedMinutes),
-    }),
+    isEmptyUpcoming
+      ? i18n.t('scheduleCalendar.nothingPlannedYet')
+      : i18n.t('scheduleCalendar.logged', {
+          value: formatMinutesSpoken(loggedMinutes),
+        }),
     spokenPace,
   ]
     .filter(Boolean)
@@ -127,36 +138,52 @@ export default function GoalMeterCard({
     <View
       style={{
         gap: 8,
-        paddingHorizontal: inputLayout.horizontalPadding,
+        paddingHorizontal: 18,
         paddingVertical: 16,
         borderRadius: inputLayout.sectionRadius,
         borderCurve: 'continuous',
-        borderWidth: 1.5,
-        borderColor: theme.colors.accent,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.border,
         backgroundColor: theme.colors.card,
       }}
     >
       <View
         style={{
           flexDirection: 'row',
-          alignItems: 'baseline',
+          alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: wrap,
-          gap: 6,
+          gap: 8,
         }}
       >
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.75}
+        <View
           style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 3,
             flexShrink: 1,
-            fontFamily: theme.fonts.bold,
-            fontSize: theme.fontSize('md'),
           }}
         >
-          {title}
-        </Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            style={{
+              flexShrink: 1,
+              fontFamily: theme.fonts.bold,
+              fontSize: theme.fontSize('lg'),
+            }}
+          >
+            {title}
+          </Text>
+          {onPress && (
+            <LucideIcon
+              icon={ChevronForwardIcon}
+              size={14}
+              color={theme.colors.textAlt}
+            />
+          )}
+        </View>
         <View
           style={{
             flexDirection: 'row',
@@ -173,6 +200,7 @@ export default function GoalMeterCard({
               fontFamily: theme.fonts.semiBold,
               fontSize: theme.fontSize('sm'),
               color: theme.colors.textAlt,
+              fontVariant: ['tabular-nums'],
             }}
           >
             {amount}
@@ -182,7 +210,7 @@ export default function GoalMeterCard({
       <GoalSplitBar
         goalMinutes={goalMinutes}
         loggedMinutes={loggedMinutes}
-        plannedMinutes={tense === 'past' ? 0 : plannedMinutes - loggedMinutes}
+        plannedMinutes={barPlannedMinutes}
         height={6}
       />
       <View
@@ -191,52 +219,77 @@ export default function GoalMeterCard({
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: wrap,
+          minHeight: 16,
           gap: 10,
         }}
       >
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 5,
-            flexShrink: 1,
-          }}
-        >
-          <ScheduleSwatch />
+        {isEmptyUpcoming ? (
           <Text
             numberOfLines={oneLine}
             style={{
               flexShrink: 1,
               fontSize: theme.fontSize('xs'),
-              fontFamily: theme.fonts.semiBold,
-              color: theme.colors.text,
+              lineHeight: 16,
+              fontFamily: theme.fonts.medium,
+              color: theme.colors.textAlt,
             }}
           >
-            {loggedLabel}
+            {i18n.t('scheduleCalendar.nothingPlannedYet')}
           </Text>
-        </View>
-        {pace && (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 4,
-              flexShrink: 1,
-            }}
-          >
-            <LucideIcon icon={paceIcon} color={paceColor} size={13} />
-            <Text
-              numberOfLines={oneLine}
+        ) : (
+          <>
+            <View
               style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
                 flexShrink: 1,
-                fontSize: theme.fontSize('xs'),
-                fontFamily: theme.fonts.semiBold,
-                color: paceColor,
               }}
             >
-              {pace}
-            </Text>
-          </View>
+              <ScheduleSwatch />
+              <Text
+                numberOfLines={oneLine}
+                style={{
+                  flexShrink: 1,
+                  fontSize: theme.fontSize('xs'),
+                  lineHeight: 16,
+                  fontFamily: theme.fonts.semiBold,
+                  color:
+                    loggedMinutes > 0
+                      ? theme.colors.text
+                      : theme.colors.textAlt,
+                  fontVariant: ['tabular-nums'],
+                }}
+              >
+                {loggedLabel}
+              </Text>
+            </View>
+            {pace && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 4,
+                  flexShrink: 1,
+                }}
+              >
+                <LucideIcon icon={paceIcon} color={paceColor} size={13} />
+                <Text
+                  numberOfLines={oneLine}
+                  style={{
+                    flexShrink: 1,
+                    fontSize: theme.fontSize('xs'),
+                    lineHeight: 16,
+                    fontFamily: theme.fonts.semiBold,
+                    color: paceColor,
+                    fontVariant: ['tabular-nums'],
+                  }}
+                >
+                  {pace}
+                </Text>
+              </View>
+            )}
+          </>
         )}
       </View>
     </View>

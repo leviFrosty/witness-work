@@ -4,6 +4,7 @@ import type { HideBarsScrollProps } from '@/hooks/useHideBarsOnScroll'
 import moment from 'moment'
 import { type RefObject, useEffect } from 'react'
 import { type LayoutRectangle, View } from 'react-native'
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import Animated, {
   type AnimatedStyle,
   type SharedValue,
@@ -16,6 +17,7 @@ import useAccessibilityTextSize, {
 } from '@/hooks/useAccessibilityTextSize'
 import useLocalDay from '@/hooks/useLocalDay'
 import useStartOfWeek from '@/hooks/useStartOfWeek'
+import { tracking } from '@/lib/tracking'
 import type { CalendarMonth } from '@/lib/monthlyGoals'
 import {
   type ScheduleFocusStore,
@@ -155,9 +157,7 @@ export default function ScheduleMonthView({
             flexDirection: 'row',
             paddingHorizontal: MONTH_GRID_PADDING,
             paddingTop: 6,
-            paddingBottom: 4,
-            borderBottomWidth: 1,
-            borderBottomColor: theme.colors.border,
+            paddingBottom: 6,
           }}
         >
           {weekdayLabels.map((label, column) => (
@@ -174,6 +174,7 @@ export default function ScheduleMonthView({
                 fontFamily: theme.fonts.semiBold,
                 color: theme.colors.textAlt,
                 textTransform: 'uppercase',
+                letterSpacing: tracking(0.4),
               }}
             >
               {label}
@@ -223,7 +224,10 @@ export default function ScheduleMonthView({
                   onPress={() => onPressServiceYear(item.serviceYear)}
                 />
               ) : item.kind === 'month' ? (
-                <ScheduleMonthHeader row={item} />
+                <ScheduleMonthHeader
+                  row={item}
+                  focusedOrdinal={focusedOrdinal}
+                />
               ) : (
                 <ScheduleWeekRow
                   row={item}
@@ -246,6 +250,44 @@ export default function ScheduleMonthView({
               )
             }
           />
+          <View
+            pointerEvents='none'
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 48,
+            }}
+          >
+            <Svg width='100%' height='100%'>
+              <Defs>
+                <LinearGradient
+                  id='scheduleBottomFade'
+                  x1='0'
+                  y1='0'
+                  x2='0'
+                  y2='1'
+                >
+                  <Stop
+                    offset='0'
+                    stopColor={theme.colors.background}
+                    stopOpacity='0'
+                  />
+                  <Stop
+                    offset='1'
+                    stopColor={theme.colors.background}
+                    stopOpacity='0.92'
+                  />
+                </LinearGradient>
+              </Defs>
+              <Rect
+                width='100%'
+                height='100%'
+                fill='url(#scheduleBottomFade)'
+              />
+            </Svg>
+          </View>
         </View>
       </Animated.View>
     </View>

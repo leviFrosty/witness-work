@@ -28,6 +28,7 @@ import { _i18n } from '@/lib/locales'
 import {
   formatMinutes,
   formatMinutesCompact,
+  formatMinutesConcise,
   formatMinutesSpoken,
   formatSecondsSpoken,
 } from '@/lib/minutes'
@@ -224,6 +225,25 @@ describe('Duration Format (src/lib/minutes.ts)', () => {
         }),
         runs
       )
+    })
+  })
+
+  describe('formatMinutesConcise — card-level durations without redundant zeros', () => {
+    it.each<[number, 'decimal' | 'short', string]>([
+      [0, 'decimal', '0 Hrs'],
+      [0, 'short', '0 Hrs'],
+      [30, 'decimal', '0.5 Hrs'],
+      [30, 'short', '30 Mins'],
+      [60, 'decimal', '1 Hr'],
+      [60, 'short', '1 Hr'],
+      [90, 'decimal', '1.5 Hrs'],
+      [90, 'short', '1 Hr 30 Mins'],
+      [360, 'decimal', '6 Hrs'],
+      [360, 'short', '6 Hrs'],
+      [3000, 'decimal', '50 Hrs'],
+      [3000, 'short', '50 Hrs'],
+    ])('formats %d min (%s) as "%s"', (minutes, format, expected) => {
+      expect(formatMinutesConcise(minutes, format)).toBe(expected)
     })
   })
 

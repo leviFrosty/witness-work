@@ -1,6 +1,6 @@
 import { perf } from '@/lib/perf'
 import { memo } from 'react'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import Animated, {
   type SharedValue,
   useAnimatedReaction,
@@ -54,14 +54,27 @@ function ScheduleWeekRow({
   onPressDay,
 }: Props) {
   perf.count('render:ScheduleWeekRow')
+  const theme = useTheme()
   return (
     <View style={{ flexDirection: 'row', height: WEEK_ROW_HEIGHT }}>
+      {!row.firstOfMonth ? (
+        <View
+          pointerEvents='none'
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: StyleSheet.hairlineWidth,
+            backgroundColor: theme.colors.border,
+          }}
+        />
+      ) : null}
       {row.days.map((day, column) =>
         day ? (
           <DayCell
             key={column}
             model={models.get(day.key)!}
-            rule={!row.firstOfMonth}
             selected={day.key === selectedKey}
             today={today}
             marker={buddyMarkers[day.key]}
@@ -131,7 +144,6 @@ function FocusVeil({
 
 function DayCell({
   model,
-  rule,
   selected,
   today,
   marker,
@@ -139,7 +151,6 @@ function DayCell({
 }: {
   model: CalendarDayModel
 
-  rule: boolean
   selected: boolean
   today: string
   marker: BuddyDayMarker | undefined
@@ -177,19 +188,6 @@ function DayCell({
           }
         />
       </View>
-      {rule ? (
-        <View
-          pointerEvents='none'
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 1,
-            backgroundColor: theme.colors.border,
-          }}
-        />
-      ) : null}
     </View>
   )
 }

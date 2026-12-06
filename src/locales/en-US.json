@@ -2021,6 +2021,7 @@
     "ofGoal": "{{value}} / {{goal}}",
     "ofGoalPlanned": "{{value}} / {{goal}} planned",
     "ofGoalLogged": "{{value}} / {{goal}} logged",
+    "nothingPlannedYet": "Nothing planned yet",
     "previousServiceYear": "Previous service year",
     "nextServiceYear": "Next service year",
     "serviceYearHint": "Shows the whole service year",

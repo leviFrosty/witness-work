@@ -227,16 +227,6 @@ const HomeChecklist = () => {
     hideHomeSection('checklist')
   }
 
-  const viewed = useRef(false)
-  useEffect(() => {
-    if (!isFocused || homeChecklistDismissed || viewed.current) return
-    viewed.current = true
-    analytics.capture('onboarding_checklist_viewed', {
-      item_count: items.length,
-      all_done: allDone,
-    })
-  }, [isFocused, homeChecklistDismissed, allDone, items.length])
-
   const reportedDoneKey = useRef<string | null>(null)
   useEffect(() => {
     if (homeChecklistDismissed || homeChecklistAllDoneCelebrated) return

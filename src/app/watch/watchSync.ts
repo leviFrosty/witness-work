@@ -48,7 +48,7 @@ const PROGRESS_COMPLICATION_STYLES = {
 const UP_NEXT_COMPLICATION = 'WitnessWorkUpNext'
 
 const WEAR_TILE = 'WitnessWorkTile'
-const STATUS_CAPTURE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000
+const STATUS_CAPTURE_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000
 
 let installed = false
 let lastPushedContent: string | null = null

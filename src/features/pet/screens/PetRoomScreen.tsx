@@ -239,7 +239,6 @@ export default function PetRoomScreen({
         roomChoicePatch(room, part, option, unlocked),
         state.roomDefaults
       )
-    analytics.capture('pet_room_changed', { part, option, from: 'room' })
     if (itemReactions(`${part}:${option}`).length > 0)
       sceneRef.current?.hatPat()
   }
@@ -248,11 +247,6 @@ export default function PetRoomScreen({
     usePet
       .getState()
       .updateRoom(liveWindowPatch(live, window), state.roomDefaults)
-    analytics.capture('pet_room_changed', {
-      part: 'window',
-      option: live ? 'live' : 'fixed',
-      from: 'room',
-    })
   }
 
   const openShop = (from: 'room' | 'more', item?: string) =>
@@ -529,7 +523,6 @@ export default function PetRoomScreen({
                     itemName={roomOptionLabel(section.part, section.current)}
                     petName={scene.name}
                     scene={sceneRef}
-                    from='room'
                     palette={palette}
                   />
                 ) : undefined
@@ -550,7 +543,6 @@ export default function PetRoomScreen({
                     itemName={roomOptionLabel(section.part, section.current)}
                     petName={scene.name}
                     scene={sceneRef}
-                    from='room'
                     column={at % columns}
                     cardWidth={cardWidth}
                     cardGap={CARD_GAP}

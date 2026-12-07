@@ -26,8 +26,6 @@ export const analyticsEventNames = [
   'plan_details_action',
   'plans_copied_from_last_week',
   'unlock_opened_from_tray',
-  'unlock_toast_closed',
-  'unlock_toast_shown',
   'report_full_credit_changed',
   'role_period_set',
   'routine_day_logged',
@@ -57,7 +55,6 @@ export const analyticsEventNames = [
   'streaks_setting_changed',
   'time_entry_add_another',
   'time_entry_created',
-  'form_validation_failed',
   'time_entry_deleted',
   'time_entry_updated',
   'time_rollover_apply_requested',
@@ -233,17 +230,13 @@ export const analyticsEventNames = [
 
   'pet_adopted',
   'pet_appearance_changed',
-  'pet_details_opened',
   'pet_intro_closed',
   'pet_prompt_answered',
   'pet_item_bought',
-  'pet_item_preview_played',
-  'pet_room_changed',
   'pet_room_item_unlocked',
   'pet_unlock_reveal_closed',
   'pet_visitor_action',
   'pet_secret_found',
-  'pet_shop_opened',
   'pet_share_opened',
   'pet_shared',
   'pet_sharing_changed',
@@ -251,7 +244,6 @@ export const analyticsEventNames = [
 
   'reward_animations_changed',
   'reward_sounds_changed',
-  'reward_stack_skipped',
   'note_photo_added',
   'note_photo_failed',
   'photo_picker_limited_closed',
@@ -400,7 +392,6 @@ export const analyticsEventNames = [
   'onboarding_checklist_completed',
   'onboarding_checklist_dismissed',
   'onboarding_checklist_item_completed',
-  'onboarding_checklist_viewed',
   'onboarding_completed',
   'onboarding_import_options_viewed',
   'onboarding_import_skipped',
@@ -476,5 +467,6 @@ export function isRetainedAnalyticsEvent(
   if (event === '$feature_flag_called')
     return exposureReportedFlags.has(props.$feature_flag)
   if (event === 'timer_action_completed') return props.action === 'started'
+  if (event === 'buddies_push_registration') return props.outcome === 'failed'
   return true
 }

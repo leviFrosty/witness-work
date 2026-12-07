@@ -110,11 +110,6 @@ export default function PetShopScreen({ navigation, route }: Props) {
   const previewRef = useRef<PetSceneHandle>(null)
   const reduceMotion = useReducedMotion()
 
-  const from = route.params?.from ?? 'room'
-  useEffect(() => {
-    analytics.capture('pet_shop_opened', { from })
-  }, [from])
-
   const paperColor = cssColor(palette.paper)
   useEffect(() => {
     navigation.setOptions({ contentStyle: { backgroundColor: paperColor } })
@@ -226,11 +221,6 @@ export default function PetShopScreen({ navigation, route }: Props) {
           : { wallColors: { ...room.wallColors, [shownPattern]: color } }
     usePet.getState().updateRoom(patch, state.roomDefaults)
     noteRoomItemPicked(entry.item)
-    analytics.capture('pet_room_changed', {
-      part: entry.part,
-      option: entry.option,
-      from: 'shop',
-    })
   }
   const buy = (entry: ShopEntry) => {
     const price = entry.price
@@ -408,7 +398,6 @@ export default function PetShopScreen({ navigation, route }: Props) {
                 itemName={roomOptionLabel(reacting.part, reacting.option)}
                 petName={scene.name}
                 scene={previewRef}
-                from='shop'
                 palette={palette}
               />
             )
@@ -441,7 +430,6 @@ export default function PetShopScreen({ navigation, route }: Props) {
                     itemName={roomOptionLabel(reacting.part, reacting.option)}
                     petName={scene.name}
                     scene={previewRef}
-                    from='shop'
                     column={previewAt % columns}
                     cardWidth={cardWidth}
                     cardGap={CARD_GAP}

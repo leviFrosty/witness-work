@@ -7,7 +7,6 @@ import {
   releaseRewardSounds,
   semitones,
 } from '@/lib/audio'
-import { analytics } from '@/lib/analytics'
 import {
   afterConfetti,
   confettiRemainingMs,
@@ -326,13 +325,6 @@ export function afterReward(callback: () => void): () => void {
 
 export function skipReward() {
   const { run } = useRewardStack.getState()
-  if (run)
-    analytics.capture('reward_stack_skipped', {
-      slot: run.slot,
-      phase: run.phase,
-      lines: run.lines.length,
-      played: run.played,
-    })
   if (run?.slot === 'celebration') celebration?.leave()
   celebration = null
   endRun()

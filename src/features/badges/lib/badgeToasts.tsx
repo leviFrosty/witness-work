@@ -1,6 +1,5 @@
 import { AppState } from 'react-native'
 import BadgeMedallion from '@/components/badges/BadgeMedallion'
-import { analytics } from '@/lib/analytics'
 import { parseBadgeKey } from '@/lib/badges/catalog'
 import { badgeDescription, badgeTitle } from '@/lib/badges/display'
 import i18n from '@/lib/locales'
@@ -32,13 +31,8 @@ export function showBadgeUnlockToasts(
         <BadgeMedallion art={parsed.art} level={parsed.level} size={size - 8} />
       ),
       expiresAt,
-      onShow: () => analytics.capture('unlock_toast_shown', { kind: 'badge' }),
       onOpen: () => openBadgeMoment(key),
       onClose: (reason) => {
-        analytics.capture('unlock_toast_closed', {
-          kind: 'badge',
-          outcome: reason,
-        })
         if (toastSettlesUnlock(reason))
           usePreferences.getState().dismissBadgeCard([key])
       },

@@ -203,9 +203,10 @@ SCRIBE_MODEL = "openai/gpt-6-luna"
 SCRIBE_PROVIDERS = "azure"
 SCRIBE_REASONING_EFFORT = "medium"
 SCRIBE_MAX_OUTPUT_TOKENS = "4096"
-SCRIBE_FREE_MONTHLY = "150000"
-SCRIBE_SUPPORTER_SESSION = "540000"
-SCRIBE_SUPPORTER_WEEKLY = "1550000"
+SCRIBE_FREE_WEEKLY = "25000"
+SCRIBE_FREE_WELCOME = "150000"
+SCRIBE_SUPPORTER_SESSION = "200000"
+SCRIBE_SUPPORTER_WEEKLY = "500000"
 # The MapKit JS frame's origin that POST /maps/v1/mapkit-tokens names in its
 # tokens (witness-work ADR 0037 §8). Comma-separated; the first is the default.
 MAPKIT_JS_ORIGINS = "https://maps-beta.witnesswork.app"
@@ -580,9 +581,10 @@ SCRIBE_MODEL = "openai/gpt-6-luna"
 SCRIBE_PROVIDERS = "azure"
 SCRIBE_REASONING_EFFORT = "medium"
 SCRIBE_MAX_OUTPUT_TOKENS = "4096"
-SCRIBE_FREE_MONTHLY = "150000"
-SCRIBE_SUPPORTER_SESSION = "540000"
-SCRIBE_SUPPORTER_WEEKLY = "1550000"
+SCRIBE_FREE_WEEKLY = "25000"
+SCRIBE_FREE_WELCOME = "150000"
+SCRIBE_SUPPORTER_SESSION = "200000"
+SCRIBE_SUPPORTER_WEEKLY = "500000"
 # The MapKit JS frame's origin that POST /maps/v1/mapkit-tokens names in its
 # tokens (witness-work ADR 0037 §8). Comma-separated; the first is the default.
 # Development borrows Beta's frame. A local frame (http://localhost:<port>)
@@ -952,9 +954,10 @@ SCRIBE_MODEL = "openai/gpt-6-luna"
 SCRIBE_PROVIDERS = "azure"   # Western ZDR, priority order (ADR 0008)
 SCRIBE_REASONING_EFFORT = "medium"
 SCRIBE_MAX_OUTPUT_TOKENS = "4096"
-SCRIBE_FREE_MONTHLY = "150000"
-SCRIBE_SUPPORTER_SESSION = "540000"
-SCRIBE_SUPPORTER_WEEKLY = "1550000"
+SCRIBE_FREE_WEEKLY = "25000"
+SCRIBE_FREE_WELCOME = "150000"
+SCRIBE_SUPPORTER_SESSION = "200000"
+SCRIBE_SUPPORTER_WEEKLY = "500000"
 # Anonymous Notes Import usage events (src/analytics.ts, AGENTS.md). The
 # WitnessWork PostHog project's write-only ingestion token, the same one the
 # app ships, so not a secret. Remove to turn server analytics off.

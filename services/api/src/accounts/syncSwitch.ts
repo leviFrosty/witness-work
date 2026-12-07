@@ -1,4 +1,5 @@
 import type { Environment } from '../types'
+import { cachedKvGet } from '../kvCache'
 import type { SessionCapability } from './contracts'
 
 /**
@@ -39,14 +40,22 @@ export type SyncEntitlement = 'supporter' | 'everyone'
 export type SyncSwitchEnv = Pick<
   Environment,
   'SYNC_ENABLED' | 'SYNC_ENTITLEMENT' | 'SYNC_PHOTOS' | 'SYNC_CHANGES'
-> & { NOTES_KV: Pick<KVNamespace, 'get'> }
+> &
+  Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>> & {
+    NOTES_KV: Pick<KVNamespace, 'get'>
+  }
 
 const read = async (
-  env: SyncSwitchEnv,
+  env: Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>> & {
+    NOTES_KV: Pick<KVNamespace, 'get'>
+  },
   key: string
 ): Promise<string | null> => {
   try {
-    return await env.NOTES_KV.get(key, { cacheTtl: CACHE_TTL_SECONDS })
+    return await cachedKvGet(env.NOTES_KV, key, {
+      env,
+      ttlSeconds: CACHE_TTL_SECONDS,
+    })
   } catch {
     console.warn('sync: switch KV read failed; using the var', { key })
     return null

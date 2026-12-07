@@ -186,9 +186,9 @@ describe('windows', () => {
     ).toMatchObject({ ok: false, code: 'limit_reached' })
   })
 
-  it('usage() starts no window', () => {
+  it('usage() starts no window and creates no tables', () => {
     meter.usage(context())
-    expect(rows('SELECT * FROM usage_window')).toEqual([])
+    expect(meters.storage(ACCOUNT).tables()).toEqual([])
   })
 
   it('resets every window and the day’s pages', () => {
@@ -204,14 +204,14 @@ describe('windows', () => {
 })
 
 describe('retention', () => {
-  it('prunes charges after 31 days', () => {
+  it('tracks the latest charge timestamp without a growing charge table', () => {
     meter.charge({ ...context(), units: 100, kind: 'step' })
     meter.charge({ ...context({ now: NOW + DAY }), units: 100, kind: 'transcribe' })
     meter.charge({ ...context({ now: NOW + CHARGE_RETENTION_MS }), units: 100, kind: 'step' })
-    expect(rows('SELECT at, kind FROM charge ORDER BY at')).toEqual([
-      { at: NOW + DAY, kind: 'transcribe' },
-      { at: NOW + CHARGE_RETENTION_MS, kind: 'step' },
-    ])
+    expect(
+      rows("SELECT started_at FROM usage_window WHERE id = 'last_charge'")
+    ).toEqual([{ started_at: NOW + CHARGE_RETENTION_MS }])
+    expect(meters.storage(ACCOUNT).tables()).not.toContain('charge')
   })
 
   it('counts pages over a rolling day', () => {
@@ -237,17 +237,17 @@ describe('retention', () => {
   it('admits a one-shot call on the windows alone, without counting a page', () => {
     const tight = limits(freeOf(10))
     expect(meter.admitCall(context({ limits: tight }))).toMatchObject({ ok: true })
-    expect(rows('SELECT COUNT(*) AS n FROM page')).toEqual([{ n: 0 }])
+    expect(meters.storage(ACCOUNT).tables()).toEqual([])
     meter.charge({ ...context({ limits: tight }), units: 10, kind: 'territory_notes' })
     expect(meter.admitCall(context({ limits: tight }))).toMatchObject({
       ok: false,
       code: 'limit_reached',
       snapshot: { limited: true },
     })
-    expect(rows('SELECT kind FROM charge')).toEqual([{ kind: 'territory_notes' }])
+    expect(rows('SELECT COUNT(*) AS n FROM page')).toEqual([{ n: 0 }])
   })
 
-  it('deletes the object 31 days after its last activity', async () => {
+  it('deletes the object 31 days after its last activity and recreates tables on reuse', async () => {
     admit(0)
     settle(0, 100)
     expect(meters.storage(ACCOUNT).alarm()).toBe(NOW + CHARGE_RETENTION_MS)
@@ -255,9 +255,11 @@ describe('retention', () => {
     await meters.fireAlarm(ACCOUNT)
     // Not yet: rescheduled from the last charge.
     expect(meters.storage(ACCOUNT).alarm()).toBe(NOW + CHARGE_RETENTION_MS)
-    expect(rows('SELECT COUNT(*) AS n FROM charge')).toEqual([{ n: 1 }])
     vi.setSystemTime(NOW + CHARGE_RETENTION_MS)
     await meters.fireAlarm(ACCOUNT)
     expect(meters.storage(ACCOUNT).tables()).toEqual([])
+    // Reusing the same live DO instance after deleteAll recreates tables cleanly.
+    const next = admit(0, { turnId: 'T-after-evict', now: NOW + CHARGE_RETENTION_MS + MINUTE })
+    expect(next.ok).toBe(true)
   })
 })

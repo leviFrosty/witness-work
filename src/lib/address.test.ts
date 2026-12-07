@@ -4,6 +4,9 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   capture: vi.fn(),
   openURL: vi.fn(),
+  geocodeAsync: vi.fn(
+    async () => [] as { latitude: number; longitude: number }[]
+  ),
   offline: false,
   os: 'ios',
 }))
@@ -15,7 +18,10 @@ vi.mock('react-native', () => ({
     },
   },
 }))
-vi.mock('expo-location', () => ({}))
+vi.mock('expo-location', () => ({
+  geocodeAsync: (...args: unknown[]) =>
+    (mocks.geocodeAsync as (...a: unknown[]) => Promise<unknown[]>)(...args),
+}))
 vi.mock('@/stores/preferences', () => ({}))
 vi.mock('@/lib/links', () => ({ openURL: mocks.openURL }))
 vi.mock('@/lib/locales', () => ({ default: { t: (key: string) => key } }))
@@ -30,7 +36,11 @@ vi.mock('@/constants/apis', () => ({
 vi.stubGlobal('fetch', mocks.fetch)
 
 import links from '@/constants/links'
-import { fetchCoordinateFromAddress, navigateTo } from '@/lib/address'
+import {
+  clearGeocodeCache,
+  fetchCoordinateFromAddress,
+  navigateTo,
+} from '@/lib/address'
 import { isRetryableGeocodeFailure } from '@/lib/geocodeRetry'
 import { classifyNetworkError } from '@/lib/http/networkError'
 import type { Contact } from '@/types/contact'
@@ -43,6 +53,8 @@ const respond = (status: number, body: unknown) =>
 
 beforeEach(() => {
   vi.clearAllMocks()
+  clearGeocodeCache()
+  mocks.geocodeAsync.mockResolvedValue([])
   mocks.offline = false
   mocks.os = 'ios'
 })
@@ -207,5 +219,23 @@ describe('fetchCoordinateFromAddress', () => {
       }
     )
     expect(mocks.capture).not.toHaveBeenCalled()
+  })
+
+  it('uses native on-device geocoding before HERE on iOS/Android and caches repeat lookups', async () => {
+    mocks.geocodeAsync.mockResolvedValueOnce([{ latitude: 10, longitude: 20 }])
+    const count = vi.fn()
+    await expect(fetchCoordinateFromAddress(count, address)).resolves.toEqual({
+      latitude: 10,
+      longitude: 20,
+    })
+    expect(mocks.fetch).not.toHaveBeenCalled()
+    expect(count).not.toHaveBeenCalled()
+
+    await expect(fetchCoordinateFromAddress(count, address)).resolves.toEqual({
+      latitude: 10,
+      longitude: 20,
+    })
+    expect(mocks.geocodeAsync).toHaveBeenCalledTimes(1)
+    expect(mocks.fetch).not.toHaveBeenCalled()
   })
 })

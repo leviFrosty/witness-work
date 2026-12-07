@@ -106,11 +106,20 @@ export function securityHeaders(profile: WebProfile): Record<string, string> {
 }
 
 export function headersFile(profile: WebProfile): string {
-  const lines = Object.entries({
+  const base = Object.entries({
     ...securityHeaders(profile),
     'Cache-Control': HTML_CACHE,
   }).map(([name, value]) => `  ${name}: ${value}`)
-  return `/*\n${lines.join('\n')}\n`
+  return (
+    [
+      `/*\n${base.join('\n')}`,
+      `/_expo/static/*\n  Cache-Control: ${IMMUTABLE}`,
+      `/assets/*\n  Cache-Control: ${IMMUTABLE}`,
+      `/sw.js\n  Cache-Control: no-cache`,
+      `/manifest.webmanifest\n  Content-Type: application/manifest+json\n  Cache-Control: ${REVALIDATE}`,
+      `/canvaskit.wasm\n  Cache-Control: ${REVALIDATE}`,
+    ].join('\n\n') + '\n'
+  )
 }
 
 export const HOLDING_CSP =

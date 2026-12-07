@@ -4,8 +4,20 @@ const mocks = vi.hoisted(() => ({
   platform: { OS: 'ios' as 'ios' | 'android' | 'web' },
   directions: vi.fn(),
   fetchRouteDirections: vi.fn(),
+  kv: new Map<string, string>(),
 }))
 vi.mock('react-native', () => ({ Platform: mocks.platform }))
+vi.mock('@/stores/mmkv', () => ({
+  mmkvStorage: {
+    getString: (key: string) => mocks.kv.get(key),
+    set: (key: string, value: string) => {
+      mocks.kv.set(key, value)
+    },
+    delete: (key: string) => {
+      mocks.kv.delete(key)
+    },
+  },
+}))
 vi.mock('../../../../modules/route-directions', () => ({
   isAvailable: true,
   directions: mocks.directions,

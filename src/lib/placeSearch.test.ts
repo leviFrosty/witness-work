@@ -43,6 +43,7 @@ vi.mock('@/constants/apis', () => ({
 
 import {
   appleMapsUrl,
+  clearPlaceSearchCache,
   formatPlanLocation,
   isUnexpectedPlaceSearchError,
   placeSearchFailure,
@@ -54,6 +55,7 @@ import {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.useRealTimers()
+  clearPlaceSearchCache()
   native.version = 0
   native.offline = false
   native.platform.OS = 'ios'
@@ -286,8 +288,27 @@ describe('searchPlaces', () => {
     const results = await searchPlaces('Oak', undefined, 'address')
     expect(results.map((r) => r.id)).toEqual(['here:2'])
 
+    clearPlaceSearchCache()
     respond(200, { error: 'nope' })
     await expect(searchPlaces('Oak', undefined, 'address')).rejects.toThrow()
+  })
+
+  it('caches repeat paid HERE searches for the same query and area', async () => {
+    respond(200, {
+      items: [{ id: 'here:9', address: { label: 'Cedar Ave' } }],
+    })
+    const first = await searchPlaces(
+      'Cedar',
+      { latitude: 40.712, longitude: -74.006 },
+      'address'
+    )
+    const second = await searchPlaces(
+      'cedar ',
+      { latitude: 40.714, longitude: -74.007 },
+      'address'
+    )
+    expect(first).toEqual(second)
+    expect(native.fetch).toHaveBeenCalledTimes(1)
   })
 
   it('passes the caller signal to HERE and reports a cancel', async () => {

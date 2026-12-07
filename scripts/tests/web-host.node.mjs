@@ -178,17 +178,23 @@ test('each environment deploys its own Worker to its own host', () => {
     assert.equal(config.workers_dev, false)
     assert.equal(config.preview_urls, false)
     assert.equal(config.vars.WW_WEB_PROFILE, target)
-    assert.equal(config.assets.not_found_handling, 'single-page-application')
+    assert.equal(config.assets.not_found_handling, 'none')
     assert.equal(config.observability?.logs?.invocation_logs, false)
 
     for (const pattern of [
-      '/_expo/*',
-      '/assets/*',
-      '/*.wasm',
-      '/.well-known/*',
       '/_csp-report',
+      '/.well-known/*',
+      '/assets/node_modules/@*',
+      '/*.mp3',
+      '/*.wav',
     ])
       assert.ok(config.assets.run_worker_first.includes(pattern), pattern)
+    for (const bypassed of ['/_expo/*', '/assets/*', '/*.js', '/*.wasm'])
+      assert.equal(
+        config.assets.run_worker_first.includes(bypassed),
+        false,
+        bypassed
+      )
   }
   assert.equal(workers.size, 2)
   const local = unstable_readConfig({
@@ -209,7 +215,7 @@ test('every environment serves the app on the link routes "Continue on the web" 
       config: path.join(root, WRANGLER_CONFIG),
       env: target,
     })
-    assert.equal(config.assets.not_found_handling, 'single-page-application')
+    assert.equal(config.assets.not_found_handling, 'none')
     for (const route of ['/contacts', '/c', '/buddies/invite', '/b'])
       for (const pattern of config.assets.run_worker_first)
         assert.equal(glob(pattern).test(route), false, `${pattern} ${route}`)

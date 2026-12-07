@@ -1,4 +1,5 @@
 import { perf } from '@/lib/perf'
+import { mmkvStorage } from '@/stores/mmkv'
 import { lastForegroundAt } from '@/lib/appLifecycle'
 import { onPullToRefresh } from '@/lib/pullToRefresh'
 import { foldRemotePayloads } from '@/app/sync/foldRemotePayloads'
@@ -2730,8 +2731,21 @@ async function catchUp(reason: string): Promise<void> {
 
     deletePendingPhotos()
 
-    if (scanned && lastPullComplete) void gcImagesIfEnabled()
-    else logger.log(`${tag()} image gc skipped`, { reason, scanned })
+    if (scanned && lastPullComplete) {
+      const IMAGE_GC_INTERVAL_MS = 12 * 60 * 60_000
+      const IMAGE_GC_KEY = 'ww:last-image-gc-at'
+      const now = Date.now()
+      let lastGc = 0
+      try {
+        lastGc = mmkvStorage.getNumber(IMAGE_GC_KEY) ?? 0
+      } catch {}
+      if (now - lastGc >= IMAGE_GC_INTERVAL_MS) {
+        try {
+          mmkvStorage.set(IMAGE_GC_KEY, now)
+        } catch {}
+        void gcImagesIfEnabled()
+      }
+    } else logger.log(`${tag()} image gc skipped`, { reason, scanned })
   } finally {
     pass.finishedAt = Date.now()
     catchUpInFlight = false

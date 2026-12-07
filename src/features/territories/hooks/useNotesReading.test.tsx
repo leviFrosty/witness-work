@@ -57,6 +57,19 @@ describe('useNotesReading', () => {
     })
   })
 
+  it('reads clean structured notes on the device without calling Scribe AI', async () => {
+    const { ai, read } = scribe({
+      status: 'read',
+      answer: { doors: [], ranges: [], unread: [] },
+    })
+    const result = await run(ai, '12 NH')
+    expect(read).not.toHaveBeenCalled()
+    expect(result?.reader).toEqual({ kind: 'device', reason: 'notOffered' })
+    expect(result?.parsed.entries).toMatchObject([
+      { label: '12', outcome: 'notHome' },
+    ])
+  })
+
   it.each([
     ['off', 'scribeOff'],
     ['notOffered', 'notOffered'],
@@ -67,7 +80,7 @@ describe('useNotesReading', () => {
     'reads on the device without asking Scribe AI when it is %s',
     async (mode, reason) => {
       const read = vi.fn()
-      const result = await run({ mode, read }, '12 NH')
+      const result = await run({ mode, read }, '12 NH\nmaybe later')
       expect(read).not.toHaveBeenCalled()
       expect(result?.reader).toEqual({ kind: 'device', reason })
       expect(result?.parsed.entries).toMatchObject([{ label: '12' }])
@@ -76,7 +89,7 @@ describe('useNotesReading', () => {
 
   it('falls back to the device when Scribe AI fails', async () => {
     const { ai } = scribe({ status: 'failed', reason: 'failed' })
-    expect((await run(ai, '12 NH'))?.reader).toEqual({
+    expect((await run(ai, '12 NH\nmaybe later'))?.reader).toEqual({
       kind: 'device',
       reason: 'failed',
     })
@@ -87,7 +100,7 @@ describe('useNotesReading', () => {
       status: 'read',
       answer: { doors: [], ranges: [], unread: [] },
     })
-    const result = await run(ai, '12 NH')
+    const result = await run(ai, '12 NH\nmaybe later')
     expect(result?.reader).toEqual({ kind: 'device', reason: 'failed' })
     expect(result?.parsed.entries).toHaveLength(1)
   })
@@ -100,7 +113,11 @@ describe('useNotesReading', () => {
   })
 
   it('does nothing while consent is asked for or after a cancel', async () => {
-    expect(await run(scribe({ status: 'consent' }).ai, '12 NH')).toBeNull()
-    expect(await run(scribe({ status: 'cancelled' }).ai, '12 NH')).toBeNull()
+    expect(
+      await run(scribe({ status: 'consent' }).ai, '12 NH\nmaybe later')
+    ).toBeNull()
+    expect(
+      await run(scribe({ status: 'cancelled' }).ai, '12 NH\nmaybe later')
+    ).toBeNull()
   })
 })

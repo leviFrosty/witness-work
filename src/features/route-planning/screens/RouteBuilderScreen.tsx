@@ -69,11 +69,13 @@ export default function RouteBuilderScreen({
   const [day, setDay] = useState(() =>
     params?.date ? moment(params.date, 'YYYY-MM-DD').toDate() : new Date()
   )
-  const builder = useRouteBuilder(day)
   const { hasAccess } = useFeatureAccess('routePlanning')
+  const [dragging, setDragging] = useState(false)
+  const builder = useRouteBuilder(day, {
+    roadLegsEnabled: !dragging,
+  })
   const scrollRef = useAnimatedRef<Animated.ScrollView>()
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  const [dragging, setDragging] = useState(false)
   const [sheet, setSheet] = useState<{
     mode: AddRouteStopMode
     saving?: SavedPlaceKind

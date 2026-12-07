@@ -392,7 +392,7 @@ describe('keeping flags loaded', () => {
     await act(async () => setAppState('active'))
 
     vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(Date.now() + 11 * 60_000)
+    vi.setSystemTime(Date.now() + 6 * 60 * 60_000 + 60_000)
     mocks.failure = 'request'
     mocks.reload.mockImplementation(async () => {
       publish({})
@@ -404,7 +404,7 @@ describe('keeping flags loaded', () => {
     expect(shownValue()).toBe(true)
   })
 
-  it('reloads on returning to the app at most every 10 minutes', async () => {
+  it('reloads on returning to the app at most every 6 hours', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     await mountReader()
     expect(mocks.reload).toHaveBeenCalledOnce()
@@ -415,7 +415,7 @@ describe('keeping flags loaded', () => {
     })
     await comeBack()
     expect(mocks.reload).toHaveBeenCalledOnce()
-    vi.setSystemTime(Date.now() + 10 * 60_000)
+    vi.setSystemTime(Date.now() + 6 * 60 * 60_000)
     await comeBack()
     vi.useRealTimers()
     expect(mocks.reload).toHaveBeenCalledTimes(2)

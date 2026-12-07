@@ -212,7 +212,7 @@ if (Platform.OS === 'ios' && !TaskManager.isTaskDefined(WIDGET_REFRESH_TASK)) {
 
     try {
       await iCloudSync.pullAndMerge('background-fetch')
-      await iCloudSync.push('background-fetch')
+      await iCloudSync.push('background-fetch', { ifChanged: true })
     } catch (e) {
       logger.error('[widgetSync] iCloud sync in background task failed', e)
     } finally {

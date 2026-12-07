@@ -32,12 +32,15 @@ import {
   type PlaceSuggestion,
   type ResolvedPlace,
   placeSearchFailure,
+  placeSearchProvider,
   resolvePlace,
   searchPlaces,
 } from '@/lib/placeSearch'
 
 const DEBOUNCE_MS = 250
+const PAID_DEBOUNCE_MS = 450
 const MIN_QUERY_LENGTH = 2
+const PAID_MIN_QUERY_LENGTH = 3
 const MAX_SUGGESTIONS = 5
 const SUGGESTION_ROW_MIN_HEIGHT = 44
 
@@ -216,8 +219,15 @@ export default function PlaceSearchInput({
   const pickRun = useRef(0)
 
   const trimmed = query.trim()
-  const latitude = location?.coords.latitude
-  const longitude = location?.coords.longitude
+  const rawLat = location?.coords.latitude
+  const rawLng = location?.coords.longitude
+  const latitude =
+    rawLat !== undefined ? Math.round(rawLat * 100) / 100 : undefined
+  const longitude =
+    rawLng !== undefined ? Math.round(rawLng * 100) / 100 : undefined
+  const paidProvider = placeSearchProvider(scope) !== 'mapkit'
+  const minQueryLength = paidProvider ? PAID_MIN_QUERY_LENGTH : MIN_QUERY_LENGTH
+  const debounceMs = paidProvider ? PAID_DEBOUNCE_MS : DEBOUNCE_MS
 
   useEffect(() => {
     const subscription = addForegroundListener(refreshStatus)
@@ -228,7 +238,7 @@ export default function PlaceSearchInput({
     setError(undefined)
     setResolveError(undefined)
     setSearching(false)
-    if (!searchEnabled || trimmed.length < MIN_QUERY_LENGTH) {
+    if (!searchEnabled || trimmed.length < minQueryLength) {
       setSuggestions([])
       setSearchedQuery(undefined)
       return
@@ -264,13 +274,21 @@ export default function PlaceSearchInput({
           setSearchedQuery(trimmed)
         }
       }
-    }, DEBOUNCE_MS)
+    }, debounceMs)
 
     return () => {
       clearTimeout(timeout)
       controller.abort()
     }
-  }, [trimmed, latitude, longitude, scope, searchEnabled])
+  }, [
+    trimmed,
+    latitude,
+    longitude,
+    scope,
+    searchEnabled,
+    minQueryLength,
+    debounceMs,
+  ])
 
   const select = async (suggestion: PlaceSuggestion) => {
     const run = ++pickRun.current

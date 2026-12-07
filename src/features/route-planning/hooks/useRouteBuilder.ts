@@ -70,7 +70,10 @@ const finishKey = (finish: RouteFinish) =>
           ? 'kingdom_hall'
           : 'place'
 
-export default function useRouteBuilder(day: Date) {
+export default function useRouteBuilder(
+  day: Date,
+  options: { roadLegsEnabled?: boolean } = {}
+) {
   const dayKey = moment(day).format('YYYY-MM-DD')
   const isToday = moment(day).isSame(moment(), 'day')
   const provider = usePreferences((s) => s.defaultNavigationMapProvider)
@@ -137,11 +140,14 @@ export default function useRouteBuilder(day: Date) {
         : null
   const keepSetTimes = route.keepSetTimes ?? true
 
-  const roads = useRoadLegs([
-    ...(originCoordinate ? [originCoordinate] : []),
-    ...stops.map((stop) => stop.coordinate),
-    ...(finishCoordinate && stops.length > 0 ? [finishCoordinate] : []),
-  ])
+  const roads = useRoadLegs(
+    [
+      ...(originCoordinate ? [originCoordinate] : []),
+      ...stops.map((stop) => stop.coordinate),
+      ...(finishCoordinate && stops.length > 0 ? [finishCoordinate] : []),
+    ],
+    { enabled: options.roadLegsEnabled ?? true }
+  )
   const roadLeg = (from: Coordinate, to: Coordinate) =>
     roads.get(legKey(from, to))
   const firstLeg =

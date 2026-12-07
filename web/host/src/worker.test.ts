@@ -140,6 +140,15 @@ describe('files the app loads by URL', () => {
     }
   })
 
+  it('serves index.html for SPA app routes when present', async () => {
+    const response = await call('/contacts')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toMatch(/text\/html/)
+    expect(response.headers.get('Cache-Control')).toBe(HTML_CACHE)
+    expect(await response.text()).toBe('<!doctype html>')
+    expectSecurityHeaders(response)
+  })
+
   it('fails closed when the Worker has no known profile', async () => {
     const response = await call(CHUNK, undefined, 'staging')
     expect(response.status).toBe(500)
@@ -381,13 +390,23 @@ describe('headers', () => {
     expect(headers).not.toHaveProperty('Cross-Origin-Embedder-Policy')
   })
 
-  it('writes the same set into _headers for every asset path', () => {
-    const file = headersFile(beta).split('\n')
-    expect(file[0]).toBe('/*')
-    expect(file.slice(1).filter(Boolean)).toEqual([
+  it('writes the security headers and static cache rules into _headers', () => {
+    const sections = headersFile(beta).trim().split('\n\n')
+    const base = sections[0].split('\n')
+    expect(base[0]).toBe('/*')
+    expect(base.slice(1).filter(Boolean)).toEqual([
       ...Object.entries(securityHeaders(beta)).map(([n, v]) => `  ${n}: ${v}`),
       `  Cache-Control: ${HTML_CACHE}`,
     ])
+    expect(sections).toContain(`/_expo/static/*\n  Cache-Control: ${IMMUTABLE}`)
+    expect(sections).toContain(`/assets/*\n  Cache-Control: ${IMMUTABLE}`)
+    expect(sections).toContain(`/sw.js\n  Cache-Control: no-cache`)
+    expect(sections).toContain(
+      `/manifest.webmanifest\n  Content-Type: application/manifest+json\n  Cache-Control: ${REVALIDATE}`
+    )
+    expect(sections).toContain(
+      `/canvaskit.wasm\n  Cache-Control: ${REVALIDATE}`
+    )
   })
 
   it('keeps Cloudflare from rewriting the HTML, which it otherwise revalidates as before', () => {

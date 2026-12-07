@@ -198,20 +198,28 @@ const handlePut = guarded("backup/put", async (c) => {
       if (ifMatch === undefined) return buddiesErrorResponse("bad_request");
 
       const now = Date.now();
-      const slots = await listSlots(bucket, accountId);
-      const existing = slots.find((slot) => slot.slotId === slotId);
-      if (existing) {
-        const wait = existing.uploadedAt + backupPutIntervalMs - now;
+      // Prefer Class B `head()` (12.5× cheaper than Class A `list()`) for updates
+      // to an existing slot; list only when creating a brand-new slot to check the cap.
+      const head = await bucket.head(backupObjectKey(accountId, slotId));
+      if (head) {
+        const stamped = Number(head.customMetadata?.uploadedAt);
+        const uploadedAt = Number.isSafeInteger(stamped)
+          ? stamped
+          : head.uploaded.getTime();
+        const wait = uploadedAt + backupPutIntervalMs - now;
         if (wait > 0)
           return buddiesErrorResponse("rate_limited", {
             retryAfterSeconds: Math.max(1, Math.ceil(wait / 1_000)),
           });
-        if (ifMatch != null && existing.etag !== ifMatch)
+        if (ifMatch != null && head.etag !== ifMatch)
           return buddiesErrorResponse("precondition_failed");
       } else if (ifMatch != null) {
         return buddiesErrorResponse("precondition_failed");
-      } else if (slots.length >= backupSlots) {
-        return buddiesErrorResponse("limit");
+      } else {
+        const slots = await listSlots(bucket, accountId);
+        if (slots.length >= backupSlots) {
+          return buddiesErrorResponse("limit");
+        }
       }
 
       const body = await readBlobBody(c.req.raw, size, backupBytes);

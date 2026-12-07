@@ -1,4 +1,5 @@
 import type { Environment } from '../types'
+import { cachedKvGet } from '../kvCache'
 import { timingSafeEqual } from '../crypto'
 
 export const ROUTE_PLANNING_LIMITS = {
@@ -38,12 +39,15 @@ const CACHE_TTL_SECONDS = 60
  * is edge-cached for 60 seconds. A failed read leaves it on: the per-account
  * limits still bound spend.
  */
-export const isRoutePlanningEnabled = async (env: {
-  NOTES_KV: Pick<KVNamespace, 'get'>
-}): Promise<boolean> => {
+export const isRoutePlanningEnabled = async (
+  env: Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>> & {
+    NOTES_KV: Pick<KVNamespace, 'get'>
+  }
+): Promise<boolean> => {
   try {
-    const value = await env.NOTES_KV.get(ROUTE_PLANNING_ENABLED_KEY, {
-      cacheTtl: CACHE_TTL_SECONDS,
+    const value = await cachedKvGet(env.NOTES_KV, ROUTE_PLANNING_ENABLED_KEY, {
+      env,
+      ttlSeconds: CACHE_TTL_SECONDS,
     })
     return value?.trim() !== 'false'
   } catch {

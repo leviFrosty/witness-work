@@ -107,12 +107,16 @@ export const WEB_LIMITS = {
 
 /** Whether web sign-up is on: KV, then the var, then on; a failed read counts as on. */
 export const isWebSignupOn = (
-  env: Pick<Environment, 'WEB_SIGNUP'> & { NOTES_KV: Pick<KVNamespace, 'get'> }
+  env: Pick<Environment, 'WEB_SIGNUP'> &
+    Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>> & {
+      NOTES_KV: Pick<KVNamespace, 'get'>
+    }
 ): Promise<boolean> =>
   readKvSwitch(env.NOTES_KV, WEB_SIGNUP_KEY, env.WEB_SIGNUP, {
     // Turnstile and the caps still apply.
     onReadFailure: true,
     name: 'web sign-up switch',
+    env,
   })
 
 const positiveInt = (value: string | undefined, fallback: number): number => {

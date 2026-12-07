@@ -66,7 +66,7 @@ export function setDevFlagPayloadOverride(
   }))
 }
 
-export const FLAG_RELOAD_INTERVAL_MS = 10 * 60_000
+export const FLAG_RELOAD_INTERVAL_MS = 6 * 60 * 60_000
 
 const clearFlags = (status: FeatureFlagsStatus) =>
   useFlags.setState({

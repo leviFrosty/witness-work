@@ -41,6 +41,39 @@ const HERE_MAX_SUGGESTIONS = 5
 
 const SEARCH_TIMEOUT_MS = 8_000
 const RESOLVE_TIMEOUT_MS = 10_000
+const PAID_CACHE_MAX = 100
+const PAID_CACHE_TTL_MS = 10 * 60_000
+
+const paidSearchCache = new Map<
+  string,
+  { expiresAt: number; results: PlaceSuggestion[] }
+>()
+
+const paidCacheKey = (
+  provider: 'here' | 'places',
+  query: string,
+  near: Coordinate | undefined
+) => {
+  const area = near
+    ? `${near.latitude.toFixed(2)},${near.longitude.toFixed(2)}`
+    : ''
+  return `${provider}|${query.trim().toLowerCase()}|${area}`
+}
+
+const rememberPaidSearch = (key: string, results: PlaceSuggestion[]) => {
+  paidSearchCache.delete(key)
+  paidSearchCache.set(key, {
+    expiresAt: Date.now() + PAID_CACHE_TTL_MS,
+    results,
+  })
+  while (paidSearchCache.size > PAID_CACHE_MAX) {
+    paidSearchCache.delete(paidSearchCache.keys().next().value!)
+  }
+}
+
+export const clearPlaceSearchCache = () => {
+  paidSearchCache.clear()
+}
 
 type HereAutocompleteItem = {
   id: string
@@ -229,7 +262,8 @@ export async function searchPlaces(
   signal?: AbortSignal
 ): Promise<PlaceSuggestion[]> {
   if (!query.trim()) return []
-  switch (placeSearchProvider(scope)) {
+  const provider = placeSearchProvider(scope)
+  switch (provider) {
     case 'mapkit':
       if (isKnownOffline()) throw new HttpError('offline')
       return bounded(
@@ -238,9 +272,20 @@ export async function searchPlaces(
         signal
       )
     case 'here':
-      return searchHere(query, near, signal)
-    case 'places':
-      return searchPlacesApi(query, near, signal)
+    case 'places': {
+      const key = paidCacheKey(provider, query, near)
+      const hit = paidSearchCache.get(key)
+      if (hit && hit.expiresAt > Date.now()) {
+        rememberPaidSearch(key, hit.results)
+        return hit.results
+      }
+      const results =
+        provider === 'here'
+          ? await searchHere(query, near, signal)
+          : await searchPlacesApi(query, near, signal)
+      rememberPaidSearch(key, results)
+      return results
+    }
     default:
       return []
   }

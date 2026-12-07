@@ -26,7 +26,8 @@ type UpdateCheckOutcome =
   | 'busy'
 const LAUNCH_READ_TIMEOUT_MS = 10_000
 const STARTUP_DELAY_MS = 3_000
-const CHECK_INTERVAL_MS = 4 * 60_000
+const CHECK_INTERVAL_MS = 6 * 60 * 60_000
+const PULL_REFRESH_COOLDOWN_MS = 5 * 60_000
 
 let checking = false
 let downloadingSelected = false
@@ -68,19 +69,18 @@ export function checkForUpdateInBackground(): Promise<void> {
 export function startUpdateChecks() {
   if (!otaEnabled || checksStarted) return
   checksStarted = true
-  onPullToRefresh(() => void checkForUpdateInBackground())
+  onPullToRefresh(() => {
+    if (Date.now() - lastBackgroundCheckAt >= PULL_REFRESH_COOLDOWN_MS)
+      void checkForUpdateInBackground()
+  })
 
   const checkIfDue = () => {
     if (Date.now() - lastBackgroundCheckAt >= CHECK_INTERVAL_MS)
       void checkForUpdateInBackground()
   }
-  let interval: ReturnType<typeof setInterval> | undefined
   const followAppState = (state: AppStateStatus) => {
-    clearInterval(interval)
-    interval = undefined
     if (state !== 'active') return
     checkIfDue()
-    interval = setInterval(checkIfDue, CHECK_INTERVAL_MS)
   }
 
   void Promise.race([launchRead, wait(LAUNCH_READ_TIMEOUT_MS)])

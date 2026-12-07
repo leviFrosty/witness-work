@@ -486,19 +486,30 @@ describe('trace sampling', () => {
     createSentryConfig({ APP_ATTEST_ENVIRONMENT: development ? 'development' : 'production' } as Environment)
       .tracesSampler!({ name, transactionContext: { name }, parentSampled })
 
-  it.each(['GET /notes-import/status', 'GET /attestation/v1/status', 'GET /geocode', 'GET /autocomplete', 'GET /health', 'GET /unknown'])(
+  it.each(['GET /notes-import/status', 'GET /attestation/v1/status', 'GET /geocode', 'GET /autocomplete', 'GET /unknown'])(
     'samples routine transaction %s at 10%, including sampled parents', (name) => {
       expect(sample(name)).toBe(0.1)
       expect(sample(name, false, true)).toBe(0.1)
     }
   )
-  it.each(['GET /c/private-payload', 'GET /c', 'GET /contacts'])(
-    'never traces contact link page %s, even with a sampled parent', (name) => {
+  it.each(['GET /c/private-payload', 'GET /c', 'GET /contacts', 'GET /health', 'GET /app/v1/config', 'GET /accounts/v1/supporter', 'scheduled'])(
+    'never traces %s, even with a sampled parent', (name) => {
       expect(sample(name)).toBe(0)
       expect(sample(name, false, true)).toBe(0)
     }
   )
-  it.each(['POST /notes-import', 'POST /notes-import/kickoff', 'POST /notes-import/challenge', 'POST /notes-import/attest', 'GET /notes-import/id/events', 'POST /attestation/v1/challenge', 'POST /attestation/v1/register', 'POST /attestation/v1/verify'])(
+  it.each(['POST /accounts/v1/sync/changes/put', 'POST /buddies/v1/inbox/sync', 'POST /spaces/v1/sync'])(
+    'samples high-volume sync/realtime transaction %s at 0.5%', (name) => {
+      expect(sample(name)).toBe(0.005)
+      expect(sample(name, false, true)).toBe(0.005)
+    }
+  )
+  it.each(['POST /attestation/v1/challenge', 'POST /attestation/v1/register', 'POST /attestation/v1/verify'])(
+    'samples attestation transaction %s at 5%', (name) => {
+      expect(sample(name)).toBe(0.05)
+    }
+  )
+  it.each(['POST /notes-import', 'POST /notes-import/kickoff', 'POST /notes-import/challenge', 'POST /notes-import/attest', 'GET /notes-import/id/events'])(
     'retains import transaction %s even with an unsampled parent', (name) => {
       expect(sample(name, false, false)).toBe(1)
     }

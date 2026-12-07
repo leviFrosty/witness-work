@@ -1,6 +1,7 @@
 import environments from '../../../config/web-environments.json'
 import { receiveReport } from './cspReport'
 import {
+  HTML_CACHE,
   IMMUTABLE,
   PRECOMPRESSED_TYPES,
   REPORT_PATH,
@@ -157,6 +158,26 @@ async function serveFile(request: Request, env: Env): Promise<Response> {
   return response
 }
 
+const isFilePath = (pathname: string): boolean =>
+  pathname.startsWith('/_expo/') ||
+  pathname.startsWith('/assets/') ||
+  pathname.startsWith('/.well-known/') ||
+  extension(pathname) !== undefined
+
+async function serveSpaFallback(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD')
+    return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } })
+  const indexUrl = new URL('/index.html', request.url)
+  const asset = await env.ASSETS.fetch(new Request(indexUrl, request))
+  if (![200, 304].includes(asset.status)) {
+    await asset.body?.cancel()
+    return notFound(request.method)
+  }
+  const response = new Response(asset.status === 304 ? null : asset.body, asset)
+  response.headers.set('Cache-Control', HTML_CACHE)
+  return response
+}
+
 export default {
   async fetch(request, env): Promise<Response> {
     const profile = profiles[env.WW_WEB_PROFILE]
@@ -165,7 +186,9 @@ export default {
     const response =
       pathname === REPORT_PATH
         ? await receiveReport(request)
-        : await serveFile(request, env)
+        : isFilePath(pathname)
+          ? await serveFile(request, env)
+          : await serveSpaFallback(request, env)
     return withHeaders(response, profile)
   },
 } satisfies ExportedHandler<Env>

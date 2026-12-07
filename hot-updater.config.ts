@@ -1,7 +1,7 @@
 import { d1Database, r2Storage } from '@hot-updater/cloudflare'
 import { expo } from '@hot-updater/expo'
 import { defineConfig } from 'hot-updater'
-import { apiKeys, insights, remoteConfig } from 'hot-updater/plugins'
+import { apiKeys, insights } from 'hot-updater/plugins'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { isConfirmed, refusal } from './scripts/release-confirm.mjs'
@@ -136,7 +136,7 @@ export default defineConfig((options) => {
         ? (process.env.HOT_UPDATER_CLOUDFLARE_API_TOKEN ?? '')
         : '',
     }),
-    plugins: [insights(), apiKeys(), remoteConfig()],
+    plugins: [insights(), apiKeys()],
     signing: deploying
       ? {
           enabled: true,

@@ -317,21 +317,19 @@ describe('startUpdateChecks', () => {
     expect(runtime.check).toHaveBeenCalledOnce()
   })
 
-  it('polls every 4 minutes in the foreground', async () => {
+  it('does not poll on a foreground interval after the startup check', async () => {
     await startChecks()
     await vi.advanceTimersByTimeAsync(3_000)
     expect(runtime.check).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(4 * MINUTE)
-    expect(runtime.check).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(4 * MINUTE)
-    expect(runtime.check).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(12 * 60 * MINUTE)
+    expect(runtime.check).toHaveBeenCalledTimes(1)
   })
 
-  it('stops polling in the background and checks on return once due', async () => {
+  it('checks on return to the foreground once 6 hours have elapsed', async () => {
     await startChecks()
     await vi.advanceTimersByTimeAsync(3_000)
     changeAppState('background')
-    await vi.advanceTimersByTimeAsync(30 * MINUTE)
+    await vi.advanceTimersByTimeAsync(6 * 60 * MINUTE)
     expect(runtime.check).toHaveBeenCalledTimes(1)
     changeAppState('active')
     await vi.advanceTimersByTimeAsync(0)

@@ -1,6 +1,6 @@
 import { d1Database, r2Storage } from '@hot-updater/cloudflare/worker';
 import { createHotUpdater } from '@hot-updater/server';
-import { apiKeys, insights, remoteConfig } from '@hot-updater/server/plugins';
+import { apiKeys, insights } from '@hot-updater/server/plugins';
 
 export interface UpdateEnvironment {
   DB: D1Database;
@@ -25,7 +25,7 @@ export function createUpdateService(env: UpdateEnvironment) {
         secretAccessKey: env.R2_SECRET_ACCESS_KEY,
       },
     }),
-    plugins: [insights(), apiKeys(), remoteConfig()],
+    plugins: [insights(), apiKeys()],
   });
 }
 

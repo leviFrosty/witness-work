@@ -64,7 +64,6 @@ function WebLaunchWork() {
   }, [])
 
   useEffect(() => {
-    if (!afterIdle) return
     let active = true
     let cleanups: Array<() => void> = []
     void import('@/features/pet/components/PetRewardChip')
@@ -80,7 +79,7 @@ function WebLaunchWork() {
       active = false
       for (const cleanup of cleanups) cleanup()
     }
-  }, [afterIdle])
+  }, [])
 
   return null
 }

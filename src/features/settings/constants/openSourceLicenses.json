@@ -24,6 +24,12 @@
     "author": "The Babel Team"
   },
   {
+    "name": "@babel/generator",
+    "version": "7.29.8",
+    "license": "MIT",
+    "author": "The Babel Team"
+  },
+  {
     "name": "@babel/helper-annotate-as-pure",
     "version": "7.29.7",
     "license": "MIT",
@@ -464,11 +470,6 @@
     "author": "Joel Kemp"
   },
   {
-    "name": "@egjs/hammerjs",
-    "version": "2.0.17",
-    "license": "MIT"
-  },
-  {
     "name": "@expo-google-fonts/aref-ruqaa",
     "version": "0.4.1",
     "license": "MIT AND OFL-1.1",
@@ -488,122 +489,127 @@
   },
   {
     "name": "@expo/cli",
-    "version": "57.0.27",
+    "version": "58.1.13",
     "license": "MIT",
     "author": "Expo"
   },
   {
     "name": "@expo/code-signing-certificates",
-    "version": "0.0.6",
+    "version": "0.0.7",
     "license": "MIT",
     "author": "Expo"
   },
   {
     "name": "@expo/config",
-    "version": "57.0.9",
+    "version": "58.0.6",
     "license": "MIT"
   },
   {
     "name": "@expo/config-plugins",
-    "version": "57.0.9",
+    "version": "58.0.9",
     "license": "MIT"
   },
   {
     "name": "@expo/config-types",
-    "version": "57.0.2",
+    "version": "58.0.3",
     "license": "MIT"
   },
   {
     "name": "@expo/devcert",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "license": "MIT",
     "author": "Dave Wasmer"
   },
   {
     "name": "@expo/devtools",
-    "version": "57.0.1",
+    "version": "58.0.2",
     "license": "MIT"
   },
   {
     "name": "@expo/dom-webview",
-    "version": "57.0.1",
+    "version": "58.0.2",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "@expo/env",
-    "version": "2.4.3",
+    "version": "2.5.2",
     "license": "MIT"
   },
   {
-    "name": "@expo/expo-modules-macros-plugin",
-    "version": "0.6.1",
-    "license": "MIT",
-    "author": "650 Industries, Inc."
-  },
-  {
     "name": "@expo/fingerprint",
-    "version": "0.20.13",
+    "version": "0.21.5",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "@expo/image-utils",
-    "version": "0.11.5",
+    "version": "0.12.5",
     "license": "MIT"
   },
   {
     "name": "@expo/inline-modules",
-    "version": "0.1.7",
+    "version": "0.2.6",
     "license": "MIT",
     "author": "Expo"
   },
   {
     "name": "@expo/json-file",
-    "version": "11.0.1",
+    "version": "11.2.1",
     "license": "MIT"
   },
   {
     "name": "@expo/local-build-cache-provider",
-    "version": "57.0.8",
+    "version": "58.0.6",
     "license": "MIT"
   },
   {
     "name": "@expo/log-box",
-    "version": "57.0.4",
+    "version": "58.0.12",
+    "license": "MIT",
+    "author": "Expo"
+  },
+  {
+    "name": "@expo/log-box-utils",
+    "version": "58.0.2",
     "license": "MIT",
     "author": "Expo"
   },
   {
     "name": "@expo/metro",
-    "version": "56.0.2",
+    "version": "58.0.0",
     "license": "MIT",
     "author": "Expo"
   },
   {
     "name": "@expo/metro-config",
-    "version": "57.0.12",
+    "version": "58.0.15",
     "license": "MIT"
   },
   {
     "name": "@expo/metro-file-map",
-    "version": "57.0.3",
+    "version": "58.0.5",
     "license": "MIT"
   },
   {
     "name": "@expo/metro-runtime",
-    "version": "57.0.16",
+    "version": "58.0.14",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "@expo/osascript",
-    "version": "2.7.1",
+    "version": "2.8.1",
     "license": "MIT"
   },
   {
     "name": "@expo/package-manager",
-    "version": "1.13.1",
+    "version": "1.14.2",
+    "license": "MIT"
+  },
+  {
+    "name": "@expo/platforms",
+    "version": "58.0.1",
     "license": "MIT"
   },
   {
@@ -613,33 +619,33 @@
   },
   {
     "name": "@expo/plist",
-    "version": "0.8.1",
+    "version": "0.10.1",
     "license": "MIT"
   },
   {
     "name": "@expo/prebuild-config",
-    "version": "57.0.16",
+    "version": "58.0.14",
     "license": "MIT"
   },
   {
     "name": "@expo/require-utils",
-    "version": "57.0.5",
+    "version": "58.0.4",
     "license": "MIT"
   },
   {
     "name": "@expo/router-server",
-    "version": "57.0.11",
+    "version": "58.0.15",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "@expo/schema-utils",
-    "version": "57.0.2",
+    "version": "58.0.2",
     "license": "MIT"
   },
   {
     "name": "@expo/sdk-runtime-versions",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "license": "MIT",
     "author": "Expo"
   },
@@ -657,20 +663,20 @@
   },
   {
     "name": "@expo/ui",
-    "version": "57.0.21",
+    "version": "58.0.21",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "@expo/ws-tunnel",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "license": "MIT"
   },
   {
     "name": "@expo/xcpretty",
-    "version": "4.4.4",
-    "license": "BSD-3-Clause",
-    "author": "Evan Bacon"
+    "version": "4.4.7",
+    "license": "MIT",
+    "author": "Expo"
   },
   {
     "name": "@floating-ui/core",
@@ -821,6 +827,17 @@
     "author": "Paul Miller"
   },
   {
+    "name": "@noxcturnal/noxcturnal-darwin-arm64",
+    "version": "0.1.8",
+    "license": "MIT"
+  },
+  {
+    "name": "@oxc-project/types",
+    "version": "0.154.0",
+    "license": "MIT",
+    "author": "Boshen and oxc contributors"
+  },
+  {
     "name": "@posthog/browser-common",
     "version": "0.10.1",
     "license": "MIT"
@@ -858,149 +875,69 @@
     "author": "Sergey Rozhkov"
   },
   {
-    "name": "@radix-ui/primitive",
-    "version": "1.1.7",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-compose-refs",
-    "version": "1.1.5",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-context",
-    "version": "1.2.2",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-dialog",
-    "version": "1.1.23",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-dismissable-layer",
-    "version": "1.1.19",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-focus-guards",
-    "version": "1.1.6",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-focus-scope",
-    "version": "1.1.16",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-id",
-    "version": "1.1.4",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-portal",
-    "version": "1.1.17",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-presence",
-    "version": "1.1.10",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-primitive",
-    "version": "2.1.10",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-slot",
-    "version": "1.3.3",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-use-callback-ref",
-    "version": "1.1.4",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-use-controllable-state",
-    "version": "1.2.6",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-use-effect-event",
-    "version": "0.0.5",
-    "license": "MIT"
-  },
-  {
-    "name": "@radix-ui/react-use-layout-effect",
-    "version": "1.1.4",
-    "license": "MIT"
-  },
-  {
     "name": "@react-native-async-storage/async-storage",
     "version": "2.2.0",
     "license": "MIT",
     "author": "Krzysztof Borowy"
   },
   {
-    "name": "@react-native/assets-registry",
-    "version": "0.86.3",
+    "name": "@react-native/asset-utils",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/babel-plugin-codegen",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/babel-preset",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/codegen",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/community-cli-plugin",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/debugger-frontend",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "BSD-3-Clause"
   },
   {
     "name": "@react-native/debugger-shell",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/dev-middleware",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/gradle-plugin",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/js-polyfills",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/metro-babel-transformer",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/metro-config",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
@@ -1020,12 +957,12 @@
   },
   {
     "name": "@react-native/normalize-colors",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
     "name": "@react-native/virtualized-lists",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
@@ -1084,15 +1021,15 @@
   },
   {
     "name": "@shopify/flash-list",
-    "version": "2.0.2",
+    "version": "2.3.2",
     "license": "MIT",
     "author": "shopify"
   },
   {
     "name": "@shopify/react-native-skia",
-    "version": "2.6.2",
+    "version": "2.14.0",
     "license": "MIT",
-    "author": "Shopify Inc."
+    "author": "William Candillon"
   },
   {
     "name": "@simplewebauthn/browser",
@@ -1548,6 +1485,11 @@
     "license": "MIT"
   },
   {
+    "name": "@tamagui/toast",
+    "version": "2.4.2",
+    "license": "Unknown"
+  },
+  {
     "name": "@tamagui/toggle-group",
     "version": "2.4.2",
     "license": "MIT"
@@ -1833,11 +1775,6 @@
     "license": "MIT"
   },
   {
-    "name": "@types/hammerjs",
-    "version": "2.0.46",
-    "license": "MIT"
-  },
-  {
     "name": "@types/istanbul-lib-coverage",
     "version": "2.0.6",
     "license": "MIT"
@@ -1864,17 +1801,12 @@
   },
   {
     "name": "@types/react",
-    "version": "19.2.14",
-    "license": "MIT"
-  },
-  {
-    "name": "@types/react",
-    "version": "19.2.17",
+    "version": "19.3.0",
     "license": "MIT"
   },
   {
     "name": "@types/react-dom",
-    "version": "19.2.5",
+    "version": "19.3.0",
     "license": "MIT"
   },
   {
@@ -1885,6 +1817,11 @@
   {
     "name": "@types/react-test-renderer",
     "version": "19.1.0",
+    "license": "MIT"
+  },
+  {
+    "name": "@types/trusted-types",
+    "version": "2.0.7",
     "license": "MIT"
   },
   {
@@ -1972,6 +1909,12 @@
     "name": "@xmldom/xmldom",
     "version": "0.8.15",
     "license": "MIT"
+  },
+  {
+    "name": "2g",
+    "version": "1.0.1",
+    "license": "MIT",
+    "author": "Phil Pluckthun"
   },
   {
     "name": "abort-controller",
@@ -2071,12 +2014,6 @@
     "license": "Python-2.0"
   },
   {
-    "name": "aria-hidden",
-    "version": "1.2.6",
-    "license": "MIT",
-    "author": "Anton Korzunov"
-  },
-  {
     "name": "asap",
     "version": "2.0.6",
     "license": "MIT"
@@ -2086,12 +2023,6 @@
     "version": "6.0.1",
     "license": "MIT",
     "author": "Joel Kemp"
-  },
-  {
-    "name": "asynckit",
-    "version": "0.4.0",
-    "license": "MIT",
-    "author": "Alex Indigo"
   },
   {
     "name": "await-lock",
@@ -2132,14 +2063,9 @@
   },
   {
     "name": "babel-plugin-react-native-web",
-    "version": "0.21.2",
+    "version": "0.21.4",
     "license": "MIT",
     "author": "Nicolas Gallagher"
-  },
-  {
-    "name": "babel-plugin-syntax-hermes-parser",
-    "version": "0.36.0",
-    "license": "MIT"
   },
   {
     "name": "babel-plugin-syntax-hermes-parser",
@@ -2153,7 +2079,7 @@
   },
   {
     "name": "babel-preset-expo",
-    "version": "57.0.13",
+    "version": "58.0.18",
     "license": "MIT",
     "author": "Expo"
   },
@@ -2182,7 +2108,7 @@
   },
   {
     "name": "baseline-browser-mapping",
-    "version": "2.11.21",
+    "version": "2.11.28",
     "license": "Apache-2.0"
   },
   {
@@ -2267,12 +2193,6 @@
     "author": "TJ Holowaychuk"
   },
   {
-    "name": "call-bind-apply-helpers",
-    "version": "1.0.2",
-    "license": "MIT",
-    "author": "Jordan Harband"
-  },
-  {
     "name": "camelcase",
     "version": "5.3.1",
     "license": "MIT",
@@ -2304,24 +2224,6 @@
     "name": "chalk",
     "version": "4.1.2",
     "license": "MIT"
-  },
-  {
-    "name": "chrome-launcher",
-    "version": "0.15.2",
-    "license": "Apache-2.0",
-    "author": "The Chromium Authors"
-  },
-  {
-    "name": "chromium-edge-launcher",
-    "version": "0.3.0",
-    "license": "Apache-2.0",
-    "author": "Cezar Augusto"
-  },
-  {
-    "name": "ci-info",
-    "version": "2.0.0",
-    "license": "MIT",
-    "author": "Thomas Watson Steen"
   },
   {
     "name": "ci-info",
@@ -2405,12 +2307,6 @@
     "version": "2.0.3",
     "license": "MIT",
     "author": "Rico Kahler"
-  },
-  {
-    "name": "combined-stream",
-    "version": "1.0.8",
-    "license": "MIT",
-    "author": "Felix Geisendörfer"
   },
   {
     "name": "commander",
@@ -2661,10 +2557,10 @@
     "author": "Elijah Insua"
   },
   {
-    "name": "delayed-stream",
-    "version": "1.0.0",
+    "name": "define-lazy-prop",
+    "version": "2.0.0",
     "license": "MIT",
-    "author": "Felix Geisendörfer"
+    "author": "Sindre Sorhus"
   },
   {
     "name": "depd",
@@ -2689,12 +2585,6 @@
     "version": "2.1.2",
     "license": "Apache-2.0",
     "author": "Lovell Fuller"
-  },
-  {
-    "name": "detect-node-es",
-    "version": "1.1.0",
-    "license": "MIT",
-    "author": "Ilya Kantor"
   },
   {
     "name": "detective-amd",
@@ -2757,7 +2647,7 @@
   },
   {
     "name": "dnssd-advertise",
-    "version": "1.1.4",
+    "version": "1.1.6",
     "license": "MIT",
     "author": "Phil Pluckthun"
   },
@@ -2795,12 +2685,6 @@
     "name": "dotenv",
     "version": "16.6.1",
     "license": "BSD-2-Clause"
-  },
-  {
-    "name": "dunder-proto",
-    "version": "1.0.1",
-    "license": "MIT",
-    "author": "Jordan Harband"
   },
   {
     "name": "ee-first",
@@ -2848,26 +2732,8 @@
     "license": "MIT"
   },
   {
-    "name": "es-define-property",
-    "version": "1.0.1",
-    "license": "MIT",
-    "author": "Jordan Harband"
-  },
-  {
     "name": "es-errors",
     "version": "1.3.0",
-    "license": "MIT",
-    "author": "Jordan Harband"
-  },
-  {
-    "name": "es-object-atoms",
-    "version": "1.1.1",
-    "license": "MIT",
-    "author": "Jordan Harband"
-  },
-  {
-    "name": "es-set-tostringtag",
-    "version": "2.1.0",
     "license": "MIT",
     "author": "Jordan Harband"
   },
@@ -2945,7 +2811,7 @@
   },
   {
     "name": "expo",
-    "version": "57.0.26",
+    "version": "58.0.16",
     "license": "MIT",
     "author": "Expo"
   },
@@ -2957,294 +2823,300 @@
   },
   {
     "name": "expo-application",
-    "version": "57.0.3",
+    "version": "58.1.2",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-asset",
-    "version": "57.0.18",
+    "version": "58.0.17",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-audio",
-    "version": "57.0.5",
+    "version": "58.0.9",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-background-task",
-    "version": "57.0.21",
+    "version": "58.0.11",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-blur",
-    "version": "57.0.3",
+    "version": "58.0.5",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-brightness",
-    "version": "57.0.2",
+    "version": "58.0.2",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-build-properties",
-    "version": "57.0.22",
+    "version": "58.0.11",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-camera",
-    "version": "57.0.6",
+    "version": "58.0.11",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-clipboard",
-    "version": "57.0.2",
+    "version": "58.0.3",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-constants",
-    "version": "57.0.20",
+    "version": "58.0.12",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-crypto",
-    "version": "57.0.3",
+    "version": "58.0.7",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-dev-client",
-    "version": "57.0.19",
+    "version": "58.0.14",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-dev-launcher",
-    "version": "57.0.20",
+    "version": "58.0.14",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-dev-menu",
-    "version": "57.0.18",
+    "version": "58.0.11",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-dev-menu-interface",
-    "version": "57.0.0",
+    "version": "58.0.1",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-device",
-    "version": "57.0.2",
+    "version": "58.0.5",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-document-picker",
-    "version": "57.0.3",
-    "license": "MIT",
-    "author": "650 Industries, Inc."
-  },
-  {
-    "name": "expo-eas-client",
-    "version": "57.0.4",
+    "version": "58.0.4",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-file-system",
-    "version": "57.0.7",
+    "version": "58.0.10",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-font",
-    "version": "57.0.4",
+    "version": "58.0.9",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-glass-effect",
-    "version": "57.0.4",
+    "version": "58.0.4",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-haptics",
-    "version": "57.0.3",
+    "version": "58.0.7",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-image",
-    "version": "57.0.5",
+    "version": "58.0.16",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-image-loader",
-    "version": "57.0.1",
+    "version": "58.0.3",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-image-manipulator",
-    "version": "57.0.20",
+    "version": "58.0.15",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-image-picker",
-    "version": "57.0.20",
+    "version": "58.0.10",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-json-utils",
-    "version": "57.0.2",
+    "version": "58.0.1",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-keep-awake",
-    "version": "57.0.2",
+    "version": "58.0.3",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-linking",
-    "version": "57.0.11",
+    "version": "58.0.13",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-local-authentication",
-    "version": "57.0.3",
+    "version": "58.0.2",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-localization",
-    "version": "57.0.2",
+    "version": "58.0.5",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-location",
-    "version": "57.0.20",
+    "version": "58.0.18",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-manifests",
-    "version": "57.0.2",
+    "version": "58.0.1",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-media-library",
-    "version": "57.0.5",
+    "version": "58.0.11",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-modules-autolinking",
-    "version": "57.0.6",
+    "version": "58.0.13",
+    "license": "MIT",
+    "author": "650 Industries, Inc."
+  },
+  {
+    "name": "expo-modules-cli",
+    "version": "0.3.1",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-modules-core",
-    "version": "57.0.20",
+    "version": "58.0.23",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-modules-jsi",
-    "version": "57.1.1",
+    "version": "58.0.16",
+    "license": "MIT",
+    "author": "650 Industries, Inc."
+  },
+  {
+    "name": "expo-modules-macros",
+    "version": "0.21.0",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-navigation-bar",
-    "version": "57.0.3",
+    "version": "58.0.4",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-network",
-    "version": "57.0.2",
+    "version": "58.0.3",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-notifications",
-    "version": "57.0.21",
+    "version": "58.1.5",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-server",
-    "version": "57.0.3",
+    "version": "58.0.5",
     "license": "MIT"
   },
   {
     "name": "expo-sharing",
-    "version": "57.0.22",
+    "version": "58.0.19",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-splash-screen",
-    "version": "57.0.9",
+    "version": "58.0.10",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-sqlite",
-    "version": "57.0.3",
+    "version": "58.0.13",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-status-bar",
-    "version": "57.0.1",
+    "version": "58.0.3",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-store-review",
-    "version": "57.0.3",
+    "version": "58.0.2",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-system-ui",
-    "version": "57.0.4",
+    "version": "58.0.6",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-task-manager",
-    "version": "57.0.21",
+    "version": "58.0.12",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
   {
     "name": "expo-updates-interface",
-    "version": "57.0.2",
+    "version": "58.0.1",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
@@ -3341,16 +3213,28 @@
     "license": "MIT"
   },
   {
-    "name": "fontfaceobserver",
-    "version": "2.3.0",
-    "license": "BSD-2-Clause",
-    "author": "Bram Stein"
+    "name": "flow-estree",
+    "version": "0.327.0",
+    "license": "MIT",
+    "author": "Flow Team"
   },
   {
-    "name": "form-data",
-    "version": "4.0.6",
+    "name": "flow-estree",
+    "version": "0.331.0",
     "license": "MIT",
-    "author": "Felix Geisendörfer"
+    "author": "Flow Team"
+  },
+  {
+    "name": "flow-parser",
+    "version": "0.327.0",
+    "license": "MIT",
+    "author": "Flow Team"
+  },
+  {
+    "name": "flow-parser",
+    "version": "0.331.0",
+    "license": "MIT",
+    "author": "Flow Team"
   },
   {
     "name": "framer-motion",
@@ -3395,28 +3279,10 @@
     "author": "Stefan Penner"
   },
   {
-    "name": "get-intrinsic",
-    "version": "1.3.0",
-    "license": "MIT",
-    "author": "Jordan Harband"
-  },
-  {
-    "name": "get-nonce",
-    "version": "1.0.1",
-    "license": "MIT",
-    "author": "Anton Korzunov"
-  },
-  {
     "name": "get-own-enumerable-property-symbols",
     "version": "3.0.2",
     "license": "ISC",
     "author": "Shahar Or"
-  },
-  {
-    "name": "get-proto",
-    "version": "1.0.1",
-    "license": "MIT",
-    "author": "Jordan Harband"
   },
   {
     "name": "getenv",
@@ -3437,12 +3303,6 @@
     "author": "Tony Ganch"
   },
   {
-    "name": "gopd",
-    "version": "1.2.0",
-    "license": "MIT",
-    "author": "Jordan Harband"
-  },
-  {
     "name": "graceful-fs",
     "version": "4.2.11",
     "license": "ISC"
@@ -3460,24 +3320,6 @@
     "author": "Sindre Sorhus"
   },
   {
-    "name": "has-symbols",
-    "version": "1.1.0",
-    "license": "MIT",
-    "author": "Jordan Harband"
-  },
-  {
-    "name": "has-tostringtag",
-    "version": "1.0.2",
-    "license": "MIT",
-    "author": "Jordan Harband"
-  },
-  {
-    "name": "hasown",
-    "version": "2.0.3",
-    "license": "MIT",
-    "author": "Jordan Harband"
-  },
-  {
     "name": "hasown",
     "version": "2.0.4",
     "license": "MIT",
@@ -3485,17 +3327,7 @@
   },
   {
     "name": "hermes-compiler",
-    "version": "250829098.0.17",
-    "license": "MIT"
-  },
-  {
-    "name": "hermes-estree",
-    "version": "0.35.0",
-    "license": "MIT"
-  },
-  {
-    "name": "hermes-estree",
-    "version": "0.36.0",
+    "version": "260318099.0.4",
     "license": "MIT"
   },
   {
@@ -3505,24 +3337,8 @@
   },
   {
     "name": "hermes-parser",
-    "version": "0.35.0",
-    "license": "MIT"
-  },
-  {
-    "name": "hermes-parser",
-    "version": "0.36.0",
-    "license": "MIT"
-  },
-  {
-    "name": "hermes-parser",
     "version": "0.36.1",
     "license": "MIT"
-  },
-  {
-    "name": "hoist-non-react-statics",
-    "version": "3.3.2",
-    "license": "BSD-3-Clause",
-    "author": "Michael Ridgway"
   },
   {
     "name": "hosted-git-info",
@@ -3764,18 +3580,13 @@
     "author": "Sindre Sorhus"
   },
   {
-    "name": "lighthouse-logger",
-    "version": "1.4.2",
-    "license": "Apache-2.0"
-  },
-  {
     "name": "lightningcss",
-    "version": "1.32.0",
+    "version": "1.33.0",
     "license": "MPL-2.0"
   },
   {
     "name": "lightningcss-darwin-arm64",
-    "version": "1.32.0",
+    "version": "1.33.0",
     "license": "MPL-2.0"
   },
   {
@@ -3828,9 +3639,14 @@
   },
   {
     "name": "lottie-react-native",
-    "version": "7.3.8",
+    "version": "7.5.0",
     "license": "Apache-2.0",
     "author": "Emilio Rodriguez"
+  },
+  {
+    "name": "lottie-web",
+    "version": "5.13.0",
+    "license": "MIT"
   },
   {
     "name": "lru-cache",
@@ -3881,18 +3697,6 @@
     "author": "Naitik Shah"
   },
   {
-    "name": "marky",
-    "version": "1.3.0",
-    "license": "Apache-2.0",
-    "author": "Nolan Lawson"
-  },
-  {
-    "name": "math-intrinsics",
-    "version": "1.1.0",
-    "license": "MIT",
-    "author": "Jordan Harband"
-  },
-  {
     "name": "mdn-data",
     "version": "2.0.14",
     "license": "CC0-1.0",
@@ -3924,72 +3728,72 @@
   },
   {
     "name": "metro",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-babel-transformer",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-cache",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-cache-key",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-config",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-core",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-file-map",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-minify-terser",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-resolver",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-runtime",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-source-map",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-symbolicate",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-transform-plugins",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
     "name": "metro-transform-worker",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
@@ -4059,11 +3863,6 @@
     "version": "7.1.3",
     "license": "BlueOak-1.0.0",
     "author": "Isaac Z. Schlueter"
-  },
-  {
-    "name": "mkdirp",
-    "version": "1.0.4",
-    "license": "MIT"
   },
   {
     "name": "module-definition",
@@ -4168,6 +3967,11 @@
     "author": "Joel Kemp"
   },
   {
+    "name": "noxcturnal",
+    "version": "0.1.8",
+    "license": "MIT"
+  },
+  {
     "name": "npm-package-arg",
     "version": "11.0.3",
     "license": "ISC",
@@ -4187,7 +3991,7 @@
   },
   {
     "name": "ob1",
-    "version": "0.84.5",
+    "version": "0.87.1",
     "license": "MIT"
   },
   {
@@ -4226,7 +4030,7 @@
   },
   {
     "name": "open",
-    "version": "7.4.2",
+    "version": "8.4.2",
     "license": "MIT",
     "author": "Sindre Sorhus"
   },
@@ -4327,7 +4131,7 @@
   },
   {
     "name": "picomatch",
-    "version": "4.0.5",
+    "version": "4.0.7",
     "license": "MIT",
     "author": "Jon Schlinkert"
   },
@@ -4537,7 +4341,7 @@
   },
   {
     "name": "react",
-    "version": "19.2.3",
+    "version": "19.3.0",
     "license": "MIT"
   },
   {
@@ -4552,7 +4356,7 @@
   },
   {
     "name": "react-dom",
-    "version": "19.2.3",
+    "version": "19.3.0",
     "license": "MIT"
   },
   {
@@ -4583,7 +4387,7 @@
   },
   {
     "name": "react-native",
-    "version": "0.86.3",
+    "version": "0.88.0",
     "license": "MIT"
   },
   {
@@ -4594,7 +4398,7 @@
   },
   {
     "name": "react-native-gesture-handler",
-    "version": "2.32.0",
+    "version": "3.3.0",
     "license": "MIT",
     "author": "Krzysztof Magiera"
   },
@@ -4624,13 +4428,13 @@
   },
   {
     "name": "react-native-keyboard-controller",
-    "version": "1.21.9",
+    "version": "1.22.7",
     "license": "MIT",
     "author": "Kiryl Ziusko"
   },
   {
     "name": "react-native-maps",
-    "version": "1.27.2",
+    "version": "1.29.11",
     "license": "MIT",
     "author": "Leland Richardson"
   },
@@ -4654,7 +4458,7 @@
   },
   {
     "name": "react-native-reanimated",
-    "version": "4.5.1",
+    "version": "4.7.1",
     "license": "MIT",
     "author": "Krzysztof Magiera"
   },
@@ -4666,7 +4470,7 @@
   },
   {
     "name": "react-native-safe-area-context",
-    "version": "5.7.0",
+    "version": "5.10.1",
     "license": "MIT",
     "author": "Janic Duplessis"
   },
@@ -4678,44 +4482,44 @@
   },
   {
     "name": "react-native-skia-android",
-    "version": "147.1.0",
+    "version": "154.0.0",
     "license": "MIT"
   },
   {
     "name": "react-native-skia-apple-ios",
-    "version": "147.1.0",
+    "version": "154.0.0",
     "license": "MIT"
   },
   {
     "name": "react-native-skia-apple-macos",
-    "version": "147.1.0",
+    "version": "154.0.0",
     "license": "MIT"
   },
   {
     "name": "react-native-skia-apple-tvos",
-    "version": "147.1.0",
+    "version": "154.0.0",
     "license": "MIT"
   },
   {
     "name": "react-native-svg",
-    "version": "15.15.4",
+    "version": "15.16.0",
     "license": "MIT"
   },
   {
     "name": "react-native-web",
-    "version": "0.21.2",
+    "version": "0.21.4",
     "license": "MIT",
     "author": "Nicolas Gallagher"
   },
   {
     "name": "react-native-webview",
-    "version": "13.16.1",
+    "version": "14.0.1",
     "license": "MIT",
     "author": "Jamon Holmgren"
   },
   {
     "name": "react-native-worklets",
-    "version": "0.10.2",
+    "version": "0.13.0",
     "license": "MIT"
   },
   {
@@ -4727,24 +4531,6 @@
     "name": "react-refresh",
     "version": "0.14.2",
     "license": "MIT"
-  },
-  {
-    "name": "react-remove-scroll",
-    "version": "2.7.2",
-    "license": "MIT",
-    "author": "Anton Korzunov"
-  },
-  {
-    "name": "react-remove-scroll-bar",
-    "version": "2.3.8",
-    "license": "MIT",
-    "author": "Anton Korzunov"
-  },
-  {
-    "name": "react-style-singleton",
-    "version": "2.2.3",
-    "license": "MIT",
-    "author": "Anton Korzunov"
   },
   {
     "name": "readable-stream",
@@ -4896,18 +4682,12 @@
   },
   {
     "name": "scheduler",
-    "version": "0.27.0",
+    "version": "0.28.0",
     "license": "MIT"
   },
   {
     "name": "semver",
     "version": "6.3.1",
-    "license": "ISC",
-    "author": "GitHub Inc."
-  },
-  {
-    "name": "semver",
-    "version": "7.8.4",
     "license": "ISC",
     "author": "GitHub Inc."
   },
@@ -4952,12 +4732,6 @@
     "version": "1.2.0",
     "license": "ISC",
     "author": "Wes Todd"
-  },
-  {
-    "name": "sf-symbols-typescript",
-    "version": "1.0.0",
-    "license": "MIT",
-    "author": "Fernando Rojo"
   },
   {
     "name": "sf-symbols-typescript",
@@ -5012,12 +4786,6 @@
     "version": "1.6.6",
     "license": "MIT",
     "author": "Simeon Velichkov"
-  },
-  {
-    "name": "sonner",
-    "version": "2.0.7",
-    "license": "MIT",
-    "author": "Emil Kowalski"
   },
   {
     "name": "source-map",
@@ -5164,6 +4932,12 @@
     "author": "Sindre Sorhus"
   },
   {
+    "name": "supports-color",
+    "version": "10.2.2",
+    "license": "MIT",
+    "author": "Sindre Sorhus"
+  },
+  {
     "name": "supports-hyperlinks",
     "version": "2.3.0",
     "license": "MIT",
@@ -5301,12 +5075,6 @@
     "author": "Microsoft Corp."
   },
   {
-    "name": "typescript",
-    "version": "6.0.3",
-    "license": "Apache-2.0",
-    "author": "Microsoft Corp."
-  },
-  {
     "name": "ua-parser-js",
     "version": "0.7.41",
     "license": "MIT",
@@ -5354,7 +5122,7 @@
   },
   {
     "name": "unimodules-app-loader",
-    "version": "57.0.2",
+    "version": "58.0.2",
     "license": "MIT",
     "author": "650 Industries, Inc."
   },
@@ -5371,22 +5139,10 @@
     "author": "Andrey Sitnik"
   },
   {
-    "name": "use-callback-ref",
-    "version": "1.3.3",
-    "license": "MIT",
-    "author": "theKashey"
-  },
-  {
     "name": "use-latest-callback",
     "version": "0.2.4",
     "license": "MIT",
     "author": "Satyajit Sahoo"
-  },
-  {
-    "name": "use-sidecar",
-    "version": "1.1.3",
-    "license": "MIT",
-    "author": "theKashey"
   },
   {
     "name": "use-sync-external-store",
@@ -5431,12 +5187,6 @@
     "version": "1.1.2",
     "license": "MIT",
     "author": "Douglas Christopher Wilson"
-  },
-  {
-    "name": "vaul",
-    "version": "1.1.2",
-    "license": "MIT",
-    "author": "Emil Kowalski"
   },
   {
     "name": "verkit",
@@ -5516,7 +5266,7 @@
   },
   {
     "name": "whatwg-url-minimum",
-    "version": "0.1.2",
+    "version": "0.2.0",
     "license": "MIT",
     "author": "Phil Pluckthun"
   },
@@ -5603,12 +5353,6 @@
     "version": "3.1.1",
     "license": "ISC",
     "author": "Isaac Z. Schlueter"
-  },
-  {
-    "name": "yaml",
-    "version": "2.9.0",
-    "license": "ISC",
-    "author": "Eemeli Aro"
   },
   {
     "name": "yargs",

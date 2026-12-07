@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { PickerItem } from '@quidone/react-native-wheel-picker'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import useTheme from '@/contexts/theme'
+import { inputFontSize } from '@/lib/inputFontSize'
 import useResolvedScheme from '@/components/ui/web/useResolvedScheme'
 
 const VISIBLE_ITEM_COUNT = 5
@@ -68,7 +69,7 @@ const WheelPicker = <T extends string | number>({
         backgroundColor: theme.colors.card,
         color: theme.colors.text,
         colorScheme: scheme,
-        font: `${theme.fontSize('xl')}px ${theme.fonts.regular}, system-ui, sans-serif`,
+        font: `${inputFontSize(theme.fontSize('xl'))}px ${theme.fonts.regular}, system-ui, sans-serif`,
         textAlign: 'center',
       }}
     >

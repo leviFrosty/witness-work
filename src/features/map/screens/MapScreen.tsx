@@ -49,6 +49,7 @@ import Button from '@/components/ui/Button'
 import Empty from '@/components/ui/Empty'
 import MapEmptyState from '@/features/map/components/MapEmptyState'
 import i18n from '@/lib/locales'
+import { inputFontSize } from '@/lib/inputFontSize'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import MapLocationPromptModal from '@/features/map/components/MapLocationPromptModal'
 import { TAB_BAR_HEIGHT } from '@/components/ui/TabBar'
@@ -1107,7 +1108,7 @@ const FullMapView = ({
                   style={{
                     color: theme.colors.text,
                     fontFamily: theme.fonts.regular,
-                    fontSize: theme.fontSize('md'),
+                    fontSize: inputFontSize(theme.fontSize('md')),
 
                     textAlign: alignInput('start'),
                     padding: 0,

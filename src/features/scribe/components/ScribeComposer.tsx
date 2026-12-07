@@ -15,6 +15,7 @@ import PullDownMenu from '@/components/ui/PullDownMenu'
 import Text from '@/components/ui/MyText'
 import { MIN_TOUCH_TARGET, touchTargetFrame } from '@/components/ui/touchTarget'
 import useTheme from '@/contexts/theme'
+import { inputFontSize } from '@/lib/inputFontSize'
 import i18n, { type TranslationKey } from '@/lib/locales'
 import {
   errorCopy,
@@ -331,7 +332,7 @@ const ScribeComposer = ({
           maxHeight: 200,
           color: theme.colors.text,
           fontFamily: theme.fonts.regular,
-          fontSize: theme.fontSize('md'),
+          fontSize: inputFontSize(theme.fontSize('md')),
 
           lineHeight: value ? 22 : undefined,
           paddingTop: 0,

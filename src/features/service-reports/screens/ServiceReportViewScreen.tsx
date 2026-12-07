@@ -40,6 +40,7 @@ import DefaultExportMethodSelector from '@/components/DefaultExportMethodSelecto
 import { usePreferences, type ReportExportMethod } from '@/stores/preferences'
 import useTheme from '@/contexts/theme'
 import i18n, { _i18n } from '@/lib/locales'
+import { inputFontSize } from '@/lib/inputFontSize'
 import { formatPlainNumber } from '@/lib/numbers'
 import Haptics from '@/lib/haptics'
 import useMonthReportData, {
@@ -783,7 +784,7 @@ const PaperSheet = ({
                 scrollEnabled={false}
                 style={{
                   fontFamily: handwritingFont,
-                  fontSize: 15,
+                  fontSize: inputFontSize(15),
                   color: PAPER_INK_SOFT,
                   lineHeight: 21,
                   width: '100%',

@@ -35,6 +35,7 @@ import {
 import useContactsSearchStore from '@/features/contacts/stores/contactsSearchStore'
 import { usePreferences } from '@/stores/preferences'
 import i18n, { TranslationKey } from '@/lib/locales'
+import { inputFontSize } from '@/lib/inputFontSize'
 import { analytics } from '@/lib/analytics'
 import RootHeader from '@/components/RootHeader'
 import TitleFitProbe, {
@@ -118,7 +119,7 @@ const ContactsSearchInput = ({
         flex: 1,
         color: theme.colors.text,
         fontFamily: theme.fonts.regular,
-        fontSize: theme.fontSize('md'),
+        fontSize: inputFontSize(theme.fontSize('md')),
 
         textAlign: alignInput('start'),
       }}

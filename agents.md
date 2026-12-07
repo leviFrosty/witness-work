@@ -2,7 +2,7 @@
 
 **Always build code cleanly, modularly, and with proper architecture and separation of concerns.** Never simply bolt on a feature because I asked for it. If you can't find an easy way to build it naturally, and you'd recommend a refactor to make the whole thing cleanly, stop your work ahead of time and say so.
 
-**Final replies: at most 3 sentences, no matter what.** Once you finish a task, feature, or fix, reply with at most 3 sentences total and only expound if asked. Do not refer to specific files (no file names, paths, or links). Still include before-and-after screenshots when UI changes are available (see [Screenshots of UI changes](#screenshots-of-ui-changes)).
+**Final replies: short and scannable.** Keep final replies brief and only expound if asked, with no file names, paths, or links. Write 1–3 short sentences for a single topic; when covering multiple points (like what changed, root cause, or prevention), split them under short headings of 1–2 short sentences each (or brief bullets) instead of a single blob of text or long run-on sentences. Still include before-and-after screenshots when UI changes are available (see [Screenshots of UI changes](#screenshots-of-ui-changes)).
 
 WitnessWork = iOS, Android and web field-service tracker for Jehovah's Witnesses. It helps publishers schedule their service time toward their goals, track contacts & appointments, and see progress without mental math.
 
@@ -56,7 +56,7 @@ Every agent's simulators, emulators and native builds share one Mac mini, and ev
 - **Prove the change, not the app.** Note unrelated problems you spot in the PR (or if asked) instead of fixing them. After a follow-up that only changes copy, spacing, or a review nit, re-check with unit tests or one screenshot, not a full re-drive.
 - **Delegate the driving to a cheaper subagent.** Every tap, snapshot and screenshot re-reads your whole conversation, so driving the app from a long thread is our biggest token cost. Hand the device run to a subagent on the cheapest model your harness offers (for example Claude Haiku). You still decide what to prove and judge the evidence. The skill's [Delegate the drive](./.agents/skills/verify-witnesswork/SKILL.md#delegate-the-drive) says what to hand off, what to keep, and how to brief it.
 - **`wwv down` as soon as the proof is done.** An idle simulator or emulator keeps using CPU for every other agent.
-- **Record evidence in the PR (or if asked):** devices, commands, artifact paths, and what stayed unverified (see the skill's Limits), including devices you chose to skip, and why. Do not put evidence lists or file paths in your final chat reply (keep it to at most 3 sentences).
+- **Record evidence in the PR (or if asked):** devices, commands, artifact paths, and what stayed unverified (see the skill's Limits), including devices you chose to skip, and why. Do not put evidence lists or file paths in your final chat reply (keep it brief and scannable).
 
 ## Pointer hover (iPad trackpad, mouse, Pencil)
 

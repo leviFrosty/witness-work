@@ -4,6 +4,7 @@ import { BottomSheet, RNHostView } from '@expo/ui'
 import DialogSheet from '@/components/ui/web/DialogSheet'
 import FocusGuard from '@/components/ui/web/FocusGuard'
 import { focusLast } from '@/components/ui/web/focusTrap'
+import { useSheetInitialFocus } from '@/components/ui/web/sheetFocus'
 import { useSheetName } from '@/components/ui/web/sheetName'
 import type { NativeSheetProps } from '@/components/ui/Sheet.types'
 
@@ -28,7 +29,7 @@ function BottomSheetOnPhone({
   testID,
   children,
 }: NativeSheetProps) {
-  const content = useRef<HTMLDivElement>(null)
+  const [content, setContentRef] = useSheetInitialFocus(open)
   const dialogRef = useRef<HTMLElement | null>(null)
   useSheetName(content, accessibilityLabel)
   useEffect(() => {
@@ -52,7 +53,7 @@ function BottomSheetOnPhone({
     }
     dialog.addEventListener('keydown', onKeyDown)
     return () => dialog.removeEventListener('keydown', onKeyDown)
-  }, [open])
+  }, [content, open])
 
   const [opener] = useState(() => document.activeElement)
   useEffect(
@@ -87,8 +88,26 @@ function BottomSheetOnPhone({
           />,
           createElement(
             'div',
-            { ref: content, style: { display: 'contents' } },
-            <View style={{ flex: 1 }}>{children}</View>
+            {
+              ref: setContentRef,
+              tabIndex: -1,
+              'data-ww-focus': 'none',
+              style: {
+                display: 'flex',
+                flexDirection: 'column',
+                flex: 1,
+                minHeight: 0,
+                outline: 'none',
+              },
+            },
+            <View
+              style={{
+                flex: 1,
+                paddingBottom: snapPoints?.length ? 0 : 12,
+              }}
+            >
+              {children}
+            </View>
           ),
           <FocusGuard
             edge='end'

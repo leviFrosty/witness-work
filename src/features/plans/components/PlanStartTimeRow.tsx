@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Keyboard, View } from 'react-native'
+import { Keyboard, Platform, View } from 'react-native'
 import { Clock as ClockIcon } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
 import Text from '@/components/ui/MyText'
@@ -76,9 +76,21 @@ const SpanWheels = (props: {
     </Text>
   )
   return (
-    <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 4 }}>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <View style={{ flex: 1 }}>
+    <View
+      style={{
+        paddingHorizontal: 16,
+        paddingTop: Platform.OS === 'web' ? 14 : 12,
+        paddingBottom: Platform.OS === 'web' ? 4 : 0,
+        gap: Platform.OS === 'web' ? 10 : 4,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          gap: Platform.OS === 'web' ? 12 : 8,
+        }}
+      >
+        <View style={{ flex: 1, gap: Platform.OS === 'web' ? 6 : 0 }}>
           {label(i18n.t('planForm_start'))}
           <WheelPicker
             data={startItems}
@@ -88,7 +100,7 @@ const SpanWheels = (props: {
             testID='plan-span-start'
           />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, gap: Platform.OS === 'web' ? 6 : 0 }}>
           {label(i18n.t('planForm_end'))}
           <WheelPicker
             data={endItems}

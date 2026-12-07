@@ -240,7 +240,14 @@ const EntryDayPicker = (props: {
           }}
           doneTestID='time-entry-date-done'
         >
-          <View style={{ alignItems: 'center', paddingHorizontal: 8 }}>
+          <View
+            style={{
+              alignItems: 'center',
+              paddingHorizontal: 8,
+              paddingTop: Platform.OS === 'web' ? 16 : 0,
+              paddingBottom: Platform.OS === 'web' ? 4 : 0,
+            }}
+          >
             <DateTimePicker
               value={draft}
               display='inline'

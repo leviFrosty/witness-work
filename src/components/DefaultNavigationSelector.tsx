@@ -2,37 +2,47 @@ import i18n from '@/lib/locales'
 import InputRowSelect from '@/components/ui/inputs/InputRowSelect'
 import { SelectData } from '@/components/ui/Select'
 import { Platform } from 'react-native'
-import { resolveNavigationMapProvider } from '@/lib/navigationMapProvider'
+import {
+  browserOnApple,
+  resolveNavigationMapProvider,
+  supportsAppleMaps,
+} from '@/lib/navigationMapProvider'
 import {
   DefaultNavigationMapProvider,
   usePreferences,
 } from '@/stores/preferences'
 
-export const navigationSelectionOptions: SelectData<DefaultNavigationMapProvider> =
-  [
-    {
-      label: i18n.t('appleMaps'),
-      value: 'apple',
-    },
-    {
-      label: i18n.t('googleMaps'),
-      value: 'google',
-    },
-    {
-      label: i18n.t('waze'),
-      value: 'waze',
-    },
-  ].filter(
-    (option) => Platform.OS === 'ios' || option.value !== 'apple'
-  ) as SelectData<DefaultNavigationMapProvider>
+export const getNavigationSelectionOptions = (
+  platform: string = Platform.OS,
+  onApple: () => boolean = browserOnApple
+): SelectData<DefaultNavigationMapProvider> =>
+  (
+    [
+      {
+        label: i18n.t('appleMaps'),
+        value: 'apple',
+      },
+      {
+        label: i18n.t('googleMaps'),
+        value: 'google',
+      },
+      {
+        label: i18n.t('waze'),
+        value: 'waze',
+      },
+    ] as SelectData<DefaultNavigationMapProvider>
+  ).filter(
+    (option) => supportsAppleMaps(platform, onApple) || option.value !== 'apple'
+  )
 
 const DefaultNavigationSelector = () => {
   const { defaultNavigationMapProvider, set } = usePreferences()
+  const options = getNavigationSelectionOptions()
 
   return (
     <InputRowSelect
       selectProps={{
-        data: navigationSelectionOptions,
+        data: options,
         onChange: ({ value }) => set({ defaultNavigationMapProvider: value }),
         value: resolveNavigationMapProvider(
           defaultNavigationMapProvider,

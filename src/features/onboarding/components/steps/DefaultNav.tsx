@@ -11,7 +11,7 @@ import Text from '@/components/ui/MyText'
 import Wrapper from '@/components/ui/layout/Wrapper'
 import OnboardingNav from '@/features/onboarding/components/OnboardingNav'
 import useTheme from '@/contexts/theme'
-import { navigationSelectionOptions } from '@/components/DefaultNavigationSelector'
+import { getNavigationSelectionOptions } from '@/components/DefaultNavigationSelector'
 import NavMapPreview from '@/features/onboarding/components/NavMapPreview'
 
 interface Props {
@@ -31,7 +31,8 @@ const StepDefaultNav = ({ goNext, goBack }: Props) => {
   )
   const theme = useTheme()
 
-  const selectedOption = navigationSelectionOptions.find(
+  const options = getNavigationSelectionOptions()
+  const selectedOption = options.find(
     (o) => o.value === defaultNavigationMapProvider
   )
   const ctaLabel = selectedOption
@@ -78,7 +79,7 @@ const StepDefaultNav = ({ goNext, goBack }: Props) => {
           style={{ flexDirection: 'row', gap: 10 }}
           accessibilityRole='radiogroup'
         >
-          {navigationSelectionOptions.map((opt) => {
+          {options.map((opt) => {
             if (!opt.value) return null
             const isSelected = opt.value === defaultNavigationMapProvider
             return (

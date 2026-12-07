@@ -74,3 +74,50 @@ test('asks the Help Center search for web answers', async ({ app, page }) => {
   await expect.poll(() => searches.length).toBeGreaterThan(0)
   expect(searches[0]!.searchParams.get('platform')).toBe('web')
 })
+
+test('offers Apple Maps on Apple browsers and hides it on non-Apple browsers', async ({
+  app,
+}) => {
+  const onApple = await app.evaluate(() => {
+    const platform =
+      (navigator as Navigator & { userAgentData?: { platform?: string } })
+        .userAgentData?.platform ||
+      navigator.platform ||
+      ''
+    return /mac|iphone|ipad|ipod/i.test(platform || navigator.userAgent)
+  })
+
+  await app.getByRole('button', { name: 'Settings', exact: true }).click()
+  await app.getByText(en.preferences, { exact: true }).first().click()
+  await app.getByText(en.navigation, { exact: true }).first().click()
+  await expect(
+    app.getByText(en.defaultNavigationApp, { exact: true })
+  ).toBeVisible()
+
+  await app.getByRole('button', { name: en.defaultNavigationApp }).click()
+  if (onApple) {
+    await expect(
+      app.getByRole('menuitemradio', { name: en.appleMaps })
+    ).toBeVisible()
+  } else {
+    await expect(
+      app.getByRole('menuitemradio', { name: en.appleMaps })
+    ).toHaveCount(0)
+  }
+  await expect(
+    app.getByRole('menuitemradio', { name: en.googleMaps })
+  ).toBeVisible()
+  await expect(app.getByRole('menuitemradio', { name: en.waze })).toBeVisible()
+
+  if (onApple) {
+    await app.getByRole('menuitemradio', { name: en.googleMaps }).click()
+    await expect(
+      app.getByRole('button', { name: en.defaultNavigationApp })
+    ).toContainText(en.googleMaps)
+    await app.getByRole('button', { name: en.defaultNavigationApp }).click()
+    await app.getByRole('menuitemradio', { name: en.appleMaps }).click()
+    await expect(
+      app.getByRole('button', { name: en.defaultNavigationApp })
+    ).toContainText(en.appleMaps)
+  }
+})

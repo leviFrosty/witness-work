@@ -14,6 +14,7 @@ import {
   useRoute,
 } from '@react-navigation/native'
 import Wrapper from '@/components/ui/layout/Wrapper'
+import useWebKeyboardInset from '@/hooks/useWebKeyboardInset'
 import { analytics } from '@/lib/analytics'
 import { hasCapability } from '@/lib/platformCapabilities'
 import type { RootStackNavigation, RootStackParamList } from '@/types/rootStack'
@@ -290,9 +291,14 @@ const ScribeConversationScreen = ({ renderSupporterCta }: Props) => {
     }
   )
   const insets = useSafeAreaInsets()
+  const webKeyboardInset = useWebKeyboardInset()
   const keyboardPadding = useAnimatedStyle(() => ({
     paddingBottom: trustKeyboard.value
-      ? Math.max(keyboard.height.value - insets.bottom, 0)
+      ? Math.max(
+          keyboard.height.value - insets.bottom,
+          webKeyboardInset - insets.bottom,
+          0
+        )
       : 0,
   }))
 

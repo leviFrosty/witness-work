@@ -39,6 +39,7 @@ import { relativeLuminance } from '@/lib/color'
 import { registerSubmitAction } from '@/lib/submitShortcut'
 import { pickWebImages } from '@/lib/files/pickWebImages'
 import { isRtlLayout } from '@/lib/direction'
+import { inputFontSize } from '@/lib/inputFontSize'
 import i18n from '@/lib/locales'
 import { logger } from '@/lib/logger'
 import { photoFailedMessage } from '@/lib/photoLibrary/photoFailedMessage'
@@ -180,7 +181,7 @@ const RichTextEditor = (props: {
         accent: theme.colors.accent,
         background: theme.colors.background,
         border: theme.colors.border,
-        fontSize: theme.fontSize('md') + fontSizeOffset,
+        fontSize: inputFontSize(theme.fontSize('md') + fontSizeOffset),
       },
       direction: isRtlLayout() ? 'rtl' : 'ltr',
       placeholder: props.placeholder,

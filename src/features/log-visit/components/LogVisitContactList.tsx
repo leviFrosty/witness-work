@@ -18,6 +18,7 @@ import LogVisitNearbyHint from '@/features/log-visit/components/LogVisitNearbyHi
 import LogVisitSectionHeader from '@/features/log-visit/components/LogVisitSectionHeader'
 import type { LogVisitListItem } from '@/features/log-visit/lib/logVisitList'
 import { alignInput } from '@/lib/direction'
+import { inputFontSize } from '@/lib/inputFontSize'
 
 export default function LogVisitContactList({
   items,
@@ -87,7 +88,7 @@ export default function LogVisitContactList({
               flex: 1,
               color: theme.colors.text,
               fontFamily: theme.fonts.regular,
-              fontSize: theme.fontSize('md'),
+              fontSize: inputFontSize(theme.fontSize('md')),
 
               textAlign: alignInput('start'),
             }}

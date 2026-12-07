@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, readStoreRow, test } from './fixtures'
+import { expect, readStoreRow, strings, test } from './fixtures'
 
 test.use({
   preferences: { role: 'regularPioneer', roleHistory: null },
@@ -1021,4 +1021,34 @@ test.describe('focus rings', () => {
     expect(moreRing.outlineStyle).toBe('solid')
     expect(moreRing.borderTopLeftRadius).toBe(999)
   })
+})
+
+test('editable inputs render at least 16px so mobile Safari does not zoom on focus', async ({
+  app,
+}) => {
+  const viewport = await app.evaluate(() =>
+    document.querySelector('meta[name="viewport"]')?.getAttribute('content')
+  )
+  expect(viewport).not.toMatch(/maximum-scale|user-scalable\s*=\s*no/i)
+
+  const fontSizeOf = (locator: ReturnType<typeof app.locator>) =>
+    locator.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize))
+
+  await app.getByRole('button', { name: 'Settings', exact: true }).click()
+  const settingsSearch = app.getByRole('textbox', {
+    name: strings('en-US').settingsSearch_placeholder,
+  })
+  await expect(settingsSearch).toBeVisible()
+  expect(await fontSizeOf(settingsSearch)).toBeGreaterThanOrEqual(16)
+
+  if (isPhone(app)) await app.goBack()
+  await app.getByRole('button', { name: 'Contacts', exact: true }).click()
+  const contactsSearch = app.getByTestId('contacts-search')
+  await expect(contactsSearch).toBeVisible()
+  expect(await fontSizeOf(contactsSearch)).toBeGreaterThanOrEqual(16)
+
+  await openCreatePlan(app)
+  const titleInput = app.getByRole('textbox', { name: 'Title' })
+  await expect(titleInput).toBeVisible()
+  expect(await fontSizeOf(titleInput)).toBeGreaterThanOrEqual(16)
 })

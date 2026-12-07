@@ -12,6 +12,7 @@ import useTheme from '@/contexts/theme'
 import { Errors } from '@/types/textInput'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import { alignInput, alignText, type FlowAlign } from '@/lib/direction'
+import { inputFontSize } from '@/lib/inputFontSize'
 import { tracking } from '@/lib/tracking'
 
 export interface TextInputProps
@@ -137,6 +138,9 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
     (callerProps.backgroundColor ?? flatStyle?.backgroundColor) ===
     'transparent'
 
+  const resolvedFontSize =
+    typeof fontSize === 'number' ? inputFontSize(fontSize) : fontSize
+
   const resolvedStyle = StyleSheet.flatten([
     {
       minHeight: inputLayout.controlMinHeight,
@@ -161,7 +165,7 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
       color: theme.colors.text,
     },
     {
-      ...(fontSize !== undefined && { fontSize }),
+      ...(resolvedFontSize !== undefined && { fontSize: resolvedFontSize }),
       ...(fontFamily !== undefined && { fontFamily }),
       ...(fontWeight !== undefined && { fontWeight }),
       ...(lineHeight !== undefined && { lineHeight }),
@@ -179,7 +183,11 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
     borderWidth?: number
     borderStyle?: 'solid' | 'dotted' | 'dashed'
     fontFamily?: string
+    fontSize?: number
   }
+
+  if (typeof resolvedStyle.fontSize === 'number')
+    resolvedStyle.fontSize = inputFontSize(resolvedStyle.fontSize)
 
   resolvedStyle.fontFamily ??= theme.fonts.regular
   if (Platform.OS === 'web')
@@ -260,7 +268,7 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
       enterKeyHint='next'
       {...(rest as InputProps)}
       {...(webAttributes && { accessibilityLabel: undefined })}
-      {...(fontSize !== undefined && { fontSize })}
+      {...(resolvedFontSize !== undefined && { fontSize: resolvedFontSize })}
       {...(fontFamily !== undefined && { fontFamily })}
       {...(fontWeight !== undefined && { fontWeight })}
       {...(lineHeight !== undefined && { lineHeight })}

@@ -19,6 +19,7 @@ import { formatNumber } from '@/lib/numbers'
 import { openURL } from '@/lib/links'
 import openSourceLicenses from '@/features/settings/constants/openSourceLicenses.json'
 import { alignInput } from '@/lib/direction'
+import { inputFontSize } from '@/lib/inputFontSize'
 
 type OpenSourcePackage = {
   name: string
@@ -93,7 +94,7 @@ const OpenSourceLicensesScreen = () => {
                 flex: 1,
                 color: theme.colors.text,
                 fontFamily: theme.fonts.regular,
-                fontSize: theme.fontSize('md'),
+                fontSize: inputFontSize(theme.fontSize('md')),
 
                 textAlign: alignInput('start'),
               }}

@@ -29,6 +29,7 @@ import { useItalicFonts } from '@/components/richText/richTextFonts'
 import { richTextHasMark } from '@/lib/richText/inspect'
 import type { HelpEntry } from '@/features/updates/types/helpCenter'
 import { alignInput, alignText } from '@/lib/direction'
+import { inputFontSize } from '@/lib/inputFontSize'
 import { postScriptName } from '@/lib/postScriptName'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 
@@ -355,7 +356,7 @@ export const FAQSearch = ({
             flex: 1,
             color: theme.colors.text,
             fontFamily: theme.fonts.regular,
-            fontSize: theme.fontSize('md'),
+            fontSize: inputFontSize(theme.fontSize('md')),
 
             textAlign: alignInput('start'),
           }}

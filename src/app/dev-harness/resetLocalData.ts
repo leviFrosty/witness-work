@@ -14,6 +14,7 @@ import { PREFERENCE_DEFAULTS, usePreferences } from '@/stores/preferences'
 import { useProfile, PROFILE_DEFAULTS } from '@/stores/profile'
 import { clearMmkvStorage } from '@/stores/mmkv'
 import { useBadgeSession } from '@/stores/badgeSession'
+import { useImportSession } from '@/stores/importSession'
 import { useCalendarPublishing, useCalendarSync } from '@/stores/calendarSync'
 import useCategories from '@/stores/categories'
 import {
@@ -104,6 +105,7 @@ export const RESET_STORES: readonly ResettableStore[] = [
   useScribeConsent,
   useScribeUsageStore,
   useScribeRuns,
+  useImportSession,
 ]
 
 export function resetLocalData() {

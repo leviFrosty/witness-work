@@ -1844,6 +1844,18 @@
   "onboardingWelcomeBack_new": "I'm new here",
   "onboardingImport_title": "Bring in your records",
   "onboardingImport_description": "Already tracking your ministry somewhere else? Add it to WitnessWork.",
+  "importOption_importedCount": {
+    "one": "Imported {{count}} item · {{when}}",
+    "other": "Imported {{count}} items · {{when}}"
+  },
+  "importOption_imported": "Imported · {{when}}",
+  "importOption_restoredCount": {
+    "one": "Restored {{count}} item · {{when}}",
+    "other": "Restored {{count}} items · {{when}}"
+  },
+  "importOption_restored": "Restored · {{when}}",
+  "importOption_synced": "Synced · {{when}}",
+  "importOption_signedIn": "Signed in · {{when}}",
   "onboardingCloudSyncReady_title": "Welcome back! You're ready to go.",
   "onboardingCloudSyncReady_message": "Your records came back from Cloud Sync.",
   "backupRecommendations": "It is recommended to store your backup in cloud storage. This will ensure you do not lose your data in the event you lose or break your device.\n\nThis feature also works when transferring to a new device.",

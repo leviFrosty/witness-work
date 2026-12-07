@@ -1,6 +1,7 @@
 import { useContacts } from '@/stores/contactsStore'
 import { useConversations } from '@/stores/conversationStore'
 import { useServiceReport } from '@/stores/serviceReport'
+import { hasSessionImport, useImportSession } from '@/stores/importSession'
 import { analytics } from '@/lib/analytics'
 import { View } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
@@ -33,7 +34,16 @@ const useHasImportedData = (): boolean => {
     )
   )
   const hasDayPlans = useServiceReport((s) => s.dayPlans.length > 0)
-  return hasContacts || hasVisits || hasTimeEntries || hasDayPlans
+  const hasOnboardingImport = useImportSession((s) =>
+    hasSessionImport(s.entries, 'onboarding')
+  )
+  return (
+    hasContacts ||
+    hasVisits ||
+    hasTimeEntries ||
+    hasDayPlans ||
+    hasOnboardingImport
+  )
 }
 
 const ImportRecords = ({ goBack, goNext }: StepProps) => {

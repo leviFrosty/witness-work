@@ -5,11 +5,23 @@ import useTheme from '@/contexts/theme'
 import Haptics from '@/lib/haptics'
 import i18n, { type TranslationKey } from '@/lib/locales'
 import { toast } from '@/stores/toasts'
+import { recordImport, type ImportSource } from '@/stores/importSession'
 import { undoScribeProposal, useScribeProposal } from '@/features/scribe'
 
 const FOOTER_FONT_SCALE_CAP = 1.4
 
-const ScribeReviewFooter = ({ proposalId }: { proposalId: string }) => {
+export interface ScribeImportContext {
+  method: 'notes' | 'paper'
+  source: ImportSource
+}
+
+const ScribeReviewFooter = ({
+  proposalId,
+  importContext,
+}: {
+  proposalId: string
+  importContext?: ScribeImportContext | null
+}) => {
   const theme = useTheme()
   const { fontScale } = useWindowDimensions()
   const controller = useScribeProposal(proposalId)
@@ -35,6 +47,15 @@ const ScribeReviewFooter = ({ proposalId }: { proposalId: string }) => {
       return
     }
     void Haptics.success()
+    if (importContext) {
+      recordImport({
+        id: proposalId,
+        method: importContext.method,
+        source: importContext.source,
+        kind: 'imported',
+        itemCount: result.appliedCards,
+      })
+    }
     toast.undo({
       title: i18n.t('scribe_added' as TranslationKey, {
         count: result.appliedCards,

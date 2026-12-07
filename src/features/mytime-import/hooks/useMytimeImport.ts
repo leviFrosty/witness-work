@@ -17,6 +17,7 @@ import {
 } from '@/features/mytime-import/lib/importMytime'
 import type { Publisher } from '@/types/publisher'
 import { entryMinutes } from '@/lib/entryMinutes'
+import { recordImport } from '@/stores/importSession'
 
 export type MytimeImportStatus =
   | 'idle'
@@ -159,7 +160,18 @@ export const useMytimeImport = ({
           categories: selection.time ? mapped.categories : [],
           publisher: selection.publisher ? mapped.publisher : null,
         }
-        writeMappedDataToStores(selected, { publisherMode })
+        const commit = writeMappedDataToStores(selected, { publisherMode })
+        const itemCount = commit
+          ? commit.insertedContactIds.length +
+            commit.insertedVisitIds.length +
+            commit.insertedTimeEntries.length
+          : null
+        recordImport({
+          method: 'mytime',
+          source,
+          kind: 'imported',
+          itemCount,
+        })
         mappedRef.current = null
         setStatus('success')
         analytics.capture('import_completed', {

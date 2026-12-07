@@ -1,6 +1,11 @@
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
+import {
+  type BottomTabBarProps,
+  createBottomTabNavigator,
+} from '@react-navigation/bottom-tabs'
 import NavigationTabBar from '@/app/navigation/NavigationTabBar'
 import HomeNavigator from '@/app/navigation/HomeNavigator'
+import HomeTabsWarmer from '@/app/navigation/HomeTabsWarmer'
+import { homeTabScreens } from '@/app/navigation/homeTabScreens'
 import InertWhenBlurred from '@/app/navigation/InertWhenBlurred'
 import { usePreferences } from '@/stores/preferences'
 import usePublisher from '@/hooks/usePublisher'
@@ -14,7 +19,14 @@ import { analytics } from '@/lib/analytics'
 import TakeoverEnvironment from '@/app/takeover/TakeoverEnvironment'
 import DeferredTakeoverHosts from '@/app/takeover/DeferredTakeoverHosts'
 import { useTakeover } from '@/stores/takeover'
-import { useEffect, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { HomeTabStackParamList } from '@/types/homeStack'
 import { releaseNotes } from '@/features/updates/constants/releaseNotes'
 import { logger } from '@/lib/logger'
@@ -31,7 +43,6 @@ import {
 import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import HorizontalSafeArea from '@/components/ui/layout/HorizontalSafeArea'
 import { SidebarGutterToggle } from '@/components/ui/SidebarToggle'
-import { canvasKitScreen } from '@/lib/canvasKit/canvasKitScreen'
 import { isRtlLayout } from '@/lib/direction'
 import {
   getEffectiveTabOrder,
@@ -79,55 +90,23 @@ const decideLaunch = (): LaunchDecision => {
 
 const Tab = createBottomTabNavigator<HomeTabStackParamList>()
 
-const getToolsScreen = canvasKitScreen(
-  () => require('@/app/navigation/ToolsScreen').default
+const renderTabBar = (props: BottomTabBarProps) => (
+  <NavigationTabBar {...props} />
 )
 
+const renderEmptyHeader = () => null
+
 const renderTabScreen = (name: TabOrderKey) => {
-  switch (name) {
-    case 'Home':
-      return <Tab.Screen key={name} name={name} component={HomeNavigator} />
-    case 'Schedule':
-      return (
-        <Tab.Screen
-          key={name}
-          name={name}
-          getComponent={() =>
-            require('@/features/plans/screens/ScheduleScreen').default
-          }
-        />
-      )
-    case 'Contacts':
-      return (
-        <Tab.Screen
-          key={name}
-          name={name}
-          getComponent={() =>
-            require('@/app/contacts/ContactsTabScreen').default
-          }
-        />
-      )
-    case 'Progress':
-      return (
-        <Tab.Screen
-          key={name}
-          name={name}
-          getComponent={() =>
-            require('@/features/progress/screens/ProgressScreen').default
-          }
-        />
-      )
-    case 'Territories':
-      return (
-        <Tab.Screen
-          key={name}
-          name={name}
-          getComponent={() =>
-            require('@/features/territories/screens/TerritoriesScreen').default
-          }
-        />
-      )
+  if (name === 'Home') {
+    return <Tab.Screen key={name} name={name} component={HomeNavigator} />
   }
+  return (
+    <Tab.Screen
+      key={name}
+      name={name}
+      getComponent={homeTabScreens[name].getComponent}
+    />
+  )
 }
 
 const HomeTabStack = () => {
@@ -188,23 +167,39 @@ const HomeTabStack = () => {
     rollover.apply()
   }, [autoRolloverEnabled, iCloudSettled, rollover])
 
+  const tabBarPosition = hasSidebar
+    ? ('left' as const)
+    : navigationRail
+      ? isRtlLayout() === (navigationRail === 'left')
+        ? ('right' as const)
+        : ('left' as const)
+      : ('bottom' as const)
+
+  const screenOptions = useMemo(
+    () => ({
+      header: renderEmptyHeader,
+      tabBarPosition,
+    }),
+    [tabBarPosition]
+  )
+
+  const screenLayout = useCallback(
+    ({ children }: { children: ReactNode }) => (
+      <HorizontalSafeArea covered={navigationRail}>
+        <InertWhenBlurred>{children}</InertWhenBlurred>
+      </HorizontalSafeArea>
+    ),
+    [navigationRail]
+  )
+
   return (
     <View style={{ flexGrow: 1 }}>
       <TakeoverEnvironment />
       <Tab.Navigator
         initialRouteName='Home'
-        tabBar={(props) => <NavigationTabBar {...props} />}
-        screenOptions={{
-          header: () => null,
-          tabBarPosition: hasSidebar
-            ? 'left'
-            : navigationRail
-              ? isRtlLayout() === (navigationRail === 'left')
-                ? 'right'
-                : 'left'
-              : 'bottom',
-        }}
-        layout={({ children }) => (
+        tabBar={renderTabBar}
+        screenOptions={screenOptions}
+        layout={({ state, navigation, children }) => (
           <View
             style={{ flex: 1 }}
             accessibilityElementsHidden={revealShown}
@@ -212,15 +207,16 @@ const HomeTabStack = () => {
               revealShown ? 'no-hide-descendants' : 'auto'
             }
           >
+            <HomeTabsWarmer
+              state={state}
+              navigation={navigation}
+              hasSidebar={hasSidebar}
+            />
             <SidebarGutterToggle />
             <View style={{ flex: 1, zIndex: 0 }}>{children}</View>
           </View>
         )}
-        screenLayout={({ children }) => (
-          <HorizontalSafeArea covered={navigationRail}>
-            <InertWhenBlurred>{children}</InertWhenBlurred>
-          </HorizontalSafeArea>
-        )}
+        screenLayout={screenLayout}
       >
         {}
         {tabOrder.flatMap((name) =>
@@ -230,9 +226,7 @@ const HomeTabStack = () => {
                 <Tab.Screen
                   key='Map'
                   name='Map'
-                  getComponent={() =>
-                    require('@/app/contacts/MapTabScreen').default
-                  }
+                  getComponent={homeTabScreens.Map.getComponent}
                 />,
               ]
             : [renderTabScreen(name)]
@@ -250,20 +244,19 @@ const HomeTabStack = () => {
                   has_requests: buddyRequests > 0,
                 }),
             }}
-            getComponent={() =>
-              require('@/app/buddies/BuddiesTabScreen').default
-            }
+            getComponent={homeTabScreens.Buddies.getComponent}
           />
         )}
         {developerTools && (
-          <Tab.Screen name='Tools' getComponent={getToolsScreen} />
+          <Tab.Screen
+            name='Tools'
+            getComponent={homeTabScreens.Tools.getComponent}
+          />
         )}
         {hasSidebar && (
           <Tab.Screen
             name='Settings'
-            getComponent={() =>
-              require('@/app/navigation/SettingsSplitScreen').default
-            }
+            getComponent={homeTabScreens.Settings.getComponent}
           />
         )}
       </Tab.Navigator>

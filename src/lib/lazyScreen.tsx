@@ -58,18 +58,66 @@ function ScreenUnavailable({ onOnline }: { onOnline: () => void }) {
   )
 }
 
+export type LazyScreenComponent<P extends object = object> =
+  ComponentType<P> & {
+    preload: () => Promise<boolean>
+    isLoaded: () => boolean
+  }
+
+const isLazyScreenComponent = (
+  screen: unknown
+): screen is LazyScreenComponent =>
+  typeof screen === 'function' &&
+  typeof (screen as Partial<LazyScreenComponent>).preload === 'function' &&
+  typeof (screen as Partial<LazyScreenComponent>).isLoaded === 'function'
+
+export function preloadLazyScreen(screen: unknown): Promise<boolean> {
+  return isLazyScreenComponent(screen)
+    ? screen.preload()
+    : Promise.resolve(true)
+}
+
+export function isLazyScreenLoaded(screen: unknown): boolean {
+  return isLazyScreenComponent(screen) ? screen.isLoaded() : true
+}
+
 export function lazyScreen<P extends object>(
   load: () => Promise<ComponentType<P>>,
   {
     onError = (error: unknown) =>
       logger.warn('[lazyScreen] A screen failed to load:', error),
   }: { onError?: (error: unknown) => void } = {}
-): ComponentType<P> {
-  const make = () => lazy(async () => ({ default: await load() }))
+): LazyScreenComponent<P> {
+  let resolved: ComponentType<P> | null = null
+  let pending: Promise<{ default: ComponentType<P> }> | null = null
+
+  const loadOnce = () => {
+    if (resolved) return Promise.resolve({ default: resolved })
+    pending ??= load().then(
+      (Component) => {
+        resolved = Component
+        return { default: Component }
+      },
+      (error: unknown) => {
+        pending = null
+        throw error
+      }
+    )
+    return pending
+  }
+
+  const make = () => lazy(loadOnce)
 
   const screen = { Component: make() }
-  return function LazyScreen(props: P) {
+  const LazyScreen = function LazyScreen(props: P) {
+    const [ready] = useState(() => resolved)
     const [attempt, setAttempt] = useState(0)
+
+    if (ready) {
+      const Ready = ready
+      return <Ready {...props} />
+    }
+
     const Screen = screen.Component
     const retry = () => {
       screen.Component = make()
@@ -86,5 +134,14 @@ export function lazyScreen<P extends object>(
         </Suspense>
       </FallbackOnError>
     )
-  }
+  } as LazyScreenComponent<P>
+
+  LazyScreen.preload = () =>
+    loadOnce().then(
+      () => true,
+      () => false
+    )
+  LazyScreen.isLoaded = () => resolved !== null
+
+  return LazyScreen
 }

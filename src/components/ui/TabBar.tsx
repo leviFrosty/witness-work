@@ -82,6 +82,8 @@ const liquidGlass = isLiquidGlassAvailable()
 type Props = BottomTabBarProps & {
   shortcutHints?: Record<string, string>
 
+  onPreloadTab?: (routeName: string) => void
+
   renderQuickActionLeading?: (close: () => void) => ReactNode
 
   renderSidebarAccount?: (compact: boolean) => ReactNode
@@ -91,6 +93,7 @@ const TabBar = ({
   state,
   descriptors,
   shortcutHints,
+  onPreloadTab,
   renderQuickActionLeading,
   renderSidebarAccount,
   ...props
@@ -220,7 +223,8 @@ const TabBar = ({
         <PointerHover
           onHoverChange={
             supportsWebHover
-              ? (hovered) =>
+              ? (hovered) => {
+                  if (hovered && !isFocused) onPreloadTab?.(route.name)
                   setHoveredTab((current) =>
                     hovered
                       ? route.key
@@ -228,6 +232,7 @@ const TabBar = ({
                         ? undefined
                         : current
                   )
+                }
               : undefined
           }
         >
@@ -239,6 +244,16 @@ const TabBar = ({
               options.tabBarAccessibilityLabel ?? i18n.t(labelKey)
             }
             onPress={onPress}
+            onPressIn={
+              !isFocused && onPreloadTab
+                ? () => onPreloadTab(route.name)
+                : undefined
+            }
+            onFocus={
+              !isFocused && onPreloadTab
+                ? () => onPreloadTab(route.name)
+                : undefined
+            }
             hitSlop={
               hasSidebar || rail
                 ? 0

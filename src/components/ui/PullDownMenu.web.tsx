@@ -6,6 +6,7 @@ import LucideIcon from '@/components/ui/LucideIcon'
 import PointerHover, { HoverTint } from '@/components/ui/PointerHover'
 import { menuGroups } from '@/components/ui/menuEntries'
 import { touchTargetFrame } from '@/components/ui/touchTarget'
+import { webFocus } from '@/components/ui/webFocus'
 import WebLayer, { useAnchor } from '@/components/ui/web/WebLayer'
 import WebMenu, { MENU_MAX_WIDTH } from '@/components/ui/web/WebMenu'
 import type { PullDownMenuProps } from '@/components/ui/PullDownMenu.types'
@@ -22,6 +23,7 @@ export default function PullDownMenu({
   triggerColor,
   pointerEffect = 'highlight',
   hoverRadius,
+  focusMode,
   fill = false,
   onOpen,
   style,
@@ -41,6 +43,7 @@ export default function PullDownMenu({
     <View style={[fill && { alignSelf: 'stretch' }, style]}>
       <PointerHover onHoverChange={setHovered}>
         <Pressable
+          {...(focusMode ? webFocus(focusMode) : undefined)}
           ref={anchorRef}
           onPress={() => {
             if (!open) onOpen?.()

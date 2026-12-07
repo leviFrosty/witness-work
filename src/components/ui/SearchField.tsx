@@ -7,6 +7,7 @@ import { alignInput } from '@/lib/direction'
 import { inputFontSize } from '@/lib/inputFontSize'
 import LucideIcon from '@/components/ui/LucideIcon'
 import IconButton from '@/components/ui/IconButton'
+import { webFocus } from '@/components/ui/webFocus'
 
 type Props = {
   query: string
@@ -27,6 +28,7 @@ export default function SearchField({
 
   return (
     <View
+      {...webFocus('field')}
       style={{
         flexDirection: 'row',
         alignItems: 'center',

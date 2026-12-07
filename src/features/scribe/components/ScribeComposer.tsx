@@ -14,6 +14,7 @@ import PointerTooltip from '@/components/ui/PointerTooltip'
 import PullDownMenu from '@/components/ui/PullDownMenu'
 import Text from '@/components/ui/MyText'
 import { MIN_TOUCH_TARGET, touchTargetFrame } from '@/components/ui/touchTarget'
+import { webFocus, webFocusVisual } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
 import { inputFontSize } from '@/lib/inputFontSize'
 import i18n, { type TranslationKey } from '@/lib/locales'
@@ -72,8 +73,10 @@ const RoundIcon = ({
         accessibilityLabel={label}
         pointerEffect='lift'
         style={touchTargetFrame(FACE)}
+        {...webFocus('proxy')}
       >
         <View
+          {...webFocusVisual}
           style={{
             width: FACE,
             height: FACE,
@@ -133,6 +136,7 @@ const CaptureButton = ({
       <PullDownMenu
         accessibilityLabel={label}
         pointerEffect='highlight'
+        focusMode='proxy'
         actions={[
           {
             id: 'scan',
@@ -154,6 +158,7 @@ const CaptureButton = ({
       >
         <View style={touchTargetFrame(FACE)}>
           <View
+            {...webFocusVisual}
             style={{
               width: FACE,
               height: FACE,
@@ -298,6 +303,7 @@ const ScribeComposer = ({
 
   return (
     <View
+      {...webFocus('field')}
       style={{
         flexShrink: 1,
         gap: 6,

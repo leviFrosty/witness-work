@@ -2,7 +2,6 @@ import { LocateFixed as LocateFixedIcon } from 'lucide-react-native'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  Platform,
   TextInput,
   TouchableOpacity,
   View,
@@ -361,8 +360,7 @@ export default function PlaceSearchInput({
               borderWidth: 0,
               borderRadius: theme.numbers.borderRadiusSm,
               backgroundColor: 'transparent',
-              paddingHorizontal: Platform.OS === 'web' ? 8 : 0,
-              ...(Platform.OS === 'web' && { marginLeft: -8 }),
+              paddingHorizontal: 0,
             }),
           }}
           value={picked ? suggestionLabel(picked) : query}

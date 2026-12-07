@@ -1,4 +1,4 @@
-export type WebFocusMode = 'inset' | 'row' | 'proxy' | 'none'
+export type WebFocusMode = 'inset' | 'row' | 'field' | 'proxy' | 'none'
 
 export const webFocus = (_mode: WebFocusMode): object | undefined => undefined
 

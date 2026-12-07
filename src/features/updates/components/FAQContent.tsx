@@ -18,6 +18,7 @@ import IconButton from '@/components/ui/IconButton'
 import Button from '@/components/ui/Button'
 import ContextMenu from '@/components/ui/ContextMenu'
 import { errorTracking } from '@/lib/errorTracking'
+import { webFocus } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
 import { usePreferences } from '@/stores/preferences'
 import i18n from '@/lib/locales'
@@ -322,6 +323,7 @@ export const FAQSearch = ({
   return (
     <View style={{ paddingHorizontal: 15 }}>
       <View
+        {...webFocus('field')}
         style={{
           flexDirection: 'row',
           alignItems: 'center',

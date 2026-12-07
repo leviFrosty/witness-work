@@ -510,6 +510,8 @@ export interface ScribeConversationParams {
   draftText?: string
 
   paperPages?: ScribePaperPage[]
+
+  importMethod?: 'notes' | 'paper'
 }
 
 export interface ScribeVoiceParams {

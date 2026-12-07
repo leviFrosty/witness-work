@@ -112,6 +112,7 @@ import {
   simulateBuddyReaction,
 } from '@/app/dev-harness/badges'
 import { useBadgeSession } from '@/stores/badgeSession'
+import { useImportSession } from '@/stores/importSession'
 import { takeoverSnapshot, useTakeover } from '@/stores/takeover'
 import { useSplitSheetPreferences } from '@/stores/splitSheet'
 import { toast, useToasts } from '@/stores/toasts'
@@ -529,6 +530,7 @@ export function installDevHarness() {
       calendarSync: useCalendarSync,
       calendarPublishing: useCalendarPublishing,
       badgeSession: useBadgeSession,
+      importSession: useImportSession,
       takeover: useTakeover,
 
       profileOverlay: useProfileOverlay,

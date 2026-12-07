@@ -33,6 +33,8 @@ export interface ScribeConversationRouteParams {
   draftText?: string
 
   paperPages?: { uri: string; width: number; height: number }[]
+
+  importMethod?: 'notes' | 'paper'
 }
 
 export interface ScribeVoiceRouteParams {

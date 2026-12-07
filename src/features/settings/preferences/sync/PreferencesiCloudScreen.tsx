@@ -27,6 +27,7 @@ import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { platformSyncKey, syncKey } from '@/lib/syncCopy'
 import { usePreferences } from '@/stores/preferences'
+import { recordImport } from '@/stores/importSession'
 import { dismissICloudAccountChangeNotice } from '@/lib/iCloudIdentity'
 import {
   syncTransport as platformSyncTransport,
@@ -251,6 +252,11 @@ const PreferencesiCloudScreenInner = () => {
         case 'useRemote':
           if (pendingRemote) {
             iCloudSync.replaceLocalWithRemote(pendingRemote)
+            recordImport({
+              method: 'icloud',
+              source: 'settings',
+              kind: 'restored',
+            })
 
             if (!usesCloudSync() && payloadReferencesPhotos(pendingRemote)) {
               if (usePreferences.getState().iCloudSyncIncludeImages)
@@ -267,6 +273,11 @@ const PreferencesiCloudScreenInner = () => {
             !(await iCloudSync.push('initial-enable-merge'))
           )
             throw new Error('iCloud sync incomplete')
+          recordImport({
+            method: 'icloud',
+            source: 'settings',
+            kind: 'synced',
+          })
           toast.success(i18n.t(syncKey('iCloudEnabledToastMerged')))
           break
       }
@@ -396,6 +407,11 @@ const PreferencesiCloudScreenInner = () => {
           break
         case 'pull':
           iCloudSync.applyPullEnable(decision.remote)
+          recordImport({
+            method: 'icloud',
+            source: 'settings',
+            kind: 'restored',
+          })
           toast.success(i18n.t(syncKey('iCloudEnabledToastRestored')))
           break
         case 'incomplete':
@@ -608,6 +624,13 @@ const PreferencesiCloudScreenInner = () => {
         outcome: 'completed',
         merged,
       })
+      if (merged) {
+        recordImport({
+          method: 'icloud',
+          source: 'settings',
+          kind: 'synced',
+        })
+      }
       toast.success(
         merged
           ? i18n.t(syncKey('iCloudManualSyncMerged'))

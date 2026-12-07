@@ -5,6 +5,7 @@ import {
   publisherCapabilitiesForMonth,
 } from '@/lib/roleHistory'
 import { noteUserAction, type UserActionKind } from '@/lib/userAction'
+import { removeImportEntry } from '@/stores/importSession'
 import type {
   ScribeApplyResult,
   ScribeContactChoice,
@@ -232,6 +233,7 @@ export function undoScribeProposalNow(
   removeApplyRecord(proposalId)
 
   const removed = new Set([...run.undone, ...run.gone])
+  if (removed.size > 0) removeImportEntry(proposalId)
   const conversation = getConversation(record.conversationId)
   if (conversation?.proposals[proposalId])
     updateConversation(record.conversationId, (latest) => {

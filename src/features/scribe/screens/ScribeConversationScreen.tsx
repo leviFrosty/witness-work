@@ -33,6 +33,7 @@ import ScribeComposer from '@/features/scribe/components/ScribeComposer'
 import ScribeTimeline from '@/features/scribe/components/ScribeTimeline'
 import ScribeVoiceSheet from '@/features/scribe/components/ScribeVoiceSheet'
 import type { RenderSupporterCta } from '@/features/scribe/components/ScribeStateCards'
+import type { ScribeImportContext } from '@/features/scribe/components/ScribeReviewFooter'
 import { useReloadState } from '@/lib/reloadRestore'
 
 const sentSubmitIds = new Set<string>()
@@ -43,9 +44,11 @@ interface Props {
 
 const Conversation = ({
   renderSupporterCta,
+  importContext,
   onNewConversation,
   onAdopt,
 }: Props & {
+  importContext: ScribeImportContext | null
   onNewConversation: () => void
 
   onAdopt: (conversationId: string) => void
@@ -237,6 +240,7 @@ const Conversation = ({
         controller={controller}
         availability={availability}
         usage={usage}
+        importContext={importContext}
         onNewConversation={startNewConversation}
         onUpgrade={upgrade}
         renderSupporterCta={renderSupporterCta}
@@ -276,6 +280,18 @@ const ScribeConversationScreen = ({ renderSupporterCta }: Props) => {
     useRoute<RouteProp<RootStackParamList, 'ScribeConversation'>>()
   const [session, setSession] = useState(0)
   const [adopted, setAdopted] = useState<string | null>(null)
+  const importSourceRef = useRef<'onboarding' | 'settings' | null>(
+    params.entry === 'onboarding' || params.entry === 'settings'
+      ? params.entry
+      : null
+  )
+  if (params.entry === 'onboarding' || params.entry === 'settings') {
+    importSourceRef.current = params.entry
+  }
+  const importContext: ScribeImportContext | null =
+    params.importMethod && importSourceRef.current
+      ? { method: params.importMethod, source: importSourceRef.current }
+      : null
 
   const keyboard = useAnimatedKeyboard()
 
@@ -325,6 +341,7 @@ const ScribeConversationScreen = ({ renderSupporterCta }: Props) => {
         <Conversation
           key={`${session}:${shown}`}
           renderSupporterCta={renderSupporterCta}
+          importContext={importContext}
           onNewConversation={newConversation}
           onAdopt={adopt}
         />

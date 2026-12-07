@@ -4,6 +4,7 @@ import Sheet from '@/components/ui/Sheet'
 import Button from '@/components/ui/Button'
 import Text from '@/components/ui/MyText'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
+import { webFocusHeader } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 
@@ -34,6 +35,7 @@ const PickerSheet = (props: {
       accessibilityLabel={props.title}
     >
       <View
+        {...webFocusHeader}
         style={{
           flexDirection: 'row',
           justifyContent: 'space-between',

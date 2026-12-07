@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import Button from '@/components/ui/Button'
 import Text from '@/components/ui/MyText'
 import PickerSheet from '@/components/ui/PickerSheet'
@@ -127,7 +127,7 @@ const TimerAdjustSheet = ({
           gap: 8,
           paddingHorizontal: 16,
           paddingTop: 14,
-          paddingBottom: 4,
+          paddingBottom: Platform.OS === 'web' ? 14 : 4,
         }}
       >
         {QUICK_ADD_MINUTES.map((delta) => {
@@ -181,7 +181,9 @@ const TimerAdjustSheet = ({
         style={{
           flexDirection: 'row',
           alignItems: 'center',
+          gap: 8,
           paddingHorizontal: 16,
+          paddingBottom: Platform.OS === 'web' ? 4 : 0,
         }}
       >
         <View style={{ flex: 1 }}>

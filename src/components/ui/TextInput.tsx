@@ -233,6 +233,7 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
           spellcheck:
             rest.spellCheck === undefined ? undefined : String(rest.spellCheck),
           'aria-label': accessibleLabel,
+          'data-initial-focus': rest.autoFocus ? '' : undefined,
         }
       : null
   const setRef = (node: InputRef | null) => {

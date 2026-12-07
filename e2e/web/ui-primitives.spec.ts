@@ -380,6 +380,62 @@ test.describe('sheets', () => {
     }
     await expect(sheet).toBeVisible()
   })
+
+  test('opening the timer sheet focuses the container, keeps rings unclipped, and pads pickers', async ({
+    app,
+  }) => {
+    await app.getByText('00:00:00').click()
+    const sheet = app.locator('dialog[open]')
+    await expect(sheet).toBeVisible()
+
+    const initial = await app.evaluate(() => {
+      const dialog = document.querySelector('dialog[open]') as HTMLElement
+      const panel =
+        (dialog.querySelector(
+          '[data-expo-ui-bottom-sheet-panel]'
+        ) as HTMLElement | null) ?? dialog
+      const active = document.activeElement as HTMLElement | null
+      const select = dialog.querySelector('select') as HTMLElement
+      return {
+        inDialog: !!active?.closest('dialog'),
+        isButton: active?.tagName === 'BUTTON',
+        outlineStyle: active ? getComputedStyle(active).outlineStyle : null,
+        gapToBottom: Math.round(
+          panel.getBoundingClientRect().bottom -
+            select.getBoundingClientRect().bottom
+        ),
+        minHeight: Number.parseFloat(getComputedStyle(select).minHeight),
+      }
+    })
+    expect(initial.inDialog).toBe(true)
+    expect(initial.isButton).toBe(false)
+    expect(initial.outlineStyle).toBe('none')
+    expect(initial.gapToBottom).toBeGreaterThanOrEqual(12)
+    expect(initial.minHeight).toBeGreaterThanOrEqual(44)
+
+    await app.keyboard.press('Tab')
+    const cancel = app.getByRole('button', { name: 'Cancel', exact: true })
+    await expect(cancel).toBeFocused()
+    const ring = await cancel.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return {
+        style: style.outlineStyle,
+        offset: Number.parseFloat(style.outlineOffset),
+      }
+    })
+    expect(ring.style).toBe('solid')
+    expect(ring.offset).toBe(-2)
+
+    await app.getByTestId('timer-adjust-add-15').click()
+    const minutes = app.getByRole('listbox', { name: 'Minutes' })
+    await expect(minutes).toHaveValue('15')
+    await expect
+      .poll(() => minutes.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0)
+
+    await app.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+  })
 })
 
 test('Tab walks a form with a visible focus ring', async ({ app, shot }) => {

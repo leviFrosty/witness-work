@@ -26,6 +26,7 @@ import {
 import * as Crypto from 'expo-crypto'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import SortSummary from '@/components/sortFilter/SortSummary'
+import { webFocus } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
 import useContacts from '@/stores/contactsStore'
 import {
@@ -505,6 +506,7 @@ const ContactsScreen = ({
           }}
         >
           <View
+            {...webFocus('field')}
             style={{
               flex: stacksViewToggle ? undefined : 1,
               flexDirection: 'row',

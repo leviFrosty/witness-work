@@ -3,6 +3,7 @@ import {
   Navigation as NavigationIcon,
   Search as SearchIcon,
 } from 'lucide-react-native'
+import { webFocus } from '@/components/ui/webFocus'
 import LucideIcon from '@/components/ui/LucideIcon'
 import { PanelTrailingOpenIcon } from '@/components/ui/DirectionalIcon'
 import useGlassColorScheme from '@/hooks/useGlassColorScheme'
@@ -1027,6 +1028,7 @@ const FullMapView = ({
 
           {hasMappedContacts && (
             <Animated.View
+              {...webFocus('field')}
               style={[
                 {
                   position: 'absolute',
@@ -1068,12 +1070,14 @@ const FullMapView = ({
                 style={{ borderRadius: 22 }}
               >
                 <Pressable
+                  {...webFocus('inset')}
                   onPress={expandSearch}
                   accessibilityLabel={i18n.t('map_searchContacts')}
                   accessibilityRole='button'
                   style={{
                     width: 44,
                     height: 44,
+                    borderRadius: 22,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}

@@ -5,6 +5,7 @@ import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import TextInput from '@/components/ui/TextInput'
+import { webFocus } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { hasCapability } from '@/lib/platformCapabilities'
@@ -59,6 +60,7 @@ export default function DoorNotesTextStep({
           {i18n.t('territories.notes.notesLabel')}
         </TerritorySectionTitle>
         <View
+          {...webFocus('field')}
           style={{
             borderRadius: inputLayout.sectionRadius,
             borderCurve: 'continuous',

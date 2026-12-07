@@ -53,6 +53,11 @@ import {
   validateTerritoryNotesRequest,
 } from './territoryNotes'
 import {
+  generateScribeSuggestions,
+  resolveSharedSuggestions,
+  validateSuggestionsLocale,
+} from './suggestions'
+import {
   ULID,
   estimateInputTokens,
   readBodyText,
@@ -62,6 +67,8 @@ import { scribeError, toScribeModelError, devDetail, type ScribeErrorOptions } f
 import {
   scribeStepEvent,
   scribeStepLogLine,
+  scribeSuggestionsEvent,
+  scribeSuggestionsLogLine,
   scribeTerritoryNotesEvent,
   scribeTerritoryNotesLogLine,
   scribeTranscribeEvent,
@@ -69,6 +76,7 @@ import {
   turnGap,
   type ScribePlatform,
   type StepLogFields,
+  type SuggestionsLogFields,
   type TerritoryNotesLogFields,
   type TranscribeLogFields,
 } from './analytics'
@@ -839,4 +847,152 @@ export async function handleScribeTerritoryNotesRequest(ctx: AppContext) {
     unread: result.unread,
     usage: snapshot,
   })
+}
+
+// --- GET /scribe/v1/suggestions -----------------------------------------------
+
+/**
+ * Shared, globally cached starter templates for Scribe AI's empty state and
+ * voice stage (`NOTES_KV`, 36 h fresh / 72 h stale-while-revalidate, keyed only
+ * by canonical locale). Zero user data is sent to this endpoint; each device
+ * substitutes `{hours}`, `{buddy}`, `{contact}`, and `{day}` locally, so all
+ * users on a locale share one OpenRouter generation every 36 hours.
+ */
+export async function handleScribeSuggestionsRequest(ctx: AppContext) {
+  const startedAt = Date.now()
+  const auth = await authenticateAccount(ctx, { requireActive: true })
+  if (!auth.ok) return authRefusal(auth.error)
+  const { account } = auth
+  const dev = await resolveDevSession(ctx.env, account)
+  const devBypass = dev != null
+  const distinctId = 'scribe_shared_suggestions'
+  const log: SuggestionsLogFields = {
+    protocol: null,
+    locale: null,
+    cacheStatus: null,
+    templatesCount: 0,
+    dropped: 0,
+    malformed: false,
+    truncated: false,
+    inputTokens: 0,
+    cachedInputTokens: 0,
+    cacheWriteTokens: 0,
+    outputTokens: 0,
+    costUsd: null,
+    model: null,
+    provider: null,
+    latencyMs: 0,
+    rule: null,
+    errorCode: null,
+  }
+  const emit = () => {
+    log.latencyMs = Date.now() - startedAt
+    console.info(scribeSuggestionsLogLine(log))
+    track(ctx, scribeSuggestionsEvent(distinctId, log))
+  }
+  const refuse = (
+    status: number,
+    code: ScribeErrorCode,
+    options: ScribeErrorOptions = {},
+    rule: string | null = null
+  ) => {
+    log.errorCode = code
+    log.rule = rule
+    emit()
+    return scribeError(status, code, options)
+  }
+
+  const availability = await resolveScribeAvailability({
+    env: ctx.env,
+    waitUntil: waitUntilOf(ctx),
+  })
+  if (!availability.enabled || !availability.target) {
+    return availability.reason === 'disabled'
+      ? refuse(503, 'disabled', { retryAfter: SWITCH_RETRY_AFTER_SECONDS })
+      : refuse(503, 'unavailable', {
+          retryAfter: SWITCH_RETRY_AFTER_SECONDS,
+          detail: devBypass ? (availability.reason ?? undefined) : undefined,
+        })
+  }
+  const { config, target } = availability
+  log.model = target.model
+
+  const rawProtocol = ctx.req.query('protocol')
+  const parsedProtocol =
+    rawProtocol != null && /^-?\d+$/.test(rawProtocol)
+      ? Number(rawProtocol)
+      : rawProtocol
+  const protocol = checkProtocol(parsedProtocol, config)
+  if (!protocol.ok)
+    return refuse(protocol.status, protocol.code, {}, protocol.rule)
+  log.protocol = protocol.protocol
+
+  const checkedLocale = validateSuggestionsLocale(ctx.req.query('locale'))
+  if (!checkedLocale.ok)
+    return refuse(checkedLocale.status, checkedLocale.code, {}, checkedLocale.rule)
+  log.locale = checkedLocale.locale
+
+  const resolved = await resolveSharedSuggestions({
+    kv: ctx.env.NOTES_KV,
+    apiKey: ctx.env.OPENROUTER_API_KEY,
+    target,
+    locale: checkedLocale.locale,
+    abortSignal: ctx.req.raw.signal,
+    waitUntil: waitUntilOf(ctx),
+    generate: generateScribeSuggestions,
+    onBackgroundRefresh: (bg) => {
+      const bgLog: SuggestionsLogFields = {
+        ...log,
+        cacheStatus: 'revalidated',
+        templatesCount: bg.metrics.templatesCount,
+        dropped: bg.metrics.dropped,
+        malformed: bg.metrics.malformed,
+        truncated: bg.metrics.truncated,
+        inputTokens: bg.metrics.inputTokens,
+        cachedInputTokens: bg.metrics.cachedInputTokens,
+        cacheWriteTokens: bg.metrics.cacheWriteTokens,
+        outputTokens: bg.metrics.outputTokens,
+        costUsd: bg.metrics.costUsd,
+        provider: bg.metrics.provider,
+        errorCode: bg.ok ? null : 'model_error',
+        rule: !bg.ok && bg.reason === 'malformed' ? 'malformed_output' : null,
+      }
+      if (!bg.ok && bg.reason === 'upstream' && bg.error) {
+        Sentry.captureException(toScribeModelError(bg.error))
+      }
+      console.info(scribeSuggestionsLogLine(bgLog))
+      track(ctx, scribeSuggestionsEvent(distinctId, bgLog))
+    },
+  })
+
+  if (!resolved.ok) {
+    Object.assign(log, resolved.metrics)
+    if (resolved.reason === 'upstream' && resolved.error) {
+      Sentry.captureException(toScribeModelError(resolved.error))
+      return refuse(502, 'model_error', {
+        detail: devBypass ? devDetail(resolved.error) : undefined,
+      })
+    }
+    const rule =
+      resolved.reason === 'malformed' ? 'malformed_output' : resolved.reason
+    return refuse(502, 'model_error', {}, rule)
+  }
+
+  log.cacheStatus = resolved.cacheStatus
+  log.templatesCount = resolved.templates.length
+  if (resolved.metrics) {
+    Object.assign(log, resolved.metrics)
+    emit()
+  }
+
+  return ctx.json(
+    {
+      ok: true as const,
+      locale: resolved.locale,
+      templates: resolved.templates,
+      generatedAt: resolved.generatedAt,
+    },
+    200,
+    { 'Cache-Control': 'no-store' }
+  )
 }

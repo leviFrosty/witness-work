@@ -48,6 +48,7 @@ const ScribeConversationHeader = ({ onHistory, onNewConversation }: Props) => {
               color={theme.colors.text}
               onPress={onHistory}
               accessibilityLabel={i18n.t('scribe_history')}
+              neighborGap={ICON_GAP}
               frame
             />
           </PointerTooltip>
@@ -63,6 +64,7 @@ const ScribeConversationHeader = ({ onHistory, onNewConversation }: Props) => {
                 color={theme.colors.text}
                 onPress={onNewConversation}
                 accessibilityLabel={i18n.t('scribe_newConversation')}
+                neighborGap={ICON_GAP}
                 frame
               />
             </PointerTooltip>

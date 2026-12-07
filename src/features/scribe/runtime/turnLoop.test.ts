@@ -135,6 +135,9 @@ function fakeClient(steps: FakeStep[]) {
     usage: async () => {
       throw new Error('not used')
     },
+    suggestions: async () => {
+      throw new Error('not used')
+    },
     transcribe: async () => {
       throw new Error('not used')
     },

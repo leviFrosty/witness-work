@@ -17,6 +17,9 @@ import visitsLog from '@/features/scribe/tools/visitsLog'
 import categoriesCreate from '@/features/scribe/tools/categoriesCreate'
 import timeUpdate from '@/features/scribe/tools/timeUpdate'
 import timeDelete from '@/features/scribe/tools/timeDelete'
+import plansDelete from '@/features/scribe/tools/plansDelete'
+import visitsUpdate from '@/features/scribe/tools/visitsUpdate'
+import visitsDelete from '@/features/scribe/tools/visitsDelete'
 import memoryUpdate from '@/features/scribe/tools/memoryUpdate'
 
 export const SCRIBE_TOOLS: readonly ScribeTool[] = [
@@ -38,6 +41,9 @@ export const SCRIBE_TOOLS: readonly ScribeTool[] = [
   categoriesCreate,
   timeUpdate,
   timeDelete,
+  plansDelete,
+  visitsUpdate,
+  visitsDelete,
   memoryUpdate,
 ]
 

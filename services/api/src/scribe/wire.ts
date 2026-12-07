@@ -304,3 +304,31 @@ export interface TerritoryNotesResponse {
   unread: number[]
   usage: UsageSnapshot
 }
+
+// --- Suggestions ------------------------------------------------------------
+
+export type ScribeSuggestionWhen =
+  | 'hours'
+  | 'goal'
+  | 'checkbox'
+  | 'has_plan'
+  | 'plan_new'
+  | 'buddy'
+  | 'followup'
+  | 'visit'
+  | 'any'
+
+export type ScribeSuggestionSlot = 'hours' | 'buddy' | 'contact' | 'day'
+
+export interface ScribeSuggestionTemplate {
+  text: string
+  when: ScribeSuggestionWhen
+  slots: ScribeSuggestionSlot[]
+}
+
+export interface ScribeSuggestionsResponse {
+  ok: true
+  locale: string
+  templates: ScribeSuggestionTemplate[]
+  generatedAt: number
+}

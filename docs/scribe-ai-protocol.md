@@ -41,7 +41,8 @@ sequenceDiagram
 | ------ | ---------------------------- | ------ | ------------------------------------------------------------- | ---------------------------------------- |
 | GET    | `/scribe/v1/status`          | none   | Kill switch, protocol range, limits the app needs             | `BUDDIES_READ_LIMITER` (600/60 s per IP) |
 | GET    | `/scribe/v1/usage`           | Bearer | The account's usage windows                                   | `BUDDIES_READ_LIMITER`                   |
-| POST   | `/scribe/v1/step`            | Bearer | One model step; responds with SSE                             | `scribe` (60/60 s per IP)                |
+| GET    | `/scribe/v1/suggestions`     | Bearer | Personalized starter prompts for the empty state              | `scribe` (60/60 s per IP)                |
+| POST   | `/scribe/v1/step`            | Bearer | One model step; responds with SSE                             | `scribe`                                 |
 | POST   | `/scribe/v1/transcribe`      | Bearer | Read one paper page image into text; metered                  | `scribe`                                 |
 | POST   | `/scribe/v1/territory-notes` | Bearer | Read territory door notes into door results; metered          | `scribe`                                 |
 | GET    | `/attestation/v1/status`     | none   | App Attest and Play Integrity capabilities (moved, see below) | `attestation`                            |
@@ -53,7 +54,7 @@ sequenceDiagram
 
 ## Conventions
 
-- Agreement first: the app sends nothing to `step`, `transcribe` or `territory-notes` until this device has agreed to the Terms of Use. A new feature that uses Scribe AI asks with `askScribeConsent(navigation)` (`src/features/scribe/components/scribeConsentGate.ts`) before its first call and goes on when it resolves `true`; route entries go through `navigateToScribe`, which does the same. The app's client stops any such call made before agreement (`withAgreement` in `src/features/scribe/lib/defaultClient.ts`), so a missed gate fails closed. `status` and `usage` don't need it.
+- Agreement first: the app sends nothing to `suggestions`, `step`, `transcribe` or `territory-notes` until this device has agreed to the Terms of Use. A new feature that uses Scribe AI asks with `askScribeConsent(navigation)` (`src/features/scribe/components/scribeConsentGate.ts`) before its first call and goes on when it resolves `true`; route entries go through `navigateToScribe`, which does the same. The app's client stops any such call made before agreement (`withAgreement` in `src/features/scribe/lib/defaultClient.ts`), so a missed gate fails closed. `status` and `usage` don't need it.
 - JSON bodies, UTF-8. Unknown fields are ignored by both sides. Unknown SSE event types are ignored by the app.
 - Times on the wire are epoch milliseconds (`*At`) unless the field says ISO. Calendar days are `YYYY-MM-DD` in the User's local calendar; times of day are minutes after local midnight (`0..1439`); durations are whole minutes.
 - Ids: `conversationId` and `turnId` are 26-character ULIDs (`^[0-9A-HJKMNP-TV-Z]{26}$`). `callId` matches `^[A-Za-z0-9_-]{1,64}$`: the server sanitizes the model's call id before streaming it (other characters become `_`, cut to 64; an empty or repeated id in the step becomes `call_<n>_<m>`), and the app echoes it exactly in `tool_result` and `proposal_outcome`.
@@ -621,6 +622,20 @@ Add Results From Notes (Territories): a publisher's typed or scanned door-to-doo
 - The answer is validated on the server and again in the app (`src/features/territories/lib/scribeNotes.ts`): a door is letters and digits only, at most two words, and every number in it is written on its line; both ends of a range are written on its line; a street is the territory's or appears in the notes. A failing item is dropped and its line listed as unread. Nothing but doors, streets, and outcomes leaves the worker.
 - Charged from its usage like a page (a typical note of 4–6 lines ≈ 950 input and 120–150 output tokens, ≈ 1,550–1,700 units, about 1 % of the free month). A provider failure → 502 `model_error`, nothing charged. A malformed answer (not the JSON asked for) is charged and answered 502 `model_error` with `usage`. A timeout or a client that leaves is charged its input estimate (`ceil(bytes ÷ 3)` of the instructions and notes).
 - The app reads with Scribe AI only when Scribe AI is on and available, its consent is complete, and the notes fit; otherwise, and on any failure, the screen's own reader (`parseDoorNotes`) reads them and the screen says which one ran and why. Saving never waits on Scribe AI.
+
+## Suggestions: `GET /scribe/v1/suggestions`
+
+Returns a **shared, globally cached catalog** of parameterized starter templates for Scribe AI's empty conversation state and voice stage, so all users on the same locale share one OpenRouter call every 36 hours instead of generating prompts per user. Bearer, `requireActive`, `Cache-Control: no-store`.
+
+```text
+GET /scribe/v1/suggestions?protocol=1&locale=en-US
+```
+
+→ `{ "ok": true, "locale": "en-US", "templates": [{ "text": "Add {hours}", "when": "hours", "slots": ["hours"] }, { "text": "When is my next plan with {buddy}?", "when": "buddy", "slots": ["buddy"] }], "generatedAt": 1793831400000 }`.
+
+- `protocol` is a required integer query parameter (`1`). Optional `locale` (BCP 47) is normalized to one of WitnessWork's 19 shipped locales (`en-GB` → `en-US`, `es-MX` → `es-ES`; unknown languages → `en-US`) so regional variants share one cache entry and arbitrary tags cannot create unbounded KV keys. Zero user data is ever sent to this endpoint.
+- Cached globally in `NOTES_KV` under `scribe:suggestions:v1:<locale>` (36 h fresh, 72 h stale-while-revalidate, plus 5 min per-isolate memory). Cache hits touch neither `ScribeMeter` nor OpenRouter and emit no analytics events; cold misses and background revalidations run one non-reasoning `model` call on the ZDR allowlist (`maxOutputTokens: 900`, explicit prompt-cache mode) and emit `api_scribe_suggestions` with token/cost totals.
+- Each template carries `when` (`hours`, `goal`, `checkbox`, `has_plan`, `plan_new`, `buddy`, `followup`, `visit`, `any`) and validated `slots` (`{hours}`, `{buddy}`, `{contact}`, `{day}`). The device caches the catalog for 36 hours in MMKV, filters to templates matching the publisher's local state, fills placeholders from on-device stores, and caches the rendered 4-chip selection locally until a relevant user action (logging time, adding/editing/canceling a plan, logging/updating a visit or follow-up, pairing a buddy, changing role/locale, or a new day) busts and re-personalizes it on-device.
 
 ## Metering
 

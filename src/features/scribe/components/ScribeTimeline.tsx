@@ -47,9 +47,14 @@ interface Props {
   controller: ScribeConversationController
 
   onSayAChange?: () => void
+  onSelectSuggestion?: (text: string) => void
 }
 
-const ScribeTimeline = ({ controller, onSayAChange }: Props) => {
+const ScribeTimeline = ({
+  controller,
+  onSayAChange,
+  onSelectSuggestion,
+}: Props) => {
   const foldColumn = useFoldColumn(CONVERSATION_MAX_WIDTH)
   const { isWide } = useAdaptiveLayout()
   const scrollRef = useRef<ScrollView>(null)
@@ -109,7 +114,9 @@ const ScribeTimeline = ({ controller, onSayAChange }: Props) => {
           foldColumn,
         ]}
       >
-        {empty ? <ScribeEmptyState /> : null}
+        {empty ? (
+          <ScribeEmptyState onSelectSuggestion={onSelectSuggestion} />
+        ) : null}
         {items.map((item, index) => (
           <View
             key={item.id}

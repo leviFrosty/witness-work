@@ -20,6 +20,7 @@ import { canReadMytimeDb } from '@/features/mytime-import/lib/readMytimeDb'
 import { useScribeAvailability, useScribePaperCapture } from '@/features/scribe'
 import { pickScribePaperPages } from '@/features/scribe/components/pickScribePaperPages'
 import { navigateToScribe } from '@/features/scribe/components/openScribe'
+import { askScribeConsent } from '@/features/scribe/components/scribeConsentGate'
 import { accountKeyReplaceable } from '@/app/account/accountKey'
 import ImportOptionCard from '@/features/onboarding/components/ImportOptionCard'
 import usePasskeySignInAvailable from '@/features/settings/hooks/usePasskeySignInAvailable'
@@ -105,6 +106,7 @@ export default function ImportOptions({
   }
 
   const fromPaper = async () => {
+    if (!(await askScribeConsent(navigation, { surface: 'first_open' }))) return
     const paperPages = await pickScribePaperPages(library.pick)
     if (!paperPages) return
     navigateToScribe(navigation, {

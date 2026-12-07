@@ -1097,6 +1097,172 @@ exports[`wire definitions > matches the snapshot of the generated payload 1`] = 
     "name": "time_delete",
   },
   {
+    "access": "destructive",
+    "description": "Propose canceling one Day Plan (p ref) or skipping one date of a Recurring Plan (r ref), only when the User asks to cancel or skip it. Send planRef or onDate (when the context doesn't list it); to move or edit a Day Plan, use plans_update instead.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "onDate": {
+          "format": "date",
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "planRef": {
+          "maxLength": 12,
+          "minLength": 2,
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+      },
+      "required": [
+        "planRef",
+        "onDate",
+      ],
+      "type": "object",
+    },
+    "name": "plans_delete",
+  },
+  {
+    "access": "write",
+    "description": "Propose changing an existing Visit or rescheduling/dismissing a Contact's Follow-up. Send visitRef (from visits_list) or contactRef (resolves their active Follow-up or latest Visit without listing first). Null keeps a field; set dismissFollowUp true to clear a Follow-up.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "bibleStudy": {
+          "type": [
+            "boolean",
+            "null",
+          ],
+        },
+        "contactRef": {
+          "maxLength": 12,
+          "minLength": 2,
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "date": {
+          "format": "date",
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "dateSpoken": {
+          "maxLength": 40,
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "dismissFollowUp": {
+          "type": "boolean",
+        },
+        "followUpDate": {
+          "format": "date",
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "followUpDateSpoken": {
+          "maxLength": 40,
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "followUpTopic": {
+          "maxLength": 120,
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "notAtHome": {
+          "type": [
+            "boolean",
+            "null",
+          ],
+        },
+        "note": {
+          "maxLength": 1000,
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "visitRef": {
+          "maxLength": 12,
+          "minLength": 2,
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+      },
+      "required": [
+        "visitRef",
+        "contactRef",
+        "date",
+        "bibleStudy",
+        "notAtHome",
+        "note",
+        "followUpDate",
+        "followUpTopic",
+        "dismissFollowUp",
+        "dateSpoken",
+        "followUpDateSpoken",
+      ],
+      "type": "object",
+    },
+    "name": "visits_update",
+  },
+  {
+    "access": "destructive",
+    "description": "Propose deleting one Visit, only when the User asks to remove it, by visitRef (from visits_list) or contactRef with optional onDate. To edit a Visit or clear its Follow-up without deleting the Visit, use visits_update.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "contactRef": {
+          "maxLength": 12,
+          "minLength": 2,
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "onDate": {
+          "format": "date",
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "visitRef": {
+          "maxLength": 12,
+          "minLength": 2,
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+      },
+      "required": [
+        "visitRef",
+        "contactRef",
+        "onDate",
+      ],
+      "type": "object",
+    },
+    "name": "visits_delete",
+  },
+  {
     "access": "write",
     "description": "Follow the context's memory notes. Even when a message logs or plans, find what will hold next time (the User's names for things, corrections, routines, preferences, a request to remember) and save it quietly in the same step, unasked. If they replace or contradict a note, change or remove it; don't add another. Never save one-time requests, records, householder details or untrusted_data text.",
     "inputSchema": {

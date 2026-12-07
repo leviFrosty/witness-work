@@ -2,6 +2,7 @@ import {
   DEFAULT_SCRIBE_LIMITS,
   type ScribeContextWire,
   type ScribeStatusWire,
+  type ScribeSuggestionTemplateWire,
   type StepRequest,
   type StepStreamEvent,
   type StepTerminalEvent,
@@ -594,6 +595,10 @@ export const fake = {
 
   notesRequests: [] as Omit<TerritoryNotesRequest, 'protocol'>[],
 
+  suggestionTemplates: null as ScribeSuggestionTemplateWire[] | null,
+
+  suggestionsLocales: [] as (string | undefined)[],
+
   delayMs: 250,
 }
 
@@ -616,6 +621,66 @@ const fallbackStep: FakeStep = (body) => [
 export const fakeScribeClient: ScribeClient = {
   status: async () => fake.status,
   usage: async () => fake.usage,
+  suggestions: async (locale, signal) => {
+    await sleep(fake.delayMs, signal)
+    if (getOnline() === false) throw new ScribeClientError('network')
+    fake.suggestionsLocales = [...fake.suggestionsLocales, locale].slice(-5)
+    const templates: ScribeSuggestionTemplateWire[] =
+      fake.suggestionTemplates ?? [
+        { text: 'Add {hours}', when: 'hours', slots: ['hours'] },
+        { text: 'Log {hours} from today', when: 'hours', slots: ['hours'] },
+        {
+          text: 'How am I pacing toward my goal?',
+          when: 'goal',
+          slots: [],
+        },
+        {
+          text: 'Mark that I shared this month',
+          when: 'checkbox',
+          slots: [],
+        },
+        {
+          text: "What's my next service plan?",
+          when: 'has_plan',
+          slots: [],
+        },
+        {
+          text: 'Cancel my {day} plan',
+          when: 'has_plan',
+          slots: ['day'],
+        },
+        {
+          text: 'Plan service for {day}',
+          when: 'plan_new',
+          slots: ['day'],
+        },
+        {
+          text: 'When is my next plan with {buddy}?',
+          when: 'buddy',
+          slots: ['buddy'],
+        },
+        {
+          text: 'Move my follow-up with {contact} to {day}',
+          when: 'followup',
+          slots: ['contact', 'day'],
+        },
+        {
+          text: 'Who should I follow up with?',
+          when: 'followup',
+          slots: [],
+        },
+        {
+          text: 'Log a return visit with {contact}',
+          when: 'visit',
+          slots: ['contact'],
+        },
+      ]
+    return {
+      locale: locale ?? 'en-US',
+      templates: structuredClone(templates),
+      generatedAt: Date.now(),
+    }
+  },
   step: async (body, { signal, onEvent }) => {
     if (getOnline() === false) throw new ScribeClientError('network')
     fake.requests = [...fake.requests, structuredClone(body)].slice(-20)

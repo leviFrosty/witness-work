@@ -354,6 +354,16 @@ const effectIcon = (effect: ScribeEffect, index: number): AppIcon | null => {
     case 'visit.create':
       if (index > 0) return CalendarClockIcon
       return preview.notAtHome ? DoorClosedIcon : MessageCircleIcon
+    case 'visit.update':
+      return preview.dismissFollowUp ||
+        preview.changes.some(
+          (change) =>
+            change.field === 'followUpDate' || change.field === 'followUpTopic'
+        )
+        ? CalendarClockIcon
+        : PencilLineIcon
+    case 'visit.delete':
+      return Trash2Icon
     case 'contact.update':
     case 'plan.update':
       return PencilLineIcon
@@ -427,6 +437,12 @@ const ScribeReviewCard = ({
       }
     } else {
       icon = contact.type === 'new' ? UserRoundPlusIcon : UserRoundIcon
+      if (
+        card.effects.length > 0 &&
+        card.effects.every((effect) => effect.kind === 'visit.delete')
+      ) {
+        tone = 'warn'
+      }
       tag =
         contact.type === 'new'
           ? { label: i18n.t('scribe_newContact'), tone: 'accent' }
@@ -470,6 +486,10 @@ const ScribeReviewCard = ({
         break
       case 'plan.update':
         icon = CalendarCogIcon
+        break
+      case 'plan.delete':
+        icon = Trash2Icon
+        tone = 'warn'
         break
       case 'category.create':
         icon = TagIcon

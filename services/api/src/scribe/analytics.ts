@@ -18,6 +18,7 @@ export const SCRIBE_EVENTS = {
   step: 'api_scribe_step',
   transcribe: 'api_scribe_transcribe',
   territoryNotes: 'api_scribe_territory_notes',
+  suggestions: 'api_scribe_suggestions',
 } as const
 
 export type ScribePlatform = 'ios' | 'android' | 'dev' | 'web'
@@ -271,3 +272,55 @@ export const scribeTerritoryNotesEvent = (
 
 export const scribeTerritoryNotesLogLine = (fields: TerritoryNotesLogFields): string =>
   JSON.stringify({ event: SCRIBE_EVENTS.territoryNotes, ...territoryNotesProperties(fields) })
+
+export interface SuggestionsLogFields {
+  protocol: number | null
+  locale: string | null
+  cacheStatus: 'hit' | 'stale' | 'miss' | 'revalidated' | null
+  templatesCount: number
+  dropped: number
+  malformed: boolean
+  truncated: boolean
+  inputTokens: number
+  cachedInputTokens: number
+  cacheWriteTokens: number
+  outputTokens: number
+  costUsd: number | null
+  model: string | null
+  provider: string | null
+  latencyMs: number
+  rule: string | null
+  errorCode: string | null
+}
+
+const suggestionsProperties = (fields: SuggestionsLogFields): Record<string, AnalyticsValue> => ({
+  protocol: fields.protocol,
+  locale: fields.locale,
+  cache_status: fields.cacheStatus,
+  templates_count: fields.templatesCount,
+  dropped: fields.dropped,
+  malformed: fields.malformed,
+  truncated: fields.truncated,
+  input_tokens: fields.inputTokens,
+  cached_input_tokens: fields.cachedInputTokens,
+  cache_write_tokens: fields.cacheWriteTokens,
+  output_tokens: fields.outputTokens,
+  cost_usd: fields.costUsd,
+  model: fields.model,
+  provider: fields.provider,
+  latency_ms: fields.latencyMs,
+  rule: fields.rule,
+  error_code: fields.errorCode,
+})
+
+export const scribeSuggestionsEvent = (
+  distinctId: string,
+  fields: SuggestionsLogFields
+): AnalyticsEvent => ({
+  event: SCRIBE_EVENTS.suggestions,
+  distinctId,
+  properties: suggestionsProperties(fields),
+})
+
+export const scribeSuggestionsLogLine = (fields: SuggestionsLogFields): string =>
+  JSON.stringify({ event: SCRIBE_EVENTS.suggestions, ...suggestionsProperties(fields) })

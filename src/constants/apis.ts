@@ -33,6 +33,7 @@ export default {
 
   scribeStatus: `${BASE_URL}/scribe/v1/status`,
   scribeUsage: `${BASE_URL}/scribe/v1/usage`,
+  scribeSuggestions: `${BASE_URL}/scribe/v1/suggestions`,
   scribeStep: `${BASE_URL}/scribe/v1/step`,
   scribeTranscribe: `${BASE_URL}/scribe/v1/transcribe`,
   scribeTerritoryNotes: `${BASE_URL}/scribe/v1/territory-notes`,

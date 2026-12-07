@@ -18,6 +18,7 @@ import { resetPlanCache } from './plan'
 import { SCRIBE_SYSTEM_PROMPT } from './prompt'
 import { providerUserId } from './step'
 import { resetPublicScribeStatus } from './status'
+import { resetSuggestionsCache } from './suggestions'
 import { CALL_ID, estimateInputTokens, validateStepRequest } from './validate'
 
 /**
@@ -32,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   streamText: vi.fn(),
   transcribePage: vi.fn(),
   readTerritoryNotes: vi.fn(),
+  generateScribeSuggestions: vi.fn(),
   capture: vi.fn(async () => undefined),
 }))
 
@@ -56,6 +58,10 @@ vi.mock('./transcribe', async (importOriginal) => ({
 vi.mock('./territoryNotes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./territoryNotes')>()),
   readTerritoryNotes: mocks.readTerritoryNotes,
+}))
+vi.mock('./suggestions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./suggestions')>()),
+  generateScribeSuggestions: mocks.generateScribeSuggestions,
 }))
 vi.mock('../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../analytics')>()),
@@ -1201,6 +1207,85 @@ describe('POST /scribe/v1/territory-notes', () => {
     expect(reply.status).toBe(502)
     expect(reply.body.code).toBe('model_error')
     expect(reply.body.usage).toBeUndefined()
+  })
+})
+
+// --- Suggestions -------------------------------------------------------------------------
+
+describe('GET /scribe/v1/suggestions', () => {
+  const getSuggestions = async (token: string, query = '?protocol=1&locale=en-US') =>
+    json(
+      await send('GET', `/scribe/v1/suggestions${query}`, {
+        headers: bearer(token),
+      })
+    )
+
+  const GOOD = JSON.stringify({
+    templates: [
+      { text: 'Add {hours}', when: 'hours' },
+      { text: 'Log {hours} from today', when: 'hours' },
+      { text: 'How am I pacing toward my goal?', when: 'goal' },
+      { text: 'Mark that I shared this month', when: 'checkbox' },
+      { text: "What's my next service plan?", when: 'has_plan' },
+      { text: 'Plan service for {day}', when: 'plan_new' },
+      { text: 'When is my next plan with {buddy}?', when: 'buddy' },
+      { text: 'Move my follow-up with {contact} to {day}', when: 'followup' },
+    ],
+  })
+
+  beforeEach(() => {
+    resetSuggestionsCache()
+    mocks.generateScribeSuggestions.mockReset()
+    mocks.generateScribeSuggestions.mockResolvedValue({
+      text: GOOD,
+      usage: usage(480, 0, 140),
+      costUsd: 0.00021,
+      resolvedProvider: 'Azure',
+      finishReason: 'stop',
+    })
+  })
+
+  it('generates the shared template catalog once and serves other users from NOTES_KV without calling OpenRouter again', async () => {
+    const userA = await iosToken()
+    const userB = await iosToken()
+
+    const first = await getSuggestions(userA, '?protocol=1&locale=en-GB')
+    expect(first.status).toBe(200)
+    expect(first.body).toMatchObject({
+      ok: true,
+      locale: 'en-US',
+      generatedAt: expect.any(Number),
+    })
+    expect((first.body.templates as unknown[]).length).toBe(8)
+    expect(mocks.generateScribeSuggestions).toHaveBeenCalledTimes(1)
+
+    resetSuggestionsCache()
+    mocks.capture.mockClear()
+    const second = await getSuggestions(userB, '?protocol=1&locale=en-US')
+    expect(second.status).toBe(200)
+    expect(second.body).toEqual(first.body)
+    expect(mocks.generateScribeSuggestions).toHaveBeenCalledTimes(1)
+    expect(mocks.capture).not.toHaveBeenCalled()
+  })
+
+  it('validates protocol, locale, auth, and kill switch before calling the model', async () => {
+    const token = await iosToken()
+    expect((await getSuggestions(token, '')).status).toBe(400)
+    expect((await getSuggestions(token, '?protocol=99')).status).toBe(400)
+    expect((await getSuggestions(token, '?protocol=1&locale=bad locale!!')).status).toBe(400)
+    expect(mocks.generateScribeSuggestions).not.toHaveBeenCalled()
+
+    await h.kv.put('scribe:protocol-min', '2')
+    expect((await getSuggestions(token, '?protocol=1')).status).toBe(426)
+    await h.kv.delete('scribe:protocol-min')
+
+    expect((await json(await send('GET', '/scribe/v1/suggestions?protocol=1'))).status).toBe(401)
+
+    await h.kv.put('scribe:enabled', 'off')
+    resetPublicScribeStatus(h.env)
+    const disabled = await getSuggestions(token, '?protocol=1')
+    expect(disabled.status).toBe(503)
+    expect(disabled.body.code).toBe('disabled')
   })
 })
 

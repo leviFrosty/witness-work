@@ -19,6 +19,10 @@ import {
   TERRITORY_NOTES_MAX_STREETS,
   TERRITORY_NOTES_MAX_STREET_CHARS,
 } from './territoryNotes'
+import {
+  SUGGESTION_SLOTS,
+  SUGGESTION_WHEN_TAGS,
+} from './suggestions'
 import { SCRIBE_APP_PLATFORMS } from './wire'
 
 /**
@@ -348,6 +352,53 @@ export const scribeTerritoryNotesDocs = describeRoute({
     429: scribeError('`rate_limited` (per IP).', ['rate_limited']),
     502: scribeError(
       'The model failed, timed out, or answered malformed JSON; `usage` is present when it was charged.',
+      ['model_error']
+    ),
+    503: unavailable,
+  },
+})
+
+// --- GET /scribe/v1/suggestions --------------------------------------------------
+
+export const scribeSuggestionsDocs = describeRoute({
+  tags: [TAG],
+  summary: 'Shared starter prompt templates for Scribe AI',
+  description: `Returns a globally cached catalog of parameterized starter templates (\`{hours}\`, \`{buddy}\`, \`{contact}\`, \`{day}\`) for the requested \`locale\`, stored in \`NOTES_KV\` (36 h fresh, 72 h stale-while-revalidate) so all users share one OpenRouter generation per locale every 36 hours. Zero user data is sent to this route; each device fills in its own placeholders locally. Rate-limited per IP in the \`scribe\` family.`,
+  security: bearerOnly,
+  responses: {
+    200: jsonResponse(
+      'Shared starter template catalog.',
+      z.object({
+        ok: z.literal(true),
+        locale: z.string(),
+        templates: z
+          .array(
+            z.object({
+              text: z.string(),
+              when: z.enum(
+                SUGGESTION_WHEN_TAGS as unknown as [string, ...string[]]
+              ),
+              slots: z.array(
+                z.enum(SUGGESTION_SLOTS as unknown as [string, ...string[]])
+              ),
+            })
+          )
+          .min(6)
+          .max(16),
+        generatedAt: z.number().int(),
+      })
+    ),
+    400: scribeError('Missing or invalid `protocol` or `locale`.', [
+      'bad_request',
+    ]),
+    ...authResponses,
+    403: scribeError('The account is suspended.', ['suspended']),
+    426: scribeError('`protocol` below KV `scribe:protocol-min`.', [
+      'upgrade_required',
+    ]),
+    429: scribeError('`rate_limited` (per IP).', ['rate_limited']),
+    502: scribeError(
+      'The model failed, timed out, or answered malformed JSON on a cold cache miss.',
       ['model_error']
     ),
     503: unavailable,

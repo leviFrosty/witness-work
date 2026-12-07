@@ -31,7 +31,7 @@ import { usePreferences } from '@/stores/preferences'
 import type { RootStackNavigation } from '@/types/rootStack'
 import {
   SCRIBE_VOICE_DISCARD_CONFIRM_MS,
-  useScribeHasFinishedTurn,
+  useScribeSuggestions,
   useScribeVoiceCapture,
   type ScribeVoiceErrorCode,
 } from '@/features/scribe'
@@ -92,7 +92,7 @@ const ScribeVoiceSheet = ({
   const navigation = useNavigation<RootStackNavigation>()
   const { height: windowHeight } = useWindowDimensions()
   const largeText = useAccessibilityTextSize()
-  const hasFinishedTurn = useScribeHasFinishedTurn()
+  const { suggestions } = useScribeSuggestions()
   const [example] = useState(pickVoiceExample)
   const [nothingHeard, setNothingHeard] = useState(false)
 
@@ -340,8 +340,8 @@ const ScribeVoiceSheet = ({
         })
       : capture.quiet
         ? i18n.t('scribe_voiceStillListening')
-        : hasFinishedTurn
-          ? null
+        : suggestions[0]
+          ? i18n.t('scribe_voiceTrySuggestion', { suggestion: suggestions[0] })
           : example
   const raised = isDarkTheme(theme)
     ? theme.colors.card

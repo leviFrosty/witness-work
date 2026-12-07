@@ -3,9 +3,11 @@ import * as ImagePicker from 'expo-image-picker'
 import * as FileSystem from 'expo-file-system/legacy'
 import * as TextRecognition from '../../../../modules/text-recognition'
 import Haptics from '@/lib/haptics'
+import i18n from '@/lib/locales'
 import { logger } from '@/lib/logger'
 import { hasCapability } from '@/lib/platformCapabilities'
 import useLibraryImagePicker from '@/hooks/useLibraryImagePicker'
+import { toast } from '@/stores/toasts'
 import type { ScribePhotoCapture } from '@/features/scribe/types'
 import { appLocale } from '@/features/scribe/lib/locale'
 import { layoutRecognizedPages } from '@/lib/recognizedTextLayout'
@@ -36,7 +38,10 @@ export function useScribePhotoCapture(): ScribePhotoCapture {
       outcome: final ? 'done' : 'empty',
       pages,
     })
-    if (!final) return null
+    if (!final) {
+      toast.info(i18n.t('scribe_scanEmpty'))
+      return null
+    }
     void Haptics.success()
     return final
   }

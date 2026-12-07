@@ -211,6 +211,21 @@ const VALID: Record<string, Args> = {
     dateSpoken: null,
   },
   time_delete: { entryRef: null, onDate: '2026-10-14' },
+  plans_delete: { planRef: 'p1', onDate: null },
+  visits_update: {
+    visitRef: null,
+    contactRef: 'c2',
+    date: null,
+    bibleStudy: null,
+    notAtHome: null,
+    note: null,
+    followUpDate: '2026-10-28',
+    followUpTopic: null,
+    dismissFollowUp: false,
+    dateSpoken: null,
+    followUpDateSpoken: 'next Wednesday',
+  },
+  visits_delete: { visitRef: null, contactRef: 'c1', onDate: null },
   memory_update: { old: null, new: 'Calls the Saturday group "the car group"' },
 }
 
@@ -2038,5 +2053,154 @@ describe('time_delete', () => {
     expect(
       errorOf(propose('time_delete', { entryRef: 'c1', onDate: null }))
     ).toBe('Unknown entry ref c1. Use a t ref from time_list.')
+  })
+})
+
+describe('plans_delete', () => {
+  it('is destructive, so ww-api withdraws it after untrusted text', () => {
+    expect(scribeTool('plans_delete')?.access).toBe('destructive')
+  })
+
+  it('proposes deleting a Day Plan by ref or date', () => {
+    expect(effectsOf(propose('plans_delete', VALID.plans_delete))).toEqual([
+      {
+        kind: 'plan.delete',
+        target: 'day',
+        planId: 'plan-thursday',
+        planDate: '2026-10-22',
+        minutes: 120,
+        startMinutes: 540,
+        anytime: false,
+        category: { type: 'standard' },
+        title: null,
+        expectUpdatedAt: 1_000,
+      },
+    ])
+  })
+
+  it('proposes skipping one date of a Recurring Plan', () => {
+    expect(
+      effectsOf(propose('plans_delete', { planRef: 'r1', onDate: null }))
+    ).toEqual([
+      {
+        kind: 'plan.delete',
+        target: 'recurring_date',
+        planId: 'recurring-monday',
+        planDate: '2026-10-26',
+        minutes: 60,
+        startMinutes: 1_080,
+        anytime: false,
+        category: { type: 'standard' },
+        title: null,
+        expectUpdatedAt: 1_000,
+      },
+    ])
+  })
+
+  it('refuses duplicate deletes and buddy-shared plans', () => {
+    const fx = fixtureContext()
+    accept(fx, 'call_1', propose('plans_delete', VALID.plans_delete, fx))
+    expect(errorOf(propose('plans_delete', VALID.plans_delete, fx))).toMatch(
+      /already proposed/
+    )
+    const shared = fixtureContext(
+      fixtureStores({
+        dayPlans: [
+          {
+            ...DAY_PLANS[0],
+            buddyShare: { from: 'inbox-sam', shareId: 'sh_1' },
+          },
+        ],
+      })
+    )
+    expect(
+      errorOf(propose('plans_delete', { planRef: 'p1', onDate: null }, shared))
+    ).toMatch(/buddy's invitation/)
+  })
+})
+
+describe('visits_update', () => {
+  it('reschedules a follow-up directly from contactRef without visits_list', () => {
+    expect(effectsOf(propose('visits_update', VALID.visits_update))).toEqual([
+      {
+        kind: 'visit.update',
+        visitId: 'visit-1',
+        contactId: 'contact-maria-lopez',
+        visitDate: '2026-10-14',
+        expectUpdatedAt: null,
+        set: { followUpDate: '2026-10-28' },
+        before: { followUpDate: '2026-10-24' },
+        spoken: { date: null, time: null },
+        followUpSpoken: { date: 'next Wednesday', time: null },
+      },
+    ])
+  })
+
+  it('dismisses an active follow-up', () => {
+    expect(
+      effectsOf(
+        propose('visits_update', {
+          ...VALID.visits_update,
+          followUpDate: null,
+          followUpDateSpoken: null,
+          dismissFollowUp: true,
+        })
+      )
+    ).toMatchObject([
+      {
+        kind: 'visit.update',
+        visitId: 'visit-1',
+        set: { dismissFollowUp: true },
+        before: { dismissFollowUp: false },
+      },
+    ])
+  })
+
+  it('refuses Not at Home in data protection mode and no-op updates', () => {
+    const fx = protectedContext()
+    read('contacts_search', { query: 'ben', limit: null }, fx)
+    expect(
+      errorOf(
+        propose(
+          'visits_update',
+          {
+            ...VALID.visits_update,
+            contactRef: 'c1',
+            followUpDate: null,
+            followUpDateSpoken: null,
+            notAtHome: true,
+          },
+          fx
+        )
+      )
+    ).toBe(PROTECTED_NOT_AT_HOME_ERROR)
+
+    expect(
+      errorOf(
+        propose('visits_update', {
+          ...VALID.visits_update,
+          followUpDate: '2026-10-24',
+          followUpDateSpoken: null,
+        })
+      )
+    ).toMatch(/Nothing would change/)
+  })
+})
+
+describe('visits_delete', () => {
+  it('is destructive and proposes deleting a contact visit', () => {
+    expect(scribeTool('visits_delete')?.access).toBe('destructive')
+    expect(effectsOf(propose('visits_delete', VALID.visits_delete))).toEqual([
+      {
+        kind: 'visit.delete',
+        visitId: 'visit-2',
+        contactId: 'contact-ben',
+        visitDate: '2026-10-19',
+        notAtHome: false,
+        bibleStudy: false,
+        note: 'Liked the brochure.',
+        expectUpdatedAt: null,
+      },
+    ])
   })
 })

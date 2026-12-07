@@ -41,6 +41,16 @@ export interface ContactFields {
   address?: Address | null
 }
 
+export interface VisitFields {
+  date?: string
+  notAtHome?: boolean
+  bibleStudy?: boolean
+  note?: string | null
+  followUpDate?: string | null
+  followUpTopic?: string | null
+  dismissFollowUp?: boolean
+}
+
 export type DraftEffect =
   | {
       kind: 'time.create'
@@ -99,6 +109,18 @@ export type DraftEffect =
       spoken: ScribeSpoken
     }
   | {
+      kind: 'plan.delete'
+      target: 'day' | 'recurring_date'
+      planId: string
+      planDate: string
+      minutes: number
+      startMinutes: number | null
+      anytime: boolean
+      category: CategoryTarget
+      title: string | null
+      expectUpdatedAt: number | null
+    }
+  | {
       kind: 'contact.create'
 
       ref: string
@@ -133,6 +155,27 @@ export type DraftEffect =
         spoken: ScribeSpoken
       } | null
       spoken: ScribeSpoken
+    }
+  | {
+      kind: 'visit.update'
+      visitId: string
+      contactId: string
+      visitDate: string
+      expectUpdatedAt: number | null
+      set: VisitFields
+      before: VisitFields
+      spoken: ScribeSpoken
+      followUpSpoken: ScribeSpoken
+    }
+  | {
+      kind: 'visit.delete'
+      visitId: string
+      contactId: string
+      visitDate: string
+      notAtHome: boolean
+      bibleStudy: boolean
+      note: string | null
+      expectUpdatedAt: number | null
     }
   | {
       kind: 'category.create'
@@ -201,9 +244,12 @@ export const APPLY_ORDER: readonly ScribeEffectKind[] = [
   'contact.create',
   'contact.update',
   'visit.create',
+  'visit.update',
+  'visit.delete',
   'time.create',
   'time.update',
   'time.delete',
   'plan.create',
   'plan.update',
+  'plan.delete',
 ]

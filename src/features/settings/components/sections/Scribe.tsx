@@ -1,9 +1,9 @@
 import { Alert } from 'react-native'
 import {
   Gauge as GaugeIcon,
-  MessageSquareText as MessageSquareTextIcon,
   NotebookPen as NotebookPenIcon,
   ShieldCheck as ShieldCheckIcon,
+  Sparkles as SparklesIcon,
 } from 'lucide-react-native'
 import { useNavigation } from '@react-navigation/native'
 import i18n from '@/lib/locales'
@@ -32,6 +32,7 @@ import { revokeScribeTerms } from '@/features/scribe/stores/consent'
 import { useScribeConversations } from '@/features/scribe/stores/conversations'
 import { useScribeLedger } from '@/features/scribe/stores/ledger'
 import { useScribeMemory } from '@/features/scribe/stores/memory'
+import { clearScribeSuggestionsCache } from '@/features/scribe/stores/suggestions'
 import type { RootStackNavigation } from '@/types/rootStack'
 
 const ScribeSection = ({
@@ -55,7 +56,7 @@ const ScribeSection = ({
       footer={turnedOn ? undefined : i18n.t('scribe_turnedOffFooter')}
     >
       <GroupedListSwitchRow
-        icon={MessageSquareTextIcon}
+        icon={SparklesIcon}
         label={i18n.t('scribe_enabledToggle')}
         value={turnedOn}
         onValueChange={async (value) => {
@@ -85,6 +86,7 @@ const ScribeSection = ({
                       })
                       useScribeLedger.setState({ records: {} })
                       useScribeMemory.setState({ text: '', updatedAt: null })
+                      clearScribeSuggestionsCache()
                     },
                   },
                 ]

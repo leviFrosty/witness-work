@@ -10,6 +10,7 @@ import type {
   ScribeReviewCard,
 } from '@/features/scribe/types'
 import {
+  allTimeEntries,
   buddyName,
   contactsByRecency,
   type ScribeStores,
@@ -23,6 +24,7 @@ import type {
   PlanFields,
   StoredCard,
   TimeFields,
+  VisitFields,
   StoredCardContact,
   StoredEffect,
   StoredProposal,
@@ -33,6 +35,8 @@ function contactKey(draft: DraftEffect): string | null {
     case 'contact.create':
       return `ref:${draft.ref}`
     case 'contact.update':
+    case 'visit.update':
+    case 'visit.delete':
       return `id:${draft.contactId}`
     case 'visit.create':
       return draft.contact.type === 'existing'
@@ -49,9 +53,12 @@ const CARD_KIND: Record<DraftEffect['kind'], StoredCard['kind']> = {
   'time.delete': 'time',
   'plan.create': 'plan',
   'plan.update': 'plan',
+  'plan.delete': 'plan',
   'contact.create': 'contact',
   'contact.update': 'contact',
   'visit.create': 'contact',
+  'visit.update': 'contact',
+  'visit.delete': 'contact',
   'category.create': 'category',
 }
 
@@ -124,7 +131,14 @@ export function buildCards(
 
   const draftOf = (id: string) =>
     effects.find((effect) => effect.id === id)?.draft
-  const rank = (id: string) => (draftOf(id)?.kind === 'visit.create' ? 1 : 0)
+  const rank = (id: string) => {
+    const kind = draftOf(id)?.kind
+    return kind === 'visit.create' ||
+      kind === 'visit.update' ||
+      kind === 'visit.delete'
+      ? 1
+      : 0
+  }
   for (const card of cards) {
     if (card.kind !== 'contact') continue
     card.effectIds = [...card.effectIds].sort((a, b) => rank(a) - rank(b))
@@ -381,6 +395,50 @@ function contactChanges(
   return changes
 }
 
+function visitChanges(
+  set: VisitFields,
+  before: VisitFields
+): ScribeFieldChange[] {
+  const changes: ScribeFieldChange[] = []
+  if (set.date !== undefined)
+    changes.push({
+      field: 'date',
+      before: before.date ?? null,
+      after: set.date,
+    })
+  if (set.bibleStudy !== undefined)
+    changes.push({
+      field: 'bibleStudy',
+      before: before.bibleStudy ?? false,
+      after: set.bibleStudy,
+    })
+  if (set.notAtHome !== undefined)
+    changes.push({
+      field: 'notAtHome',
+      before: before.notAtHome ?? false,
+      after: set.notAtHome,
+    })
+  if (set.note !== undefined)
+    changes.push({
+      field: 'note',
+      before: before.note ?? null,
+      after: set.note,
+    })
+  if (set.followUpDate !== undefined)
+    changes.push({
+      field: 'followUpDate',
+      before: before.followUpDate ?? null,
+      after: set.followUpDate,
+    })
+  if (set.followUpTopic !== undefined)
+    changes.push({
+      field: 'followUpTopic',
+      before: before.followUpTopic ?? null,
+      after: set.followUpTopic,
+    })
+  return changes
+}
+
 function preview(
   draft: DraftEffect,
   stores: ScribeStores,
@@ -437,6 +495,17 @@ function preview(
         changes: planChanges(draft.set, draft.before),
         spoken: draft.spoken,
       }
+    case 'plan.delete':
+      return {
+        kind: draft.kind,
+        target: draft.target,
+        date: draft.planDate,
+        minutes: draft.minutes,
+        startMinutes: draft.startMinutes,
+        anytime: draft.anytime,
+        category: categoryLabel(draft.category, stores, effects),
+        title: draft.title,
+      }
     case 'contact.create':
       return {
         kind: draft.kind,
@@ -460,6 +529,23 @@ function preview(
         note: draft.note,
         followUp: draft.followUp,
         spoken: draft.spoken,
+      }
+    case 'visit.update':
+      return {
+        kind: draft.kind,
+        date: draft.visitDate,
+        changes: visitChanges(draft.set, draft.before),
+        dismissFollowUp: !!draft.set.dismissFollowUp,
+        spoken: draft.spoken,
+        followUpSpoken: draft.followUpSpoken,
+      }
+    case 'visit.delete':
+      return {
+        kind: draft.kind,
+        date: draft.visitDate,
+        notAtHome: draft.notAtHome,
+        bibleStudy: draft.bibleStudy,
+        note: draft.note,
       }
     case 'category.create':
       return { kind: draft.kind, name: draft.name, credit: draft.credit }
@@ -537,9 +623,11 @@ function cardTarget(
             : null
     if (!contactId || !stores.contacts.some((c) => c.id === contactId))
       return null
-    const logged = records.find((undo) => undo.kind === 'visit.create')
+    const logged = records.find(
+      (undo) => undo.kind === 'visit.create' || undo.kind === 'visit.update'
+    )
     const visitId =
-      logged?.kind === 'visit.create' &&
+      (logged?.kind === 'visit.create' || logged?.kind === 'visit.update') &&
       stores.visits.some((visit) => visit.id === logged.visitId)
         ? logged.visitId
         : null
@@ -555,6 +643,19 @@ function cardTarget(
         : null
     return planId && stores.dayPlans.some((p) => p.id === planId)
       ? { type: 'plan', planId }
+      : null
+  }
+  if (card.kind === 'time') {
+    const entry = records.find(
+      (undo) => undo.kind === 'time.create' || undo.kind === 'time.update'
+    )
+    const entryId =
+      entry?.kind === 'time.create' || entry?.kind === 'time.update'
+        ? entry.entryId
+        : null
+    return entryId &&
+      allTimeEntries(stores.serviceReports).some((e) => e.id === entryId)
+      ? { type: 'time', entryId }
       : null
   }
   return null

@@ -359,9 +359,16 @@ export class AppAttestIdentity extends DurableObject<Environment> {
       : this.#verifyV2(request)
   }
 
-  /** Durable retry for compatibility writes that failed after SQLite committed. */
+  /** Durable retry for compatibility writes and expired replay cleanup. */
   async alarm(): Promise<void> {
+    this.#garbageCollectOperations(this.#dependencies.now())
     await this.#flushMirrorOutbox()
+  }
+
+  /** Art. 17 erasure: wipe all stored attestation identity and replay state. */
+  async purge(): Promise<void> {
+    await this.ctx.storage.deleteAlarm?.()
+    await this.ctx.storage.deleteAll()
   }
 
   async #bindV2(

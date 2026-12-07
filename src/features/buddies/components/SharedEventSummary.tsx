@@ -118,7 +118,7 @@ export default function SharedEventSummary({
           </Text>
         </XView>
       ) : null}
-      {hasNote(sharedNoteFields(details)) ? (
+      {!hideHouseholder && hasNote(sharedNoteFields(details)) ? (
         <RichNote note={sharedNoteFields(details)} preview thumbnails />
       ) : null}
     </View>

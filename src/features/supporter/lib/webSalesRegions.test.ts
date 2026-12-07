@@ -19,7 +19,11 @@ const FIRST_SALE_TAX =
   )
 const LISTED = [
   ...EU_27,
+  'IS',
+  'LI',
+  'NO',
   'GB',
+  'CH',
   'IM',
   'MC',
   ...'AX GF GP MQ MF RE YT'.split(' '),
@@ -83,7 +87,7 @@ describe('webSalesAllowed', () => {
   })
 
   it('allows countries outside the list', () => {
-    for (const code of ['US', 'AU', 'JP', 'NO', 'CH', 'JE', 'GG']) {
+    for (const code of ['US', 'AU', 'JP', 'JE', 'GG']) {
       expect(at(code)).toBe(true)
       expect(at(code, 'CA')).toBe(true)
     }

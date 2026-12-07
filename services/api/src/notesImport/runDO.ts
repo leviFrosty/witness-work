@@ -778,14 +778,11 @@ export class NotesImportRun extends DurableObject<Environment> {
   }
 }
 
-/** Serialize a caught value to a single useful string for DO logs. */
+/** Serialize a caught value without raw upstream payloads or user text. */
 const errorDetail = (e: unknown): string => {
   if (e instanceof Error) {
-    return `${e.name}: ${e.message}${e.stack ? `\n${e.stack}` : ''}`
+    const code = (e as { code?: unknown }).code
+    return typeof code === 'string' && code ? `${e.name} (${code})` : e.name
   }
-  try {
-    return typeof e === 'string' ? e : JSON.stringify(e)
-  } catch {
-    return String(e)
-  }
+  return typeof e
 }

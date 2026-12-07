@@ -4,6 +4,7 @@ import { Alert, TextInput, View } from 'react-native'
 import Text from '@/components/ui/MyText'
 import { NativeStackScreenProps } from '@react-navigation/native-stack'
 import useContacts from '@/stores/contactsStore'
+import { deleteHouseholderContact } from '@/stores/householderData'
 import useTheme from '@/contexts/theme'
 import { Address, Contact, Coordinate } from '@/types/contact'
 import KeyboardAwareScrollView from '@/components/ui/layout/KeyboardAwareScrollView'
@@ -160,6 +161,25 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
   const detailsVisible = !consentRequired || hasConsent
 
   const setConsent = (agreed: boolean) => {
+    if (!agreed && dataProtectionMode && editMode && contact.consentGivenAt) {
+      Alert.alert(
+        i18n.t('dataProtectionWithdrawConsentTitle'),
+        i18n.t('dataProtectionWithdrawConsentDesc'),
+        [
+          { text: i18n.t('cancel'), style: 'cancel' },
+          {
+            text: i18n.t('deleteContact'),
+            style: 'destructive',
+            onPress: () => {
+              deleteHouseholderContact(contact.id)
+              allowLeave()
+              navigation.goBack()
+            },
+          },
+        ]
+      )
+      return
+    }
     setContact((current) => ({
       ...current,
 

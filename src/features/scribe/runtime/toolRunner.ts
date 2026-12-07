@@ -225,7 +225,8 @@ export function startToolCalls(deps: ToolRunDeps): ToolCallRun {
     }
     if (tool.access === 'memory') {
       outcome.memoryCalls++
-      if (!deps.memory.enabled) return fail(call, MEMORY_OFF_ERROR, false)
+      if (!deps.memory.enabled || deps.ctx.dataProtection)
+        return fail(call, MEMORY_OFF_ERROR, false)
 
       if (deps.tainted) return fail(call, MEMORY_TAINTED_ERROR, false)
       const parsed = tool.edit(call.args)

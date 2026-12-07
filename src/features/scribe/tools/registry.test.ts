@@ -163,7 +163,12 @@ describe('tool registry', () => {
       SCRIBE_TOOLS.filter((tool) => tool.offInDataProtection).map(
         (tool) => tool.name
       )
-    ).toEqual(['visits_read_notes'])
+    ).toEqual([
+      'visits_list',
+      'visits_read_notes',
+      'followups_list',
+      'buddies_plans',
+    ])
   })
 })
 

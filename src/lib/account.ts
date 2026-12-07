@@ -1,4 +1,5 @@
 import { MMKV } from 'react-native-mmkv'
+import { isDataProtectionActive } from '@/lib/dataProtectionPolicy'
 import { syncDeviceName } from '@/lib/devicePlatform'
 import { hasSyncTransport, syncTransport } from '@/lib/syncTransport'
 import { getOrCreateInstallId } from '@/lib/installId'
@@ -253,7 +254,9 @@ export const writeAccountFile = async (claim: AccountClaim): Promise<void> => {
     updatedAt: Date.now(),
     claimedAt: claim.claimedAt,
     ...(claim.account ? { account: claim.account } : {}),
-    deviceName: syncDeviceName() ?? undefined,
+    ...(isDataProtectionActive()
+      ? {}
+      : { deviceName: syncDeviceName() ?? undefined }),
   }
   if (devAccountFileStaged()) {
     devAccountFile = payload

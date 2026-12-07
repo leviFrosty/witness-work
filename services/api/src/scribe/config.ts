@@ -263,6 +263,24 @@ const MODEL_SLUG = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/i
 const parseModel = (raw: unknown): string | undefined =>
   typeof raw === 'string' && MODEL_SLUG.test(raw.trim()) ? raw.trim() : undefined
 
+/**
+ * Verified zero-data-retention (ZDR) OpenRouter providers (ADR 0008). KV/env
+ * overrides cannot widen routing outside this allowlist.
+ */
+export const VERIFIED_ZDR_PROVIDERS: ReadonlySet<string> = new Set([
+  'azure',
+  'openai',
+  'anthropic',
+  'google-vertex',
+  'amazon-bedrock',
+  'deepinfra',
+  'fireworks',
+  'together',
+  'groq',
+  'cerebras',
+  'mistral',
+])
+
 const parseProviders = (raw: unknown): string[] | undefined => {
   const list =
     typeof raw === 'string'
@@ -270,7 +288,9 @@ const parseProviders = (raw: unknown): string[] | undefined => {
       : Array.isArray(raw) && raw.every((item) => typeof item === 'string')
         ? (raw as string[])
         : null
-  const providers = list?.map((item) => item.trim()).filter(Boolean)
+  const providers = list
+    ?.map((item) => item.trim().toLowerCase())
+    .filter((item) => item.length > 0 && VERIFIED_ZDR_PROVIDERS.has(item))
   return providers && providers.length > 0 ? providers : undefined
 }
 

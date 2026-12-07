@@ -74,4 +74,12 @@ export const analytics = {
       return client?.reset()
     })
   },
+
+  setOptedOut(optedOut: boolean): void {
+    safely(optedOut ? 'optOut' : 'optIn', () => {
+      if (!client) return
+      if (optedOut && !client.optedOut) return client.optOut()
+      if (!optedOut && client.optedOut) return client.optIn()
+    })
+  },
 }

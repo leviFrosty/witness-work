@@ -5,12 +5,15 @@ import {
   Fingerprint as FingerprintIcon,
   UserPlus as UserPlusIcon,
 } from 'lucide-react-native'
+import Button from '@/components/ui/Button'
 import InfoPopover from '@/components/ui/InfoPopover'
 import InlineNotice from '@/components/ui/InlineNotice'
 import Text from '@/components/ui/MyText'
 import XView from '@/components/ui/layout/XView'
+import links from '@/constants/links'
 import useTheme from '@/contexts/theme'
 import { fetchWebSignupConfig } from '@/lib/appUpdate'
+import { openURL } from '@/lib/links'
 import i18n from '@/lib/locales'
 import type { WebSignUpState } from '@/lib/serverAccount/webSignUp'
 import SignInButton from '@/app/web-sign-in/components/SignInButton'
@@ -227,6 +230,36 @@ export default function SignUpPage({
         loading={state.busy}
         testID='web-sign-up-create'
       />
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          justifyContent: 'center',
+          columnGap: 20,
+          rowGap: 4,
+        }}
+      >
+        <Button onPress={() => void openURL(links.privacyPolicy)}>
+          <Text
+            style={{
+              fontSize: theme.fontSize('sm'),
+              color: theme.colors.accent,
+            }}
+          >
+            {i18n.t('privacyPolicy')}
+          </Text>
+        </Button>
+        <Button onPress={() => void openURL(links.termsOfUse)}>
+          <Text
+            style={{
+              fontSize: theme.fontSize('sm'),
+              color: theme.colors.accent,
+            }}
+          >
+            {i18n.t('termsOfUse')}
+          </Text>
+        </Button>
+      </View>
     </SignInPage>
   )
 }

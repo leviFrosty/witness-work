@@ -9,6 +9,7 @@ import i18n from '@/lib/locales'
 import { readPickedText, type PickedFile } from '@/lib/files/readPicked'
 import { logger } from '@/lib/logger'
 import { isRedactedContactTombstone } from '@/lib/dataProtection'
+import { isDataProtectionActive } from '@/lib/dataProtectionPolicy'
 import {
   CONTACT_SHARE_LIMITS,
   ContactImportData,
@@ -292,6 +293,13 @@ export const processCompleteImport = async (
   deletedContacts: Contact[],
   callbacks: ImportHandlerCallbacks
 ): Promise<void> => {
+  if (isDataProtectionActive()) {
+    Alert.alert(
+      i18n.t('dataProtectionContactImportBlockedTitle'),
+      i18n.t('dataProtectionContactImportBlockedDesc')
+    )
+    return
+  }
   const { conflictExists, existingContact, isDeleted, deletedContact } =
     processContactImport(importData, existingContacts, deletedContacts)
 

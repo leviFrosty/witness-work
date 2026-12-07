@@ -211,6 +211,55 @@ Limits: the Buddies read tier (600 a minute per caller IP). Answers \`disabled\`
   },
 });
 
+export const accountExportDocs = describeRoute({
+  tags: ["Accounts"],
+  summary: "Export all server data for your account",
+  description: `Returns a structured JSON copy of all server-side account data (GDPR Art. 15 / Art. 20): account metadata, sessions, security activity log, passkeys, linked Buddies inboxes, linked RevenueCat customer metadata, backup slots, and Cloud Sync summary. Sealed device/passkey labels are returned as stored so the client can unseal them locally.
+
+${readTier} Answers \`disabled\` on a worker without the accounts database.`,
+  security: [{ bearerAuth: [] }],
+  responses: {
+    200: jsonResponse(
+      "The account’s server-side data export.",
+      z.object({
+        ok: z.literal(true),
+        exportedAt: epochMs("When this export was generated"),
+      }),
+    ),
+    401: errorResponse(
+      `Missing, expired, or invalid token (\`WWW-Authenticate: Bearer error="invalid_token"\`). ${ENDED_SESSION}`,
+      ["unauthorized"],
+    ),
+    404: errorResponse("The token’s account is gone.", ["unknown_account"]),
+    429: errorResponse("Over the per-caller rate.", ["rate_limited"]),
+    ...internal,
+    503: errorResponse("Accounts are off on this worker.", ["disabled"]),
+  },
+});
+
+export const accountDeleteDocs = describeRoute({
+  tags: ["Accounts"],
+  summary: "Permanently delete your account and server data",
+  description: `Permanently deletes the account and every server-side resource tied to it (GDPR Art. 17): D1 account, sessions, activity log, passkeys, retired keys, unlinked RevenueCat rows, R2 backups, Cloud Sync snapshots and photos (bypassing the 30-day photo soft-delete window), linked Buddies inboxes and blobs, and metering Durable Objects. Requires a live bearer session, an account-key-signed \`account/delete\` envelope, and a recent passkey step-up on web sessions.
+
+${readTier} Answers \`disabled\` on a worker without the accounts database.`,
+  security: [{ bearerAuth: [] }],
+  requestBody: keySignedBody("account/delete"),
+  responses: {
+    200: okOnly,
+    ...bearerErrors,
+    403: errorResponse(
+      "Envelope signed by a different account (`forbidden`), or web session needs a passkey step-up (`step_up_required`).",
+      ["forbidden", "step_up_required"],
+    ),
+    404: errorResponse("The account is gone.", ["unknown_account"]),
+    409: errorResponse("Envelope nonce already used.", ["replay"]),
+    429: errorResponse("Over the per-caller rate.", ["rate_limited"]),
+    ...internal,
+    503: errorResponse("Accounts are off on this worker.", ["disabled"]),
+  },
+});
+
 export const accountInfoDocs = describeRoute({
   tags: ["Accounts"],
   summary: "Read your account (legacy)",

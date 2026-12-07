@@ -16,6 +16,7 @@ const NAME_MAX = 40
 export default defineReadTool({
   name: 'buddies_plans',
   area: 'buddies',
+  offInDataProtection: true,
   description:
     'What buddies plan to do on their own, from what they share, between two dates (up to 56 days): for one buddy ref or all. Use it for "when is Grace going out" or to plan time together. Plans the User shares with a buddy are the User\'s Plans "with" that buddy, not these.',
   input: z.strictObject({ buddyRef: optionalRef, from: day, to: day }),

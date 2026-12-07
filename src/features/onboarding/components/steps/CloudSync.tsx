@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { View } from 'react-native'
 import { ShieldCheck as ShieldCheckIcon } from 'lucide-react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'
@@ -27,7 +28,17 @@ export const cloudSyncOptedOut = (state: {
 const CloudSync = ({ goBack, goNext }: Props) => {
   const theme = useTheme()
   const on = !usePreferences(cloudSyncOptedOut)
+  const dataProtectionMode = usePreferences((state) => state.dataProtectionMode)
+  const iCloudSyncSetByUser = usePreferences(
+    (state) => state.iCloudSyncSetByUser
+  )
   const set = usePreferences((state) => state.set)
+
+  useEffect(() => {
+    if (dataProtectionMode && !iCloudSyncSetByUser) {
+      set({ iCloudSyncSetByUser: true, iCloudSyncEnabled: false })
+    }
+  }, [dataProtectionMode, iCloudSyncSetByUser, set])
 
   const setOn = (next: boolean) =>
     set(

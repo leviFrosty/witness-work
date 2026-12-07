@@ -665,6 +665,7 @@ export class AccountSync extends DurableObject<Environment> {
   async deleteSlots(args: {
     accountId: string
     slotId: string | null
+    immediatePhotos?: boolean
   }): Promise<{ seq: number }> {
     this.#ensure(args.accountId)
     const bucket = this.env.ACCOUNT_SYNC
@@ -680,6 +681,10 @@ export class AccountSync extends DurableObject<Environment> {
       for (const key of await this.#listObjectKeys(bucket, args.accountId))
         keys.add(key)
     if (bucket) await this.#deleteObjects(bucket, [...keys])
+    if (args.slotId == null && args.immediatePhotos && this.env.ACCOUNT_PHOTOS) {
+      const photoKeys = await this.#listObjectKeys(this.env.ACCOUNT_PHOTOS, args.accountId)
+      if (photoKeys.length) await this.#deleteObjects(this.env.ACCOUNT_PHOTOS, photoKeys)
+    }
     const now = Date.now()
     const seq = this.ctx.storage.transactionSync(() => {
       for (const id of rows) {
@@ -688,7 +693,18 @@ export class AccountSync extends DurableObject<Environment> {
         this.#sql.exec('DELETE FROM change WHERE slot_id = ?', id)
       }
       // Every slot takes every photo with it (Delete Buddies on the last device).
-      const photos = args.slotId == null ? this.#softDeletePhotos(null, now) : 0
+      let photos = 0
+      if (args.slotId == null) {
+        if (args.immediatePhotos) {
+          photos = this.#count('SELECT COUNT(*) AS n FROM photo')
+          const purged = this.#count('SELECT COUNT(*) AS n FROM photo_purge')
+          this.#sql.exec('DELETE FROM photo')
+          this.#sql.exec('DELETE FROM photo_purge')
+          if (photos || purged) photos = Math.max(photos, 1)
+        } else {
+          photos = this.#softDeletePhotos(null, now)
+        }
+      }
       this.#markIfNoSlot(now)
       return rows.length || photos ? this.#advance() : null
     })
@@ -696,6 +712,80 @@ export class AccountSync extends DurableObject<Environment> {
     this.#broadcast(seq, null)
     await this.#ensureAlarm()
     return { seq }
+  }
+
+  /**
+   * Metadata summary for GDPR Art. 15 account data export (no ciphertext).
+   */
+  exportSummary(): {
+    slots: Array<{
+      slotId: string
+      size: number
+      updatedAt: number
+      changedAt: number | null
+      seenAt: number | null
+      sessionId: string
+    }>
+    changeCount: number
+    photoCount: number
+    photoBytes: number
+    pendingPhotoPurges: number
+  } {
+    if (!this.#ready()) {
+      return {
+        slots: [],
+        changeCount: 0,
+        photoCount: 0,
+        photoBytes: 0,
+        pendingPhotoPurges: 0,
+      }
+    }
+    const slots = this.#slots().map((slot) => ({
+      slotId: slot.slotId,
+      size: slot.size,
+      updatedAt: slot.updatedAt,
+      changedAt: slot.changedAt,
+      seenAt: slot.seenAt,
+      sessionId: slot.sessionId,
+    }))
+    const changeCount = this.#count('SELECT COUNT(*) AS n FROM change')
+    const photoState = this.#photoState()
+    const pendingPhotoPurges = this.#count('SELECT COUNT(*) AS n FROM photo_purge')
+    return {
+      slots,
+      changeCount,
+      photoCount: photoState.count,
+      photoBytes: photoState.bytes,
+      pendingPhotoPurges,
+    }
+  }
+
+  /**
+   * Immediate, hard erasure for GDPR Art. 17 account deletion: deletes all
+   * R2 objects in both `ACCOUNT_SYNC` and `ACCOUNT_PHOTOS` (bypassing the
+   * 30-day photo soft-delete window), closes live sockets, and wipes the DO.
+   */
+  async purgeAll(args: { accountId: string }): Promise<void> {
+    const syncBucket = this.env.ACCOUNT_SYNC
+    if (syncBucket) {
+      const keys = await this.#listObjectKeys(syncBucket, args.accountId)
+      if (keys.length) await this.#deleteObjects(syncBucket, keys)
+    }
+    const photoBucket = this.env.ACCOUNT_PHOTOS
+    if (photoBucket) {
+      const photoKeys = await this.#listObjectKeys(photoBucket, args.accountId)
+      if (photoKeys.length) await this.#deleteObjects(photoBucket, photoKeys)
+    }
+    for (const ws of this.#liveSockets()) {
+      try {
+        ws.close(4001, 'account_deleted')
+      } catch {
+        // Socket already closing.
+      }
+    }
+    await this.ctx.storage.deleteAlarm()
+    await this.ctx.storage.deleteAll()
+    this.#schemaReady = false
   }
 
   // --- Record changes (witness-work ADR 0060) --------------------------------

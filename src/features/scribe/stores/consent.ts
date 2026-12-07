@@ -23,3 +23,7 @@ export function scribeTermsPending(): boolean {
 export function acceptScribeTerms(at = Date.now()): void {
   useScribeConsent.setState({ termsAcceptedAt: at })
 }
+
+export function revokeScribeTerms(): void {
+  useScribeConsent.setState({ termsAcceptedAt: null })
+}

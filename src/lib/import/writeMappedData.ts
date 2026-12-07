@@ -133,11 +133,18 @@ export const writeMappedDataToStores = (
     ].map((c) => c.id)
   )
 
-  const contactsToAdd = mapped.contacts.filter((contact) => {
-    if (existingContactIds.has(contact.id)) return false
-    existingContactIds.add(contact.id)
-    return true
-  })
+  const dataProtectionMode = usePreferences.getState().dataProtectionMode
+  const contactsToAdd = mapped.contacts
+    .filter((contact) => {
+      if (existingContactIds.has(contact.id)) return false
+      existingContactIds.add(contact.id)
+      return true
+    })
+    .map((contact) =>
+      dataProtectionMode
+        ? { ...contact, gender: undefined, avatar: undefined }
+        : contact
+    )
   if (contactsToAdd.length) contacts.addContacts(contactsToAdd)
   const insertedContactIds = contactsToAdd.map((c) => c.id)
 
@@ -146,6 +153,7 @@ export const writeMappedDataToStores = (
     ...userDeletedIds(conversations.deletedConversations),
   ])
   const visitsToAdd = mapped.visits.filter((visit) => {
+    if (dataProtectionMode && visit.notAtHome) return false
     if (existingVisitIds.has(visit.id)) return false
     existingVisitIds.add(visit.id)
     return true

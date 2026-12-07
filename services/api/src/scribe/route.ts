@@ -13,8 +13,10 @@ import {
   buddiesCallerKey,
 } from '../buddies/limits'
 import {
+  ANALYTICS_OPT_OUT_HEADER,
   analyticsDistinctId,
   analyticsEnabled,
+  analyticsOptedOut,
   captureAnalyticsEvent,
   type AnalyticsEvent,
 } from '../analytics'
@@ -102,6 +104,7 @@ const waitUntilOf = (ctx: AppContext): ((promise: Promise<unknown>) => void) | u
 
 const track = (ctx: AppContext, event: AnalyticsEvent) => {
   if (!analyticsEnabled(ctx.env)) return
+  if (analyticsOptedOut(ctx.req.header(ANALYTICS_OPT_OUT_HEADER))) return
   const delivery = captureAnalyticsEvent(ctx.env, event)
   waitUntilOf(ctx)?.(delivery)
 }
@@ -401,6 +404,9 @@ export async function handleScribeStepRequest(ctx: AppContext) {
           : config.model.reasoningEffort === 'medium' || config.model.reasoningEffort === 'high'
             ? 'low'
             : config.model.reasoningEffort
+      const disablePromptCache =
+        request.context.dataProtection === true ||
+        ctx.req.header('x-ww-data-protection') === '1'
       const outcome = await runScribeStep({
         apiKey: ctx.env.OPENROUTER_API_KEY,
         user: await providerUserId(account.accountId),
@@ -415,7 +421,10 @@ export async function handleScribeStepRequest(ctx: AppContext) {
         tools: offered,
         toolChoice: lastStep ? 'none' : 'auto',
         inputEstimate,
-        cacheKey: cacheKeyFor(account.accountId, config.model.cacheKeyBuckets),
+        cacheKey: disablePromptCache
+          ? null
+          : cacheKeyFor(account.accountId, config.model.cacheKeyBuckets),
+        disablePromptCache,
         stepTimeoutMs: limits.stepTimeoutMs,
         signal: clientGone.signal,
         callbacks: {

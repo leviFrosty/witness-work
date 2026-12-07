@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import Text from '@/components/ui/MyText'
 import TextInput from '@/components/ui/TextInput'
+import { webFocus } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { cssColor, type GamePalette } from '@/features/pet/art/gameUi'
@@ -38,37 +39,39 @@ export default function PetNameField({
       >
         {i18n.t('pet.picker.nameLabel')}
       </Text>
-      <GameFrame
-        kind={focused ? 'fieldFocused' : 'field'}
-        palette={palette}
-        style={{ padding: 2 * scale }}
-      >
-        <TextInput
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor={palette.inkAlt}
-          selectionColor={cssColor(palette.accent)}
-          maxLength={maxLength}
-          textAlign='start'
-          autoCapitalize='words'
-          autoCorrect={false}
-          returnKeyType='done'
-          autoFocus={autoFocus}
-          onSubmitEditing={onSubmitEditing}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          accessibilityLabel={i18n.t('pet.picker.nameLabel')}
-          style={{
-            backgroundColor: 'transparent',
-            borderWidth: 0,
-            paddingHorizontal: 10,
-            minHeight: 44,
-            fontSize: theme.fontSize('md'),
-            color: palette.ink,
-          }}
-        />
-      </GameFrame>
+      <View {...webFocus('field')}>
+        <GameFrame
+          kind={focused ? 'fieldFocused' : 'field'}
+          palette={palette}
+          style={{ padding: 2 * scale }}
+        >
+          <TextInput
+            value={value}
+            onChangeText={onChangeText}
+            placeholder={placeholder}
+            placeholderTextColor={palette.inkAlt}
+            selectionColor={cssColor(palette.accent)}
+            maxLength={maxLength}
+            textAlign='start'
+            autoCapitalize='words'
+            autoCorrect={false}
+            returnKeyType='done'
+            autoFocus={autoFocus}
+            onSubmitEditing={onSubmitEditing}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            accessibilityLabel={i18n.t('pet.picker.nameLabel')}
+            style={{
+              backgroundColor: 'transparent',
+              borderWidth: 0,
+              paddingHorizontal: 10,
+              minHeight: 44,
+              fontSize: theme.fontSize('md'),
+              color: palette.ink,
+            }}
+          />
+        </GameFrame>
+      </View>
     </View>
   )
 }

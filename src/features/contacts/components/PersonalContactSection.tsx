@@ -189,7 +189,7 @@ export default function PersonalContactSection({
               return (
                 <InputRowContainer key={field.id} lastInSection={last}>
                   <View style={{ flex: 1 }}>
-                    <View {...webFocusPhone}>
+                    <View {...webFocusPhone} style={{ borderRadius: 22 }}>
                       <PhoneInput
                         hitSlop={{ top: 15, bottom: 15 }}
                         value={contact.phone || ''}

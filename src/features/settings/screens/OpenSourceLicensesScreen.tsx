@@ -13,6 +13,7 @@ import IconButton from '@/components/ui/IconButton'
 import Section from '@/components/ui/inputs/Section'
 import InputRowButton from '@/components/ui/inputs/InputRowButton'
 import SettingsInputLayout from '@/features/settings/components/shared/SettingsInputLayout'
+import { webFocus } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { formatNumber } from '@/lib/numbers'
@@ -61,6 +62,7 @@ const OpenSourceLicensesScreen = () => {
             })}
           </Text>
           <View
+            {...webFocus('field')}
             style={{
               flexDirection: 'row',
               alignItems: 'center',

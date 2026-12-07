@@ -1,5 +1,5 @@
 import { ReactNode, RefObject } from 'react'
-import { Platform, View } from 'react-native'
+import { View } from 'react-native'
 import {
   ChevronDown as ChevronDownIcon,
   ChevronUp as ChevronUpIcon,
@@ -24,8 +24,7 @@ export const formRowInputStyle = {
   borderWidth: 0,
   borderRadius: 8,
   backgroundColor: 'transparent',
-  paddingHorizontal: Platform.OS === 'web' ? 8 : 0,
-  ...(Platform.OS === 'web' && { marginHorizontal: -8 }),
+  paddingHorizontal: 0,
 }
 
 const FormRow = (props: {
@@ -107,7 +106,12 @@ const FormRow = (props: {
           {header}
         </Button>
       ) : (
-        <View style={headerStyle} testID={props.testID}>
+        <View
+          {...webFocus('row')}
+          {...(props.expanded ? webFocusNotBottom : undefined)}
+          style={headerStyle}
+          testID={props.testID}
+        >
           {header}
         </View>
       )}

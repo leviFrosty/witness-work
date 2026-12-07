@@ -31,6 +31,7 @@ import {
 import { MAX_PHOTO_BYTES } from '@/lib/files/imageSizing'
 import { UnsupportedImageError } from '@/lib/files/webImages'
 import { toast } from '@/stores/toasts'
+import { webFocus } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
 import useKeyboardControllerEnabled from '@/hooks/useKeyboardControllerEnabled'
 import useLibraryImagePicker from '@/hooks/useLibraryImagePicker'
@@ -443,14 +444,16 @@ const RichTextEditor = (props: {
   if (props.embedded) {
     return (
       <View
+        {...webFocus('field')}
         testID={props.testID}
         style={{
           borderRadius: theme.numbers.borderRadiusMd,
           borderCurve: 'continuous',
           borderWidth: 1,
-          borderColor: format.focused
-            ? theme.colors.accent
-            : theme.colors.border,
+          borderColor:
+            format.focused && Platform.OS !== 'web'
+              ? theme.colors.accent
+              : theme.colors.border,
           backgroundColor: theme.colors.background,
           overflow: 'hidden',
         }}

@@ -7,6 +7,7 @@ import { useWindowDimensions, View } from 'react-native'
 import { FlashList, type FlashListRef } from '@shopify/flash-list'
 import { Input, type InputProps } from 'tamagui'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { webFocus } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import Text from '@/components/ui/MyText'
@@ -52,6 +53,7 @@ export default function LogVisitContactList({
     <View style={{ flex: 1 }}>
       <View style={{ gap: 8, paddingHorizontal: 16, paddingTop: 12 }}>
         <View
+          {...webFocus('field')}
           style={{
             flexDirection: 'row',
             alignItems: 'center',

@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, readStoreRow, strings, test } from './fixtures'
+import { mockScribeApi } from './scribeApi'
 
 test.use({
   preferences: { role: 'regularPioneer', roleHistory: null },
@@ -50,12 +51,25 @@ async function openCreatePlan(page: Page) {
 
 const focusRing = (page: Page) =>
   page.evaluate(() => {
-    const style = getComputedStyle(document.activeElement!)
+    const active = document.activeElement!
+    const draws = (el: Element | null) =>
+      !!el && getComputedStyle(el).outlineStyle !== 'none'
+    let drawer: Element | null = draws(active)
+      ? active
+      : active.querySelector('[data-ww-focus-visual]')
+    if (!draws(drawer)) {
+      drawer = active.parentElement
+      while (drawer && !draws(drawer)) drawer = drawer.parentElement
+    }
+    const style = drawer ? getComputedStyle(drawer) : null
     return {
-      style: style.outlineStyle,
-      width: Number.parseFloat(style.outlineWidth),
+      style: style?.outlineStyle ?? 'none',
+      width: style ? Number.parseFloat(style.outlineWidth) : 0,
     }
   })
+
+const FIELD_SHELL = 'xpath=ancestor::*[@data-ww-focus="field"][1]'
+const FOCUS_ROW = 'xpath=ancestor::*[@data-ww-focus="row"][1]'
 
 test('a plan takes a date and a time span', async ({ app, shot }) => {
   const day = daysFromNow(3)
@@ -955,12 +969,15 @@ test.describe('focus rings', () => {
 
     const phoneInput = app.locator('input[inputmode="numeric"]').first()
     await focusByKeyboard(app, phoneInput)
-    const phoneRing = await readRing(phoneInput)
+    expect((await readRing(phoneInput)).outlineStyle).toBe('none')
+    const phoneRing = await readRing(
+      phoneInput.locator('xpath=ancestor::*[@data-ww-focus-phone][1]')
+    )
     expect(phoneRing.outlineStyle).toBe('solid')
-    expect(phoneRing.outlineOffset).toBe(-2)
-    expect(phoneRing.borderTopRightRadius).toBe(22)
+    expect(phoneRing.outlineWidth).toBe(3)
+    expect(phoneRing.outlineOffset).toBe(0)
+    expect(phoneRing.borderTopLeftRadius).toBe(22)
     expect(phoneRing.borderBottomRightRadius).toBe(22)
-    expect(phoneRing.borderTopLeftRadius).toBe(0)
 
     await app.keyboard.press('Shift+Tab')
     const flagRing = await app.evaluate(() => {
@@ -1004,11 +1021,150 @@ test.describe('focus rings', () => {
 
     const titleInput = app.getByRole('textbox', { name: 'Title' })
     await focusByKeyboard(app, titleInput)
-    const titleRing = await readRing(titleInput)
+    expect((await readRing(titleInput)).outlineStyle).toBe('none')
+    const titleRing = await readRing(titleInput.locator(FOCUS_ROW))
     expect(titleRing.outlineStyle).toBe('solid')
-    expect(titleRing.outlineOffset).toBe(0)
-    expect(titleRing.borderTopLeftRadius).toBe(8)
-    expect(titleRing.paddingLeft).toBe(8)
+    expect(titleRing.outlineWidth).toBe(2)
+    expect(titleRing.outlineOffset).toBe(-2)
+  })
+
+  test('the note editor rings its rounded frame, not the text it holds', async ({
+    app,
+  }) => {
+    await openCreatePlan(app)
+    const note = app.locator('[contenteditable=true]').first()
+    await focusByKeyboard(app, note)
+    await expect(note).toBeFocused()
+    expect((await readRing(note)).outlineStyle).toBe('none')
+    const frame = await readRing(note.locator(FIELD_SHELL))
+    expect(frame.outlineStyle).toBe('solid')
+    expect(frame.outlineWidth).toBe(3)
+    expect(frame.borderTopLeftRadius).toBe(16)
+  })
+
+  test('a search field rings its rounded shell, not the bare input', async ({
+    app,
+  }) => {
+    await app.getByRole('button', { name: 'Settings', exact: true }).click()
+    const settingsSearch = app.getByTestId('settings-search')
+    await focusByKeyboard(app, settingsSearch)
+    const bare = await readRing(settingsSearch)
+    expect(bare.outlineStyle).toBe('none')
+    const shell = await readRing(settingsSearch.locator(FIELD_SHELL))
+    expect(shell.outlineStyle).toBe('solid')
+    expect(shell.outlineWidth).toBe(3)
+    expect(shell.outlineOffset).toBe(0)
+    expect(shell.borderTopLeftRadius).toBe(16)
+
+    if (isPhone(app)) await app.goBack()
+    await app.getByRole('button', { name: 'Contacts', exact: true }).click()
+    const contactsSearch = app.getByTestId('contacts-search')
+    await focusByKeyboard(app, contactsSearch)
+    expect((await readRing(contactsSearch)).outlineStyle).toBe('none')
+    const contactsShell = await readRing(contactsSearch.locator(FIELD_SHELL))
+    expect(contactsShell.outlineStyle).toBe('solid')
+    expect(contactsShell.borderTopLeftRadius).toBe(16)
+
+    await contactsSearch.blur()
+    expect(
+      (await readRing(contactsSearch.locator(FIELD_SHELL))).outlineStyle
+    ).toBe('none')
+  })
+
+  test('rings are one soft color, with no halo, that reaches 3:1', async ({
+    app,
+  }) => {
+    await openCreatePlan(app)
+    const startRow = app.getByTestId('plan-start-row')
+    await focusByKeyboard(app, startRow)
+    const look = await startRow.evaluate((el) => {
+      const probe = document.createElement('div')
+      probe.style.color = 'var(--ww-ring)'
+      document.body.append(probe)
+      const ring = getComputedStyle(probe).color
+      probe.remove()
+      const style = getComputedStyle(el)
+      const luminance = (rgb: string) => {
+        const [r, g, b] = rgb
+          .match(/\d+(\.\d+)?/g)!
+          .slice(0, 3)
+          .map((n) => {
+            const c = Number(n) / 255
+            return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+          })
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      let surface = el.parentElement
+      while (
+        surface &&
+        /^(transparent|rgba\(.*,\s*0\))$/.test(
+          getComputedStyle(surface).backgroundColor
+        )
+      )
+        surface = surface.parentElement
+      const a = luminance(ring)
+      const b = luminance(getComputedStyle(surface!).backgroundColor)
+      return {
+        ring,
+        outlineColor: style.outlineColor,
+        boxShadow: style.boxShadow,
+        contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+      }
+    })
+    expect(look.outlineColor).toBe(look.ring)
+    expect(look.boxShadow).toBe('none')
+    expect(look.contrast).toBeGreaterThanOrEqual(3)
+  })
+
+  test('a mouse click leaves no ring behind', async ({ app }) => {
+    await app.getByRole('button', { name: 'Add Contact' }).first().click()
+    const male = app.getByRole('button', { name: 'Male', exact: true })
+    await male.click()
+    await expect(male).toBeFocused()
+    expect(
+      (await readRing(male.locator('[data-ww-focus-visual]').first()))
+        .outlineStyle
+    ).toBe('none')
+
+    await app.keyboard.press('Shift+Tab')
+    await app.keyboard.press('Tab')
+    await expect(male).toBeFocused()
+    expect(
+      (await readRing(male.locator('[data-ww-focus-visual]').first()))
+        .outlineStyle
+    ).toBe('solid')
+  })
+
+  test.describe('the Scribe AI composer', () => {
+    test.use({
+      serviceWorkers: 'block',
+      storeState: {
+        'scribe-consent': { termsAcceptedAt: 1_700_000_000_000 },
+      },
+    })
+
+    test('rings its rounded card, not the bare text area', async ({
+      app,
+      context,
+    }) => {
+      const en = strings('en-US')
+      await mockScribeApi(context)
+      await app.getByRole('button', { name: en.quickAction }).click()
+      await app
+        .getByRole('dialog')
+        .getByRole('button', { name: en.scribe_orbLabelWeb })
+        .click()
+      const composer = app.getByRole('textbox', {
+        name: en.scribe_composerPlaceholder,
+      })
+      await focusByKeyboard(app, composer)
+      expect((await readRing(composer)).outlineStyle).toBe('none')
+      const card = await readRing(composer.locator(FIELD_SHELL))
+      expect(card.outlineStyle).toBe('solid')
+      expect(card.outlineWidth).toBe(3)
+      expect(card.outlineOffset).toBe(0)
+      expect(card.borderTopLeftRadius).toBe(24)
+    })
   })
 
   test('PullDownMenu icon trigger has circular focus radius', async ({
@@ -1035,9 +1191,7 @@ test('editable inputs render at least 16px so mobile Safari does not zoom on foc
     locator.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize))
 
   await app.getByRole('button', { name: 'Settings', exact: true }).click()
-  const settingsSearch = app.getByRole('textbox', {
-    name: strings('en-US').settingsSearch_placeholder,
-  })
+  const settingsSearch = app.getByTestId('settings-search')
   await expect(settingsSearch).toBeVisible()
   expect(await fontSizeOf(settingsSearch)).toBeGreaterThanOrEqual(16)
 

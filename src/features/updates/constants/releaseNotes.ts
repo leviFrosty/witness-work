@@ -16,6 +16,11 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.51.0',
+    date: moment('2026-12-07').toDate(),
+    content: ['c1', 'c2', 'c3', 'c4'],
+  },
+  {
     version: '1.50.0',
     date: moment('2026-12-03').toDate(),
     content: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'],

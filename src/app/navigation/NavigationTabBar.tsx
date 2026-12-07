@@ -8,6 +8,7 @@ import type { HomeTabStackNavigation } from '@/types/homeStack'
 import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import ScribeQuickActionRow from '@/features/scribe/components/ScribeQuickActionRow'
 
+import { preloadHomeTab } from '@/app/navigation/preloadHomeTab'
 import { errorTracking } from '@/lib/errorTracking'
 import * as SystemMenu from '../../../modules/system-menu'
 
@@ -94,6 +95,9 @@ export default function NavigationTabBar(barProps: BottomTabBarProps) {
   return (
     <TabBar
       {...props}
+      onPreloadTab={(name) => {
+        void preloadHomeTab(name)
+      }}
       renderQuickActionLeading={(close) => (
         <ScribeQuickActionRow onAction={close} />
       )}

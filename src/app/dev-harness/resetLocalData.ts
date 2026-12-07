@@ -53,6 +53,7 @@ import { useSavedRoutes } from '@/features/route-planning/stores/savedRoutes'
 import { useTerritories } from '@/features/territories/stores/territories'
 import { useTerritoriesView } from '@/features/territories/stores/territoriesView'
 import { useTerritoryVisits } from '@/features/territories/stores/territoryVisits'
+import { clearVisitedHomeTabs } from '@/app/navigation/visitedHomeTabs'
 import { forgetReloadRestore } from '@/lib/reloadRestore'
 
 type ResettableStore = {
@@ -132,6 +133,7 @@ export function resetLocalData() {
   forgetDeviceInviteSecrets()
   void Stopwatch.reset()
   forgetReloadRestore()
+  clearVisitedHomeTabs()
 
   rebasePublishedPhotos()
 }

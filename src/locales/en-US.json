@@ -1284,6 +1284,12 @@
       "c6": "When you drop a pin on the map, WitnessWork can look up the nearest address for you.",
       "c7": "EU / GDPR mode now turns on or off on all your devices together, and asks before loading link previews.",
       "c8": "On iPhone and iPad, choose from dozens of redesigned app icons, including seasonal ones that change with the time of year."
+    },
+    "1510": {
+      "c1": "Scribe AI can now edit or delete visits and remove plans from your schedule, and offers suggested prompts tailored to your records.",
+      "c2": "Download a readable copy of your data or permanently delete your account and all data in Account settings, alongside GDPR privacy disclosures and a shareable householder privacy notice.",
+      "c3": "Kingdom Publishers with time logging off can now tap Add Time on any day to turn it on right away.",
+      "c4": "On the web, previously visited tabs reopen without waiting, reward animations and sounds are back, Apple Maps appears on Apple browsers, and typing on mobile no longer zooms the page."
     }
   },
   "installed": "Installed",

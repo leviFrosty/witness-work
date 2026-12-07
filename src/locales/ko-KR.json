@@ -6971,6 +6971,10 @@
       "one": "부재중 %{count}곳",
       "other": "부재중 %{count}곳"
     },
+    "revisitCount": {
+      "one": "다시 방문 %{count}곳",
+      "other": "다시 방문 %{count}곳"
+    },
     "doorAddress": "{{street}} {{number}}",
     "doorAddressUnnumbered": "{{street}} {{number}}번째 집",
     "number": "번호",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "이 거리의 집별 기록이 삭제됩니다.",
     "outcome": {
       "notHome": "부재중",
+      "tryLater": "나중에 방문",
       "spoke": "대화함",
+      "contact": "연락처",
       "doNotCall": "방문 사절"
+    },
+    "contacted": "응답함",
+    "contactedPrompt": "{{door}} · 응답함",
+    "contactedDone": "완료",
+    "contactAction": "연락처",
+    "openContact": "연락처 열기",
+    "openContact_a11y": "{{name}} 연락처 열기",
+    "contactRowLabel": "연락처 · {{name}}",
+    "editHouseNumber_hint": "탭하여 다른 번지를 입력합니다",
+    "moreDoorActions": "이 집과 거리에 대한 추가 작업",
+    "markDoNotCall_menu": "방문 사절 ({{door}})…",
+    "quickContact": {
+      "kicker": "연락처",
+      "pinned": "핀 표시",
+      "namePlaceholder": "이름 (선택 사항)",
+      "notePlaceholder": "간단한 메모 (주제, 다시 방문하기 좋은 시간…)",
+      "fullForm": "자세한 정보 (전화번호, 다음 방문 날짜…)",
+      "save": "연락처 저장",
+      "pass": "동반자에게 전달",
+      "savedToast": "{{name}}을(를) 연락처에 저장했습니다",
+      "privacyNote": "이 연락처는 나만 볼 수 있습니다. 이 구역의 다른 사람에게는 이 집이 ‘대화함’으로 표시됩니다."
     },
     "previousDoor": "더 작은 번호",
     "nextDoor": "더 큰 번호",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "다음 집",
     "filterAll": "전체 ({{total}})",
     "filterNotHome": "부재중 ({{total}})",
+    "filterRevisit": "다시 방문 ({{total}})",
     "noNotHomes": "이 거리에는 부재중인 집이 없습니다.",
     "privacySwitch": "구역 개인정보 보호 모드",
     "privacySwitch_info": "켜면 WitnessWork는 봉사한 거리와 방문 거부 가구(날짜 포함)만 보관합니다. 켜는 즉시 이 기기에 있는 가구별 기록이 삭제됩니다. 여기에서 바꾸기 전까지는 EU / GDPR 모드를 따릅니다.",

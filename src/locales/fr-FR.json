@@ -6971,6 +6971,10 @@
       "one": "%{count} pas à la maison",
       "other": "%{count} pas à la maison"
     },
+    "revisitCount": {
+      "one": "%{count} à revoir",
+      "other": "%{count} à revoir"
+    },
     "doorAddress": "{{number}} {{street}}",
     "doorAddressUnnumbered": "Porte {{number}}, {{street}}",
     "number": "Numéro",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "Ses relevés maison par maison sont supprimés.",
     "outcome": {
       "notHome": "Pas à la maison",
+      "tryLater": "À revoir",
       "spoke": "Parlé",
+      "contact": "Contact",
       "doNotCall": "Ne pas visiter"
+    },
+    "contacted": "Contacté",
+    "contactedPrompt": "{{door}} · Contacté",
+    "contactedDone": "Fait",
+    "contactAction": "Contact",
+    "openContact": "Ouvrir le contact",
+    "openContact_a11y": "Ouvrir le contact {{name}}",
+    "contactRowLabel": "Contact · {{name}}",
+    "editHouseNumber_hint": "Touchez pour saisir un autre numéro de maison",
+    "moreDoorActions": "Plus d’actions pour cette porte et cette rue",
+    "markDoNotCall_menu": "Ne pas visiter ({{door}})…",
+    "quickContact": {
+      "kicker": "Contact",
+      "pinned": "Épinglé",
+      "namePlaceholder": "Nom (facultatif)",
+      "notePlaceholder": "Note rapide (sujet, meilleur moment pour repasser…)",
+      "fullForm": "Plus de détails (téléphone, date de suivi…)",
+      "save": "Enregistrer le contact",
+      "pass": "Passer au partenaire",
+      "savedToast": "{{name}} enregistré dans Contacts",
+      "privacyNote": "Vous seul voyez ce contact. Les autres sur ce territoire voient la porte comme « Parlé »."
     },
     "previousDoor": "Numéro inférieur",
     "nextDoor": "Numéro supérieur",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "Maison suivante",
     "filterAll": "Tout ({{total}})",
     "filterNotHome": "Pas à la maison ({{total}})",
+    "filterRevisit": "À revoir ({{total}})",
     "noNotHomes": "Aucun pas à la maison dans cette rue.",
     "privacySwitch": "Mode confidentialité des territoires",
     "privacySwitch_info": "Quand il est activé, WitnessWork ne conserve que les rues travaillées et les « ne pas visiter » avec leur date. L’activer supprime les enregistrements maison par maison déjà présents sur cet appareil. Il suit le mode UE / RGPD jusqu’à ce que vous le changiez ici.",

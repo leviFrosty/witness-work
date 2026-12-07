@@ -6971,6 +6971,10 @@
       "one": "家にいません: %{count}件",
       "other": "家にいません: %{count}件"
     },
+    "revisitCount": {
+      "one": "再訪: %{count}件",
+      "other": "再訪: %{count}件"
+    },
     "doorAddress": "{{street}}{{number}}",
     "doorAddressUnnumbered": "{{street}}、{{number}}軒目",
     "number": "番号",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "家ごとの記録が削除されます。",
     "outcome": {
       "notHome": "家にいません",
+      "tryLater": "あとで再訪",
       "spoke": "話した",
+      "contact": "連絡先",
       "doNotCall": "訪問お断り"
+    },
+    "contacted": "在宅",
+    "contactedPrompt": "{{door}} · 在宅",
+    "contactedDone": "完了",
+    "contactAction": "連絡先",
+    "openContact": "連絡先を開く",
+    "openContact_a11y": "{{name}}の連絡先を開く",
+    "contactRowLabel": "連絡先 · {{name}}",
+    "editHouseNumber_hint": "タップして別の番地を入力します",
+    "moreDoorActions": "この家と通りのその他の操作",
+    "markDoNotCall_menu": "訪問お断り({{door}})…",
+    "quickContact": {
+      "kicker": "連絡先",
+      "pinned": "ピンあり",
+      "namePlaceholder": "名前(任意)",
+      "notePlaceholder": "メモ(話題、再訪しやすい時間帯…)",
+      "fullForm": "詳細(電話、フォローアップ日…)",
+      "save": "連絡先を保存",
+      "pass": "仲間に渡す",
+      "savedToast": "{{name}}を連絡先に保存しました",
+      "privacyNote": "この連絡先はあなたにだけ表示されます。この区域の他の人には、この家が「話した」として表示されます。"
     },
     "previousDoor": "小さい番号",
     "nextDoor": "大きい番号",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "次の家",
     "filterAll": "すべて({{total}})",
     "filterNotHome": "家にいません({{total}})",
+    "filterRevisit": "再訪({{total}})",
     "noNotHomes": "この通りに、家にいませんの家はありません。",
     "privacySwitch": "区域のプライバシーモード",
     "privacySwitch_info": "オンにすると、WitnessWorkは奉仕した通りと、日付付きの訪問お断りの家だけを保存します。オンにすると、この端末にある家ごとの記録は削除されます。ここで変更するまでは、EU / GDPRモードに従います。",

@@ -3,7 +3,11 @@ import { getEntryMode } from '@/lib/publisherCapabilities'
 import { usePreferences } from '@/stores/preferences'
 import type { Publisher } from '@/types/publisher'
 
-export type HoursLoggingSource = 'settings' | 'onboarding' | 'tray'
+export type HoursLoggingSource =
+  | 'settings'
+  | 'onboarding'
+  | 'tray'
+  | 'day_sheet'
 
 export const setHoursLogging = (
   enabled: boolean,

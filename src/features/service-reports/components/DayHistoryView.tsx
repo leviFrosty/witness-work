@@ -41,6 +41,8 @@ import TimeEntryForm, {
   type TimeEntryDraft,
 } from '@/features/service-reports/components/TimeEntryForm'
 import DayFormCard from '@/features/service-reports/components/DayFormCard'
+import EnableHoursLoggingSheet from '@/features/service-reports/components/EnableHoursLoggingSheet'
+import { setHoursLogging } from '@/lib/hoursLogging'
 
 export type PlanFormDraft = { params: () => RootStackParamList['PlanDay'] }
 
@@ -165,9 +167,12 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
   onExpandPlan,
 }) => {
   const theme = useTheme()
-  const { showsTimeEntry } = usePublisher()
+  const { showsTimeEntry } = usePublisher({
+    month: date.getMonth(),
+    year: date.getFullYear(),
+  })
 
-  const onAddTime = showsTimeEntry ? onAddTimeProp : undefined
+  const onAddTime = onAddTimeProp
   const { dayPlans, recurringPlans } = useServiceReport()
 
   const thisDaysReports = useMemo(
@@ -194,17 +199,48 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
   const inlinePlanForm = inlineForms && !!renderPlanForm && !hasPlans
 
   const unfoldsTimeForm = !moment(date).isAfter(moment(), 'day')
-  const [timeFormUnfolded, setTimeFormOpen] = useState(unfoldsTimeForm)
+  const [timeFormUnfolded, setTimeFormOpen] = useState(
+    showsTimeEntry && unfoldsTimeForm
+  )
   const timeFormOpen = !!inlineTimeForm && timeFormUnfolded
   useEffect(() => {
     onTimeFormOpenChange?.(timeFormOpen)
     return () => onTimeFormOpenChange?.(false)
   }, [timeFormOpen, onTimeFormOpenChange])
   const [planFormOpen, setPlanFormOpen] = useState(false)
+  const [hoursLoggingPromptOpen, setHoursLoggingPromptOpen] = useState(false)
+  const pendingTimeAction = useRef<(() => void) | null>(null)
+  const confirmedTimeAction = useRef<(() => void) | null>(null)
   const timeCard = useRef<View>(null)
   const planCard = useRef<View>(null)
   const timeDraft = useRef<TimeEntryDraft>(null)
   const planDraft = useRef<PlanFormDraft>(null)
+
+  const requireHoursLogging = (action: () => void) => () => {
+    if (showsTimeEntry) {
+      action()
+      return
+    }
+    pendingTimeAction.current = action
+    setHoursLoggingPromptOpen(true)
+  }
+
+  const handleEnableHoursLogging = () => {
+    confirmedTimeAction.current = pendingTimeAction.current
+    pendingTimeAction.current = null
+    setHoursLogging(true, 'day_sheet')
+  }
+
+  const handleHoursLoggingPromptChange = (open: boolean) => {
+    setHoursLoggingPromptOpen(open)
+    if (!open) pendingTimeAction.current = null
+  }
+
+  const handleHoursLoggingPromptClosed = () => {
+    const action = confirmedTimeAction.current
+    confirmedTimeAction.current = null
+    action?.()
+  }
 
   const expand =
     <P,>(
@@ -254,7 +290,7 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
               noTransform
               frame
               icon={PlusIcon}
-              onPress={onAddTime}
+              onPress={requireHoursLogging(onAddTime)}
               accessibilityLabel={i18n.t('addTime')}
               testID='day-add-time'
               size={13}
@@ -277,12 +313,22 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
               unfoldsTimeForm ? i18n.t('timeForm_noTimeLogged') : undefined
             }
             open={timeFormOpen}
-            onOpenChange={toggleForm(setTimeFormOpen, timeCard)}
+            onOpenChange={(open) => {
+              if (open && !showsTimeEntry) {
+                pendingTimeAction.current = () =>
+                  toggleForm(setTimeFormOpen, timeCard)(true)
+                setHoursLoggingPromptOpen(true)
+                return
+              }
+              toggleForm(setTimeFormOpen, timeCard)(open)
+            }}
             onExpand={
               onExpandTime
-                ? expand(timeDraft, setTimeFormOpen, onExpandTime, {
-                    date: date.toISOString(),
-                  })
+                ? requireHoursLogging(
+                    expand(timeDraft, setTimeFormOpen, onExpandTime, {
+                      date: date.toISOString(),
+                    })
+                  )
                 : undefined
             }
             expandTestID='day-time-form-expand'
@@ -326,7 +372,7 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
                   onAddTime ? (
                     <EmptyActionButton
                       label={i18n.t('addTime')}
-                      onPress={onAddTime}
+                      onPress={requireHoursLogging(onAddTime)}
                       testID='day-add-time'
                     />
                   ) : undefined
@@ -438,6 +484,12 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
           </View>
         )}
       </View>
+      <EnableHoursLoggingSheet
+        open={hoursLoggingPromptOpen}
+        onOpenChange={handleHoursLoggingPromptChange}
+        onEnable={handleEnableHoursLogging}
+        onClosed={handleHoursLoggingPromptClosed}
+      />
     </View>
   )
 }

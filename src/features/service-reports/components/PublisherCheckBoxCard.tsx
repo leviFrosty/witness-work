@@ -7,7 +7,7 @@ import {
 } from 'lucide-react-native'
 import * as Crypto from 'expo-crypto'
 import moment from 'moment'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import Button from '@/components/ui/Button'
 import LucideIcon from '@/components/ui/LucideIcon'
@@ -24,7 +24,11 @@ import {
   getMonthsReports,
   isCountableEntry,
 } from '@/lib/serviceReport'
-import { CONFETTI_DELAY_MS } from '@/providers/AnimationViewProvider'
+import {
+  CONFETTI_DELAY_MS,
+  prepareConfetti,
+} from '@/providers/AnimationViewProvider'
+import { prepareRewardSounds, prepareSound } from '@/lib/audio'
 import { usePreferences } from '@/stores/preferences'
 import { useServiceReport } from '@/stores/serviceReport'
 import { TimeEntry } from '@/types/timeEntry'
@@ -54,6 +58,13 @@ export default function PublisherCheckBoxCard() {
   const year = today.year()
   const monthReports = getMonthsReports(serviceReports, month, year)
   const hasParticipated = monthReports.some(isCountableEntry)
+
+  useEffect(() => {
+    if (hasParticipated) return
+    prepareSound('successChime')
+    prepareRewardSounds()
+    prepareConfetti()
+  }, [hasParticipated])
 
   const loggedMinutes = showsTimeEntry
     ? adjustedMinutesForSpecificMonth(monthReports, month, year, publisher, {

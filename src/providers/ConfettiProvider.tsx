@@ -1,9 +1,9 @@
-import { PropsWithChildren, useEffect, useRef, useState } from 'react'
+import { PropsWithChildren, useCallback, useRef, useState } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import FullWindowOverlay from '@/components/ui/FullWindowOverlay'
-import useConfetti from '@/vendor/ConfettiSkia/react/useConfetti'
 import type { ConfettiConfig } from '@/vendor/ConfettiSkia/core/Config'
 import type ConfettiComponent from '@/vendor/ConfettiSkia/react/Confetti'
+import type { ConfettiHandle } from '@/vendor/ConfettiSkia/react/Confetti'
 import { ConfettiContext, FireworksCtx, FireOpts } from '@/contexts/Confetti'
 import useReduceMotionEnabled from '@/hooks/useReduceMotionEnabled'
 import { canvasKitComponent } from '@/lib/canvasKit/canvasKitComponent'
@@ -26,7 +26,7 @@ const DEFAULT_STAGGER_MS = 180
 interface Props {}
 
 const ConfettiProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
-  const { ref: confettiRef } = useConfetti()
+  const confettiRef = useRef<ConfettiHandle | null>(null)
   const { width, height } = useWindowDimensions()
   const [overlayMounted, setOverlayMounted] = useState(false)
   const pendingTriggersRef = useRef<Partial<ConfettiConfig>[]>([])
@@ -69,15 +69,14 @@ const ConfettiProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
     if (!active) setOverlayMounted(false)
   }
 
-  useEffect(() => {
-    if (!overlayMounted) return
-    const handle = confettiRef.current
+  const setConfettiRef = useCallback((handle: ConfettiHandle | null) => {
+    confettiRef.current = handle
     if (!handle) return
     const queued = pendingTriggersRef.current
     if (queued.length === 0) return
     pendingTriggersRef.current = []
     for (const cfg of queued) handle.trigger(cfg)
-  }, [overlayMounted, confettiRef])
+  }, [])
 
   const ctx: FireworksCtx = { fire, triggerBurst }
 
@@ -85,10 +84,9 @@ const ConfettiProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
     <ConfettiContext.Provider value={ctx}>
       <View style={{ position: 'relative', flex: 1 }}>
         {children}
-        {}
         {overlayMounted ? (
           <SkiaConfetti
-            confettiRef={confettiRef}
+            confettiRef={setConfettiRef}
             onActiveChange={handleActiveChange}
           />
         ) : null}
@@ -106,7 +104,7 @@ function SkiaConfetti({
   confettiRef,
   onActiveChange,
 }: {
-  confettiRef: ReturnType<typeof useConfetti>['ref']
+  confettiRef: (handle: ConfettiHandle | null) => void
   onActiveChange: (active: boolean) => void
 }) {
   return (

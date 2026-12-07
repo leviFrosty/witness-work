@@ -254,7 +254,8 @@ async function loadEffect(key: string, moduleId: number) {
   try {
     const asset = Asset.fromModule(moduleId)
     await asset.downloadAsync()
-    loaded = !!asset.localUri && (await loadSoundEffect(key, asset.localUri))
+    const uri = asset.localUri ?? asset.uri
+    loaded = !!uri && (await loadSoundEffect(key, uri))
   } catch {}
   effects.set(key, loaded ? 'loaded' : 'failed')
 }

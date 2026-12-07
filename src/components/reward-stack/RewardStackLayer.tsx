@@ -33,7 +33,9 @@ import {
 
 type Rect = { x: number; y: number; width: number; height: number }
 
-export type RewardAnchor = { bottom: number } | { top: number }
+export type RewardAnchor =
+  | { bottom: number; left?: number; width?: number }
+  | { top: number; left?: number; width?: number }
 
 const TONE_COLOR: Record<RewardTone | 'total', string> = {
   base: '#f4f4f4',
@@ -132,7 +134,13 @@ function RunView({
   const flying = run.phase === 'fly' || run.phase === 'count'
   const scene = useCardScene(run.slot === 'card')
   const placed: RewardAnchor =
-    scene && origin ? { top: scene.y - origin.y + 6 } : anchor
+    scene && origin
+      ? {
+          top: scene.y - origin.y + 6,
+          left: scene.x - origin.x,
+          width: scene.width,
+        }
+      : anchor
 
   const newest = played[played.length - 1]
   useEffect(() => {
@@ -154,8 +162,7 @@ function RunView({
     }
   })
 
-  const columnPosition =
-    'bottom' in placed ? { bottom: placed.bottom } : { top: placed.top }
+  const columnPosition = anchorPosition(placed)
 
   return (
     <View
@@ -504,6 +511,14 @@ function FlyChip({
   )
 }
 
+function anchorPosition(anchor: RewardAnchor) {
+  const vertical =
+    'bottom' in anchor ? { bottom: anchor.bottom } : { top: anchor.top }
+  return anchor.left !== undefined && anchor.width !== undefined
+    ? { ...vertical, left: anchor.left, right: undefined, width: anchor.width }
+    : vertical
+}
+
 function Tally({
   run,
   anchor,
@@ -513,8 +528,7 @@ function Tally({
   anchor: RewardAnchor
   compact: boolean
 }) {
-  const position =
-    'bottom' in anchor ? { bottom: anchor.bottom } : { top: anchor.top }
+  const position = anchorPosition(anchor)
   return (
     <Animated.View
       pointerEvents='none'

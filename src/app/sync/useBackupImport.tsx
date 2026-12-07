@@ -4,8 +4,9 @@ import * as DocumentPicker from 'expo-document-picker'
 import i18n, { type TranslationKey } from '@/lib/locales'
 import { analytics } from '@/lib/analytics'
 import { errorTracking } from '@/lib/errorTracking'
-import { isBackupFile } from '@/lib/backupFile'
+import { isBackupFile, type BackupFile } from '@/lib/backupFile'
 import { readPickedText } from '@/lib/files/readPicked'
+import { recordImport } from '@/stores/importSession'
 import {
   type BackupFileLock,
   BackupUnlockError,
@@ -47,6 +48,38 @@ const UNLOCK_ALERTS: Partial<
     'backupUnlock_otherAccount_title',
     'backupUnlock_otherAccount_description',
   ],
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const arrayCount = (store: unknown, key: string): number => {
+  if (!isRecord(store)) return 0
+  const list = store[key]
+  return Array.isArray(list) ? list.length : 0
+}
+
+function countBackupFileRecords(data: BackupFile): number {
+  let count =
+    arrayCount(data.contactStore, 'contacts') +
+    arrayCount(data.conversationStore, 'conversations') +
+    arrayCount(data.serviceReportStore, 'dayPlans') +
+    arrayCount(data.serviceReportStore, 'recurringPlans') +
+    arrayCount(data.mileageStore, 'trips') +
+    arrayCount(data.routineStore, 'routineEntries') +
+    arrayCount(data.territoryStore, 'territoryRecords')
+  const reports = isRecord(data.serviceReportStore)
+    ? data.serviceReportStore.serviceReports
+    : null
+  if (isRecord(reports)) {
+    for (const months of Object.values(reports)) {
+      if (!isRecord(months)) continue
+      for (const entries of Object.values(months)) {
+        if (Array.isArray(entries)) count += entries.length
+      }
+    }
+  }
+  return count
 }
 
 const problemOf = (error: unknown): UnlockProblem => {
@@ -210,6 +243,12 @@ export function useBackupImport({ source, entryPoint }: Options) {
         return false
       }
       if (!restore.ok) return rejectInvalidFile()
+      recordImport({
+        method: 'backup_json',
+        source,
+        kind: 'restored',
+        itemCount: countBackupFileRecords(data),
+      })
       analytics.capture('backup_imported', {
         ...properties,
         protection,

@@ -7,7 +7,9 @@ import type {
   ScribeConversationController,
   ScribeUsage,
 } from '@/features/scribe/types'
-import ScribeReviewFooter from '@/features/scribe/components/ScribeReviewFooter'
+import ScribeReviewFooter, {
+  type ScribeImportContext,
+} from '@/features/scribe/components/ScribeReviewFooter'
 import {
   ScribeBlockedCard,
   ScribeFullCard,
@@ -24,6 +26,7 @@ interface Props {
   controller: ScribeConversationController
   availability: ScribeAvailability
   usage: ScribeUsage | null
+  importContext?: ScribeImportContext | null
 
   composer: ReactNode
   onNewConversation: () => void
@@ -35,6 +38,7 @@ const ScribeConversationFooter = ({
   controller,
   availability,
   usage,
+  importContext,
   composer,
   onNewConversation,
   onUpgrade,
@@ -100,7 +104,10 @@ const ScribeConversationFooter = ({
       ]}
     >
       {pendingProposalId ? (
-        <ScribeReviewFooter proposalId={pendingProposalId} />
+        <ScribeReviewFooter
+          proposalId={pendingProposalId}
+          importContext={importContext}
+        />
       ) : null}
       {bottom}
     </View>

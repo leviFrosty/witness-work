@@ -1,9 +1,11 @@
+import { useEffect, useRef } from 'react'
 import { CircleCheckBig as CircleCheckIcon } from 'lucide-react-native'
 import {
   recordsCameBack,
   type RestoreOutcome,
 } from '@/app/account/backupRestore'
 import i18n from '@/lib/locales'
+import { recordImport } from '@/stores/importSession'
 import { usePreferences } from '@/stores/preferences'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import HandoffStatus from '@/features/settings/components/account/handoff/HandoffStatus'
@@ -46,6 +48,16 @@ export default function SignedInStatus({
   onDone: () => void
 }) {
   const hasBuddies = useBuddies((state) => state.buddies.length > 0)
+  const recorded = useRef(false)
+  useEffect(() => {
+    if (recorded.current) return
+    recorded.current = true
+    recordImport({
+      method: via === 'passkey' ? 'passkey' : 'other_phone',
+      source: onboarding ? 'onboarding' : 'settings',
+      kind: recordsCameBack(restore) ? 'restored' : 'signed_in',
+    })
+  }, [via, onboarding, restore])
   return (
     <HandoffStatus
       icon={CircleCheckIcon}

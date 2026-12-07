@@ -1,3 +1,4 @@
+import { CircleCheck as CircleCheckIcon } from 'lucide-react-native'
 import { View } from 'react-native'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
@@ -13,6 +14,7 @@ const ImportOptionCard = ({
   descKey,
   disabled,
   disabledNoteKey,
+  completedStatus,
   onPress,
 }: {
   icon: AppIcon
@@ -21,9 +23,15 @@ const ImportOptionCard = ({
   descKey: TranslationKey
   disabled?: boolean
   disabledNoteKey?: TranslationKey
+  completedStatus?: string
   onPress: () => void
 }) => {
   const theme = useTheme()
+  const showCompleted = !!completedStatus && !(disabled && disabledNoteKey)
+  const subtitle =
+    disabled && disabledNoteKey
+      ? i18n.t(disabledNoteKey)
+      : (completedStatus ?? i18n.t(descKey))
   return (
     <Button
       onPress={onPress}
@@ -33,7 +41,15 @@ const ImportOptionCard = ({
     >
       <Card
         flexDirection='row'
-        style={{ alignItems: 'center', gap: 14, paddingVertical: 14 }}
+        style={{
+          alignItems: 'center',
+          gap: 14,
+          paddingVertical: 16,
+          borderWidth: 1,
+          borderColor: completedStatus
+            ? theme.colors.accentTranslucent
+            : 'transparent',
+        }}
       >
         <View
           style={{
@@ -54,12 +70,22 @@ const ImportOptionCard = ({
           <Text
             style={{
               fontSize: theme.fontSize('sm'),
-              color: theme.colors.textAlt,
+              color: showCompleted ? theme.colors.accent : theme.colors.textAlt,
+              fontFamily: showCompleted
+                ? theme.fonts.medium
+                : theme.fonts.regular,
             }}
           >
-            {i18n.t(disabled && disabledNoteKey ? disabledNoteKey : descKey)}
+            {subtitle}
           </Text>
         </View>
+        {completedStatus ? (
+          <LucideIcon
+            icon={CircleCheckIcon}
+            size={22}
+            color={theme.colors.accent}
+          />
+        ) : null}
       </Card>
     </Button>
   )

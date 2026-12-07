@@ -8,9 +8,9 @@ import {
   NotebookPen as NotebookPenIcon,
   ScanQrCode as ScanQrCodeIcon,
 } from 'lucide-react-native'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
-import { useNavigation } from '@react-navigation/native'
+import { useIsFocused, useNavigation } from '@react-navigation/native'
 import useTheme from '@/contexts/theme'
 import useLibraryImagePicker from '@/hooks/useLibraryImagePicker'
 import type { TranslationKey } from '@/lib/locales'
@@ -27,16 +27,15 @@ import type { RootStackNavigation } from '@/types/rootStack'
 import UseRecoveryKeySheet from '@/features/settings/components/account/UseRecoveryKeySheet'
 import { completeOnboardingFromRestore } from '@/features/settings/lib/completeOnboardingFromRestore'
 import { usePreferences } from '@/stores/preferences'
+import {
+  recordImport,
+  summarizeImportMethods,
+  useImportSession,
+  type ImportMethod,
+} from '@/stores/importSession'
+import { formatImportStatus } from '@/features/onboarding/lib/formatImportStatus'
 
-export type ImportType =
-  | 'notes'
-  | 'paper'
-  | 'mytime'
-  | 'icloud'
-  | 'backup_json'
-  | 'other_phone'
-  | 'passkey'
-  | 'recovery_key'
+export type ImportType = ImportMethod
 
 export type HostedImportType = Extract<
   ImportType,
@@ -77,6 +76,7 @@ export default function ImportOptions({
     include ? include.includes(importType) : importType !== 'recovery_key'
   const [recovering, setRecovering] = useState(false)
   const theme = useTheme()
+  const isFocused = useIsFocused()
   const navigation = useNavigation<RootStackNavigation>()
   const scribe = useScribeAvailability()
   const scribeShown = scribe.status !== 'hidden'
@@ -84,13 +84,32 @@ export default function ImportOptions({
   const paperAvailable = scribeShown && paper.available
   const library = useLibraryImagePicker('scribe_paper')
   const passkeySignIn = usePasskeySignInAvailable()
+  const entries = useImportSession((s) => s.entries)
+  const summaries = useMemo(
+    () => summarizeImportMethods(entries, source),
+    [entries, source]
+  )
+  const hasAnyCompleted = Object.keys(summaries).length > 0
+  const [, setRelativeTick] = useState(0)
+
+  useEffect(() => {
+    if (!isFocused || !hasAnyCompleted) return
+    setRelativeTick((n) => n + 1)
+    const timer = setInterval(() => setRelativeTick((n) => n + 1), 30_000)
+    return () => clearInterval(timer)
+  }, [isFocused, hasAnyCompleted])
+
+  const statusOf = (importType: ImportType): string | undefined => {
+    const summary = summaries[importType]
+    return summary ? formatImportStatus(summary) : undefined
+  }
 
   const fromPaper = async () => {
     const paperPages = await pickScribePaperPages(library.pick)
     if (!paperPages) return
     navigateToScribe(navigation, {
       route: 'ScribeConversation',
-      params: { entry: source, paperPages },
+      params: { entry: source, paperPages, importMethod: 'paper' },
     })
   }
   const select = (importType: ImportType) => {
@@ -109,7 +128,7 @@ export default function ImportOptions({
     else if (importType === 'notes')
       navigateToScribe(navigation, {
         route: 'ScribeConversation',
-        params: { entry: source, focusComposer: true },
+        params: { entry: source, focusComposer: true, importMethod: 'notes' },
       })
     else if (importType === 'paper') void fromPaper()
     else onSelect(importType)
@@ -123,6 +142,7 @@ export default function ImportOptions({
           color={theme.colors.accent}
           titleKey='onboardingPickUp_passkey'
           descKey='onboardingPickUp_passkeyDesc'
+          completedStatus={statusOf('passkey')}
           onPress={() => select('passkey')}
         />
       )}
@@ -132,6 +152,7 @@ export default function ImportOptions({
           color={theme.colors.accent}
           titleKey='onboardingPickUp_otherPhone'
           descKey='onboardingPickUp_otherPhoneDesc'
+          completedStatus={statusOf('other_phone')}
           onPress={() => select('other_phone')}
         />
       )}
@@ -141,6 +162,7 @@ export default function ImportOptions({
           color={theme.colors.accent}
           titleKey='onboardingPickUp_recoveryKey'
           descKey='onboardingPickUp_recoveryKeyDesc'
+          completedStatus={statusOf('recovery_key')}
           onPress={() => select('recovery_key')}
         />
       )}
@@ -152,6 +174,7 @@ export default function ImportOptions({
           descKey='onboardingPickUp_notesDesc'
           disabled={scribe.status === 'offline'}
           disabledNoteKey='scribe_offlineBadge'
+          completedStatus={statusOf('notes')}
           onPress={() => select('notes')}
         />
       )}
@@ -163,6 +186,7 @@ export default function ImportOptions({
           descKey='onboardingPickUp_paperDesc'
           disabled={scribe.status === 'offline'}
           disabledNoteKey='scribe_offlineBadge'
+          completedStatus={statusOf('paper')}
           onPress={() => select('paper')}
         />
       )}
@@ -172,6 +196,7 @@ export default function ImportOptions({
           color={theme.colors.indigo}
           titleKey='onboardingPickUp_mytime'
           descKey='onboardingPickUp_mytimeDesc'
+          completedStatus={statusOf('mytime')}
           onPress={() => select('mytime')}
         />
       )}
@@ -183,6 +208,7 @@ export default function ImportOptions({
           descKey={cloud.descKey}
           disabled={cloud.disabled}
           disabledNoteKey={cloud.disabledNoteKey}
+          completedStatus={statusOf('icloud')}
           onPress={() => select('icloud')}
         />
       )}
@@ -194,6 +220,7 @@ export default function ImportOptions({
           descKey='onboardingPickUp_backupDesc'
           disabled={backupRestoring}
           disabledNoteKey='onboardingPickUp_backupRestoring'
+          completedStatus={statusOf('backup_json')}
           onPress={() => select('backup_json')}
         />
       )}
@@ -204,6 +231,11 @@ export default function ImportOptions({
           onClose={() => setRecovering(false)}
           onDone={() => setRecovering(false)}
           onRestored={() => {
+            recordImport({
+              method: 'recovery_key',
+              source,
+              kind: 'restored',
+            })
             if (!usePreferences.getState().onboardingComplete)
               completeOnboardingFromRestore('account_backup')
           }}

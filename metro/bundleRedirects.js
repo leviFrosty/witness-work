@@ -57,6 +57,15 @@ const webModules = [
     })
   ),
 
+  ...[
+    'react-native-web/dist/exports/AccessibilityInfo',
+    './exports/AccessibilityInfo',
+  ].map((request) => ({
+    request,
+    ...(request.startsWith('.') && { from: reactNativeWeb }),
+    module: 'src/vendor/web/accessibilityInfo.ts',
+  })),
+
   {
     request: './fetchThenEval',
     from: `${path.sep}${path.join('expo', 'build', 'async-require')}${path.sep}`,
@@ -71,23 +80,10 @@ const matches = (entry, request, originModulePath) =>
 const isPackageRequest = (request, name) =>
   request === name || request.startsWith(`${name}/`)
 
-const LOTTIE_ASSET = /(?:^|\/)assets\/lottie\/[^/]+\.json$/
-
 function bundleRedirect(request, originModulePath, platform) {
   if (commonJsPackages.some((name) => isPackageRequest(request, name)))
     return { commonJs: true }
   if (platform === 'web') {
-    if (LOTTIE_ASSET.test(request))
-      return {
-        stub: path.join(
-          __dirname,
-          '..',
-          'src',
-          'vendor',
-          'web',
-          'emptyLottie.json'
-        ),
-      }
     const web = webModules.find((entry) =>
       matches(entry, request, originModulePath)
     )

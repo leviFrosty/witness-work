@@ -59,7 +59,7 @@ describe('bundleRedirect', () => {
     expect(bundleRedirect(asyncStorage, app, 'android')).toBeNull()
   })
 
-  it('swaps react-native-web’s Share and Alert for the app’s, on the web only', () => {
+  it('swaps react-native-web’s Share, Alert and AccessibilityInfo for the app’s, on the web only', () => {
     const rnw = path.join(root, 'node_modules/react-native-web/dist/index.js')
     expect(bundleRedirect('./exports/Share', rnw, 'web')?.stub).toBe(
       path.join(root, 'src/vendor/web/share.ts')
@@ -67,18 +67,23 @@ describe('bundleRedirect', () => {
     expect(bundleRedirect('./exports/Alert', rnw, 'web')?.stub).toBe(
       path.join(root, 'src/vendor/web/alert.ts')
     )
+    expect(
+      bundleRedirect('./exports/AccessibilityInfo', rnw, 'web')?.stub
+    ).toBe(path.join(root, 'src/vendor/web/accessibilityInfo.ts'))
 
-    for (const name of ['Share', 'Alert'])
+    for (const [name, file] of [
+      ['Share', 'share.ts'],
+      ['Alert', 'alert.ts'],
+      ['AccessibilityInfo', 'accessibilityInfo.ts'],
+    ])
       expect(
         bundleRedirect(`react-native-web/dist/exports/${name}`, app, 'web')
           ?.stub
-      ).toMatch(
-        new RegExp(
-          `src[\\\\/]vendor[\\\\/]web[\\\\/]${name.toLowerCase()}\\.ts$`
-        )
-      )
+      ).toMatch(new RegExp(`src[\\\\/]vendor[\\\\/]web[\\\\/]${file}$`))
     expect(bundleRedirect('./exports/Share', rnw, 'ios')).toBeNull()
     expect(bundleRedirect('./exports/Share', app, 'web')).toBeNull()
+    expect(bundleRedirect('./exports/AccessibilityInfo', rnw, 'ios')).toBeNull()
+    expect(bundleRedirect('./exports/AccessibilityInfo', app, 'web')).toBeNull()
   })
 
   it('loads web chunks through the app’s Trusted Types loader', () => {
@@ -108,8 +113,8 @@ describe('bundleRedirect', () => {
       bundleRedirect('expo-notifications/build/Notifications.types', app, 'web')
     ).toBeNull()
     expect(
-      bundleRedirect('@/assets/lottie/confetti.json', app, 'web')?.stub
-    ).toBe(path.join(root, 'src/vendor/web/emptyLottie.json'))
+      bundleRedirect('@/assets/lottie/confetti.json', app, 'web')
+    ).toBeNull()
     expect(
       bundleRedirect('@/assets/lottie/confetti.json', app, 'ios')
     ).toBeNull()

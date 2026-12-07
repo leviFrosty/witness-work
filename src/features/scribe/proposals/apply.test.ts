@@ -1105,9 +1105,12 @@ describe('Add, Dismiss and Undo from a conversation', () => {
     const visitId = useConversations
       .getState()
       .conversations.find((v) => v.contact.id === contact.id)!.id
+    const entryId = getApplyRecord(proposal.id)!.effects.flatMap(({ undo }) =>
+      undo.kind === 'time.create' ? [undo.entryId] : []
+    )[0]
     expect(view().cards.map((card) => card.target)).toEqual([
       { type: 'contact', contactId: contact.id, visitId },
-      null,
+      { type: 'time', entryId },
     ])
 
     expect(
@@ -1233,6 +1236,78 @@ describe('Add, Dismiss and Undo from a conversation', () => {
     expect(conversation.outcomes).toEqual([
       expect.objectContaining({ outcome: 'dismissed', applied: [] }),
     ])
+  })
+
+  it('applies and undoes plans_delete (day and recurring), visits_update, and visits_delete', () => {
+    const before = records()
+    const fixture = fixtureContext(readScribeStores(), {
+      proposalId: 'pr_new_tools',
+    })
+    propose(fixture, 'plans_delete', { planRef: 'p1', onDate: null })
+    propose(fixture, 'plans_delete', { planRef: 'r1', onDate: null })
+    propose(fixture, 'visits_update', {
+      visitRef: null,
+      contactRef: 'c2',
+      date: null,
+      bibleStudy: null,
+      notAtHome: null,
+      note: null,
+      followUpDate: '2026-10-29',
+      followUpTopic: 'Psalm 37:11',
+      dismissFollowUp: false,
+      dateSpoken: null,
+      followUpDateSpoken: 'Thursday',
+    })
+    propose(fixture, 'visits_delete', {
+      visitRef: null,
+      contactRef: 'c1',
+      onDate: null,
+    })
+    const proposal = proposalOf(fixture)
+    putConversation({
+      ...newConversation('conversation', NOW.getTime(), 'Manage'),
+      refs: structuredClone(fixture.refs.table),
+      context: fixture.context,
+      proposals: { [proposal.id]: proposal },
+      pendingProposalId: proposal.id,
+    })
+
+    expect(addScribeProposal(proposal.id, { now: NOW, newId })).toEqual({
+      status: 'applied',
+      appliedCards: 4,
+      skippedCards: 0,
+    })
+    expect(
+      useServiceReport
+        .getState()
+        .dayPlans.some((plan) => plan.id === 'plan-thursday')
+    ).toBe(false)
+    expect(
+      (
+        useServiceReport
+          .getState()
+          .recurringPlans.find((plan) => plan.id === 'recurring-monday')
+          ?.deletedDates ?? []
+      ).map(storedDayKey)
+    ).toContain('2026-10-26')
+    const updatedVisit = useConversations
+      .getState()
+      .conversations.find((v) => v.id === 'visit-1')!
+    expect(moment(updatedVisit.followUp!.date).format('YYYY-MM-DD')).toBe(
+      '2026-10-29'
+    )
+    expect(updatedVisit.followUp!.topic).toBe('Psalm 37:11')
+    expect(
+      useConversations.getState().conversations.some((v) => v.id === 'visit-2')
+    ).toBe(false)
+
+    expect(
+      undoScribeProposalNow(proposal.id, 'conversation', NOW.getTime())
+    ).toEqual({
+      status: 'undone',
+      kept: 0,
+    })
+    expect(records()).toEqual(before)
   })
 })
 

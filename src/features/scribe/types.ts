@@ -159,9 +159,12 @@ export type ScribeEffectKind =
   | 'time.delete'
   | 'plan.create'
   | 'plan.update'
+  | 'plan.delete'
   | 'contact.create'
   | 'contact.update'
   | 'visit.create'
+  | 'visit.update'
+  | 'visit.delete'
   | 'category.create'
 
 export interface ScribeSpoken {
@@ -175,13 +178,28 @@ export interface ScribeCategoryLabel {
 }
 
 export type ScribeFieldChange =
-  | { field: 'date'; before: string; after: string }
+  | {
+      field: 'date' | 'followUpDate'
+      before: string | null
+      after: string | null
+    }
   | { field: 'minutes'; before: number; after: number }
   | { field: 'startMinutes'; before: number | null; after: number | null }
-  | { field: 'anytime'; before: boolean; after: boolean }
+  | {
+      field: 'anytime' | 'bibleStudy' | 'notAtHome'
+      before: boolean
+      after: boolean
+    }
   | { field: 'category'; before: string | null; after: string | null }
   | {
-      field: 'title' | 'note' | 'name' | 'phone' | 'email' | 'address'
+      field:
+        | 'title'
+        | 'note'
+        | 'name'
+        | 'phone'
+        | 'email'
+        | 'address'
+        | 'followUpTopic'
       before: string | null
       after: string | null
     }
@@ -232,6 +250,16 @@ export type ScribeEffectPreview =
       spoken: ScribeSpoken
     }
   | {
+      kind: 'plan.delete'
+      target: 'day' | 'recurring_date'
+      date: string
+      minutes: number
+      startMinutes: number | null
+      anytime: boolean
+      category: ScribeCategoryLabel | null
+      title: string | null
+    }
+  | {
       kind: 'contact.create'
       name: string
       address: string | null
@@ -251,6 +279,21 @@ export type ScribeEffectPreview =
         spoken: ScribeSpoken
       } | null
       spoken: ScribeSpoken
+    }
+  | {
+      kind: 'visit.update'
+      date: string
+      changes: ScribeFieldChange[]
+      dismissFollowUp: boolean
+      spoken: ScribeSpoken
+      followUpSpoken: ScribeSpoken
+    }
+  | {
+      kind: 'visit.delete'
+      date: string
+      notAtHome: boolean
+      bibleStudy: boolean
+      note: string | null
     }
   | { kind: 'category.create'; name: string; credit: boolean }
 
@@ -329,6 +372,7 @@ export interface ScribeReviewCard {
 export type ScribeCardTarget =
   | { type: 'contact'; contactId: string; visitId: string | null }
   | { type: 'plan'; planId: string }
+  | { type: 'time'; entryId: string }
 
 export type ScribeProposalStatus =
   | 'pending'

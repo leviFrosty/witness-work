@@ -59,6 +59,7 @@ import {
 import {
   handleScribeStatusRequest,
   handleScribeStepRequest,
+  handleScribeSuggestionsRequest,
   handleScribeTerritoryNotesRequest,
   handleScribeTranscribeRequest,
   handleScribeUsageRequest,
@@ -69,6 +70,7 @@ import {
   scribeAdminResetDocs,
   scribeStatusDocs,
   scribeStepDocs,
+  scribeSuggestionsDocs,
   scribeTerritoryNotesDocs,
   scribeTranscribeDocs,
   scribeUsageDocs,
@@ -193,6 +195,7 @@ app.use("/attestation/*", rateLimit("attestation"));
 // Scribe AI's model calls; status and usage count in the read edge tier (in
 // their handlers) instead.
 app.use("/scribe/v1/step", rateLimit("scribe"));
+app.use("/scribe/v1/suggestions", rateLimit("scribe"));
 app.use("/scribe/v1/transcribe", rateLimit("scribe"));
 app.use("/scribe/v1/territory-notes", rateLimit("scribe"));
 app.use("/admin/*", rateLimit("admin"));
@@ -308,6 +311,11 @@ app.post("/notes-import", notesImportLegacyDocs, handleNotesImportRequest);
 // ScribeMeter DO.
 app.get("/scribe/v1/status", scribeStatusDocs, handleScribeStatusRequest);
 app.get("/scribe/v1/usage", scribeUsageDocs, handleScribeUsageRequest);
+app.get(
+  "/scribe/v1/suggestions",
+  scribeSuggestionsDocs,
+  handleScribeSuggestionsRequest
+);
 app.post("/scribe/v1/step", scribeStepDocs, handleScribeStepRequest);
 app.post(
   "/scribe/v1/transcribe",

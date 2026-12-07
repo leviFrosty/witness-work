@@ -18,6 +18,12 @@ export { useScribeVoiceCapture } from '@/features/scribe/hooks/useScribeVoiceCap
 export { useScribePhotoCapture } from '@/features/scribe/hooks/useScribePhotoCapture'
 export { useScribePaperCapture } from '@/features/scribe/hooks/useScribePaperCapture'
 export { useScribeHasFinishedTurn } from '@/features/scribe/hooks/useScribeHasFinishedTurn'
+export {
+  useScribeSuggestions,
+  type ScribeSuggestionSource,
+  type ScribeSuggestionsResult,
+} from '@/features/scribe/hooks/useScribeSuggestions'
+export { refreshScribeSuggestions } from '@/features/scribe/runtime/suggestions'
 export { ScribeRoot } from '@/features/scribe/runtime/ScribeRoot'
 export { useScribeMemoryEnabled } from '@/features/scribe/stores/memory'
 export { forgoResume as forgoScribeResume } from '@/features/scribe/runtime/runs'

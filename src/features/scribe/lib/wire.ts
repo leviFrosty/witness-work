@@ -268,6 +268,31 @@ export interface TerritoryNotesResponse {
   usage: UsageSnapshotWire | null
 }
 
+export type ScribeSuggestionWhenWire =
+  | 'hours'
+  | 'goal'
+  | 'checkbox'
+  | 'has_plan'
+  | 'plan_new'
+  | 'buddy'
+  | 'followup'
+  | 'visit'
+  | 'any'
+
+export type ScribeSuggestionSlotWire = 'hours' | 'buddy' | 'contact' | 'day'
+
+export interface ScribeSuggestionTemplateWire {
+  text: string
+  when: ScribeSuggestionWhenWire
+  slots: ScribeSuggestionSlotWire[]
+}
+
+export interface ScribeSuggestionsResponseWire {
+  locale: string
+  templates: ScribeSuggestionTemplateWire[]
+  generatedAt: number
+}
+
 export type ScribeServerCode =
   | 'bad_request'
   | 'invalid_tools'

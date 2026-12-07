@@ -3,6 +3,7 @@ import { useNavigation } from '@react-navigation/native'
 import {
   Mic as MicIcon,
   NotebookText as NotebookTextIcon,
+  PencilLine as PencilLineIcon,
   TriangleAlert as TriangleAlertIcon,
 } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
@@ -11,6 +12,8 @@ import LucideIcon from '@/components/ui/LucideIcon'
 import useTheme from '@/contexts/theme'
 import useAccessibilityTextSize from '@/hooks/useAccessibilityTextSize'
 import i18n, { type TranslationKey } from '@/lib/locales'
+import { hasCapability } from '@/lib/platformCapabilities'
+import useServiceReport from '@/stores/serviceReport'
 import type { RootStackNavigation } from '@/types/rootStack'
 import {
   undoScribeProposal,
@@ -19,6 +22,8 @@ import {
   type ScribeProposalStatus,
 } from '@/features/scribe'
 import ScribeReviewCard from '@/features/scribe/components/ScribeReviewCard'
+import { scribeKey } from '@/features/scribe/components/scribeCopy'
+import { allTimeEntries } from '@/features/scribe/runtime/snapshot'
 
 interface Props {
   proposalId: string
@@ -70,16 +75,40 @@ const ScribeReviewBlock = ({ proposalId, onSayAChange }: Props) => {
   const navigation = useNavigation<RootStackNavigation>()
   const stacked = useAccessibilityTextSize()
   const controller = useScribeProposal(proposalId)
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   const { proposal, counts } = controller
   if (!proposal) return null
 
-  const open = (target: ScribeCardTarget) =>
-    target.type === 'contact'
-      ? navigation.navigate('Contact Details', {
-          id: target.contactId,
-          highlightedVisitId: target.visitId ?? undefined,
-        })
-      : navigation.navigate('Plan Details', { dayPlanId: target.planId })
+  const findTimeEntry = (entryId: string) =>
+    allTimeEntries(serviceReports).find((entry) => entry.id === entryId)
+
+  const canOpen = (
+    target: ScribeCardTarget | null
+  ): target is ScribeCardTarget => {
+    if (!target) return false
+    if (target.type === 'time') return Boolean(findTimeEntry(target.entryId))
+    return true
+  }
+
+  const open = (target: ScribeCardTarget) => {
+    if (target.type === 'contact') {
+      navigation.navigate('Contact Details', {
+        id: target.contactId,
+        highlightedVisitId: target.visitId ?? undefined,
+      })
+      return
+    }
+    if (target.type === 'plan') {
+      navigation.navigate('Plan Details', { dayPlanId: target.planId })
+      return
+    }
+    const entry = findTimeEntry(target.entryId)
+    if (entry) {
+      navigation.navigate('Add Time', {
+        existingReport: JSON.stringify(entry),
+      })
+    }
+  }
 
   const keptNote =
     proposal.undoKept > 0 ? (
@@ -216,14 +245,18 @@ const ScribeReviewBlock = ({ proposalId, onSayAChange }: Props) => {
                 gap: 6,
               }}
             >
-              <LucideIcon icon={MicIcon} size={15} color={theme.colors.text} />
+              <LucideIcon
+                icon={hasCapability('scribeVoice') ? MicIcon : PencilLineIcon}
+                size={15}
+                color={theme.colors.text}
+              />
               <Text
                 style={{
                   fontSize: theme.fontSize('sm') + 1,
                   fontFamily: theme.fonts.semiBold,
                 }}
               >
-                {i18n.t('scribe_sayAChange')}
+                {i18n.t(scribeKey('scribe_sayAChange'))}
               </Text>
             </Button>
           ) : null
@@ -262,7 +295,7 @@ const ScribeReviewBlock = ({ proposalId, onSayAChange }: Props) => {
               onToggle={() => controller.toggleCard(card.id)}
               onChoose={(choice) => controller.chooseContact(card.id, choice)}
               onConsent={(agreed) => controller.setConsent(card.id, agreed)}
-              onOpen={target ? () => open(target) : undefined}
+              onOpen={canOpen(target) ? () => open(target) : undefined}
             />
           )
         })}

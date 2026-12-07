@@ -32,6 +32,7 @@ const ScribeReviewFooter = ({
   )
     return null
   const applying = proposal.status === 'applying'
+  const noneSelected = counts.selected === 0 && !applying
   const blocked =
     counts.needsChoice > 0
       ? i18n.t('scribe_addBlocked')
@@ -64,6 +65,11 @@ const ScribeReviewFooter = ({
     })
   }
 
+  const dismiss = () => {
+    void Haptics.light()
+    controller.dismiss()
+  }
+
   return (
     <View style={{ gap: 8 }}>
       {blocked ? (
@@ -80,34 +86,70 @@ const ScribeReviewFooter = ({
           {blocked}
         </Text>
       ) : null}
-      <Button
-        noTransform
-        onPress={() => void add()}
-        disabled={!canAdd || applying}
-        loading={applying}
-        loadingColor={theme.colors.textInverse}
-        style={{
-          minHeight: 54,
-          paddingVertical: 8,
-          borderRadius: 999,
-          backgroundColor: canAdd
-            ? theme.colors.accent
-            : theme.colors.accentAlt,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Text
-          maxFontSizeMultiplier={FOOTER_FONT_SCALE_CAP}
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <Button
+          noTransform
+          onPress={dismiss}
+          disabled={applying}
           style={{
-            fontSize: theme.fontSize('lg'),
-            fontFamily: theme.fonts.semiBold,
-            color: theme.colors.textInverse,
+            flex: noneSelected ? 1 : undefined,
+            minHeight: 54,
+            paddingHorizontal: 22,
+            paddingVertical: 8,
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.card,
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
-          {i18n.t('scribe_add' as TranslationKey, { count: counts.selected })}
-        </Text>
-      </Button>
+          <Text
+            maxFontSizeMultiplier={FOOTER_FONT_SCALE_CAP}
+            style={{
+              fontSize: theme.fontSize(noneSelected ? 'lg' : 'md'),
+              fontFamily: theme.fonts.semiBold,
+              color: theme.colors.text,
+            }}
+          >
+            {i18n.t('scribe_dismissProposal')}
+          </Text>
+        </Button>
+        {!noneSelected ? (
+          <Button
+            noTransform
+            onPress={() => void add()}
+            disabled={!canAdd || applying}
+            loading={applying}
+            loadingColor={theme.colors.textInverse}
+            style={{
+              flex: 1,
+              minHeight: 54,
+              paddingHorizontal: 20,
+              paddingVertical: 8,
+              borderRadius: 999,
+              backgroundColor: canAdd
+                ? theme.colors.accent
+                : theme.colors.accentAlt,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text
+              maxFontSizeMultiplier={FOOTER_FONT_SCALE_CAP}
+              style={{
+                fontSize: theme.fontSize('lg'),
+                fontFamily: theme.fonts.semiBold,
+                color: theme.colors.textInverse,
+              }}
+            >
+              {i18n.t('scribe_add' as TranslationKey, {
+                count: counts.selected,
+              })}
+            </Text>
+          </Button>
+        ) : null}
+      </View>
       <Text
         allowFontScaling={false}
         style={{

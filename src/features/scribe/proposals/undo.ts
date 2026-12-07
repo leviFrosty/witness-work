@@ -10,13 +10,18 @@ import {
 } from '@/features/scribe/proposals/effects/time'
 import {
   undoPlanCreate,
+  undoPlanDelete,
   undoPlanUpdate,
 } from '@/features/scribe/proposals/effects/plan'
 import {
   undoContactCreate,
   undoContactUpdate,
 } from '@/features/scribe/proposals/effects/contact'
-import { undoVisitCreate } from '@/features/scribe/proposals/effects/visit'
+import {
+  undoVisitCreate,
+  undoVisitDelete,
+  undoVisitUpdate,
+} from '@/features/scribe/proposals/effects/visit'
 import { undoCategoryCreate } from '@/features/scribe/proposals/effects/category'
 
 export function undoRecord(
@@ -40,6 +45,8 @@ export function undoRecord(
         undo.afterUpdatedAt,
         undo.after
       )
+    case 'plan.delete':
+      return undoPlanDelete(undo)
     case 'contact.create':
       return undoContactCreate(undo.contactId, ownVisitIds)
     case 'contact.update':
@@ -51,6 +58,15 @@ export function undoRecord(
       )
     case 'visit.create':
       return undoVisitCreate(undo.visitId)
+    case 'visit.update':
+      return undoVisitUpdate(
+        undo.visitId,
+        undo.before,
+        undo.afterUpdatedAt,
+        undo.after
+      )
+    case 'visit.delete':
+      return undoVisitDelete(undo.visitId, undo.visit)
     case 'category.create':
       return undoCategoryCreate(undo.categoryId, ownRecordIds)
   }

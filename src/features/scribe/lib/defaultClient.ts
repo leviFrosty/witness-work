@@ -24,6 +24,10 @@ const requireAgreement = () => {
 
 export const withAgreement = (client: ScribeClient): ScribeClient => ({
   ...client,
+  suggestions: async (...args) => {
+    requireAgreement()
+    return client.suggestions(...args)
+  },
   step: async (...args) => {
     requireAgreement()
     return client.step(...args)
@@ -44,6 +48,7 @@ const buildDefaultClient = (): ScribeClient =>
       urls: {
         status: apis.scribeStatus,
         usage: apis.scribeUsage,
+        suggestions: apis.scribeSuggestions,
         step: apis.scribeStep,
         transcribe: apis.scribeTranscribe,
         territoryNotes: apis.scribeTerritoryNotes,

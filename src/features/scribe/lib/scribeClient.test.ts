@@ -40,6 +40,7 @@ import {
 const URLS = {
   status: 'https://api.test/scribe/v1/status',
   usage: 'https://api.test/scribe/v1/usage',
+  suggestions: 'https://api.test/scribe/v1/suggestions',
   step: 'https://api.test/scribe/v1/step',
   transcribe: 'https://api.test/scribe/v1/transcribe',
   territoryNotes: 'https://api.test/scribe/v1/territory-notes',
@@ -964,5 +965,41 @@ describe('territoryNotes', () => {
     await expect(h.client.territoryNotes(NOTES)).rejects.toMatchObject({
       code: 'unknown',
     })
+  })
+})
+
+describe('suggestions', () => {
+  it('fetches shared templates by locale with zero user data headers', async () => {
+    const templates = [
+      {
+        text: 'Anota {hours}',
+        when: 'hours' as const,
+        slots: ['hours' as const],
+      },
+      {
+        text: '¿Cuándo es mi próximo plan con {buddy}?',
+        when: 'buddy' as const,
+        slots: ['buddy' as const],
+      },
+    ]
+    const h = harness({
+      plain: [
+        jsonResponse(200, {
+          ok: true,
+          locale: 'es-ES',
+          templates,
+          generatedAt: 1_793_831_400_000,
+        }),
+      ],
+    })
+    expect(await h.client.suggestions('es-MX')).toEqual({
+      locale: 'es-ES',
+      templates,
+      generatedAt: 1_793_831_400_000,
+    })
+    const call = h.plain.calls[0]
+    expect(call.url).toBe(`${URLS.suggestions}?protocol=1&locale=es-MX`)
+    expect(call.method).toBe('GET')
+    expect(call.headers).toEqual({ authorization: 'Bearer token-1' })
   })
 })

@@ -146,4 +146,52 @@ describe('HERE API proxy', () => {
       code: 'upstream_error',
     })
   })
+
+  it('rejects unknown query params, missing q, oversized q, and out-of-range limit before calling HERE', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ items: [] }))
+    stubHere(fetchMock)
+    const context = { waitUntil: () => {}, passThroughOnException: () => {} }
+    const ask = (query: string) =>
+      worker.fetch!(
+        new Request(`https://ww-proxy.leviwilkerson.com/geocode${query}`) as never,
+        ENV,
+        context as never
+      )
+
+    for (const bad of [
+      '',
+      '?q=Main&show=tz',
+      `?q=${'a'.repeat(201)}`,
+      '?q=Main&limit=99',
+      '?q=Main&limit=0',
+    ]) {
+      const response = await ask(bad)
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({ ok: false, code: 'bad_request' })
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('enforces Bearer auth when KV places:require-auth is enabled', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ items: [] }))
+    stubHere(fetchMock)
+    const context = { waitUntil: () => {}, passThroughOnException: () => {} }
+    const gatedEnv = {
+      ...ENV,
+      APP_ATTEST_ENVIRONMENT: 'production',
+      ACCOUNT_TOKEN_SECRET: 'test-account-token-secret-0123456789abcdef',
+      NOTES_KV: {
+        get: async (key: string) => (key === 'places:require-auth' ? 'true' : null),
+      },
+    } as unknown as Environment
+
+    const response = await worker.fetch!(
+      new Request('https://ww-proxy.leviwilkerson.com/geocode?q=Main') as never,
+      gatedEnv,
+      context as never
+    )
+
+    expect(response.status).toBe(401)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })

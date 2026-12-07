@@ -10,7 +10,7 @@ export const BACKUP_FOREGROUND_DELAY_MS = 5_000
 
 const MAX_TIMER_MS = 10 * 60_000
 
-export const BACKUP_SERVER_CHECK_MS = 15 * 60_000
+export const BACKUP_SERVER_CHECK_MS = 6 * 60 * 60_000
 
 export type BackupFailure =
   | 'offline'

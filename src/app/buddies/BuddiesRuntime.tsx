@@ -222,9 +222,23 @@ export default function BuddiesRuntime() {
       if (isLocalEdit()) edited = true
     }
 
+    let sharesTimer: ReturnType<typeof setTimeout> | null = null
+    const publishSharesOnly = () => {
+      if (sharesTimer) clearTimeout(sharesTimer)
+      sharesTimer = null
+      void buddiesEngine.publishShares().catch(logFailure)
+      void buddiesEngine.deliverReplies().catch(logFailure)
+    }
+    const scheduleSharesPublish = () => {
+      if (sharesTimer) clearTimeout(sharesTimer)
+      sharesTimer = setTimeout(publishSharesOnly, PUBLISH_DEBOUNCE_MS)
+    }
+
     const publishNow = () => {
       if (publishTimer) clearTimeout(publishTimer)
       publishTimer = null
+      if (sharesTimer) clearTimeout(sharesTimer)
+      sharesTimer = null
       void buddiesEngine.publishCards({ edited }).catch(logFailure)
       edited = false
       void buddiesEngine.publishShares().catch(logFailure)
@@ -449,7 +463,7 @@ export default function BuddiesRuntime() {
       publishSharesChange()
     })
     const contacts = useContacts.subscribe((state, previous) => {
-      if (state.contacts !== previous.contacts) schedulePublish()
+      if (state.contacts !== previous.contacts) scheduleSharesPublish()
     })
     syncLinkedPlans()
     scheduleHeldReplies()
@@ -500,6 +514,7 @@ export default function BuddiesRuntime() {
     )
     return () => {
       if (publishTimer) clearTimeout(publishTimer)
+      if (sharesTimer) clearTimeout(sharesTimer)
       if (followTimer) clearTimeout(followTimer)
       stopTrayPoll?.()
       stopSuspendedCheck?.()

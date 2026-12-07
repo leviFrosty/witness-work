@@ -105,6 +105,14 @@ export async function withRetry<T>(
   }
 }
 
+const MANIFEST_HASHES_KEY = 'manifest:hashes'
+
+type StoredManifestHashes = {
+  version: number
+  model: string
+  hashes: Record<string, string>
+}
+
 export async function runSync(
   env: SyncEnv,
   options: SyncOptions
@@ -142,6 +150,25 @@ export async function runSync(
       })
   }
 
+  const useManifestCache = !options.force && !options.bundles
+  const cachedManifest = useManifestCache
+    ? await env.SYNC_STATE.get<StoredManifestHashes>(
+        MANIFEST_HASHES_KEY,
+        'json'
+      )
+    : null
+  const knownHashes =
+    cachedManifest?.version === INDEX_VERSION &&
+    cachedManifest.model === EMBEDDING_MODEL &&
+    cachedManifest.hashes
+      ? { ...cachedManifest.hashes }
+      : {}
+  let hashesDirty =
+    useManifestCache &&
+    (cachedManifest == null ||
+      cachedManifest.version !== INDEX_VERSION ||
+      cachedManifest.model !== EMBEDDING_MODEL)
+
   for (const [locale, source] of sources) {
     const result: LocaleSummary = {
       status: 'unchanged',
@@ -155,6 +182,9 @@ export async function runSync(
       result.error = 'unknown locale'
       continue
     }
+    if (useManifestCache && knownHashes[locale] === source.hash) {
+      continue
+    }
     try {
       const stored = await env.SYNC_STATE.get<StoredIndex>(
         indexKey(locale),
@@ -165,8 +195,11 @@ export async function runSync(
         stored?.bundleHash === source.hash &&
         stored.model === EMBEDDING_MODEL &&
         stored.version === INDEX_VERSION
-      )
+      ) {
+        knownHashes[locale] = source.hash
+        hashesDirty = true
         continue
+      }
       for (const entry of stored?.entries ?? [])
         if (!vectors.has(entry.hash)) vectors.set(entry.hash, entry.vector)
 
@@ -218,6 +251,8 @@ export async function runSync(
         entries,
       }
       await env.SYNC_STATE.put(indexKey(locale), JSON.stringify(index))
+      knownHashes[locale] = source.hash
+      hashesDirty = true
       result.status = 'synced'
       result.embedded = missing.size
       result.reused = entries.length - missing.size
@@ -225,6 +260,16 @@ export async function runSync(
       result.status = 'error'
       result.error = String(error instanceof Error ? error.message : error)
     }
+  }
+  if (useManifestCache && hashesDirty && Object.keys(knownHashes).length > 0) {
+    await env.SYNC_STATE.put(
+      MANIFEST_HASHES_KEY,
+      JSON.stringify({
+        version: INDEX_VERSION,
+        model: EMBEDDING_MODEL,
+        hashes: knownHashes,
+      } satisfies StoredManifestHashes)
+    )
   }
   return summary
 }

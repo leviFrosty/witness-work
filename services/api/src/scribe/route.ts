@@ -392,11 +392,20 @@ export async function handleScribeStepRequest(ctx: AppContext) {
       })
       writer.startHeartbeat()
       const lastStep = request.step === limits.maxStepsPerTurn - 1
+      // Medium reasoning is only needed on step 0 planning; follow-up synthesis
+      // steps drop to low (or off when toolChoice is 'none') to save 5× output tokens.
+      const stepReasoningEffort = lastStep
+        ? null
+        : request.step === 0
+          ? config.model.reasoningEffort
+          : config.model.reasoningEffort === 'medium' || config.model.reasoningEffort === 'high'
+            ? 'low'
+            : config.model.reasoningEffort
       const outcome = await runScribeStep({
         apiKey: ctx.env.OPENROUTER_API_KEY,
         user: await providerUserId(account.accountId),
         target,
-        model: config.model,
+        model: { ...config.model, reasoningEffort: stepReasoningEffort },
         input: renderModelInput(SCRIBE_SYSTEM_PROMPT, request.context, request.messages),
         withheldInput: hasUntrustedResults(request.messages)
           ? renderModelInput(SCRIBE_SYSTEM_PROMPT, request.context, request.messages, {

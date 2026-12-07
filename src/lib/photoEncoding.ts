@@ -17,8 +17,8 @@ const NOTE_PHOTO_OPTIMIZED: PhotoEncoding = {
   optimized: true,
 }
 const AVATAR_PHOTO: PhotoEncoding = {
-  maxSide: null,
-  quality: 0.9,
+  maxSide: 1024,
+  quality: 0.85,
   optimized: false,
 }
 const AVATAR_PHOTO_OPTIMIZED: PhotoEncoding = {

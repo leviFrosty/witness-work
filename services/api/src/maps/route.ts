@@ -3,6 +3,8 @@ import { z } from 'zod'
 import type { AppContext, AppEnv } from '../types'
 import { HTTP_STATUS } from '../config'
 import { apiError } from '../errors'
+import { bytesToHex, sha256Bytes } from '../crypto'
+import { refuseUnauthenticatedPlaces } from '../proxy'
 import { Sentry } from '../sentry'
 import { accountOf, requireAccount } from '../accounts/auth'
 import {
@@ -325,6 +327,9 @@ export const createPlacesRoutes = (
   const routes = new Hono<AppEnv>()
 
   routes.get('/search', placeSearchDocs, async (ctx) => {
+    const authRefusal = await refuseUnauthenticatedPlaces(ctx)
+    if (authRefusal) return authRefusal
+
     const parsed = parsePlaceSearchQuery(new URL(ctx.req.url).searchParams)
     if (!parsed.ok)
       return apiError(HTTP_STATUS.BAD_REQUEST, 'bad_request', {
@@ -359,11 +364,41 @@ export const createPlacesRoutes = (
   })
 
   routes.get('/reverse-geocode', reverseGeocodeDocs, async (ctx) => {
+    const authRefusal = await refuseUnauthenticatedPlaces(ctx)
+    if (authRefusal) return authRefusal
+
     const parsed = parseReverseGeocodeQuery(new URL(ctx.req.url).searchParams)
     if (!parsed.ok)
       return apiError(HTTP_STATUS.BAD_REQUEST, 'bad_request', {
         extras: { field: parsed.field },
       })
+
+    const cache = edgeCache()
+    const cacheKey = cache
+      ? `${new URL(ctx.req.url).origin}/__cache/here/revgeocode/${bytesToHex(
+          await sha256Bytes(
+            new TextEncoder().encode(
+              `${parsed.query.lat.toFixed(5)},${parsed.query.lng.toFixed(5)}|${parsed.query.lang ?? ''}`
+            )
+          )
+        )}`
+      : null
+    if (cache && cacheKey) {
+      try {
+        const hit = await cache.match(cacheKey)
+        if (hit) {
+          return new Response(await hit.text(), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+              'Cache-Control': 'no-store',
+            },
+          })
+        }
+      } catch {
+        // A cache failure only costs one upstream lookup.
+      }
+    }
 
     const result = await reverseGeocode(
       parsed.query,
@@ -371,10 +406,25 @@ export const createPlacesRoutes = (
       deps.fetch
     )
     switch (result.kind) {
-      case 'ok':
-        return ctx.json({ ok: true, address: result.address }, 200, {
-          'Cache-Control': 'no-store',
+      case 'ok': {
+        const body = JSON.stringify({ ok: true, address: result.address })
+        if (cache && cacheKey) {
+          const stored = new Response(body, {
+            headers: {
+              'Content-Type': 'application/json',
+              'Cache-Control': 'public, max-age=2592000',
+            },
+          })
+          waitUntil(ctx, cache.put(cacheKey, stored).catch(() => {}))
+        }
+        return new Response(body, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+          },
         })
+      }
       case 'bad_request':
         return apiError(HTTP_STATUS.BAD_REQUEST, 'bad_request')
       case 'rate_limited':

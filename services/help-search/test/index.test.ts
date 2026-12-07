@@ -94,7 +94,7 @@ describe('worker', () => {
   it('finds the answer and caches the response', async () => {
     const response = await call('/v1/search?q=carry%20over%20partial%20hours')
     expect(response.status).toBe(200)
-    expect(response.headers.get('cache-control')).toBe('public, max-age=300')
+    expect(response.headers.get('cache-control')).toBe('public, max-age=3600')
     const { results } = (await response.json()) as {
       results: { slug: string; score: number }[]
     }

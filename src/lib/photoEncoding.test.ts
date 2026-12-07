@@ -18,7 +18,10 @@ afterEach(() => usePreferences.setState({ optimizePhotoStorage: false }))
 describe('photo encoding', () => {
   it('keeps the usual sizes until Optimize Photo Storage is on', () => {
     expect(notePhotoEncoding()).toMatchObject({ maxSide: 2048, quality: 0.8 })
-    expect(avatarPhotoEncoding()).toMatchObject({ maxSide: null, quality: 0.9 })
+    expect(avatarPhotoEncoding()).toMatchObject({
+      maxSide: 1024,
+      quality: 0.85,
+    })
   })
 
   it('saves smaller photos when it is on', () => {

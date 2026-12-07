@@ -361,6 +361,19 @@ export function nameTransactionAfterRoute(context: Context): void {
 const isContactLinkPath = (path: string | undefined) =>
   path === '/c' || path === '/contacts' || !!path?.startsWith('/c/');
 
+const isUntracedPath = (path: string | undefined) =>
+  !path ||
+  isContactLinkPath(path) ||
+  path === '/health' ||
+  path === '/app/v1/config' ||
+  path === '/accounts/v1/supporter';
+
+const isHighVolumePath = (path: string | undefined) =>
+  !!path &&
+  (path.startsWith('/accounts/v1/sync') ||
+    path.startsWith('/buddies/v1/') ||
+    path.startsWith('/spaces/v1/'));
+
 export function createSentryConfig(environment: Environment): CloudflareOptions {
   return {
     dsn: environment.SENTRY_DSN,
@@ -372,19 +385,18 @@ export function createSentryConfig(environment: Environment): CloudflareOptions 
     // Error capture is independent of trace sampling and remains at 100%.
     tracesSampler: ({ name }) => {
       if (environment.APP_ATTEST_ENVIRONMENT === 'development') return 1;
-      // @sentry/cloudflare 8 names its root span "METHOD /path".
+      // @sentry/cloudflare 8 names its root span "METHOD /path" (scheduled crons have no path).
       const path = name.split(' ')[1];
+      if (isUntracedPath(path)) return 0;
       const isImportOperation =
         path === '/notes-import' ||
-        (path?.startsWith('/notes-import/') && path !== '/notes-import/status');
-      // Attestation was part of Notes Import's operation traffic; it stays at
-      // 100% under its own paths.
+        (path.startsWith('/notes-import/') && path !== '/notes-import/status');
+      if (isImportOperation) return 1;
       const isAttestationOperation =
-        path?.startsWith('/attestation/') && path !== '/attestation/v1/status';
-      if (isImportOperation || isAttestationOperation) return 1;
-      // Contact link pages are never traced: `/c/<payload>` carries a whole
-      // contact in its path, and a trace is a record of the request.
-      return isContactLinkPath(path) ? 0 : 0.1;
+        path.startsWith('/attestation/') && path !== '/attestation/v1/status';
+      if (isAttestationOperation) return 0.05;
+      if (isHighVolumePath(path)) return 0.005;
+      return 0.1;
     },
     sendDefaultPii: false,
     beforeSend: scrubEvent,

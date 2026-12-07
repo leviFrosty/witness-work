@@ -738,8 +738,9 @@ export class NotesImportRun extends DurableObject<Environment> {
     return this.#schemaReady
   }
 
-  /** Wipes all state, tables included; the next write recreates them. */
+  /** Wipes all state, tables and alarms included; the next write recreates them. */
   async #deleteAll(): Promise<void> {
+    await this.ctx.storage.deleteAlarm?.()
     await this.ctx.storage.deleteAll()
     this.#schemaReady = false
   }

@@ -38,7 +38,7 @@ const withSecurityHeaders = (response: Response, https: boolean): Response => {
   })
 }
 
-const CACHE_SECONDS = 300
+const CACHE_SECONDS = 3600
 
 async function searchIndex(
   env: Env,

@@ -17,7 +17,15 @@ export function anonymousInsights(
       const hooks = Object.fromEntries(
         Object.entries(setup.hooks).map(([name, hook]) => [
           name,
-          (payload: never) => (allowed() ? hook(payload) : undefined),
+          (payload: never) => {
+            if (!allowed()) return undefined
+            if (
+              name === 'onAppReady' &&
+              (payload as { status?: unknown } | null)?.status === 'UNCHANGED'
+            )
+              return undefined
+            return hook(payload)
+          },
         ])
       ) as InsightsHooks
       return { ...setup, hooks }

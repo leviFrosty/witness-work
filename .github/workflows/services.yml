@@ -87,6 +87,15 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      - name: Sync help search index
+        if: env.HELP_SEARCH_ADMIN_TOKEN != ''
+        env:
+          HELP_SEARCH_ADMIN_TOKEN: ${{ secrets.HELP_SEARCH_ADMIN_TOKEN }}
+        run: |
+          curl -fsS -X POST https://help-search-beta.witnesswork.app/v1/admin/sync \
+            -H "Authorization: Bearer ${HELP_SEARCH_ADMIN_TOKEN}" \
+            -H "Content-Type: application/json" -d '{}'
+
       - name: Smoke test
         env:
           SITE: https://beta.witnesswork.app
@@ -150,6 +159,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Sync help search index
+        if: env.HELP_SEARCH_ADMIN_TOKEN != ''
+        env:
+          HELP_SEARCH_ADMIN_TOKEN: ${{ secrets.HELP_SEARCH_ADMIN_TOKEN }}
+        run: |
+          curl -fsS -X POST https://help-search.witnesswork.app/v1/admin/sync \
+            -H "Authorization: Bearer ${HELP_SEARCH_ADMIN_TOKEN}" \
+            -H "Content-Type: application/json" -d '{}'
 
       - name: Smoke test
         env:

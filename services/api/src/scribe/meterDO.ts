@@ -91,13 +91,32 @@ type Row = Record<string, unknown>
  * for as long as it runs.
  */
 const WELCOME_ROW = 'welcome'
+/** Tracks the last charge timestamp for 31-day retention without a write-only table. */
+const LAST_CHARGE_ROW = 'last_charge'
 
 export const slotOf = (turnId: string, step: number) => `${turnId}:${step}`
 
 export class ScribeMeter extends DurableObject<Environment> {
+  #schemaReady = false
+
   constructor(ctx: DurableObjectState, env: Environment) {
     super(ctx, env)
-    const sql = ctx.storage.sql
+  }
+
+  /** Whether the tables already exist, without creating an empty SQLite DB on read probes. */
+  #hasSchema(): boolean {
+    if (this.#schemaReady) return true
+    const tables = this.ctx.storage.sql
+      .exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'usage_window'`)
+      .toArray()
+    this.#schemaReady = tables.length > 0
+    return this.#schemaReady
+  }
+
+  /** Creates tables lazily on first write and after `deleteAll()` eviction. */
+  #ensureSchema(): void {
+    if (this.#schemaReady) return
+    const sql = this.ctx.storage.sql
     sql.exec(
       `CREATE TABLE IF NOT EXISTS usage_window (
          id         TEXT PRIMARY KEY,
@@ -128,14 +147,8 @@ export class ScribeMeter extends DurableObject<Environment> {
          started_at INTEGER NOT NULL
        )`
     )
-    sql.exec(
-      `CREATE TABLE IF NOT EXISTS charge (
-         at    INTEGER NOT NULL,
-         units INTEGER NOT NULL,
-         kind  TEXT NOT NULL
-       )`
-    )
     sql.exec(`CREATE TABLE IF NOT EXISTS page (at INTEGER NOT NULL)`)
+    this.#schemaReady = true
   }
 
   // --- Steps ------------------------------------------------------------------
@@ -147,6 +160,7 @@ export class ScribeMeter extends DurableObject<Environment> {
    * takes a slot, and opens the turn at step 0.
    */
   admitStep(args: AdmitStepArgs): AdmitStepResult {
+    this.#ensureSchema()
     const { turnId, step, now, limits } = args
     this.#prune(now, limits)
     const windows = this.#windows()
@@ -218,6 +232,7 @@ export class ScribeMeter extends DurableObject<Environment> {
    * snapshot the `done` (or charged `error`) event carries.
    */
   settleStep(args: SettleStepArgs): UsageSnapshot {
+    this.#ensureSchema()
     const { turnId, step } = args
     const snapshot = this.#charge({ ...args, kind: 'step' })
     const sql = this.ctx.storage.sql
@@ -237,6 +252,7 @@ export class ScribeMeter extends DurableObject<Environment> {
    * page ceiling. The page counts here, before the model runs.
    */
   admitTranscribe(args: AdmitTranscribeArgs): AdmitTranscribeResult {
+    this.#ensureSchema()
     const { now, limits, pageLimit } = args
     this.#prune(now, limits)
     const windows = this.#windows()
@@ -271,6 +287,21 @@ export class ScribeMeter extends DurableObject<Environment> {
    * like a step 0 without turn grace. Charged afterwards through `charge`.
    */
   admitCall(args: MeterContext): AdmitCallResult {
+    if (!this.#hasSchema()) {
+      const windows = emptyWindows()
+      const decision = decideAdmission({
+        plan: args.plan,
+        windows,
+        limits: args.limits,
+        now: args.now,
+        step: 0,
+        turnOpenedAt: null,
+      })
+      const snapshot = this.#snapshot(args, windows)
+      return decision.admitted
+        ? { ok: true, snapshot }
+        : { ok: false, code: 'limit_reached', snapshot }
+    }
     const { now, limits } = args
     this.#prune(now, limits)
     const windows = this.#windows()
@@ -288,18 +319,27 @@ export class ScribeMeter extends DurableObject<Environment> {
 
   /** Charges a call outside a step (a transcribed page, territory notes). */
   charge(args: ChargeArgs): UsageSnapshot {
+    this.#ensureSchema()
     return this.#charge(args)
   }
 
   // --- Reads and maintenance --------------------------------------------------
 
-  /** The snapshot `GET /scribe/v1/usage` answers. Read-only: never starts a window. */
+  /** The snapshot `GET /scribe/v1/usage` answers. Read-only: never starts a window or creates SQLite tables. */
   usage(args: MeterContext): UsageSnapshot {
+    if (!this.#hasSchema()) return this.#snapshot(args, emptyWindows())
     return this.#snapshot(args, this.#windows())
   }
 
   /** Admin reset: every window back to unused, and the day's pages. */
   resetUsage(now: number = Date.now()): ResetUsageResult {
+    if (!this.#hasSchema()) {
+      const previous = Object.fromEntries(WINDOW_IDS.map((id) => [id, 0])) as Record<
+        UsageWindowId,
+        number
+      >
+      return { previous }
+    }
     const windows = this.#windows()
     const previous = Object.fromEntries(
       WINDOW_IDS.map((id) => [id, windows[id].startedAt == null ? 0 : windows[id].used])
@@ -317,17 +357,25 @@ export class ScribeMeter extends DurableObject<Environment> {
    * every charge has aged out, so the whole object is deleted.
    */
   async alarm(): Promise<void> {
+    if (!this.#hasSchema()) return
     const now = Date.now()
-    const newest = this.#rows('SELECT MAX(at) AS at FROM charge')[0]?.at
+    const hasLegacyCharge =
+      this.#rows(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'charge'`)
+        .length > 0
+    const legacyNewest = hasLegacyCharge
+      ? this.#rows('SELECT MAX(at) AS at FROM charge')[0]?.at
+      : 0
     const last = Math.max(
-      Number(newest ?? 0),
+      Number(legacyNewest ?? 0),
       ...this.#rows('SELECT started_at FROM usage_window').map((row) =>
         Number(row.started_at ?? 0)
       ),
       ...this.#rows('SELECT at FROM page').map((row) => Number(row.at))
     )
     if (now - last >= CHARGE_RETENTION_MS && this.#activeCount() === 0) {
+      await this.ctx.storage.deleteAlarm()
       await this.ctx.storage.deleteAll()
+      this.#schemaReady = false
       return
     }
     await this.ctx.storage.setAlarm(last + CHARGE_RETENTION_MS)
@@ -336,7 +384,7 @@ export class ScribeMeter extends DurableObject<Environment> {
   // --- Internals ----------------------------------------------------------------
 
   #charge(args: ChargeArgs): UsageSnapshot {
-    const { now, limits, units, kind } = args
+    const { now, limits, units } = args
     const windows = applyCharge(this.#windows(), units, now, windowLengthsMs(limits))
     const sql = this.ctx.storage.sql
     if (units > 0) {
@@ -350,10 +398,9 @@ export class ScribeMeter extends DurableObject<Environment> {
         )
       for (const id of WINDOW_IDS) upsert(id, windows[id].startedAt, windows[id].used)
       if (windows.weekly.welcome) upsert(WELCOME_ROW, windows.weekly.startedAt, 0)
-      sql.exec('INSERT INTO charge (at, units, kind) VALUES (?, ?, ?)', now, units, kind)
+      upsert(LAST_CHARGE_ROW, now, 0)
       this.#scheduleCleanup(now)
     }
-    sql.exec('DELETE FROM charge WHERE at <= ?', now - CHARGE_RETENTION_MS)
     return this.#snapshot(args, windows)
   }
 

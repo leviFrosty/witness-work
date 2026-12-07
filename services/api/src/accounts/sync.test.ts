@@ -648,7 +648,7 @@ describe('retention', () => {
     const phone = slot()
     await put(s, phone)
     await put(kept, slot())
-    expect(h.syncIndexes.storage(s.accountId).alarm()).toBe(START + DAY)
+    expect(h.syncIndexes.storage(s.accountId).alarm()).toBe(START + 30 * DAY)
 
     await requestJson(app as never, h.env, 'DELETE', '/sessions/current', undefined, bearer(s.accessToken))
     advance(29 * DAY)
@@ -671,16 +671,34 @@ describe('retention', () => {
     expect(h.syncIndexes.storage(kept.accountId).query('SELECT slot_id FROM slot')).toEqual([])
   })
 
-  it('sweeps objects no slot names', async () => {
+  it('sweeps objects left behind by an uncommitted put, and skips R2 list on clean accounts', async () => {
     const s = await session()
     await put(s, slot())
-    const orphan = `v1/${s.accountId}/never-committed`
-    h.syncBlobs.objects.set(orphan, { bytes: randomBytes(4), uploaded: Date.now() })
+    const listed = vi.spyOn(h.syncBlobs, 'list')
+    // Clean account: firing retention at day 30 performs zero R2 list calls.
+    advance(30 * DAY)
     await h.syncIndexes.fireAlarm(s.accountId)
-    // Too young: a put could still be committing it.
+    expect(listed).not.toHaveBeenCalled()
+
+    // Simulate a Worker crash between beginPut + R2 put and commitPut.
+    const orphanSlot = slot()
+    const started = await h.syncIndexes.object(s.accountId).beginPut({
+      accountId: s.accountId,
+      slotId: orphanSlot,
+      sessionId: s.sessionId,
+      size: 4,
+      now: Date.now(),
+    })
+    expect(started.ok).toBe(true)
+    const orphan = `v1/${s.accountId}/${orphanSlot}`
+    h.syncBlobs.objects.set(orphan, { bytes: randomBytes(4), uploaded: Date.now() })
+    // Reservation still live (< putReservationMs): too young to sweep.
+    await h.syncIndexes.fireAlarm(s.accountId)
     expect(h.syncBlobs.objects.has(orphan)).toBe(true)
+    // Reservation expires -> dirty sweep flag triggers R2 list and removes the orphan.
     advance(DAY)
     await h.syncIndexes.fireAlarm(s.accountId)
+    expect(listed).toHaveBeenCalledTimes(1)
     expect(h.syncBlobs.objects.has(orphan)).toBe(false)
     expect(h.syncBlobs.objects.size).toBe(1)
   })
@@ -1436,60 +1454,57 @@ describe('browser live socket', () => {
     expect(laterSocket.socket!.closedBy).toEqual({ code: 4004, reason: 'expired' })
   })
 
-  it('keeps the daily retention alarm: an expiry runs no retention early', async () => {
+  it('keeps the retention alarm: an expiry runs no retention early', async () => {
     const s = await session()
     await put(s, slot())
     const storage = h.syncIndexes.storage(s.accountId)
-    expect(storage.alarm()).toBe(START + DAY)
-    const listed = vi.spyOn(h.syncBlobs, 'list')
+    const firstRetention = START + 30 * DAY
+    expect(storage.alarm()).toBe(firstRetention)
 
     const browser = await browserLive(await offer(s, slot()))
     expect(storage.alarm()).toBe(s.accessExpiresAt)
     advance(s.accessExpiresAt - Date.now())
     await h.syncIndexes.fireAlarm(s.accountId)
     expect(browser.socket!.closedBy).toEqual({ code: 4004, reason: 'expired' })
-    expect(listed).not.toHaveBeenCalled()
     // Back to retention, at the time it had.
-    expect(storage.alarm()).toBe(START + DAY)
+    expect(storage.alarm()).toBe(firstRetention)
 
-    advance(START + DAY - Date.now())
+    advance(firstRetention - Date.now())
     await h.syncIndexes.fireAlarm(s.accountId)
-    expect(listed).toHaveBeenCalled()
-    expect(storage.alarm()).toBe(START + 2 * DAY)
+    // Past 30d with a live session: re-checks weekly until 400d.
+    expect(storage.alarm()).toBe(firstRetention + 7 * DAY)
   })
 
   it('runs retention when it comes first, then closes at the expiry', async () => {
     const s = await session()
     await put(s, slot())
     const storage = h.syncIndexes.storage(s.accountId)
-    advance(DAY - 5 * MINUTE)
+    const firstRetention = START + 30 * DAY
+    advance(30 * DAY - 5 * MINUTE)
     const later = await openTestSession(app as never, h.env, s.key, CURRENT_APP)
     const browser = await browserLive(await offer(later, slot()))
-    // Retention (START + DAY) is sooner than the token's expiry.
-    expect(storage.alarm()).toBe(START + DAY)
-    const listed = vi.spyOn(h.syncBlobs, 'list')
+    // Retention (START + 30d) is sooner than the token's expiry.
+    expect(storage.alarm()).toBe(firstRetention)
 
     advance(5 * MINUTE)
     await h.syncIndexes.fireAlarm(s.accountId)
-    expect(listed).toHaveBeenCalledTimes(1)
     expect(browser.socket!.closedBy).toBeNull()
     expect(storage.alarm()).toBe(later.accessExpiresAt)
 
     advance(later.accessExpiresAt - Date.now())
     await h.syncIndexes.fireAlarm(s.accountId)
     expect(browser.socket!.closedBy).toEqual({ code: 4004, reason: 'expired' })
-    expect(listed).toHaveBeenCalledTimes(1)
-    expect(storage.alarm()).toBe(START + 2 * DAY)
+    expect(storage.alarm()).toBe(firstRetention + 7 * DAY)
   })
 
   it('treats an alarm from before expiries as retention', async () => {
     const s = await session()
     await put(s, slot())
     const storage = h.syncIndexes.storage(s.accountId)
+    const firstRetention = START + 30 * DAY
     // As an object from before this change: an alarm, no schedule row.
     storage.query('DROP TABLE IF EXISTS alarm_schedule')
     h.syncIndexes.restart(s.accountId)
-    const listed = vi.spyOn(h.syncBlobs, 'list')
     const later = await openTestSession(app as never, h.env, s.key, CURRENT_APP)
     const browser = await browserLive(await offer(later, slot()))
     expect(storage.alarm()).toBe(later.accessExpiresAt)
@@ -1498,11 +1513,10 @@ describe('browser live socket', () => {
     await h.syncIndexes.fireAlarm(s.accountId)
     expect(browser.socket!.closedBy).toEqual({ code: 4004, reason: 'expired' })
     // The old alarm was retention's, kept for its time.
-    expect(listed).not.toHaveBeenCalled()
-    expect(storage.alarm()).toBe(START + DAY)
-    advance(START + DAY - Date.now())
+    expect(storage.alarm()).toBe(firstRetention)
+    advance(firstRetention - Date.now())
     await h.syncIndexes.fireAlarm(s.accountId)
-    expect(listed).toHaveBeenCalled()
+    expect(storage.alarm()).toBe(firstRetention + 7 * DAY)
   })
 
   it('counts browser sockets in the 20-socket cap', async () => {

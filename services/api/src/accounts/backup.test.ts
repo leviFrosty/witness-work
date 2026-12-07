@@ -350,16 +350,16 @@ describe('backup', () => {
       const etag = await slotEtag(key, slotId)
       vi.setSystemTime(START + MINUTE)
       const racer = randomBytes(33)
-      // Another device's put commits after this request listed the slot.
-      const realList = h.backups.list.bind(h.backups)
-      vi.spyOn(h.backups, 'list').mockImplementationOnce(async (options) => {
-        const listed = await realList(options)
+      // Another device's put commits after this request checked the slot.
+      const realHead = h.backups.head.bind(h.backups)
+      vi.spyOn(h.backups, 'head').mockImplementationOnce(async (key) => {
+        const current = await realHead(key)
         h.backups.objects.set(`v1/${accountId}/${slotId}`, {
           ...stored(accountId, slotId)!,
           bytes: racer,
           etag: 'f'.repeat(32),
         })
-        return listed
+        return current
       })
       expect(
         await put(key, { slotId, headers: { 'if-match': `"${etag}"` } })

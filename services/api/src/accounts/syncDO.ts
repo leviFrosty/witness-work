@@ -240,6 +240,10 @@ const SCHEMA = [
     singleton    INTEGER PRIMARY KEY CHECK (singleton = 1),
     retention_at INTEGER
   )`,
+  `CREATE TABLE IF NOT EXISTS slot_sweep (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    needed    INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS sync_request (
     singleton    INTEGER PRIMARY KEY CHECK (singleton = 1),
     requested_at INTEGER NOT NULL,
@@ -460,7 +464,7 @@ export class AccountSync extends DurableObject<Environment> {
     args: BeginSyncPutArgs
   ): Promise<BuddiesResult<{ reservation: string; updatedAt: number | null }>> {
     const now = Date.now()
-    return this.ctx.storage.transactionSync(() => {
+    const result = this.ctx.storage.transactionSync(() => {
       this.#ensure(args.accountId)
       this.#dropExpiredReservations(now)
       const existing = this.#slot(args.slotId)
@@ -516,6 +520,9 @@ export class AccountSync extends DurableObject<Environment> {
         updatedAt: args.reseal ? existing!.updatedAt : null,
       })
     })
+    // Ensure a 24h cleanup alarm exists if the Worker crashes before commit/abort.
+    if (result.ok) await this.#ensureAlarm()
+    return result
   }
 
   /**
@@ -607,7 +614,7 @@ export class AccountSync extends DurableObject<Environment> {
       return result
     }
     this.#broadcast(result.value.seq, args.slotId)
-    await this.#ensureAlarm()
+    await this.#recomputeAlarm()
     return result
   }
 
@@ -619,6 +626,7 @@ export class AccountSync extends DurableObject<Environment> {
       args.slotId,
       args.reservation
     )
+    await this.#recomputeAlarm()
   }
 
   // --- Reads ---------------------------------------------------------------
@@ -1228,7 +1236,13 @@ export class AccountSync extends DurableObject<Environment> {
           bucket,
           expired.map((id) => syncObjectKey(accountId, id))
         )
-        await this.#sweepUnnamedObjects(bucket, accountId, now)
+        // Drop expired put reservations first so any abandoned upload sets the
+        // dirty sweep flag and is cleaned up right away, while clean accounts
+        // pay zero R2 Class A `list()` calls.
+        this.#dropExpiredReservations(now)
+        if (this.#hasSlotSweep()) {
+          await this.#sweepUnnamedObjects(bucket, accountId, now)
+        }
       }
       if (expired.length) {
         const seq = this.ctx.storage.transactionSync(() => {
@@ -1258,9 +1272,7 @@ export class AccountSync extends DurableObject<Environment> {
       console.error('sync: photo retention failed')
       captureFailure(error, 'sync photo retention')
     }
-    this.#setRetentionAt(
-      this.#needsAlarm() ? now + SYNC_LIMITS.retentionCheckMs : null
-    )
+    this.#setRetentionAt(this.#nextRetentionAt(now))
   }
 
   // --- Live socket ---------------------------------------------------------
@@ -1577,10 +1589,34 @@ export class AccountSync extends DurableObject<Environment> {
 
   #dropExpiredReservations(now: number): void {
     if (!this.#ready()) return
-    this.#sql.exec(
-      'DELETE FROM reservation WHERE at <= ?',
-      now - SYNC_LIMITS.putReservationMs
+    const cutoff = now - SYNC_LIMITS.putReservationMs
+    const expired = this.#count(
+      'SELECT COUNT(*) AS n FROM reservation WHERE at <= ?',
+      cutoff
     )
+    if (expired === 0) return
+    this.#sql.exec('DELETE FROM reservation WHERE at <= ?', cutoff)
+    this.#markSlotSweep()
+  }
+
+  #hasSlotSweep(): boolean {
+    const row = this.#sql
+      .exec<{ needed: number }>(
+        'SELECT needed FROM slot_sweep WHERE singleton = 1'
+      )
+      .toArray()[0]
+    return (row?.needed ?? 0) > 0
+  }
+
+  #markSlotSweep(): void {
+    this.#sql.exec(
+      `INSERT INTO slot_sweep (singleton, needed) VALUES (1, 1)
+       ON CONFLICT (singleton) DO UPDATE SET needed = 1`
+    )
+  }
+
+  #clearSlotSweep(): void {
+    this.#sql.exec('DELETE FROM slot_sweep WHERE singleton = 1')
   }
 
   /** `rate_limited` until the oldest put of the day ages out, or null. */
@@ -1598,10 +1634,21 @@ export class AccountSync extends DurableObject<Environment> {
     return fail('rate_limited', seconds((usage.oldest ?? now) + DAY_MS - now))
   }
 
-  /** Schedules retention a day out, unless it's already scheduled. */
+  /** Recomputes retention from current state (relaxing a temporary reservation alarm). */
+  async #recomputeAlarm(): Promise<void> {
+    const now = Date.now()
+    this.#setRetentionAt(this.#nextRetentionAt(now))
+    await this.#reschedule()
+  }
+
+  /** Schedules retention for the earliest actual expiry deadline, unless already sooner. */
   async #ensureAlarm(): Promise<void> {
-    if ((await this.#adoptLegacyAlarm()) == null)
-      this.#setRetentionAt(Date.now() + SYNC_LIMITS.retentionCheckMs)
+    const now = Date.now()
+    const desired = this.#nextRetentionAt(now)
+    const current = await this.#adoptLegacyAlarm()
+    if (desired !== null && (current == null || desired < current)) {
+      this.#setRetentionAt(desired)
+    }
     await this.#reschedule()
   }
 
@@ -1646,7 +1693,11 @@ export class AccountSync extends DurableObject<Environment> {
     const retentionAt = await this.#adoptLegacyAlarm()
     const expiry = soonestSocketExpiry(this.#liveSockets(), expiryOf)
     const due = [retentionAt, expiry].filter((at) => at != null)
-    if (!due.length) return
+    if (!due.length) {
+      if ((await this.ctx.storage.getAlarm()) !== null)
+        await this.ctx.storage.deleteAlarm?.()
+      return
+    }
     const next = Math.min(...due)
     if ((await this.ctx.storage.getAlarm()) !== next)
       await this.ctx.storage.setAlarm(next)
@@ -1689,7 +1740,8 @@ export class AccountSync extends DurableObject<Environment> {
     try {
       await bucket.delete(syncObjectKey(accountId, slotId))
     } catch (error) {
-      // The daily sweep gets it.
+      // Mark for the next sweep so the orphan is cleaned up on retry.
+      this.#markSlotSweep()
       captureFailure(error, 'sync orphan delete')
     }
   }
@@ -1702,20 +1754,24 @@ export class AccountSync extends DurableObject<Environment> {
   ): Promise<void> {
     const prefix = syncPrefix(accountId)
     const orphans: string[] = []
+    let young = false
     let cursor: string | undefined
     for (;;) {
       const page = await bucket.list({ prefix, cursor })
       for (const object of page.objects) {
         const slotId = object.key.slice(prefix.length)
         if (this.#slot(slotId) || this.#reservation(slotId)) continue
-        if (now - object.uploaded.getTime() < SYNC_LIMITS.putReservationMs)
+        if (now - object.uploaded.getTime() < SYNC_LIMITS.putReservationMs) {
+          young = true
           continue
+        }
         orphans.push(object.key)
       }
       if (!page.truncated) break
       cursor = page.cursor
     }
     await this.#deleteObjects(bucket, orphans)
+    if (!young) this.#clearSlotSweep()
   }
 
   // --- Change helpers --------------------------------------------------------
@@ -2311,16 +2367,61 @@ export class AccountSync extends DurableObject<Environment> {
       this.#sql.exec('UPDATE photo_state SET sweep = 0 WHERE sweep = ?', generation)
   }
 
-  /** Daily while the account has slots, photos, deleted photos, or puts in flight. */
-  #needsAlarm(): boolean {
+  /**
+   * Computes the earliest timestamp when any slot, photo, purge entry, or
+   * orphan sweep can become due — avoiding unconditional daily DO alarms and
+   * R2 list calls for idle or healthy accounts.
+   */
+  #nextRetentionAt(now: number): number | null {
     const state = this.#photoState()
-    return (
-      this.#count('SELECT COUNT(*) AS n FROM slot') > 0 ||
-      state.count > 0 ||
+    const deadlines: number[] = []
+
+    if (
+      this.#hasSlotSweep() ||
       state.sweep > 0 ||
-      this.#count('SELECT COUNT(*) AS n FROM photo_purge') > 0 ||
+      this.#count('SELECT COUNT(*) AS n FROM reservation') > 0 ||
       this.#count('SELECT COUNT(*) AS n FROM photo_reservation') > 0
-    )
+    ) {
+      deadlines.push(now + SYNC_LIMITS.retentionCheckMs)
+    }
+
+    if (state.noSlotSince != null && state.count > 0) {
+      deadlines.push(
+        Math.max(
+          now + SYNC_LIMITS.retentionCheckMs,
+          state.noSlotSince + SYNC_PHOTO_LIMITS.noSlotMs
+        )
+      )
+    }
+
+    const earliestPurge = this.#sql
+      .exec<{ at: number | null }>('SELECT MIN(deleted_at) AS at FROM photo_purge')
+      .one().at
+    if (earliestPurge != null) {
+      deadlines.push(
+        Math.max(
+          now + SYNC_LIMITS.retentionCheckMs,
+          earliestPurge + SYNC_PHOTO_LIMITS.deletedRetentionMs
+        )
+      )
+    }
+
+    const weeklyCheckMs = 7 * DAY_MS
+    for (const slot of this.#slots()) {
+      const activeAt = slotActiveAt(slot)
+      const endedDeadline = activeAt + SYNC_LIMITS.endedSessionRetentionMs
+      const maxDeadline = activeAt + SYNC_LIMITS.maxRetentionMs
+      if (endedDeadline > now) {
+        deadlines.push(Math.max(now + SYNC_LIMITS.retentionCheckMs, endedDeadline))
+      } else {
+        // Past 30d with a live session: deterministic weekly grid anchored on activeAt until 400d.
+        const periods = Math.floor((now - endedDeadline) / weeklyCheckMs) + 1
+        deadlines.push(Math.min(maxDeadline, endedDeadline + periods * weeklyCheckMs))
+      }
+    }
+
+    if (deadlines.length === 0) return null
+    return Math.min(...deadlines)
   }
 
   #liveSockets(): WebSocket[] {

@@ -20,8 +20,8 @@ const memoryStorage = (initial: Record<string, string> = {}) => {
 beforeEach(resetSessionDraw)
 
 describe('sessionSampled', () => {
-  it('samples one session in ten', () => {
-    expect(REPLAY_SAMPLE_RATE).toBe(0.1)
+  it('samples 3% of sessions by default', () => {
+    expect(REPLAY_SAMPLE_RATE).toBe(0.03)
   })
 
   it('samples a session whose draw falls under the rate', () => {

@@ -7357,6 +7357,12 @@
       "many": "%{count} не вдома",
       "other": "Не вдома: %{count}"
     },
+    "revisitCount": {
+      "one": "Відвідати ще раз: %{count}",
+      "few": "Відвідати ще раз: %{count}",
+      "many": "Відвідати ще раз: %{count}",
+      "other": "Відвідати ще раз: %{count}"
+    },
     "doorAddress": "{{number}} {{street}}",
     "doorAddressUnnumbered": "Двері {{number}}, {{street}}",
     "number": "Номер",
@@ -7438,8 +7444,31 @@
     "deleteStreet_description": "Її записи по домівках буде видалено.",
     "outcome": {
       "notHome": "Не вдома",
+      "tryLater": "Зайти пізніше",
       "spoke": "Поговорили",
+      "contact": "Контакт",
       "doNotCall": "Не відвідувати"
+    },
+    "contacted": "Відчинили",
+    "contactedPrompt": "{{door}} · Відчинили",
+    "contactedDone": "Готово",
+    "contactAction": "Контакт",
+    "openContact": "Відкрити контакт",
+    "openContact_a11y": "Відкрити контакт {{name}}",
+    "contactRowLabel": "Контакт · {{name}}",
+    "editHouseNumber_hint": "Торкніться, щоб ввести інший номер будинку",
+    "moreDoorActions": "Інші дії для цих дверей і вулиці",
+    "markDoNotCall_menu": "Не відвідувати ({{door}})…",
+    "quickContact": {
+      "kicker": "Контакт",
+      "pinned": "Позначено",
+      "namePlaceholder": "Ім'я (необов'язково)",
+      "notePlaceholder": "Коротка нотатка (тема, коли краще зайти…)",
+      "fullForm": "Докладніше (телефон, дата повторної зустрічі…)",
+      "save": "Зберегти контакт",
+      "pass": "Передати напарнику",
+      "savedToast": "{{name}} збережено до Контактів",
+      "privacyNote": "Цей контакт бачите лише ви. Інші на цій території бачать статус «Поговорили» для цих дверей."
     },
     "previousDoor": "Менший номер",
     "nextDoor": "Більший номер",
@@ -7528,6 +7557,7 @@
     "nextHouseCaption": "Наступний будинок",
     "filterAll": "Усі ({{total}})",
     "filterNotHome": "Не вдома ({{total}})",
+    "filterRevisit": "Відвідати ще раз ({{total}})",
     "noNotHomes": "На цій вулиці немає тих, кого не було вдома.",
     "privacySwitch": "Режим приватності території",
     "privacySwitch_info": "Коли режим увімкнено, WitnessWork зберігає лише ті вулиці, які ви опрацювали, і тих, кого не відвідувати, з датою. Під час вмикання видаляються записи по будинках, які вже є на цьому пристрої. Режим слідує за режимом ЄС / GDPR, доки ви не зміните його тут.",

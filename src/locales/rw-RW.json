@@ -6971,6 +6971,10 @@
       "one": "%{count} ntiyari mu rugo",
       "other": "%{count} ntibari mu rugo"
     },
+    "revisitCount": {
+      "one": "%{count} yo kongera gusura",
+      "other": "%{count} yo kongera gusura"
+    },
     "doorAddress": "{{number}} {{street}}",
     "doorAddressUnnumbered": "Urugi {{number}}, {{street}}",
     "number": "Nimero",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "Inyandiko zawo z'inzu ku nzu zirasibwa.",
     "outcome": {
       "notHome": "Ntiyari mu rugo",
+      "tryLater": "Gerageza Nyuma",
       "spoke": "Twavuganye",
+      "contact": "Umuntu",
       "doNotCall": "Ntibifuza gusurwa"
+    },
+    "contacted": "Twabonanye",
+    "contactedPrompt": "{{door}} · Twabonanye",
+    "contactedDone": "Byarangiye",
+    "contactAction": "Umuntu",
+    "openContact": "Fungura Umuntu",
+    "openContact_a11y": "Fungura umuntu {{name}}",
+    "contactRowLabel": "Umuntu · {{name}}",
+    "editHouseNumber_hint": "Kanda wandike indi nimero y'inzu",
+    "moreDoorActions": "Ibindi bikorwa kuri uru rugi n'uyu muhanda",
+    "markDoNotCall_menu": "Ntibifuza gusurwa ({{door}})…",
+    "quickContact": {
+      "kicker": "Umuntu",
+      "pinned": "Hari ikimenyetso",
+      "namePlaceholder": "Izina (si ngombwa)",
+      "notePlaceholder": "Icyitonderwa kigufi (ingingo, igihe cyiza cyo gusubirayo…)",
+      "fullForm": "Ibindi bisobanuro (telefoni, itariki yo gusubirayo…)",
+      "save": "Bika Umuntu",
+      "pass": "Ha Mugenzi Wawe",
+      "savedToast": "{{name}} yabitswe mu Bantu",
+      "privacyNote": "Ni wowe wenyine ubona uyu Muntu. Abandi bari kuri iyi fasi babona urugi nka Twavuganye."
     },
     "previousDoor": "Nimero ntoya",
     "nextDoor": "Nimero nini",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "Inzu ikurikira",
     "filterAll": "Byose ({{total}})",
     "filterNotHome": "Abatari mu rugo ({{total}})",
+    "filterRevisit": "Ayo kongera gusura ({{total}})",
     "noNotHomes": "Nta batari mu rugo kuri uyu muhanda.",
     "privacySwitch": "Uburyo bw'ibanga ry'ifasi",
     "privacySwitch_info": "Iyo bufunguye, WitnessWork ibika gusa imihanda wabwirijeho n'abatifuza gusurwa hamwe n'itariki. Kubufungura bisiba inyandiko z'inzu ku nzu ziri kuri iki gikoresho. Bukurikiza uburyo bwa EU / GDPR kugeza ubuhinduye hano.",

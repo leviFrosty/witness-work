@@ -6971,6 +6971,10 @@
       "one": "Hayupo Nyumbani: %{count}",
       "other": "Hayupo Nyumbani: %{count}"
     },
+    "revisitCount": {
+      "one": "%{count} ya kutembelea tena",
+      "other": "%{count} za kutembelea tena"
+    },
     "doorAddress": "{{number}} {{street}}",
     "doorAddressUnnumbered": "Mlango {{number}}, {{street}}",
     "number": "Namba",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "Rekodi zake za nyumba kwa nyumba zitafutwa.",
     "outcome": {
       "notHome": "Hayupo Nyumbani",
+      "tryLater": "Jaribu Baadaye",
       "spoke": "Tulizungumza",
+      "contact": "Anwani",
       "doNotCall": "Usitembelee"
+    },
+    "contacted": "Amepatikana",
+    "contactedPrompt": "{{door}} · Amepatikana",
+    "contactedDone": "Imekamilika",
+    "contactAction": "Anwani",
+    "openContact": "Fungua Anwani",
+    "openContact_a11y": "Fungua anwani {{name}}",
+    "contactRowLabel": "Anwani · {{name}}",
+    "editHouseNumber_hint": "Gusa ili kuandika namba nyingine ya nyumba",
+    "moreDoorActions": "Hatua zaidi kwa mlango huu na mtaa huu",
+    "markDoNotCall_menu": "Usitembelee ({{door}})…",
+    "quickContact": {
+      "kicker": "Anwani",
+      "pinned": "Imewekwa pini",
+      "namePlaceholder": "Jina (hiari)",
+      "notePlaceholder": "Kumbuka fupi (mada, wakati mzuri wa kurudi…)",
+      "fullForm": "Maelezo zaidi (simu, tarehe ya ufuatiliaji…)",
+      "save": "Hifadhi Anwani",
+      "pass": "Mpe Mwenzako",
+      "savedToast": "{{name}} amehifadhiwa kwenye Anwani",
+      "privacyNote": "Ni wewe tu unayeona Anwani hii. Wengine kwenye eneo hili huona mlango kuwa Tulizungumza."
     },
     "previousDoor": "Namba ndogo zaidi",
     "nextDoor": "Namba kubwa zaidi",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "Nyumba inayofuata",
     "filterAll": "Zote ({{total}})",
     "filterNotHome": "Hayupo Nyumbani ({{total}})",
+    "filterRevisit": "Za Kutembelea Tena ({{total}})",
     "noNotHomes": "Hakuna nyumba za Hayupo Nyumbani kwenye mtaa huu.",
     "privacySwitch": "Hali ya faragha ya eneo",
     "privacySwitch_info": "Inapowashwa, WitnessWork huhifadhi tu mitaa uliyohubiri na wasiotaka kutembelewa pamoja na tarehe. Kuiwasha hufuta rekodi za nyumba kwa nyumba zilizopo tayari kwenye kifaa hiki. Hufuata hali ya EU / GDPR hadi uibadilishe hapa.",

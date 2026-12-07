@@ -6971,6 +6971,10 @@
       "one": "%{count} niet thuis",
       "other": "%{count} niet thuis"
     },
+    "revisitCount": {
+      "one": "%{count} opnieuw bezoeken",
+      "other": "%{count} opnieuw bezoeken"
+    },
     "doorAddress": "{{street}} {{number}}",
     "doorAddressUnnumbered": "Deur {{number}}, {{street}}",
     "number": "Nummer",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "De huis-aan-huisgegevens ervan worden verwijderd.",
     "outcome": {
       "notHome": "Niet thuis",
+      "tryLater": "Later proberen",
       "spoke": "Gesproken",
+      "contact": "Contact",
       "doNotCall": "Niet bezoeken"
+    },
+    "contacted": "Contact gehad",
+    "contactedPrompt": "{{door}} · Contact gehad",
+    "contactedDone": "Klaar",
+    "contactAction": "Contact",
+    "openContact": "Contact openen",
+    "openContact_a11y": "Contact {{name}} openen",
+    "contactRowLabel": "Contact · {{name}}",
+    "editHouseNumber_hint": "Tik om een ander huisnummer te typen",
+    "moreDoorActions": "Meer acties voor deze deur en straat",
+    "markDoNotCall_menu": "Niet bezoeken ({{door}})…",
+    "quickContact": {
+      "kicker": "Contact",
+      "pinned": "Vastgepind",
+      "namePlaceholder": "Naam (optioneel)",
+      "notePlaceholder": "Korte notitie (onderwerp, beste tijd om terug te komen…)",
+      "fullForm": "Meer gegevens (telefoon, datum voor vervolgbezoek…)",
+      "save": "Contact opslaan",
+      "pass": "Aan partner geven",
+      "savedToast": "{{name}} opgeslagen in Contacten",
+      "privacyNote": "Alleen jij ziet dit contact. Anderen in dit gebied zien de deur als Gesproken."
     },
     "previousDoor": "Lager nummer",
     "nextDoor": "Hoger nummer",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "Volgend huis",
     "filterAll": "Alle ({{total}})",
     "filterNotHome": "Niet thuis ({{total}})",
+    "filterRevisit": "Opnieuw bezoeken ({{total}})",
     "noNotHomes": "Geen niet-thuisadressen in deze straat.",
     "privacySwitch": "Privacymodus voor gebieden",
     "privacySwitch_info": "Als dit aan staat, bewaart WitnessWork alleen de straten die je hebt bewerkt en de niet-bezoeken met hun datum. Door het aan te zetten worden de huis-voor-huisgegevens op dit apparaat verwijderd. Het volgt de EU-/AVG-modus totdat je het hier wijzigt.",

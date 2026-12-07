@@ -6971,6 +6971,10 @@
       "one": "%{count} 户不在家",
       "other": "%{count} 户不在家"
     },
+    "revisitCount": {
+      "one": "%{count} 户待重访",
+      "other": "%{count} 户待重访"
+    },
     "doorAddress": "{{street}} {{number}} 号",
     "doorAddressUnnumbered": "{{street}} 第 {{number}} 户",
     "number": "编号",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "它的逐户记录会被删除。",
     "outcome": {
       "notHome": "不在家",
+      "tryLater": "稍后再访",
       "spoke": "已交谈",
+      "contact": "联系人",
       "doNotCall": "谢绝访问"
+    },
+    "contacted": "已联系",
+    "contactedPrompt": "{{door}} · 已联系",
+    "contactedDone": "完成",
+    "contactAction": "联系人",
+    "openContact": "打开联系人",
+    "openContact_a11y": "打开联系人 {{name}}",
+    "contactRowLabel": "联系人 · {{name}}",
+    "editHouseNumber_hint": "点按以输入其他门牌号",
+    "moreDoorActions": "此户和此街道的更多操作",
+    "markDoNotCall_menu": "谢绝访问（{{door}}）…",
+    "quickContact": {
+      "kicker": "联系人",
+      "pinned": "已标记",
+      "namePlaceholder": "姓名（选填）",
+      "notePlaceholder": "简短笔记（主题、方便回访的时间…）",
+      "fullForm": "更多详情（电话、跟进日期…）",
+      "save": "保存联系人",
+      "pass": "转交给同伴",
+      "savedToast": "已将 {{name}} 保存到联系人",
+      "privacyNote": "只有你能看到此联系人。此区域中的其他人只会看到该户标记为“已交谈”。"
     },
     "previousDoor": "较小号码",
     "nextDoor": "较大号码",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "下一户",
     "filterAll": "全部（{{total}}）",
     "filterNotHome": "不在家（{{total}}）",
+    "filterRevisit": "待重访（{{total}}）",
     "noNotHomes": "这条街道上没有不在家的住户。",
     "privacySwitch": "传道区域隐私模式",
     "privacySwitch_info": "开启后，WitnessWork 只保留您已传道的街道以及谢绝来访的住户（含日期）。开启时会删除这台设备上已有的逐户记录。在您于此处更改之前，它会跟随欧盟 / GDPR 模式。",

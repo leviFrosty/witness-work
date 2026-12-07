@@ -6971,6 +6971,10 @@
       "one": "%{count} não em casa",
       "other": "%{count} não em casa"
     },
+    "revisitCount": {
+      "one": "%{count} para revisitar",
+      "other": "%{count} para revisitar"
+    },
     "doorAddress": "{{street}}, {{number}}",
     "doorAddressUnnumbered": "Porta {{number}}, {{street}}",
     "number": "Número",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "Os registos casa a casa são eliminados.",
     "outcome": {
       "notHome": "Não em Casa",
+      "tryLater": "Tentar Depois",
       "spoke": "Falou",
+      "contact": "Contacto",
       "doNotCall": "Não Visitar"
+    },
+    "contacted": "Atendeu",
+    "contactedPrompt": "{{door}} · Atendeu",
+    "contactedDone": "Concluído",
+    "contactAction": "Contacto",
+    "openContact": "Abrir Contacto",
+    "openContact_a11y": "Abrir contacto {{name}}",
+    "contactRowLabel": "Contacto · {{name}}",
+    "editHouseNumber_hint": "Toque para escrever outro número de casa",
+    "moreDoorActions": "Mais ações para esta porta e rua",
+    "markDoNotCall_menu": "Não Visitar ({{door}})…",
+    "quickContact": {
+      "kicker": "Contacto",
+      "pinned": "Marcado",
+      "namePlaceholder": "Nome (opcional)",
+      "notePlaceholder": "Nota rápida (assunto, melhor hora para voltar…)",
+      "fullForm": "Mais detalhes (telefone, data de acompanhamento…)",
+      "save": "Guardar Contacto",
+      "pass": "Passar ao Companheiro",
+      "savedToast": "{{name}} guardado em Contactos",
+      "privacyNote": "Só você vê este contacto. Os outros neste território veem a porta como Falou."
     },
     "previousDoor": "Número inferior",
     "nextDoor": "Número superior",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "Próxima casa",
     "filterAll": "Todas ({{total}})",
     "filterNotHome": "Não em Casa ({{total}})",
+    "filterRevisit": "Para Revisitar ({{total}})",
     "noNotHomes": "Nenhum não em casa nesta rua.",
     "privacySwitch": "Modo de privacidade de territórios",
     "privacySwitch_info": "Quando ativado, o WitnessWork guarda apenas as ruas que trabalhou e os não visitar com a respetiva data. Ao ativá-lo, elimina os registos casa a casa já existentes neste dispositivo. Segue o modo UE / RGPD até o alterar aqui.",

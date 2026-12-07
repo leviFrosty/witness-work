@@ -6971,6 +6971,10 @@
       "one": "%{count} vắng nhà",
       "other": "%{count} vắng nhà"
     },
+    "revisitCount": {
+      "one": "%{count} cần ghé lại",
+      "other": "%{count} cần ghé lại"
+    },
     "doorAddress": "{{number}} {{street}}",
     "doorAddressUnnumbered": "Cửa {{number}}, {{street}}",
     "number": "Số",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "Ghi chép từng nhà của đường này sẽ bị xóa.",
     "outcome": {
       "notHome": "Vắng nhà",
+      "tryLater": "Ghé lại sau",
       "spoke": "Đã trò chuyện",
+      "contact": "Liên hệ",
       "doNotCall": "Không ghé thăm"
+    },
+    "contacted": "Đã gặp",
+    "contactedPrompt": "{{door}} · Đã gặp",
+    "contactedDone": "Xong",
+    "contactAction": "Liên hệ",
+    "openContact": "Mở liên hệ",
+    "openContact_a11y": "Mở liên hệ {{name}}",
+    "contactRowLabel": "Liên hệ · {{name}}",
+    "editHouseNumber_hint": "Chạm để nhập số nhà khác",
+    "moreDoorActions": "Thêm thao tác cho cửa và đường này",
+    "markDoNotCall_menu": "Không ghé thăm ({{door}})…",
+    "quickContact": {
+      "kicker": "Liên hệ",
+      "pinned": "Đã ghim",
+      "namePlaceholder": "Tên (không bắt buộc)",
+      "notePlaceholder": "Ghi chú nhanh (chủ đề, giờ thuận tiện quay lại…)",
+      "fullForm": "Thêm chi tiết (điện thoại, ngày thăm lại…)",
+      "save": "Lưu liên hệ",
+      "pass": "Chuyển cho người đồng hành",
+      "savedToast": "Đã lưu {{name}} vào Liên hệ",
+      "privacyNote": "Chỉ mình bạn thấy liên hệ này. Những người khác trên khu vực này chỉ thấy cửa ở trạng thái Đã trò chuyện."
     },
     "previousDoor": "Số nhỏ hơn",
     "nextDoor": "Số lớn hơn",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "Nhà tiếp theo",
     "filterAll": "Tất cả ({{total}})",
     "filterNotHome": "Vắng nhà ({{total}})",
+    "filterRevisit": "Cần ghé lại ({{total}})",
     "noNotHomes": "Không có nhà vắng nào trên đường này.",
     "privacySwitch": "Chế độ riêng tư khu vực",
     "privacySwitch_info": "Khi bật, WitnessWork chỉ giữ các con đường bạn đã rao giảng và các nhà không muốn được thăm kèm ngày. Bật lên sẽ xóa các ghi chép từng nhà đã có trên thiết bị này. Chế độ này theo chế độ EU / GDPR cho đến khi bạn thay đổi tại đây.",

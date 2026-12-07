@@ -6971,6 +6971,10 @@
       "one": "%{count} nicht zu Hause",
       "other": "%{count} nicht zu Hause"
     },
+    "revisitCount": {
+      "one": "%{count} erneut besuchen",
+      "other": "%{count} erneut besuchen"
+    },
     "doorAddress": "{{street}} {{number}}",
     "doorAddressUnnumbered": "Tür {{number}}, {{street}}",
     "number": "Nummer",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "Die Haus-für-Haus-Einträge werden gelöscht.",
     "outcome": {
       "notHome": "Nicht zu Hause",
+      "tryLater": "Später versuchen",
       "spoke": "Gespräch",
+      "contact": "Kontakt",
       "doNotCall": "Nicht besuchen"
+    },
+    "contacted": "Kontaktiert",
+    "contactedPrompt": "{{door}} · Kontaktiert",
+    "contactedDone": "Fertig",
+    "contactAction": "Kontakt",
+    "openContact": "Kontakt öffnen",
+    "openContact_a11y": "Kontakt {{name}} öffnen",
+    "contactRowLabel": "Kontakt · {{name}}",
+    "editHouseNumber_hint": "Tippen Sie, um eine andere Hausnummer einzugeben",
+    "moreDoorActions": "Weitere Aktionen für diese Tür und Straße",
+    "markDoNotCall_menu": "Nicht besuchen ({{door}})…",
+    "quickContact": {
+      "kicker": "Kontakt",
+      "pinned": "Markiert",
+      "namePlaceholder": "Name (optional)",
+      "notePlaceholder": "Kurze Notiz (Thema, beste Besuchszeit…)",
+      "fullForm": "Weitere Details (Telefon, Datum des Folgebesuchs…)",
+      "save": "Kontakt speichern",
+      "pass": "An Partner weitergeben",
+      "savedToast": "{{name}} in Kontakten gespeichert",
+      "privacyNote": "Nur Sie sehen diesen Kontakt. Andere in diesem Gebiet sehen die Tür als „Gespräch“."
     },
     "previousDoor": "Niedrigere Nummer",
     "nextDoor": "Höhere Nummer",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "Nächstes Haus",
     "filterAll": "Alle ({{total}})",
     "filterNotHome": "Nicht zu Hause ({{total}})",
+    "filterRevisit": "Erneut besuchen ({{total}})",
     "noNotHomes": "Keine Nicht-zu-Hause-Einträge in dieser Straße.",
     "privacySwitch": "Gebiets-Datenschutzmodus",
     "privacySwitch_info": "Wenn aktiv, speichert WitnessWork nur die bearbeiteten Straßen und die Nicht-besuchen-Einträge mit Datum. Beim Aktivieren werden die Haus-für-Haus-Einträge auf diesem Gerät gelöscht. Er folgt dem EU-/DSGVO-Modus, bis Sie ihn hier ändern.",

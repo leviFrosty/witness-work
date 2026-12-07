@@ -6971,6 +6971,10 @@
       "one": "%{count} tabali pa ng'anda",
       "other": "%{count} tabali pa ng'anda"
     },
+    "revisitCount": {
+      "one": "%{count} ya kubwelelamo",
+      "other": "%{count} sha kubwelelamo"
+    },
     "doorAddress": "{{number}} {{street}}",
     "doorAddressUnnumbered": "Icibi {{number}}, {{street}}",
     "number": "Inambala",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "Ifyalembwa fyaciko fya ng'anda ku ng'anda fikafumishiwa.",
     "outcome": {
       "notHome": "Tabali pa ng'anda",
+      "tryLater": "Esheni Pa Numa",
       "spoke": "Twalanshenye",
+      "contact": "Umuntu wa Kulanshanya",
       "doNotCall": "Mwitandalila"
+    },
+    "contacted": "Basangwa",
+    "contactedPrompt": "{{door}} · Basangwa",
+    "contactedDone": "Capwa",
+    "contactAction": "Umuntu wa Kulanshanya",
+    "openContact": "Isukeni Umuntu wa Kulanshanya",
+    "openContact_a11y": "Isukeni umuntu wa kulanshanya {{name}}",
+    "contactRowLabel": "Umuntu wa Kulanshanya · {{name}}",
+    "editHouseNumber_hint": "Tinikeni pa kulemba nambala imbi iya ng'anda",
+    "moreDoorActions": "Ifya kucita fimbi pali ici cibi no musebo uyu",
+    "markDoNotCall_menu": "Mwitandalila ({{door}})…",
+    "quickContact": {
+      "kicker": "Umuntu wa Kulanshanya",
+      "pinned": "Cabikwa pin",
+      "namePlaceholder": "Ishina (te kukakatila)",
+      "notePlaceholder": "Icalembwa icifupi (icisambilwa, inshita isuma iya kubwelelamo…)",
+      "fullForm": "Ifyebo fimbi (foni, ubushiku bwa kukonkapo…)",
+      "save": "Sungeni Umuntu wa Kulanshanya",
+      "pass": "Peeleni uo Mubomba Nankwe",
+      "savedToast": "{{name}} asungwa mu Bakulanshanya",
+      "privacyNote": "Imwe fye e mumona uyu Muntu wa Kulanshanya. Bambi abali pali ici cifulo bamona icibi ukuti Twalanshenye."
     },
     "previousDoor": "Nambala inono",
     "nextDoor": "Nambala ikalamba",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "Ing'anda ikonkelepo",
     "filterAll": "Fyonse ({{total}})",
     "filterNotHome": "Tabali pa ng'anda ({{total}})",
+    "filterRevisit": "Sha Kubwelelamo ({{total}})",
     "noNotHomes": "Tapali ing'anda sha Tabali pa ng'anda pali uyu musebo.",
     "privacySwitch": "Inshila ya nkama ya cifulo",
     "privacySwitch_info": "Ilyo yawashiwa, WitnessWork isunga fye imisebo iyo mwashimikilemo ne ng'anda sha Mwitandalila pamo ne nshiku shaciko. Ukuiwasha kulafumya ifyalembwa fya ng'anda ku ng'anda ifyali kale pali cibombelo ici. Ikonka inshila ya EU / GDPR mpaka mwaicinja pano.",

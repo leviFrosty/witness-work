@@ -6971,6 +6971,10 @@
       "one": "%{count} 戶不在家",
       "other": "%{count} 戶不在家"
     },
+    "revisitCount": {
+      "one": "%{count} 戶待重訪",
+      "other": "%{count} 戶待重訪"
+    },
     "doorAddress": "{{street}} {{number}} 號",
     "doorAddressUnnumbered": "{{street}}，第 {{number}} 戶",
     "number": "編號",
@@ -7050,8 +7054,31 @@
     "deleteStreet_description": "它的逐戶記錄會被刪除。",
     "outcome": {
       "notHome": "不在家",
+      "tryLater": "稍後再訪",
       "spoke": "有交談",
+      "contact": "聯絡人",
       "doNotCall": "請勿探訪"
+    },
+    "contacted": "已聯絡",
+    "contactedPrompt": "{{door}} · 已聯絡",
+    "contactedDone": "完成",
+    "contactAction": "聯絡人",
+    "openContact": "開啟聯絡人",
+    "openContact_a11y": "開啟聯絡人 {{name}}",
+    "contactRowLabel": "聯絡人 · {{name}}",
+    "editHouseNumber_hint": "點一下以輸入不同的門牌號碼",
+    "moreDoorActions": "這一戶和這條街的更多操作",
+    "markDoNotCall_menu": "請勿探訪（{{door}}）…",
+    "quickContact": {
+      "kicker": "聯絡人",
+      "pinned": "已標記",
+      "namePlaceholder": "姓名（選填）",
+      "notePlaceholder": "快速筆記（話題、適合續訪的時間…）",
+      "fullForm": "更多詳細資料（電話、續訪日期…）",
+      "save": "儲存聯絡人",
+      "pass": "轉交給夥伴",
+      "savedToast": "已將 {{name}} 儲存到聯絡人",
+      "privacyNote": "只有你看得到這位聯絡人。同一個傳道區域的其他人只會看到這一戶標示為「有交談」。"
     },
     "previousDoor": "較小的號碼",
     "nextDoor": "較大的號碼",
@@ -7134,6 +7161,7 @@
     "nextHouseCaption": "下一戶",
     "filterAll": "全部（{{total}}）",
     "filterNotHome": "不在家（{{total}}）",
+    "filterRevisit": "待重訪（{{total}}）",
     "noNotHomes": "這條街道沒有不在家的住戶。",
     "privacySwitch": "傳道區域隱私模式",
     "privacySwitch_info": "開啟後，WitnessWork 只保留您已傳道的街道以及謝絕來訪的住戶（含日期）。開啟時會刪除這台裝置上已有的逐戶記錄。在您於此處變更之前，它會跟隨歐盟 / GDPR 模式。",

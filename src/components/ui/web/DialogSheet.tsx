@@ -9,6 +9,7 @@ import { useWindowDimensions, View } from 'react-native'
 import useTheme from '@/contexts/theme'
 import FocusGuard from '@/components/ui/web/FocusGuard'
 import { focusLast } from '@/components/ui/web/focusTrap'
+import { useSheetInitialFocus } from '@/components/ui/web/sheetFocus'
 import { useSheetName } from '@/components/ui/web/sheetName'
 import type { NativeSheetProps } from '@/components/ui/Sheet.types'
 import {
@@ -48,7 +49,7 @@ export default function DialogSheet({
   const theme = useTheme()
   const { height: viewport } = useWindowDimensions()
   const ref = useRef<HTMLDialogElement>(null)
-  const contentRef = useRef<HTMLDivElement>(null)
+  const [contentRef, setContentRef] = useSheetInitialFocus(open)
 
   const pressedBackdrop = useRef(false)
   const [state, setState] = useState<'open' | 'closed'>(
@@ -128,7 +129,19 @@ export default function DialogSheet({
         containerRef={contentRef}
         fallbackRef={ref}
       />
-      <div ref={contentRef} style={{ display: 'contents' }}>
+      <div
+        ref={setContentRef}
+        tabIndex={-1}
+        data-ww-focus='none'
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          flexShrink: 1,
+          flexGrow: fixedHeight ? 1 : 0,
+          minHeight: 0,
+          outline: 'none',
+        }}
+      >
         <View
           style={{
             flexShrink: 1,

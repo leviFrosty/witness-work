@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Keyboard, StyleSheet, View } from 'react-native'
+import { Keyboard, Platform, StyleSheet, View } from 'react-native'
 import {
   Minus as MinusIcon,
   Pencil as PencilIcon,
@@ -358,7 +358,16 @@ const DurationInput = (props: Props) => {
         doneTestID={`${props.testID}-picker-done`}
         title={props.label}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            paddingHorizontal: 16,
+            paddingTop: Platform.OS === 'web' ? 16 : 0,
+            paddingBottom: Platform.OS === 'web' ? 4 : 0,
+          }}
+        >
           <View style={{ flex: 1 }}>
             <WheelPicker
               data={wheel([...Array(maxHours + 1).keys()])}

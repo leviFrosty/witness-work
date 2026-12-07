@@ -5,6 +5,7 @@ import Button from '@/components/ui/Button'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import Sheet from '@/components/ui/Sheet'
+import { webFocus } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
 import Haptics from '@/lib/haptics'
 import { tracking } from '@/lib/tracking'
@@ -99,6 +100,7 @@ export default function AddItemsSheet<Id extends string>({
                   return (
                     <Button
                       key={item.id}
+                      {...webFocus('inset')}
                       disabled={isAdded}
                       onPress={() => {
                         Haptics.light()

@@ -72,4 +72,16 @@ describe('setHoursLogging', () => {
       hoursLoggingAsked: true,
     })
   })
+
+  it('records day_sheet as the source when enabled from a day sheet', () => {
+    setHoursLogging(true, 'day_sheet')
+    expect(runtime.set).toHaveBeenCalledWith({
+      logsHours: true,
+      hoursLoggingAsked: true,
+    })
+    expect(runtime.capture).toHaveBeenCalledWith('hours_logging_changed', {
+      enabled: true,
+      source: 'day_sheet',
+    })
+  })
 })

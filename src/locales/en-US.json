@@ -3237,6 +3237,11 @@
     "decline": "No Thanks",
     "turnedOn": "Add Time is on Home now"
   },
+  "hoursLoggingPrompt": {
+    "title": "Enable time logging?",
+    "description": "Record your time for yourself. This also adds the Progress tab, a timer, and Add Time on Home. Your report still only says whether you shared in the ministry.",
+    "enable": "Enable Time Logging"
+  },
   "auxiliaryMonth": {
     "prompt": "Auxiliary pioneering this month?",
     "activeThisMonth": "Auxiliary pioneering this month · {{count}} hour goal",

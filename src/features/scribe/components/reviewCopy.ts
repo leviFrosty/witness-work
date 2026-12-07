@@ -32,6 +32,10 @@ const duration = (minutes: number, format: MinuteDisplayFormat) =>
 
 const FIELD_LABEL: Record<ScribeFieldChange['field'], TranslationKey> = {
   date: 'scribe_field_date',
+  followUpDate: 'scribe_field_followUpDate',
+  followUpTopic: 'scribe_field_followUpTopic',
+  bibleStudy: 'scribe_field_bibleStudy',
+  notAtHome: 'scribe_field_notAtHome',
   minutes: 'scribe_field_minutes',
   startMinutes: 'scribe_field_start',
   anytime: 'scribe_field_anytime',
@@ -53,6 +57,7 @@ export const changeLine = (
     if (v === null || v === undefined || v === '') return '—'
     switch (change.field) {
       case 'date':
+      case 'followUpDate':
         return formatWeekdayMonthDayCompact(moment(String(v), 'YYYY-MM-DD'))
       case 'minutes':
         return duration(Number(v), format)
@@ -60,6 +65,9 @@ export const changeLine = (
         return formatStartTime(Number(v))
       case 'anytime':
         return v ? i18n.t('scribe_cardPlanAnytime') : '—'
+      case 'bibleStudy':
+      case 'notAtHome':
+        return v ? i18n.t('yes') : i18n.t('no')
       default:
         return String(v)
     }
@@ -211,6 +219,37 @@ export const effectLines = (
           spoken: null,
         })),
       ]
+    case 'plan.delete': {
+      const date = formatWeekdayMonthDayCompact(
+        moment(preview.date, 'YYYY-MM-DD')
+      )
+      const key =
+        preview.target === 'recurring_date'
+          ? 'scribe_cardPlanSkip'
+          : preview.startMinutes !== null && !preview.anytime
+            ? 'scribe_cardPlanDeleteAt'
+            : 'scribe_cardPlanDelete'
+      return [
+        {
+          title:
+            preview.startMinutes !== null &&
+            !preview.anytime &&
+            preview.target === 'day'
+              ? i18n.t(key, {
+                  date,
+                  time: formatStartTime(preview.startMinutes),
+                })
+              : i18n.t(key, { date }),
+          meta: [
+            duration(preview.minutes, format),
+            preview.anytime ? i18n.t('scribe_cardPlanAnytime') : '',
+            preview.category?.name ?? '',
+            preview.title ?? '',
+          ].filter(Boolean),
+          spoken: null,
+        },
+      ]
+    }
     case 'category.create':
       return [
         {
@@ -269,6 +308,47 @@ export const effectLines = (
         })
       return lines
     }
+    case 'visit.update': {
+      const lines: ReviewLine[] = [
+        {
+          title: i18n.t('scribe_cardVisitUpdate', {
+            date: formatWeekdayMonthDayCompact(
+              moment(preview.date, 'YYYY-MM-DD')
+            ),
+          }),
+          meta: [],
+          spoken: fromSpoken(preview.spoken),
+        },
+        ...preview.changes.map((change) => ({
+          title: changeLine(change, format),
+          meta: [],
+          spoken:
+            change.field === 'followUpDate'
+              ? fromSpoken(preview.followUpSpoken)
+              : null,
+        })),
+      ]
+      if (preview.dismissFollowUp)
+        lines.push({
+          title: i18n.t('scribe_cardFollowUpDismiss'),
+          meta: [],
+          spoken: null,
+        })
+      return lines
+    }
+    case 'visit.delete':
+      return [
+        {
+          title: i18n.t('scribe_cardVisitDelete'),
+          meta: [
+            reviewDate(preview.date),
+            preview.notAtHome ? i18n.t('scribe_cardNotAtHome') : '',
+            preview.bibleStudy ? i18n.t('scribe_cardBibleStudy') : '',
+            preview.note ?? '',
+          ].filter(Boolean),
+          spoken: null,
+        },
+      ]
   }
 }
 

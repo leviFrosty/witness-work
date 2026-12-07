@@ -305,9 +305,9 @@ const ScribeComposer = ({
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.card,
-        paddingHorizontal: 16,
+        paddingHorizontal: 14,
         paddingTop: 12,
-        paddingBottom: 6,
+        paddingBottom: 10,
         shadowOffset: { width: 0, height: 1 },
         shadowColor: theme.colors.shadow,
         shadowOpacity: theme.numbers.shadowOpacity,
@@ -337,6 +337,7 @@ const ScribeComposer = ({
           lineHeight: value ? 22 : undefined,
           paddingTop: 0,
           paddingBottom: 2,
+          paddingHorizontal: 2,
         }}
       />
       {capturing ? null : paper.unread ? (
@@ -346,7 +347,7 @@ const ScribeComposer = ({
           <WarningLine text={paperError} />
         </View>
       ) : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <View
           style={{
             flex: 1,

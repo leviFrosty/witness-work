@@ -26,6 +26,9 @@ In registry order. Each file's `description` is what the model reads; this is th
 | `categories_create` | write       | A new Category on its own, credit or not; returns a pending `nk` ref                          |
 | `time_update`       | write       | Changes to one Time Entry, by Ref or by its day: hours, day, Category, note                   |
 | `time_delete`       | destructive | Deletes one Time Entry, by Ref or by its day. Withdrawn once a turn reads untrusted text      |
+| `plans_delete`      | destructive | Cancels one Day Plan or skips one date of a Recurring Plan. Withdrawn after untrusted text    |
+| `visits_update`     | write       | Changes to an existing Visit, or reschedules/dismisses a Contact's Follow-up                  |
+| `visits_delete`     | destructive | Deletes one Visit, by Ref or by Contact + day. Withdrawn once a turn reads untrusted text     |
 | `memory_update`     | memory      | Adds, changes or removes one note in Scribe AI's memory, in the background; never reviewed    |
 
 Refs the tools take and return: `c` Contact, `n` pending new Contact, `p` Day Plan, `r` Recurring Plan instance, `k` Category (`k0` is Standard), `nk` pending Category, `v` Visit, `t` Time Entry, `b` buddy.

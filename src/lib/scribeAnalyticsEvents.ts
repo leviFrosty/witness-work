@@ -16,5 +16,6 @@ export const scribeAnalyticsEventNames = [
   'scribe_usage_viewed',
   'scribe_upsell_tapped',
   'scribe_supporter_rechecked',
+  'scribe_suggestion_tapped',
   'quick_actions_tile_tapped',
 ] as const

@@ -24,13 +24,18 @@ import {
 } from '@/features/scribe/proposals/effects/time'
 import {
   applyPlanCreate,
+  applyPlanDelete,
   applyPlanUpdate,
 } from '@/features/scribe/proposals/effects/plan'
 import {
   applyContactCreate,
   applyContactUpdate,
 } from '@/features/scribe/proposals/effects/contact'
-import { applyVisitCreate } from '@/features/scribe/proposals/effects/visit'
+import {
+  applyVisitCreate,
+  applyVisitDelete,
+  applyVisitUpdate,
+} from '@/features/scribe/proposals/effects/visit'
 import { applyCategoryCreate } from '@/features/scribe/proposals/effects/category'
 import { undoApplied } from '@/features/scribe/proposals/undo'
 
@@ -64,6 +69,10 @@ function applyOne(effect: StoredEffect, ctx: ApplyContext): ApplyOutcome {
       return applyContactUpdate(draft, ctx)
     case 'visit.create':
       return applyVisitCreate(draft, ctx)
+    case 'visit.update':
+      return applyVisitUpdate(draft, ctx)
+    case 'visit.delete':
+      return applyVisitDelete(draft)
     case 'time.create':
       return applyTimeCreate(draft, ctx)
     case 'time.update':
@@ -74,6 +83,8 @@ function applyOne(effect: StoredEffect, ctx: ApplyContext): ApplyOutcome {
       return applyPlanCreate(draft, ctx)
     case 'plan.update':
       return applyPlanUpdate(draft, ctx)
+    case 'plan.delete':
+      return applyPlanDelete(draft)
   }
 }
 

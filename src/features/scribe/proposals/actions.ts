@@ -41,6 +41,7 @@ import {
   removeApplyRecord,
   undoable,
 } from '@/features/scribe/stores/ledger'
+import { bustScribeSuggestionsSelection } from '@/features/scribe/stores/suggestions'
 import { trackProposalResolved, trackUndo } from '@/features/scribe/analytics'
 
 export function conversationOfProposal(
@@ -127,7 +128,7 @@ function userActionOf(
     )
     return entryMode === 'checkbox' ? 'checkbox' : 'time'
   }
-  if (kinds.has('visit.create')) return 'visit'
+  if (kinds.has('visit.create') || kinds.has('visit.update')) return 'visit'
   if (kinds.has('plan.create') || kinds.has('plan.update')) return 'plan'
   return null
 }
@@ -181,6 +182,7 @@ export function addScribeProposal(
   })
   const action = userActionOf(run.applied, now)
   if (action) noteUserAction(action, now.getTime())
+  if (run.applied.length > 0) bustScribeSuggestionsSelection()
   trackProposalResolved({
     outcome: run.result.status,
     ...resolvedProps(run.proposal, proposal),
@@ -275,6 +277,7 @@ export function undoScribeProposalNow(
             : latest.outcomes,
       }
     })
+  if (removed.size > 0) bustScribeSuggestionsSelection()
   trackUndo({ source, target: 'scribe', result: run.result.status })
   return run.result
 }

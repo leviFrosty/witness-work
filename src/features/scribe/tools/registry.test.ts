@@ -137,7 +137,7 @@ describe('tool registry', () => {
       SCRIBE_TOOLS.filter((tool) => tool.access === 'destructive').map(
         (tool) => tool.name
       )
-    ).toEqual(['time_delete'])
+    ).toEqual(['time_delete', 'plans_delete', 'visits_delete'])
   })
 
   it.each(SCRIBE_TOOLS.map((tool) => [tool.name, tool] as const))(
@@ -197,7 +197,7 @@ describe('wire definitions', () => {
       DEFAULT_SCRIBE_LIMITS.maxToolsBytes
     )
 
-    expect(bytes(definitions)).toBeLessThanOrEqual(15_500)
+    expect(bytes(definitions)).toBeLessThanOrEqual(18_000)
   })
 
   it('declares access and untrusted text as the protocol names them', () => {

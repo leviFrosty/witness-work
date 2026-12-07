@@ -45,6 +45,7 @@ const ScribeZeroDataRetentionSheet = ({ open, setOpen }: Props) => {
             noTransform
             icon={XIcon}
             size='xl'
+            frame
             onPress={() => setOpen(false)}
             accessibilityLabel={i18n.t('close')}
           />

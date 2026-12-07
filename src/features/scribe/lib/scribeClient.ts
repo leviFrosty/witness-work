@@ -10,6 +10,10 @@ import {
   SCRIBE_PROTOCOL,
   type ScribeLimitsWire,
   type ScribeStatusWire,
+  type ScribeSuggestionSlotWire,
+  type ScribeSuggestionTemplateWire,
+  type ScribeSuggestionWhenWire,
+  type ScribeSuggestionsResponseWire,
   type StepFinish,
   type StepRequest,
   type StepStreamEvent,
@@ -24,6 +28,10 @@ import {
 export interface ScribeClient {
   status(signal?: AbortSignal): Promise<ScribeStatusWire>
   usage(signal?: AbortSignal): Promise<UsageSnapshotWire>
+  suggestions(
+    locale?: string,
+    signal?: AbortSignal
+  ): Promise<ScribeSuggestionsResponseWire>
 
   step(
     body: StepRequest,
@@ -53,6 +61,7 @@ export interface ScribeClientDeps {
   urls: {
     status: string
     usage: string
+    suggestions?: string
     step: string
     transcribe: string
     territoryNotes: string
@@ -81,8 +90,27 @@ export const SESSION_RETRY_DELAY_MS = 1_000
 
 const STATUS_TIMEOUT_MS = 10_000
 const USAGE_TIMEOUT_MS = 15_000
+const SUGGESTIONS_TIMEOUT_MS = 20_000
 const TRANSCRIBE_TIMEOUT_MS = 60_000
 const TERRITORY_NOTES_TIMEOUT_MS = 50_000
+
+const SUGGESTION_WHENS = new Set<ScribeSuggestionWhenWire>([
+  'hours',
+  'goal',
+  'checkbox',
+  'has_plan',
+  'plan_new',
+  'buddy',
+  'followup',
+  'visit',
+  'any',
+])
+const SUGGESTION_SLOTS = new Set<ScribeSuggestionSlotWire>([
+  'hours',
+  'buddy',
+  'contact',
+  'day',
+])
 
 const CALL_ID = /^[A-Za-z0-9_-]{1,64}$/
 const FINISHES = new Set<StepFinish>(['tool_calls', 'end', 'length', 'refused'])
@@ -493,6 +521,57 @@ export function createScribeClient(deps: ScribeClientDeps): ScribeClient {
         const snapshot = parseUsageSnapshot(data)
         if (!snapshot) throw new ScribeClientError('unknown')
         return snapshot
+      }, signal),
+    suggestions: (locale, signal) =>
+      authorized(async (authorization) => {
+        const suggestionsUrl =
+          deps.urls.suggestions ??
+          deps.urls.status.replace(/\/status$/, '/suggestions')
+        const localeParam = locale
+          ? `&locale=${encodeURIComponent(locale)}`
+          : ''
+        const { data } = await request<unknown>({
+          url: `${suggestionsUrl}?protocol=${SCRIBE_PROTOCOL}${localeParam}`,
+          headers: { ...(deps.extraHeaders?.() ?? {}), authorization },
+          timeoutMs: SUGGESTIONS_TIMEOUT_MS,
+          signal,
+          fetchImpl: deps.fetchImpl,
+        })
+        if (!isRecord(data) || !Array.isArray(data.templates))
+          throw new ScribeClientError('unknown')
+        const templates: ScribeSuggestionTemplateWire[] = data.templates
+          .filter(isRecord)
+          .flatMap((item) => {
+            if (
+              typeof item.text !== 'string' ||
+              !item.text.trim() ||
+              !SUGGESTION_WHENS.has(item.when as ScribeSuggestionWhenWire) ||
+              !Array.isArray(item.slots)
+            ) {
+              return []
+            }
+            const slots = item.slots.filter(
+              (slot): slot is ScribeSuggestionSlotWire =>
+                SUGGESTION_SLOTS.has(slot as ScribeSuggestionSlotWire)
+            )
+            return [
+              {
+                text: item.text.trim(),
+                when: item.when as ScribeSuggestionWhenWire,
+                slots,
+              },
+            ]
+          })
+        if (templates.length === 0) throw new ScribeClientError('unknown')
+        return {
+          locale:
+            typeof data.locale === 'string' ? data.locale : (locale ?? 'en-US'),
+          templates,
+          generatedAt:
+            typeof data.generatedAt === 'number'
+              ? data.generatedAt
+              : Date.now(),
+        }
       }, signal),
     step,
     transcribe: async (image, signal) => {

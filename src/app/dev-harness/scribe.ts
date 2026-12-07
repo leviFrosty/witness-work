@@ -77,6 +77,12 @@ import {
   setScribeMemoryText,
   useScribeMemory,
 } from '@/features/scribe/stores/memory'
+import { refreshScribeSuggestions } from '@/features/scribe/runtime/suggestions'
+import {
+  bustScribeSuggestionsSelection,
+  clearScribeSuggestionsCache,
+  useScribeSuggestionsStore,
+} from '@/features/scribe/stores/suggestions'
 import { allTimeEntries } from '@/features/scribe/runtime/snapshot'
 import { getOnline } from '@/lib/http/online'
 import { appVersion, useUpdateRequired } from '@/lib/appUpdate'
@@ -344,11 +350,28 @@ export const scribeHarness = {
     useScribeConsent.setState(useScribeConsent.getInitialState(), true)
     return useScribeConsent.getState()
   },
+
+  suggestions: () => useScribeSuggestionsStore.getState(),
+
+  refreshSuggestions: (force = true) =>
+    tracked(() => refreshScribeSuggestions({ force })),
+
+  bustSuggestions: () => {
+    bustScribeSuggestionsSelection()
+    return useScribeSuggestionsStore.getState()
+  },
+
+  clearSuggestions: () => {
+    clearScribeSuggestionsCache()
+    return useScribeSuggestionsStore.getState()
+  },
+
   stores: {
     consent: useScribeConsent,
     conversations: useScribeConversations,
     ledger: useScribeLedger,
     memory: useScribeMemory,
+    suggestions: useScribeSuggestionsStore,
     usage: useScribeUsageStore,
     status: useScribeStatusStore,
     runs: useScribeRuns,
@@ -412,4 +435,5 @@ export function clearScribeLocalData(): void {
   useScribeLedger.setState(useScribeLedger.getInitialState(), true)
   useScribeUsageStore.setState(useScribeUsageStore.getInitialState(), true)
   useScribeRuns.setState(useScribeRuns.getInitialState(), true)
+  clearScribeSuggestionsCache()
 }

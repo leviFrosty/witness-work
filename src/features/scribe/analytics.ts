@@ -195,3 +195,10 @@ export function trackMemoryManaged(
     fill: memoryFillBucket(chars),
   })
 }
+
+export function trackSuggestionTapped(props: {
+  index: number
+  source: 'ai' | 'fallback'
+}): void {
+  analytics.capture('scribe_suggestion_tapped', props)
+}

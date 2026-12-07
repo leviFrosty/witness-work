@@ -227,6 +227,9 @@ const scribeServer: ScribeClient = {
     throw new Error('Not read by the fixture')
   },
   usage: async () => SCRIBE.usage,
+  suggestions: async () => {
+    throw new Error('Not read by the fixture')
+  },
   transcribe: async () => {
     throw new Error('Not read by the fixture')
   },

@@ -1,6 +1,7 @@
 import type { ScribePreferences } from '@/features/scribe/runtime/snapshot'
 import type { Address, Coordinate } from '@/types/contact'
-import type { Notification } from '@/types/visit'
+import type { PlanLocation } from '@/types/timeEntry'
+import type { Notification, Visit } from '@/types/visit'
 import type { RichText } from '@/types/richText'
 
 export type UndoRecord =
@@ -25,6 +26,18 @@ export type UndoRecord =
 
       after?: PlanSnapshot
     }
+  | {
+      kind: 'plan.delete'
+      target: 'day'
+      planId: string
+      plan: DayPlanDeleteSnapshot
+    }
+  | {
+      kind: 'plan.delete'
+      target: 'recurring_date'
+      planId: string
+      date: string
+    }
   | { kind: 'contact.create'; contactId: string; ref: string }
   | {
       kind: 'contact.update'
@@ -35,6 +48,14 @@ export type UndoRecord =
       after?: ContactSnapshot
     }
   | { kind: 'visit.create'; visitId: string }
+  | {
+      kind: 'visit.update'
+      visitId: string
+      before: VisitSnapshot
+      afterUpdatedAt: number | null
+      after?: VisitSnapshot
+    }
+  | { kind: 'visit.delete'; visitId: string; visit: VisitSnapshot }
   | { kind: 'category.create'; categoryId: string; ref: string }
 
 export interface TimeSnapshot {
@@ -66,6 +87,24 @@ export interface ContactSnapshot {
   email: string | null
   address: Address | null
   coordinate: Coordinate | null
+}
+
+export interface DayPlanDeleteSnapshot extends PlanSnapshot {
+  categoryId: string | null
+  location: PlanLocation | null
+  buddies: string[] | null
+  savedOn: string | null
+}
+
+export interface VisitSnapshot {
+  contactId: string
+  dateIso: string
+  isBibleStudy: boolean
+  notAtHome: boolean
+  note: string | null
+  noteDoc: RichText | null
+  followUp: Visit['followUp'] | null
+  customFields: Record<string, string> | null
 }
 
 export interface ApplyContext {

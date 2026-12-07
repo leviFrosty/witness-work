@@ -16,7 +16,6 @@ import {
 import Wrapper from '@/components/ui/layout/Wrapper'
 import useWebKeyboardInset from '@/hooks/useWebKeyboardInset'
 import { analytics } from '@/lib/analytics'
-import { hasCapability } from '@/lib/platformCapabilities'
 import type { RootStackNavigation, RootStackParamList } from '@/types/rootStack'
 import {
   forgoScribeResume,
@@ -161,6 +160,18 @@ const Conversation = ({
     })
   }
 
+  const selectSuggestion = (text: string) => {
+    Keyboard.dismiss()
+    setDraft('')
+    setDraftSource('keyboard')
+    paper.clearError()
+    void controller.send({
+      text,
+      source: 'keyboard',
+      entry: controller.items.length === 0 ? params.entry : 'conversation',
+    })
+  }
+
   const canMessage =
     availability.status === 'available' &&
     !availability.limited &&
@@ -223,8 +234,11 @@ const Conversation = ({
       <View style={{ flex: 1 }}>
         <ScribeTimeline
           controller={controller}
-          onSayAChange={
-            canMessage && hasCapability('scribeVoice') ? sayAChange : undefined
+          onSayAChange={canMessage ? sayAChange : undefined}
+          onSelectSuggestion={
+            canMessage && draft.trim().length === 0
+              ? selectSuggestion
+              : undefined
           }
         />
         {voice ? (

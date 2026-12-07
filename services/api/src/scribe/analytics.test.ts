@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scribeTranscribeLogLine, turnGap } from './analytics'
+import { scribeSuggestionsLogLine, scribeTranscribeLogLine, turnGap } from './analytics'
 import type { WireMessage } from './wire'
 
 const user = (at: string): WireMessage => ({ role: 'user', at, content: [{ type: 'text', text: 'x' }] })
@@ -64,6 +64,39 @@ describe('scribeTranscribeLogLine', () => {
       cache_write_tokens: 0,
       cost_usd: 0.000542,
       bytes: '256k-1m',
+    })
+  })
+})
+
+describe('scribeSuggestionsLogLine', () => {
+  it('records shared catalog generation metrics only', () => {
+    const line = JSON.parse(
+      scribeSuggestionsLogLine({
+        protocol: 1,
+        locale: 'en-US',
+        cacheStatus: 'miss',
+        templatesCount: 14,
+        dropped: 0,
+        malformed: false,
+        truncated: false,
+        inputTokens: 480,
+        cachedInputTokens: 0,
+        cacheWriteTokens: 0,
+        outputTokens: 140,
+        costUsd: 0.00021,
+        model: 'openai/gpt-6-luna',
+        provider: 'Azure',
+        latencyMs: 920,
+        rule: null,
+        errorCode: null,
+      })
+    )
+    expect(line).toMatchObject({
+      event: 'api_scribe_suggestions',
+      locale: 'en-US',
+      cache_status: 'miss',
+      templates_count: 14,
+      cost_usd: 0.00021,
     })
   })
 })

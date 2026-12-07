@@ -3,8 +3,8 @@ import { logger } from '@/lib/logger'
 
 const dailyEvents = new Set([
   'Application Became Active',
-  '$screen',
   '$feature_flag_called',
+  'time_entry_created',
   'buddies_push_registration',
   'supporter_nudge_viewed',
   'backup_reminder_viewed',
@@ -23,13 +23,10 @@ const dailyEvents = new Set([
   'platform_sync_sealing_waiting',
   'platform_sync_sealing_failed',
 ])
-const weeklyEvents = new Set([
-  'app_launch_timed',
-  'onboarding_checklist_viewed',
-])
+const weeklyEvents = new Set(['$screen', 'app_launch_timed'])
+const weeklySampleRates = new Map<string, number>([['app_launch_timed', 0.1]])
 const WEEK_DAYS = 7
 const sessionEvents = new Set([
-  'pet_room_changed',
   'timer_action_completed',
   'buddies_opened',
   'buddies_device_join_failed',
@@ -73,7 +70,8 @@ function frequencyStorage(): MMKV {
 
 export function allowAnalyticsFrequency(
   event: string,
-  properties: Record<string, unknown> = {}
+  properties: Record<string, unknown> = {},
+  random: () => number = Math.random
 ): boolean {
   if (
     !dailyEvents.has(event) &&
@@ -108,7 +106,8 @@ export function allowAnalyticsFrequency(
   }
 
   const today = new Date().toISOString().slice(0, 10)
-  if (weeklyEvents.has(event)) return allowWeekly(key, today)
+  if (weeklyEvents.has(event))
+    return allowWeekly(key, today, weeklySampleRates.get(event), random)
   return allowDaily(key, today)
 }
 
@@ -167,7 +166,12 @@ function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
 }
 
-function allowWeekly(key: string, today: string): boolean {
+function allowWeekly(
+  key: string,
+  today: string,
+  sampleRate?: number,
+  random: () => number = Math.random
+): boolean {
   if (!weekly) {
     weekly = {}
     try {
@@ -192,6 +196,7 @@ function allowWeekly(key: string, today: string): boolean {
   } catch {
     logger.debug('[Analytics] Frequency state could not be persisted')
   }
+  if (sampleRate !== undefined) return random() < sampleRate
   return true
 }
 

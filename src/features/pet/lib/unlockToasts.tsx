@@ -4,7 +4,6 @@ import {
   revealPetUnlock,
   settlePetUnlocks,
 } from '@/features/pet/stores/petUnlockNews'
-import { analytics } from '@/lib/analytics'
 import { toast, toastSettlesUnlock } from '@/stores/toasts'
 import type { RoomItemId } from '@/types/pet'
 
@@ -20,14 +19,8 @@ export function showPetUnlockToasts(
       ...text,
       art: (size) => <PetUnlockArt item={item} size={size} />,
       expiresAt,
-      onShow: () =>
-        analytics.capture('unlock_toast_shown', { kind: 'pet_item' }),
       onOpen: () => revealPetUnlock(item),
       onClose: (reason) => {
-        analytics.capture('unlock_toast_closed', {
-          kind: 'pet_item',
-          outcome: reason,
-        })
         if (toastSettlesUnlock(reason)) settlePetUnlocks([item])
       },
     })

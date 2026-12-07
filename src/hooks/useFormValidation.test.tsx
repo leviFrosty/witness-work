@@ -3,9 +3,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import useFormValidation from '@/hooks/useFormValidation'
 
-const { capture } = vi.hoisted(() => ({ capture: vi.fn() }))
-vi.mock('@/lib/analytics', () => ({ analytics: { capture } }))
-
 let renderer: ReactTestRenderer
 let validation: ReturnType<typeof useFormValidation>
 const saved = vi.fn()
@@ -52,11 +49,7 @@ describe('form submission validation', () => {
     expect(validation.invalid('category')).toBe(true)
     expect(validation.invalid('note')).toBe(false)
     await submit()
-    expect(capture).toHaveBeenCalledTimes(1)
-    expect(capture).toHaveBeenCalledWith('form_validation_failed', {
-      form: 'test_form',
-      fields: 'duration,category',
-    })
+    expect(saved).not.toHaveBeenCalled()
   })
 
   it('clears corrected field outlines while guarding the remaining errors, then saves', async () => {

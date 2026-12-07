@@ -177,10 +177,7 @@ describe('the reward stack', () => {
     skipReward()
     expect(run()).toBeNull()
     expect(leave).toHaveBeenCalledTimes(1)
-    expect(runtime.events[0]).toEqual([
-      'reward_stack_skipped',
-      { slot: 'celebration', phase: 'hold', lines: 2, played: 1 },
-    ])
+    expect(runtime.events).toEqual([])
     advance(5000)
     expect(runtime.sounds).toEqual(['hit'])
   })

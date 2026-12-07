@@ -515,7 +515,7 @@ describe('PostHog volume and privacy policy', () => {
     expect(JSON.stringify(events)).not.toContain('private-secret')
   })
 
-  it('sends a screen once a day, and never Home', async () => {
+  it('sends a screen once a week, and never Home', async () => {
     const sdk = await start()
     await sdk.screen('Dashboard')
     await sdk.screen('Schedule')
@@ -531,6 +531,31 @@ describe('PostHog volume and privacy policy', () => {
             event.properties.$screen_name
         )
     ).toEqual(['Schedule', 'Contacts'])
+  })
+
+  it('retains only failed buddies push registrations', async () => {
+    const sdk = await start()
+    sdk.capture('buddies_push_registration', { outcome: 'registered' })
+    sdk.capture('buddies_push_registration', {
+      outcome: 'skipped',
+      reason: 'permission',
+    })
+    sdk.capture('buddies_push_registration', {
+      outcome: 'failed',
+      reason: 'offline',
+    })
+    await sdk.flush()
+    expect(
+      sentEvents()
+        .filter(
+          (event: { event: string }) =>
+            event.event === 'buddies_push_registration'
+        )
+        .map((event: { properties: Record<string, unknown> }) => ({
+          outcome: event.properties.outcome,
+          reason: event.properties.reason,
+        }))
+    ).toEqual([{ outcome: 'failed', reason: 'offline' }])
   })
 
   it('reports a repeating failure once a day, and every crash', async () => {

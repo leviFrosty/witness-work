@@ -94,7 +94,7 @@ describe('analytics frequency', () => {
     ).toBe(true)
   })
 
-  it('keeps distinct registration outcomes on the same day', async () => {
+  it('keeps distinct failure reasons on the same day', async () => {
     const { allowAnalyticsFrequency: allow } = await import(
       './analyticsFrequency'
     )
@@ -114,13 +114,14 @@ describe('analytics frequency', () => {
     ).toBe(false)
     expect(
       allow('buddies_push_registration', {
-        outcome: 'registered',
+        outcome: 'failed',
+        reason: 'error',
         $session_id: 'one',
       })
     ).toBe(true)
   })
 
-  it('keeps every Supporter gate visit, purchase outcome, and core action', async () => {
+  it('keeps every Supporter gate visit and purchase outcome', async () => {
     const { allowAnalyticsFrequency: allow } = await import(
       './analyticsFrequency'
     )
@@ -129,8 +130,24 @@ describe('analytics frequency', () => {
         allow('supporter_feature_gate_viewed', { gate_flow_id: `visit-${i}` })
       ).toBe(true)
       expect(allow('supporter_purchase_completed')).toBe(true)
-      expect(allow('time_entry_created')).toBe(true)
     }
+  })
+
+  it('caps time entry creation to once a day per source', async () => {
+    const { allowAnalyticsFrequency: allow } = await import(
+      './analyticsFrequency'
+    )
+    expect(allow('time_entry_created', { source: 'time_entry_form' })).toBe(
+      true
+    )
+    expect(allow('time_entry_created', { source: 'time_entry_form' })).toBe(
+      false
+    )
+    expect(allow('time_entry_created', { source: 'day_sheet' })).toBe(true)
+    vi.setSystemTime(new Date('2026-10-05T00:00:00Z'))
+    expect(allow('time_entry_created', { source: 'time_entry_form' })).toBe(
+      true
+    )
   })
 
   it('falls back to memory when native storage fails', async () => {
@@ -138,8 +155,8 @@ describe('analytics frequency', () => {
     const { allowAnalyticsFrequency: allow } = await import(
       './analyticsFrequency'
     )
-    expect(allow('onboarding_checklist_viewed')).toBe(true)
-    expect(allow('onboarding_checklist_viewed')).toBe(false)
+    expect(allow('$screen', { $screen_name: 'Schedule' })).toBe(true)
+    expect(allow('$screen', { $screen_name: 'Schedule' })).toBe(false)
   })
 
   it('ignores corrupt frequency data and clears caps with the anonymous identity', async () => {
@@ -197,53 +214,53 @@ it('caps flag exposure across launches without merging flags or variants', async
 })
 
 describe('analytics frequency caps', () => {
-  it('measures launch speed and checklist reach once a week per installation', async () => {
+  it('samples launch speed at 10% once a week per installation', async () => {
     let { allowAnalyticsFrequency: allow } = await import(
       './analyticsFrequency'
     )
-    expect(allow('app_launch_timed', { launch_ms: 900 })).toBe(true)
-    expect(allow('onboarding_checklist_viewed')).toBe(true)
+    expect(allow('app_launch_timed', { launch_ms: 900 }, () => 0.05)).toBe(true)
     vi.setSystemTime(new Date('2026-10-10T12:00:00Z'))
     vi.resetModules()
     ;({ allowAnalyticsFrequency: allow } = await import('./analyticsFrequency'))
-    expect(allow('app_launch_timed', { launch_ms: 700 })).toBe(false)
+    expect(allow('app_launch_timed', { launch_ms: 700 }, () => 0.01)).toBe(
+      false
+    )
     vi.setSystemTime(new Date('2026-10-11T12:00:00Z'))
-    expect(allow('app_launch_timed', { launch_ms: 700 })).toBe(true)
-    expect(allow('onboarding_checklist_viewed')).toBe(true)
-    expect(allow('onboarding_checklist_viewed')).toBe(false)
+    expect(allow('app_launch_timed', { launch_ms: 700 }, () => 0.5)).toBe(false)
+    expect(allow('app_launch_timed', { launch_ms: 700 }, () => 0.01)).toBe(
+      false
+    )
+    vi.setSystemTime(new Date('2026-10-18T12:00:00Z'))
+    expect(allow('app_launch_timed', { launch_ms: 700 }, () => 0.05)).toBe(true)
   })
 
-  it('counts each screen once a day', async () => {
-    const { allowAnalyticsFrequency: allow } = await import(
+  it('counts each screen once a week', async () => {
+    let { allowAnalyticsFrequency: allow } = await import(
       './analyticsFrequency'
     )
     expect(allow('$screen', { $screen_name: 'Schedule' })).toBe(true)
     expect(allow('$screen', { $screen_name: 'Schedule' })).toBe(false)
     expect(allow('$screen', { $screen_name: 'Contacts' })).toBe(true)
-    vi.setSystemTime(new Date('2026-10-05T00:00:00Z'))
+    vi.setSystemTime(new Date('2026-10-10T12:00:00Z'))
+    vi.resetModules()
+    ;({ allowAnalyticsFrequency: allow } = await import('./analyticsFrequency'))
+    expect(allow('$screen', { $screen_name: 'Schedule' })).toBe(false)
+    vi.setSystemTime(new Date('2026-10-11T12:00:00Z'))
     expect(allow('$screen', { $screen_name: 'Schedule' })).toBe(true)
   })
 
-  it('counts a room part once per session and place, not every option tried', async () => {
+  it('keeps push registration failures to one report a day per reason', async () => {
     const { allowAnalyticsFrequency: allow } = await import(
       './analyticsFrequency'
     )
-    const pick = (part: string, option: string, from = 'room') =>
-      allow('pet_room_changed', { part, option, from, $session_id: 'one' })
-    expect(pick('hat', 'cap')).toBe(true)
-    expect(pick('hat', 'duck')).toBe(false)
-    expect(pick('floor', 'stone')).toBe(true)
-    expect(pick('hat', 'duck', 'shop')).toBe(true)
-  })
-
-  it('keeps push registration to one report a day per outcome', async () => {
-    const { allowAnalyticsFrequency: allow } = await import(
-      './analyticsFrequency'
-    )
-    const report = (outcome: string, $session_id: string) =>
-      allow('buddies_push_registration', { outcome, $session_id })
-    expect(report('registered', 'one')).toBe(true)
-    expect(report('registered', 'two')).toBe(false)
-    expect(report('failed', 'two')).toBe(true)
+    const report = (reason: string, $session_id: string) =>
+      allow('buddies_push_registration', {
+        outcome: 'failed',
+        reason,
+        $session_id,
+      })
+    expect(report('error', 'one')).toBe(true)
+    expect(report('error', 'two')).toBe(false)
+    expect(report('offline', 'two')).toBe(true)
   })
 })

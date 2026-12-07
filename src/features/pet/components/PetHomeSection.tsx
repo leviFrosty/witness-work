@@ -60,10 +60,7 @@ export default function PetHomeSection({
   const shownVisits = scene.visits
   const iconScale = crispScale(WALLET_ICON_PT, 1, PixelRatio.get())
   const sleeping = life.dead || life.asleep
-  const openDetails = (from: 'header' | 'room' | 'menu') => {
-    analytics.capture('pet_details_opened', { from })
-    navigation.navigate('PetRoom')
-  }
+  const openDetails = () => navigation.navigate('PetRoom')
 
   return (
     <Card style={{ gap: 0, paddingVertical: 0, paddingHorizontal: 0 }}>
@@ -75,7 +72,7 @@ export default function PetHomeSection({
               : name
           }
           hoverRadius={theme.numbers.borderRadiusLg}
-          onPress={() => openDetails('header')}
+          onPress={openDetails}
           actions={[
             {
               id: 'pet_rename',
@@ -94,7 +91,7 @@ export default function PetHomeSection({
               id: 'pet_decorate',
               title: i18n.t('pet.menu.decorate'),
               systemImage: 'paintbrush',
-              onPress: () => openDetails('menu'),
+              onPress: openDetails,
             },
             {
               id: 'pet_shop',
@@ -172,7 +169,7 @@ export default function PetHomeSection({
             input={scene.input}
             pauseOffScreen
             touchInset={PAD}
-            onRoomTap={() => openDetails('room')}
+            onRoomTap={openDetails}
             borderRadius={theme.numbers.borderRadiusMd}
             accessibilityLabel={
               shownVisits.length

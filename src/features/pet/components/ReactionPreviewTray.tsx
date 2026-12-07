@@ -2,7 +2,6 @@ import type { RefObject } from 'react'
 import { View } from 'react-native'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
-import { analytics } from '@/lib/analytics'
 import i18n from '@/lib/locales'
 import type { GamePalette } from '@/features/pet/art/gameUi'
 import GameColorTray from '@/features/pet/components/GameColorTray'
@@ -19,7 +18,6 @@ type ReactionPreviewProps = {
   itemName: string
   petName: string
   scene: RefObject<PetSceneHandle | null>
-  from: 'shop' | 'room'
   palette: GamePalette
 }
 
@@ -29,7 +27,6 @@ export function ReactionPreviewContent({
   itemName,
   petName,
   scene,
-  from,
   palette,
 }: ReactionPreviewProps) {
   const theme = useTheme()
@@ -37,8 +34,6 @@ export function ReactionPreviewContent({
   const reactions = itemReactions(item)
   const note = itemNoteOf(part, option)
   const grows = item === 'hat:fig'
-  const played = (trigger: 'pat' | 'coins' | 'grow') =>
-    analytics.capture('pet_item_preview_played', { item, part, trigger, from })
   return (
     <>
       <Text
@@ -74,7 +69,6 @@ export function ReactionPreviewContent({
             style={{ flex: 1 }}
             onPress={() => {
               scene.current?.hatPat()
-              played('pat')
             }}
           />
         )}
@@ -90,7 +84,6 @@ export function ReactionPreviewContent({
             style={{ flex: 1 }}
             onPress={() => {
               scene.current?.hatCoins()
-              played('coins')
             }}
           />
         )}
@@ -107,7 +100,6 @@ export function ReactionPreviewContent({
           style={{ marginTop: 4 }}
           onPress={() => {
             scene.current?.hatGrow()
-            played('grow')
           }}
         />
       )}

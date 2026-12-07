@@ -1,31 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
-import { analytics } from '@/lib/analytics'
+import { useEffect, useState } from 'react'
 
 export default function useFormValidation(
   errors: Record<string, boolean>,
-  form: string,
+  _form: string,
   active = true
 ) {
   const [attempted, setAttempted] = useState(false)
-  const reported = useRef(false)
   useEffect(() => {
     if (!active) setAttempted(false)
   }, [active])
   const validate = () => {
-    const fields = Object.keys(errors).filter((field) => errors[field])
-    if (!fields.length) {
+    const hasError = Object.keys(errors).some((field) => errors[field])
+    if (!hasError) {
       setAttempted(false)
       return true
     }
     setAttempted(true)
-
-    if (!reported.current) {
-      analytics.capture('form_validation_failed', {
-        form,
-        fields: fields.join(','),
-      })
-      reported.current = true
-    }
     return false
   }
   return {

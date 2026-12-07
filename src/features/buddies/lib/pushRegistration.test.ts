@@ -263,12 +263,8 @@ describe('registerBuddiesPush', () => {
     expect(registerPush.mock.calls[1][0]).not.toHaveProperty('apnsTopic')
   })
 
-  it('records the registration outcome, but not an unchanged one', async () => {
+  it('records failed push registrations only', async () => {
     await registerBuddiesPush()
-    expect(capture).toHaveBeenCalledWith('buddies_push_registration', {
-      outcome: 'registered',
-    })
-    capture.mockClear()
     registerPush.mockResolvedValueOnce('unchanged')
     await registerBuddiesPush()
     expect(capture).not.toHaveBeenCalled()

@@ -129,15 +129,9 @@ async function register(signal: AbortSignal) {
   if (registeredInboxId === null || !hasCapability('deviceNotifications'))
     return
   const permission = await Notifications.getPermissionsAsync()
-  if (!permission.granted) {
-    analytics.capture('buddies_push_registration', {
-      outcome: 'skipped',
-      reason: 'permission',
-    })
-    return
-  }
+  if (!permission.granted) return
   try {
-    const outcome = await buddiesEngine.registerPush(
+    await buddiesEngine.registerPush(
       {
         ...(await pushAddress()),
         kindSealed: true,
@@ -145,8 +139,6 @@ async function register(signal: AbortSignal) {
       },
       { signal }
     )
-    if (outcome !== 'unchanged')
-      analytics.capture('buddies_push_registration', { outcome })
   } catch (error) {
     analytics.capture('buddies_push_registration', {
       outcome: 'failed',

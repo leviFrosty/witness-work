@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import Button from '@/components/ui/Button'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
+import { inputFontSize } from '@/lib/inputFontSize'
 import i18n, { _i18n } from '@/lib/locales'
 import { usePreferences } from '@/stores/preferences'
 import {
@@ -69,7 +70,7 @@ function useFieldStyle(inline: boolean): CSSProperties {
     backgroundColor: theme.colors.card,
     color: theme.colors.text,
     colorScheme: scheme,
-    font: `${theme.fontSize(inline ? 'lg' : 'md')}px ${theme.fonts.regular}, system-ui, sans-serif`,
+    font: `${inputFontSize(theme.fontSize(inline ? 'lg' : 'md'))}px ${theme.fonts.regular}, system-ui, sans-serif`,
   }
 }
 

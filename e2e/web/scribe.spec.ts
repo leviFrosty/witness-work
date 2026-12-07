@@ -340,3 +340,42 @@ test.describe('errors', () => {
     await expect(app.getByText(en.scribe_offlineBadge)).toHaveCount(0)
   })
 })
+
+test('composer uses at least 16px text and lifts above the web keyboard', async ({
+  app,
+  context,
+}) => {
+  await mockScribeApi(context)
+  await openConversation(app)
+  const field = composer(app)
+  await expect(field).toBeVisible()
+
+  const fontSize = await field.evaluate((el) =>
+    Number.parseFloat(getComputedStyle(el).fontSize)
+  )
+  expect(fontSize).toBeGreaterThanOrEqual(16)
+
+  const before = (await field.boundingBox())!
+  await app.evaluate(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const nextHeight = Math.max(window.innerHeight - 260, 200)
+    Object.defineProperty(vv, 'height', {
+      configurable: true,
+      get: () => nextHeight,
+    })
+    Object.defineProperty(vv, 'offsetTop', {
+      configurable: true,
+      get: () => 0,
+    })
+    Object.defineProperty(vv, 'scale', {
+      configurable: true,
+      get: () => 1,
+    })
+    vv.dispatchEvent(new Event('resize'))
+  })
+
+  await expect
+    .poll(async () => (await field.boundingBox())!.y)
+    .toBeLessThan(before.y - 150)
+})

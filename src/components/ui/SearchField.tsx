@@ -4,6 +4,7 @@ import { Input, type InputProps } from 'tamagui'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { alignInput } from '@/lib/direction'
+import { inputFontSize } from '@/lib/inputFontSize'
 import LucideIcon from '@/components/ui/LucideIcon'
 import IconButton from '@/components/ui/IconButton'
 
@@ -64,7 +65,7 @@ export default function SearchField({
           minHeight: 44,
           color: theme.colors.text,
           fontFamily: theme.fonts.regular,
-          fontSize: theme.fontSize('md'),
+          fontSize: inputFontSize(theme.fontSize('md')),
           textAlign: alignInput('start'),
         }}
       />

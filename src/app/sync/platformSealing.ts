@@ -133,7 +133,11 @@ function reportEvent(transport: SyncTransport['kind'], event: SealingEvent) {
 export function sealPlatformTransport(inner: SyncTransport) {
   return createSealedTransport(inner, {
     keyring,
-    sealingSwitch: () => usePreferences.getState().platformSyncSealing,
+    sealingSwitch: () => {
+      const { platformSyncSealing, dataProtectionMode } =
+        usePreferences.getState()
+      return platformSyncSealing || dataProtectionMode
+    },
     remembered: {
       has: (identity) =>
         usePreferences

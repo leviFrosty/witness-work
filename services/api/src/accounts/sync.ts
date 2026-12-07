@@ -522,10 +522,13 @@ const handleDelete = guarded('sync/delete', async (c) => {
   const who = await caller(c, 'read', { requireLiveSession: true })
   if ('refusal' in who) return who.refusal
   const { accountId } = who.account
-  // Every slot takes every photo with it (the index marks them deleted).
+  const immediatePhotos = c.req.header('x-ww-data-protection') === '1'
+  // Every slot takes every photo with it (the index marks them deleted, or
+  // hard-purges immediately in GDPR mode).
   const { seq } = await syncIndex(c.env, accountId).deleteSlots({
     accountId,
     slotId: field.slotId,
+    immediatePhotos,
   })
   return c.json({ ok: true, seq })
 })

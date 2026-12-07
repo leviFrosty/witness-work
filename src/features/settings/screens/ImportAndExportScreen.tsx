@@ -1,13 +1,14 @@
 import {
+  Download as DownloadIcon,
   FileInput as FileInputIcon,
   Upload as UploadIcon,
 } from 'lucide-react-native'
 import { useState } from 'react'
+import { Alert, Platform } from 'react-native'
 import ActionButton from '@/components/ui/ActionButton'
 import Text from '@/components/ui/MyText'
 import Wrapper from '@/components/ui/layout/Wrapper'
 import i18n from '@/lib/locales'
-import { Platform } from 'react-native'
 import useTheme from '@/contexts/theme'
 import Card from '@/components/ui/Card'
 import Divider from '@/components/ui/Divider'
@@ -23,6 +24,7 @@ import { useBackupImport } from '@/app/sync/useBackupImport'
 import DeviceSyncLinkSection from '@/features/settings/components/sync/DeviceSyncLinkSection'
 import CreateBackupSheet from '@/features/settings/components/backup/CreateBackupSheet'
 import useBackupExport from '@/features/settings/hooks/useBackupExport'
+import { exportPortableUserData } from '@/app/account/portableDataExport'
 
 const ImportAndExportScreen = () => {
   const route = useRoute<RouteProp<RootStackParamList, 'Import and Export'>>()
@@ -34,6 +36,7 @@ const ImportAndExportScreen = () => {
 
   const exporter = useBackupExport(entryPoint)
   const [protecting, setProtecting] = useState(false)
+  const [exportingPortable, setExportingPortable] = useState(false)
   const [successfulImport, setSuccessfulImport] = useState(false)
   const theme = useTheme()
 
@@ -45,6 +48,33 @@ const ImportAndExportScreen = () => {
   const handleExport = () => {
     exporter.start()
     setProtecting(true)
+  }
+
+  const handlePortableExport = () => {
+    Alert.alert(
+      i18n.t('accountData_exportTitle'),
+      i18n.t('accountData_exportConfirm'),
+      [
+        { text: i18n.t('cancel'), style: 'cancel' },
+        {
+          text: i18n.t('accountData_exportAction'),
+          onPress: async () => {
+            setExportingPortable(true)
+            try {
+              const result = await exportPortableUserData()
+              if (!result.ok) Alert.alert(i18n.t('sharingIsNotAvailable'))
+            } catch {
+              Alert.alert(
+                i18n.t('errorExporting'),
+                i18n.t('errorExporting_description')
+              )
+            } finally {
+              setExportingPortable(false)
+            }
+          },
+        },
+      ]
+    )
   }
 
   return (
@@ -133,6 +163,33 @@ const ImportAndExportScreen = () => {
             </ActionButton>
           </Card>
           <DeviceSyncLinkSection />
+          <Card>
+            <Text style={{ color: theme.colors.textAlt }}>
+              {i18n.t('accountData_exportHint')}
+            </Text>
+            <ActionButton
+              disabled={importing || protecting || exporter.sharing}
+              loading={exportingPortable}
+              onPress={handlePortableExport}
+              submitShortcut={false}
+              testID='backup-portable-export'
+            >
+              <XView>
+                <IconButton
+                  icon={DownloadIcon}
+                  color={theme.colors.textInverse}
+                />
+                <Text
+                  style={{
+                    color: theme.colors.textInverse,
+                    fontFamily: theme.fonts.bold,
+                  }}
+                >
+                  {i18n.t('accountData_exportButton')}
+                </Text>
+              </XView>
+            </ActionButton>
+          </Card>
           <Divider />
           <Text style={{ color: theme.colors.textAlt }}>
             {i18n.t('backupReasoning')}

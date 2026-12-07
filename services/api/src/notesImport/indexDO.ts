@@ -430,12 +430,18 @@ export class NotesImportIndex extends DurableObject<Environment> {
   }
 
   #writeRecord(hash: string, record: HashRecord): void {
+    const now = Date.now()
     this.ctx.storage.sql.exec(
       'INSERT OR REPLACE INTO hash_record (hash, charged, refinements) VALUES (?, ?, ?)',
       hash,
       record.charged ? 1 : 0,
       record.refinements
     )
+    this.ctx.storage.sql.exec(
+      "INSERT OR REPLACE INTO credit_meta (k, v) VALUES ('lastActivityAt', ?)",
+      now
+    )
+    void this.ctx.storage.setAlarm(now + 365 * 24 * 60 * 60 * 1000)
   }
 
   #countEmptyRuns(since: number): number {
@@ -456,5 +462,28 @@ export class NotesImportIndex extends DurableObject<Environment> {
 
   #pruneEmptyRuns(before: number): void {
     this.ctx.storage.sql.exec('DELETE FROM empty_run WHERE ts <= ?', before)
+  }
+
+  /** Retention cleanup (365 days of inactivity) and GDPR Art. 17 erasure. */
+  async alarm(): Promise<void> {
+    const now = Date.now()
+    const lastActivity = this.ctx.storage.sql
+      .exec<{ v: number }>("SELECT v FROM credit_meta WHERE k = 'lastActivityAt'")
+      .toArray()[0]?.v
+    const retentionMs = 365 * 24 * 60 * 60 * 1000
+    if (
+      this.#activeCount() === 0 &&
+      (lastActivity == null || now - lastActivity >= retentionMs)
+    ) {
+      await this.purge()
+      return
+    }
+    await this.ctx.storage.setAlarm((lastActivity ?? now) + retentionMs)
+  }
+
+  /** Immediate erasure for GDPR Art. 17 account deletion. */
+  async purge(): Promise<void> {
+    await this.ctx.storage.deleteAlarm()
+    await this.ctx.storage.deleteAll()
   }
 }

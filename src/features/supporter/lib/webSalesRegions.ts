@@ -9,7 +9,11 @@ export const EU_27_COUNTRIES: readonly string[] = [
 export const NO_WEB_SALES_COUNTRIES: ReadonlySet<string> = new Set([
   ...EU_27_COUNTRIES,
 
+  'IS',
+  'LI',
+  'NO',
   'GB',
+  'CH',
 
   'IM',
   'MC',

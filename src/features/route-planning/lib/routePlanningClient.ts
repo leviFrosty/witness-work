@@ -1,4 +1,5 @@
 import apis from '@/constants/apis'
+import { isDataProtectionActive } from '@/lib/dataProtectionPolicy'
 import { errorBodyCode } from '@/lib/http/errorBody'
 import { classifyNetworkError } from '@/lib/http/networkError'
 import { HttpError } from '@/lib/http/request'
@@ -102,6 +103,9 @@ export const optimizeRoute = async ({
   stops: Coordinate[]
   signal?: AbortSignal
 }): Promise<OptimizeRouteResult> => {
+  if (isDataProtectionActive()) {
+    return { ok: false, error: 'failed' }
+  }
   try {
     await linkBeforePaidCall()
     if (signal?.aborted) return { ok: false, error: 'cancelled' }

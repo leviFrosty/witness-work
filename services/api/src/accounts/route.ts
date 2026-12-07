@@ -55,8 +55,11 @@ import {
   approvalStatusDocs,
 } from './approvalOpenapi'
 import { handleLiveTicket } from './liveTickets'
+import { dataRightsHandlers } from './dataRights'
 import {
+  accountDeleteDocs,
   accountDocs,
+  accountExportDocs,
   accountKeyHistoryDocs,
   accountRekeyDocs,
   activityListDocs,
@@ -213,6 +216,8 @@ export const createAccountsRoutes = () => {
   // Ends another session; a POST so its id stays out of the URL.
   routes.post('/sessions/revoke', sessionRevokeDocs, sessionHandlers.revoke)
   routes.get('/account', accountDocs, handleAccount)
+  routes.get('/account/export', accountExportDocs, dataRightsHandlers.export)
+  routes.delete('/account', accountDeleteDocs, dataRightsHandlers.delete)
   routes.get('/activity', activityListDocs, handleActivity)
   // Supporter status (ADR 0029): link the app's RevenueCat customer, read it.
   routes.post('/revenuecat-customers', supporterLinkDocs, supporterHandlers.link)

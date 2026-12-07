@@ -46,6 +46,11 @@ const defaultDependencies: AnalyticsDependencies = {
   now: () => Date.now(),
 }
 
+export const ANALYTICS_OPT_OUT_HEADER = 'x-ww-analytics-opt-out'
+
+export const analyticsOptedOut = (header: string | undefined): boolean =>
+  header === '1' || header === 'true'
+
 export const analyticsEnabled = (env: AnalyticsEnv): boolean =>
   !!env.POSTHOG_PROJECT_TOKEN?.trim()
 

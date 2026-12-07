@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker'
 import Haptics from '@/lib/haptics'
 import { logger } from '@/lib/logger'
 import { hasCapability } from '@/lib/platformCapabilities'
+import { usePreferences } from '@/stores/preferences'
 import useLibraryImagePicker from '@/hooks/useLibraryImagePicker'
 import type {
   ScribePaperCapture,
@@ -247,7 +248,8 @@ export function useScribePaperCapture(): ScribePaperCapture {
     return text
   }
 
-  const available = hasCapability('scribePhotos')
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
+  const available = hasCapability('scribePhotos') && !dataProtectionMode
 
   const capture: ScribePaperCapture['capture'] = async (source, given) => {
     if (!available || running.current) return null

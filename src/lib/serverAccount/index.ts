@@ -22,10 +22,19 @@ import { syncNow } from '@/lib/syncClock'
 import {
   type AccountStatus,
   type BearerAccountOptions,
+  deleteAccountOnServer,
+  fetchAccountExport,
   fetchAccountInfo,
+  type ServerAccountExport,
   type ServerAccountInfo,
 } from '@/lib/serverAccount/client'
-import type { DeviceLabel } from '@/lib/serverAccount/deviceLabel'
+import {
+  deriveDeviceLabelKey,
+  type DeviceLabel,
+  openDeviceLabelWith,
+} from '@/lib/serverAccount/deviceLabel'
+import { deriveAccountSigningKey } from '@/lib/serverAccount/keys'
+import { createPasskeyNameReader } from '@/lib/serverAccount/passkeyName'
 import {
   AccountSessionError,
   type AccountSessionEvent,
@@ -45,6 +54,7 @@ import { webRuntime } from '@/lib/serverAccount/webRuntime'
 import { fetchKeyHistory } from '@/lib/serverAccount/keyChangeClient'
 import {
   historyKeys,
+  historyLabelKeys,
   historyPhotoKeys,
   type KeyHistoryKind,
 } from '@/lib/serverAccount/keyHistory'
@@ -457,3 +467,96 @@ export const olderPhotoKeys = async (
   accountId: string
 ): Promise<{ name: Uint8Array; photo: Uint8Array }[]> =>
   historyPhotoKeys(await keyHistoryCache.read(accountId).catch(() => null))
+
+export type UnsealedServerAccountExport = Omit<
+  ServerAccountExport,
+  'sessions' | 'activity' | 'passkeys'
+> & {
+  sessions: (Omit<ServerAccountExport['sessions'][number], 'device'> & {
+    device: DeviceLabel | null
+  })[]
+  activity: (Omit<
+    ServerAccountExport['activity'][number],
+    'sessionDevice' | 'actorDevice'
+  > & {
+    sessionDevice: DeviceLabel | null
+    actorDevice: DeviceLabel | null
+  })[]
+  passkeys: (Omit<ServerAccountExport['passkeys'][number], 'label' | 'name'> & {
+    label: DeviceLabel | null
+    name: string | null
+  })[]
+}
+
+export async function exportServerAccountData(
+  accountKey: Uint8Array
+): Promise<UnsealedServerAccountExport> {
+  const raw = await fetchAccountExport(bearerOptions(accountKey))
+  const history = await keyHistoryCache.read(raw.account.id).catch(() => null)
+  const labelKeys = [
+    {
+      accountPub: deriveAccountSigningKey(accountKey).publicKey,
+      key: deriveDeviceLabelKey(accountKey),
+    },
+    ...historyLabelKeys(history),
+  ]
+  const unsealDevice = (sealed: string | null): DeviceLabel | null => {
+    if (!sealed) return null
+    for (const { accountPub, key } of labelKeys) {
+      try {
+        return openDeviceLabelWith(key, accountPub, sealed)
+      } catch {}
+    }
+    return null
+  }
+  const readPasskeyName = createPasskeyNameReader(accountKey, history)
+  return {
+    ...raw,
+    sessions: raw.sessions.map((session) => ({
+      ...session,
+      device: unsealDevice(session.device),
+    })),
+    activity: raw.activity.map((entry) => ({
+      ...entry,
+      sessionDevice: unsealDevice(entry.sessionDevice),
+      actorDevice: unsealDevice(entry.actorDevice),
+    })),
+    passkeys: raw.passkeys.map((passkey) => ({
+      ...passkey,
+      label: unsealDevice(passkey.label),
+      name: readPasskeyName(passkey.credentialId, passkey.name ?? undefined),
+    })),
+  }
+}
+
+export async function deleteServerAccount(
+  accountKey: Uint8Array
+): Promise<void> {
+  await deleteAccountOnServer({
+    ...bearerOptions(accountKey),
+    sign: {
+      baseUrl: apis.accounts,
+      key: deriveAccountSigningKey(accountKey),
+      now: syncNow,
+      randomBytes: getRandomBytes,
+    },
+  })
+}
+
+export async function clearLocalServerAccountState(): Promise<void> {
+  try {
+    store().clearAll()
+  } catch {}
+  memorySession = null
+  memoryKeyHistory = null
+  serverAccount.forget()
+  accountSessions.forget()
+  if (!isWeb && DeviceSecrets.isAvailable()) {
+    await DeviceSecrets.remove(SESSION_SECRET).catch(() => undefined)
+    await DeviceSecrets.remove(KEY_HISTORY_SECRET).catch(() => undefined)
+    await DeviceSecrets.remove(INSTALL_TOKEN).catch(() => undefined)
+  }
+  if (!isWeb && BuddiesKeychain.isAvailable()) {
+    await BuddiesKeychain.deleteRootSeed().catch(() => undefined)
+  }
+}

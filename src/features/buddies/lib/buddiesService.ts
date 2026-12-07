@@ -19,6 +19,7 @@ import { openTicketedSocket } from '@/lib/serverAccount/liveTicket'
 import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
 import { usePet } from '@/stores/pet'
+import { keepsAccountDetailsPrivate } from '@/lib/dataProtectionAccount'
 import { usePreferences } from '@/stores/preferences'
 import useServiceReport from '@/stores/serviceReport'
 import { currentServiceStreak } from '@/lib/currentServiceStreak'
@@ -219,6 +220,9 @@ const engine = createBuddiesEngine({
       visits: useConversations.getState().conversations,
       contacts: useContacts.getState().contacts,
       now: Date.now(),
+      hideHouseholderDetails: keepsAccountDetailsPrivate(
+        usePreferences.getState()
+      ),
     }),
   withdrawnAt: (key) => {
     const { dayPlans, deletedDayPlans } = useServiceReport.getState()

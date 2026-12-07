@@ -1,4 +1,5 @@
 import apis from '@/constants/apis'
+import { isDataProtectionActive } from '@/lib/dataProtectionPolicy'
 import { errorBodyCode } from '@/lib/http/errorBody'
 import { HttpError } from '@/lib/http/request'
 import { accountSessions } from '@/lib/serverAccount'
@@ -47,6 +48,9 @@ export const fetchRouteDirections = async ({
   points: Coordinate[]
   signal?: AbortSignal
 }): Promise<RouteDirectionsResult> => {
+  if (isDataProtectionActive()) {
+    return { ok: false, retryAfterMs: RETRY_AFTER_MS }
+  }
   try {
     const { data } = await accountSessions.request<Record<
       string,

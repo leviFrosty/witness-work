@@ -9,7 +9,9 @@ import {
 import { useScribeStatusStore } from '@/features/scribe/stores/status'
 import { scribeTermsPending } from '@/features/scribe/stores/consent'
 import { ScribeClientError } from '@/features/scribe/lib/errors'
+import { analyticsEventsAllowed } from '@/lib/analyticsPolicy'
 import { logger } from '@/lib/logger'
+import { usePreferences } from '@/stores/preferences'
 
 let defaultClient: ScribeClient | null = null
 let override: ScribeClient | null = null
@@ -56,6 +58,12 @@ const buildDefaultClient = (): ScribeClient =>
           }),
       },
       linkBeforePaidCall,
+      extraHeaders: () => ({
+        ...(!analyticsEventsAllowed() ? { 'x-ww-analytics-opt-out': '1' } : {}),
+        ...(usePreferences.getState().dataProtectionMode
+          ? { 'x-ww-data-protection': '1' }
+          : {}),
+      }),
     })
   )
 

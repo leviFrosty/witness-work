@@ -14,7 +14,10 @@ import {
   replayConfig,
   replayBeforeSend,
 } from '@/lib/sessionReplay/replayConfig'
-import { type ReplayGateInput } from '@/lib/sessionReplay/replayGate'
+import {
+  replayOptInRequired,
+  type ReplayGateInput,
+} from '@/lib/sessionReplay/replayGate'
 import {
   collectInterfaceStrings,
   createTextMasker,
@@ -59,19 +62,29 @@ const maskText = (text: string, element?: Element | null): string => {
 const gateInputs = (): ReplayGateInput => {
   const preferences = usePreferences.getState()
   const hook = testHook()
+  const analyticsAllowed =
+    analyticsEventsAllowed() &&
+    !isStorageLocked() &&
+    usePreferences.persist.hasHydrated() &&
+    preferences.analyticsEnabled
+  const production = analyticsProductionBuild() || hook?.asProduction === true
+  const country = replayCountry()
+  const eligibleForDraw =
+    analyticsAllowed &&
+    production &&
+    !preferences.dataProtectionMode &&
+    (!replayOptInRequired(country) || preferences.sessionReplayOptIn)
   return {
-    sampled: sessionSampled(
-      hook?.sampleRate ?? REPLAY_SAMPLE_RATE,
-      safeSessionStorage()
-    ),
-    analyticsAllowed:
-      analyticsEventsAllowed() &&
-      !isStorageLocked() &&
-      usePreferences.persist.hasHydrated() &&
-      preferences.analyticsEnabled,
-    production: analyticsProductionBuild() || hook?.asProduction === true,
+    sampled: eligibleForDraw
+      ? sessionSampled(
+          hook?.sampleRate ?? REPLAY_SAMPLE_RATE,
+          safeSessionStorage()
+        )
+      : false,
+    analyticsAllowed,
+    production,
     dataProtectionMode: preferences.dataProtectionMode,
-    country: replayCountry(),
+    country,
     optedIn: preferences.sessionReplayOptIn,
   }
 }

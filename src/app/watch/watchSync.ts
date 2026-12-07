@@ -7,6 +7,7 @@ import { useServiceReport } from '@/stores/serviceReport'
 import { usePreferences } from '@/stores/preferences'
 import { useConversations } from '@/stores/conversationStore'
 import useContacts from '@/stores/contactsStore'
+import { useAppLockSettings } from '@/stores/appLock'
 import useCategories from '@/stores/categories'
 import { getMileageView, subscribeMileageView } from '@/stores/mileageView'
 import { saveTrip } from '@/stores/mileageWrites'
@@ -72,6 +73,7 @@ const watchPreferences = (
   startOfWeek: prefs.startOfWeek,
   timeFormat: prefs.timeFormat,
   dateOrder: prefs.dateOrder,
+  dataProtectionMode: prefs.dataProtectionMode,
 })
 
 export function pushWatchSnapshot(
@@ -96,6 +98,8 @@ export function pushWatchSnapshot(
       prefs.role,
       addCalendarMonths(month, 1)
     )
+    const hideHouseholderData =
+      prefs.dataProtectionMode === true || useAppLockSettings.getState().enabled
     const snapshot = buildWatchSnapshot({
       platform: Platform.select({ android: 'android', default: 'ios' }),
       serviceReports: sr.serviceReports,
@@ -107,8 +111,10 @@ export function pushWatchSnapshot(
       timeDisplayFormat: prefs.timeDisplayFormat,
       dayPlans: sr.dayPlans,
       recurringPlans: sr.recurringPlans,
-      conversations: useConversations.getState().conversations,
-      contacts: useContacts.getState().contacts,
+      conversations: hideHouseholderData
+        ? []
+        : useConversations.getState().conversations,
+      contacts: hideHouseholderData ? [] : useContacts.getState().contacts,
       showsTimeEntry: tracksHours(publisher, prefs.logsHours),
       nextMonth: {
         publisher: nextPublisher,
@@ -275,6 +281,9 @@ export function installWatchSync(): () => void {
 
     useConversations.subscribe(() => debouncedPush()),
     useContacts.subscribe(() => debouncedPush()),
+    useAppLockSettings.subscribe((state, prev) => {
+      if (state.enabled !== prev.enabled) debouncedPush()
+    }),
   ]
 
   const foregroundSub = addForegroundListener(() => {

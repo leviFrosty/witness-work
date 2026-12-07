@@ -199,6 +199,22 @@ describe('resolveModelConfig', () => {
       resolveModelConfig(env({ SCRIBE_TRANSCRIBE_MODEL: 'openai/vision-1' }), null).transcribeModel
     ).toBe('openai/vision-1')
   })
+
+  it('rejects unverified non-ZDR providers in KV/env overrides', () => {
+    expect(
+      resolveModelConfig(
+        env({ SCRIBE_PROVIDERS: 'untrusted-host' }),
+        JSON.stringify({ providers: ['untrusted-host', 'random-proxy'] })
+      ).providers
+    ).toEqual(DEFAULT_SCRIBE_MODEL.providers)
+
+    expect(
+      resolveModelConfig(
+        env(),
+        JSON.stringify({ providers: ['azure', 'untrusted-host', 'openai'] })
+      ).providers
+    ).toEqual(['azure', 'openai'])
+  })
 })
 
 describe('switches', () => {

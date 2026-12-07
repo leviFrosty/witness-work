@@ -13,10 +13,18 @@ import {
 import { crashReportsEnabledAtLaunch } from '@/lib/crashReportsAtLaunch'
 import { scrubAnalyticsEventProperties } from '@/lib/shareLinkScrub'
 import {
+  analyticsDataProtectionMode,
   analyticsEventAllowed,
   isAnalyticsEvent,
   setAnalyticsProduction,
 } from '@/lib/analyticsPolicy'
+
+const GDPR_STRIPPED_EVENT_PROPERTIES = [
+  'publisher_role',
+  'role',
+  'bible_study',
+  'bible_study_prefilled',
+] as const
 import {
   allowAnalyticsFrequency,
   allowExceptionFrequency,
@@ -87,17 +95,23 @@ function createClient(): PostHog | null {
         }
         if (isException && !allowExceptionFrequency(event.properties))
           return null
+        const scrubbed = scrubAnalyticsEventProperties(event.event, {
+          ...(isException ? getErrorContext() : {}),
+          ...event.properties,
+          app_variant: extra?.appVariant ?? 'unknown',
+          development_mode: typeof __DEV__ !== 'undefined' && __DEV__,
+
+          app_platform: Platform.OS,
+          $geoip_disable: true,
+        })
+        if (analyticsDataProtectionMode() && scrubbed) {
+          for (const key of GDPR_STRIPPED_EVENT_PROPERTIES) {
+            delete scrubbed[key]
+          }
+        }
         return {
           ...event,
-          properties: scrubAnalyticsEventProperties(event.event, {
-            ...(isException ? getErrorContext() : {}),
-            ...event.properties,
-            app_variant: extra?.appVariant ?? 'unknown',
-            development_mode: typeof __DEV__ !== 'undefined' && __DEV__,
-
-            app_platform: Platform.OS,
-            $geoip_disable: true,
-          }),
+          properties: scrubbed,
         }
       },
     })

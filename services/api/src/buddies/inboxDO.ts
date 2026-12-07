@@ -2399,12 +2399,20 @@ export class BuddyInbox extends DurableObject<Environment> {
   }
 
   /**
+   * Full erasure for GDPR Art. 17 account deletion: wipes all tables,
+   * invites, live sockets, R2 blobs, and alarm without leaving a tombstone.
+   */
+  async purgeForAccountDeletion(): Promise<void> {
+    await this.#wipe(Date.now(), null)
+  }
+
+  /**
    * Deletes everything (slots, cards, events, devices, roster, photo blobs)
    * and every invite this inbox created, keeping only `tombstone` (the
-   * owner's key hash). Local state goes first so concurrent ops see a missing
-   * inbox; invite and R2 deletions that fail are retried from the alarm.
+   * owner's key hash) when given. Local state goes first so concurrent ops see
+   * a missing inbox; invite and R2 deletions that fail are retried from the alarm.
    */
-  async #wipe(now: number, tombstone: string): Promise<void> {
+  async #wipe(now: number, tombstone: string | null): Promise<void> {
     const invites: PendingInviteDelete[] = []
     const objects: string[] = []
     if (this.#ready()) {

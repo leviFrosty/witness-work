@@ -35,6 +35,7 @@ export const ACCOUNTS_OPS = [
   'web/signup',
   'web/recovery',
   'account/rekey',
+  'account/delete',
 ] as const
 export type AccountsOp = (typeof ACCOUNTS_OPS)[number]
 
@@ -541,6 +542,7 @@ export const ACCOUNT_FIELD_PARSERS = {
         }
       : null
   },
+  'account/delete': (): Fields => ({}),
 } satisfies Record<AccountsOp, (payload: Fields) => object | null>
 
 export type AccountFields<K extends AccountsOp> = NonNullable<

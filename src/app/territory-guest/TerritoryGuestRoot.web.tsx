@@ -12,7 +12,9 @@ import ToastHost from '@/components/toast/ToastHost'
 import ThemeProvider from '@/providers/ThemeProvider'
 import LaunchSplash from '@/app/launch/LaunchSplash'
 import { useGuestFonts } from '@/app/territory-guest/useGuestFonts'
+import { getLocales } from 'expo-localization'
 import { setAnalyticsEventsAllowed } from '@/lib/analyticsPolicy'
+import { isDataProtectionRegion } from '@/lib/dataProtection'
 import { translationsLoaded } from '@/lib/locales'
 import { logger } from '@/lib/logger'
 import { GUEST_LINK_PATH } from '@/lib/sharedSpaces/scopes'
@@ -20,7 +22,7 @@ import { keepGuestPage, loadedFiles } from '@/lib/webOffline/guestWorker'
 import { workerScriptURL } from '@/vendor/web/trustedTypes'
 import TerritoryGuestPage from '@/features/territories/guest/TerritoryGuestPage'
 
-setAnalyticsEventsAllowed(true)
+setAnalyticsEventsAllowed(!isDataProtectionRegion(getLocales()[0]?.regionCode))
 
 export default function TerritoryGuestRoot() {
   const scheme = useColorScheme()

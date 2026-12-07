@@ -147,7 +147,23 @@ async function load(): Promise<void> {
   }
 }
 
+function isBlockedByGdpr(state: {
+  dataProtectionMode?: boolean
+  analyticsEnabled?: boolean
+}): boolean {
+  return state.dataProtectionMode === true && !state.analyticsEnabled
+}
+
+function flagPollingBlockedByGdpr(): boolean {
+  return isBlockedByGdpr(usePreferences.getState())
+}
+
 function loadIfDue(minAgeMs: number): void {
+  if (flagPollingBlockedByGdpr()) {
+    loadedAt = 0
+    clearFlags('idle')
+    return
+  }
   if (AppState.currentState !== 'active' || getOnline() !== true) {
     settleWaiting()
     return
@@ -166,6 +182,17 @@ export function useInitializeFeatureFlags(): void {
     )
     const unsubscribePreferences = usePreferences.subscribe(
       (state, previous) => {
+        const wasBlocked = isBlockedByGdpr(previous)
+        const nowBlocked = isBlockedByGdpr(state)
+        if (nowBlocked) {
+          loadedAt = 0
+          clearFlags('idle')
+          return
+        }
+        if (wasBlocked) {
+          loadIfDue(0)
+          return
+        }
         if (previous.analyticsEnabled && !state.analyticsEnabled) {
           loadedAt = 0
           clearFlags('loading')

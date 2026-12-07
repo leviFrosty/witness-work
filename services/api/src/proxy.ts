@@ -1,7 +1,7 @@
 import type { AppContext, Environment } from './types';
 import { HERE_API, HTTP_STATUS } from './config';
 import { ContentfulStatusCode } from 'hono/utils/http-status';
-import { Sentry } from './sentry';
+import { Sentry, captureFailure } from './sentry';
 import { apiError, apiErrorBody, retryAfterHeaders } from './errors';
 import { cachedKvGet } from './kvCache';
 import { authenticateAccount } from './accounts/auth';
@@ -278,7 +278,7 @@ export async function proxyRequestToHereApi(context: AppContext, hereApiBaseUrl:
     });
   } catch (error) {
     // HERE couldn't be reached at all: the same 502 as an outage page.
-    Sentry.captureException(error);
+    captureFailure(error, 'here proxy');
     return apiError(HTTP_STATUS.BAD_GATEWAY, 'upstream_error');
   }
 }

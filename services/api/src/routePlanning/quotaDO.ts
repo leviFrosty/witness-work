@@ -72,6 +72,13 @@ export class RoutePlanningQuota extends DurableObject<Environment> {
     await this.ctx.storage.setAlarm(times[times.length - 1]! + DAY_MS)
   }
 
+  /** Immediate erasure for GDPR Art. 17 account deletion. */
+  async purge(): Promise<void> {
+    await this.ctx.storage.deleteAlarm()
+    await this.ctx.storage.deleteAll()
+    this.#schemaReady = false
+  }
+
   /** Drops events older than a day; returns the rest, oldest first. */
   #prune(nowMs: number): number[] {
     this.ctx.storage.sql.exec(

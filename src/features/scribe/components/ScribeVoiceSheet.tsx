@@ -20,12 +20,14 @@ import { useNavigation } from '@react-navigation/native'
 import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
 import InfoPopover from '@/components/ui/InfoPopover'
+import Text from '@/components/ui/MyText'
 import PointerTooltip from '@/components/ui/PointerTooltip'
 import useTheme from '@/contexts/theme'
 import useAccessibilityTextSize from '@/hooks/useAccessibilityTextSize'
 import { analytics } from '@/lib/analytics'
 import Haptics from '@/lib/haptics'
 import i18n, { type TranslationKey } from '@/lib/locales'
+import { usePreferences } from '@/stores/preferences'
 import type { RootStackNavigation } from '@/types/rootStack'
 import {
   SCRIBE_VOICE_DISCARD_CONFIRM_MS,
@@ -86,6 +88,7 @@ const ScribeVoiceSheet = ({
   onMinimizedChange,
 }: Props) => {
   const theme = useTheme()
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
   const navigation = useNavigation<RootStackNavigation>()
   const { height: windowHeight } = useWindowDimensions()
   const largeText = useAccessibilityTextSize()
@@ -436,6 +439,19 @@ const ScribeVoiceSheet = ({
               onPress={done}
             />
           </View>
+          {dataProtectionMode ? (
+            <Text
+              style={{
+                fontSize: theme.fontSize('xs'),
+                color: theme.colors.textAlt,
+                textAlign: 'center',
+                paddingHorizontal: 20,
+                paddingBottom: 6,
+              }}
+            >
+              {i18n.t('scribe_disclaimer')}
+            </Text>
+          ) : null}
         </>
       )}
     </ScribeSheetFrame>

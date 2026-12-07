@@ -1,4 +1,5 @@
 import type { Colors } from '@/constants/theme'
+import { analyticsDataProtectionMode } from '@/lib/analyticsPolicy'
 import i18n from '@/lib/locales'
 import {
   PostHogPersistedProperty,
@@ -88,7 +89,13 @@ export function closeSurvey(
     client.capture('survey dismissed', {
       ...surveyEventProperties(survey),
       $survey_partially_completed: false,
-      $set: { [getSurveyInteractionProperty(survey, 'dismissed')]: true },
+      ...(analyticsDataProtectionMode()
+        ? {}
+        : {
+            $set: {
+              [getSurveyInteractionProperty(survey, 'dismissed')]: true,
+            },
+          }),
     })
 }
 

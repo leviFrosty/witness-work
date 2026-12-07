@@ -10,8 +10,10 @@ import {
 } from './contactLinkLocales'
 import {
   apexAssetOrigin,
+  imageSources,
   isApexLinkHost,
   pageOrigin,
+  scriptSource,
   webAppOrigin,
 } from './linkHosts'
 
@@ -149,7 +151,7 @@ export function handleAasaRequest(context: AppContext) {
  * The payload never reaches the worker, so the page's inline script builds
  * the "Open app" link instead.
  */
-export function handleContactLinkRequest(context: AppContext) {
+export async function handleContactLinkRequest(context: AppContext) {
   nameTransactionAfterRoute(context)
   const locale = contactLinkLocale(context)
   const path =
@@ -161,6 +163,18 @@ export function handleContactLinkRequest(context: AppContext) {
     ? `
     <a class="secondary" id="${CONTINUE_WEB_LINK_ID}" data-base="${escapeHtml(`${web}${CONTACT_LINK_PATH}`)}" hidden>${escapeHtml(contactLinkTranslations[locale].continueOnWeb)}</a>`
     : ''
+  context.header(
+    'Content-Security-Policy',
+    [
+      "default-src 'none'",
+      `img-src ${imageSources(context.req.url)}`,
+      "style-src 'unsafe-inline'",
+      `script-src ${await scriptSource(OPEN_APP_FROM_FRAGMENT_SCRIPT)}`,
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+    ].join('; ')
+  )
   return context.html(
     renderFallbackPage(locale, path, pageOrigin(context.req.url), apexAssetOrigin(context.req.url), `<a class="secondary" id="${OPEN_APP_LINK_ID}" hidden>${escapeHtml(contactLinkTranslations[locale].openApp)}</a>${continueOnWeb}
     <script>${OPEN_APP_FROM_FRAGMENT_SCRIPT}</script>`)
@@ -175,6 +189,17 @@ export function handleContactLinkRequest(context: AppContext) {
 export function handleLegacyContactLinkRequest(context: AppContext) {
   nameTransactionAfterRoute(context)
   const locale = contactLinkLocale(context)
+  context.header(
+    'Content-Security-Policy',
+    [
+      "default-src 'none'",
+      `img-src ${imageSources(context.req.url)}`,
+      "style-src 'unsafe-inline'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+    ].join('; ')
+  )
   const payload = context.req.param('payload') ?? ''
   const valid = BASE64URL.test(payload)
   const openAppLink = valid

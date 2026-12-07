@@ -113,6 +113,7 @@ export function buildOutgoingShares(input: {
   visits: Visit[]
   contacts: Contact[]
   now: number
+  hideHouseholderDetails?: boolean
 }): OutgoingShareSpec[] {
   const specs: OutgoingShareSpec[] = []
   for (const plan of input.dayPlans) {
@@ -132,6 +133,7 @@ export function buildOutgoingShares(input: {
       ...(plan.updatedAt ? { version: plan.updatedAt } : {}),
     })
   }
+  if (input.hideHouseholderDetails) return specs
   const contacts = new Map(input.contacts.map((c) => [c.id, c]))
   for (const visit of input.visits) {
     const followUp = visit.followUp

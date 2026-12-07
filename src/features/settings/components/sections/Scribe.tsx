@@ -1,3 +1,4 @@
+import { Alert } from 'react-native'
 import {
   Gauge as GaugeIcon,
   MessageSquareText as MessageSquareTextIcon,
@@ -27,6 +28,10 @@ import {
 } from '@/features/scribe/components/scribeCopy'
 import { trackScribeTurnedOnOff } from '@/features/scribe/analytics'
 import { askScribeConsent } from '@/features/scribe/components/scribeConsentGate'
+import { revokeScribeTerms } from '@/features/scribe/stores/consent'
+import { useScribeConversations } from '@/features/scribe/stores/conversations'
+import { useScribeLedger } from '@/features/scribe/stores/ledger'
+import { useScribeMemory } from '@/features/scribe/stores/memory'
 import type { RootStackNavigation } from '@/types/rootStack'
 
 const ScribeSection = ({
@@ -59,6 +64,33 @@ const ScribeSection = ({
             !(await askScribeConsent(navigation, { surface: 'settings' }))
           )
             return
+          if (!value && usePreferences.getState().dataProtectionMode) {
+            revokeScribeTerms()
+            const hasLocalScribeData =
+              Object.keys(useScribeConversations.getState().conversations)
+                .length > 0 || useScribeMemory.getState().text.trim().length > 0
+            if (hasLocalScribeData) {
+              Alert.alert(
+                i18n.t('scribe_gdprClearLocalTitle'),
+                i18n.t('scribe_gdprClearLocalBody'),
+                [
+                  { text: i18n.t('scribe_gdprKeepLocal'), style: 'cancel' },
+                  {
+                    text: i18n.t('scribe_gdprClearLocalAction'),
+                    style: 'destructive',
+                    onPress: () => {
+                      useScribeConversations.setState({
+                        conversations: {},
+                        hasFinishedTurn: false,
+                      })
+                      useScribeLedger.setState({ records: {} })
+                      useScribeMemory.setState({ text: '', updatedAt: null })
+                    },
+                  },
+                ]
+              )
+            }
+          }
           setPreferences({ scribeAiEnabled: value })
           trackScribeTurnedOnOff(value)
         }}

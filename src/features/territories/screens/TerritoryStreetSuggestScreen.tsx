@@ -18,6 +18,7 @@ import useLocationAccess from '@/hooks/useLocationAccess'
 import { analytics } from '@/lib/analytics'
 import i18n from '@/lib/locales'
 import { toast } from '@/stores/toasts'
+import { usePreferences } from '@/stores/preferences'
 import PickMark from '@/features/territories/components/sharing/PickMark'
 import { saveStreet } from '@/features/territories/lib/doors'
 import { territoryAccess } from '@/features/territories/lib/sharing'
@@ -89,8 +90,10 @@ export default function TerritoryStreetSuggestScreen({
     askOnce()
   }, [])
 
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
+
   useEffect(() => {
-    if (!allowed) return
+    if (!allowed || dataProtectionMode) return
     let left = false
     const run = async () => {
       const points = outlineSamplePoints(outline)
@@ -118,7 +121,7 @@ export default function TerritoryStreetSuggestScreen({
         stopped: sent.search.stopped || !sent.search.done,
       })
     }
-  }, [outline, allowed])
+  }, [outline, allowed, dataProtectionMode])
 
   if (!territory || !editable) return null
 

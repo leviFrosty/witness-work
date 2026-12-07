@@ -33,6 +33,7 @@ import { type TypeSelection } from '@/components/TypeSelectorRow'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { formatPlanLocation, toPlanLocation } from '@/lib/placeSearch'
+import { usePreferences } from '@/stores/preferences'
 import type { NoteUpdate } from '@/lib/richText/notes'
 import type { NoteFields } from '@/types/richText'
 import type { PlanLocation } from '@/types/timeEntry'
@@ -107,6 +108,7 @@ const LocationSearch = (props: {
   onSelect: (location: PlanLocation) => void
 }) => {
   const layout = useDockedFormLayout()
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
   const [query, setQuery] = useState('')
 
   return (
@@ -114,6 +116,7 @@ const LocationSearch = (props: {
       <PlaceSearchInput
         scope='all'
         borderless
+        searchEnabled={!dataProtectionMode}
         query={query}
         onChangeQuery={setQuery}
         onSelect={(selected) => {

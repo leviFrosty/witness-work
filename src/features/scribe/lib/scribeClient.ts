@@ -64,6 +64,7 @@ export interface ScribeClientDeps {
   sessions: ScribeSessions
 
   linkBeforePaidCall: () => Promise<void>
+  extraHeaders?: () => Record<string, string>
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
   idleTimeoutMs?: number
 }
@@ -346,6 +347,7 @@ export function createScribeClient(deps: ScribeClientDeps): ScribeClient {
         deps.streamFetch(deps.urls.step, {
           method: 'POST',
           headers: {
+            ...(deps.extraHeaders?.() ?? {}),
             Authorization: authorization,
             'Content-Type': 'application/json',
             Accept: 'text/event-stream',
@@ -499,7 +501,7 @@ export function createScribeClient(deps: ScribeClientDeps): ScribeClient {
         const { data } = await request<unknown>({
           url: deps.urls.transcribe,
           method: 'POST',
-          headers: { authorization },
+          headers: { ...(deps.extraHeaders?.() ?? {}), authorization },
           json: { protocol: SCRIBE_PROTOCOL, ...image },
           timeoutMs: TRANSCRIBE_TIMEOUT_MS,
           signal,
@@ -520,7 +522,7 @@ export function createScribeClient(deps: ScribeClientDeps): ScribeClient {
         const { data } = await request<unknown>({
           url: deps.urls.territoryNotes,
           method: 'POST',
-          headers: { authorization },
+          headers: { ...(deps.extraHeaders?.() ?? {}), authorization },
           json: { protocol: SCRIBE_PROTOCOL, ...notes },
           timeoutMs: TERRITORY_NOTES_TIMEOUT_MS,
           signal,

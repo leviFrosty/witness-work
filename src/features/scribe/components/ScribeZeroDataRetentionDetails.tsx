@@ -1,6 +1,7 @@
 import { View } from 'react-native'
 import {
   CircleCheck as CircleCheckIcon,
+  Globe as GlobeIcon,
   ServerOff as ServerOffIcon,
   ShieldCheck as ShieldCheckIcon,
   Smartphone as SmartphoneIcon,
@@ -12,6 +13,7 @@ import links from '@/constants/links'
 import useTheme from '@/contexts/theme'
 import { openURL } from '@/lib/links'
 import i18n from '@/lib/locales'
+import { usePreferences } from '@/stores/preferences'
 import { scribeKey } from '@/features/scribe/components/scribeCopy'
 
 const POINTS = [
@@ -66,10 +68,21 @@ export function ScribeZeroDataRetentionHeading() {
 
 export default function ScribeZeroDataRetentionDetails() {
   const theme = useTheme()
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
+  const points = dataProtectionMode
+    ? [
+        ...POINTS,
+        {
+          icon: GlobeIcon,
+          title: 'scribe_termsGdprProcessorsTitle' as const,
+          body: 'scribe_termsGdprProcessorsBody' as const,
+        },
+      ]
+    : POINTS
   return (
     <>
       <View style={{ gap: 18 }}>
-        {POINTS.map((point) => (
+        {points.map((point) => (
           <View
             key={point.title}
             accessible

@@ -34,6 +34,7 @@ import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { currentBuddyDayMarkers } from '@/features/buddies/lib/currentBuddyDayMarkers'
 import type { BuddyDayMarker } from '@/features/buddies/lib/calendarMarkers'
 import { usePet } from '@/stores/pet'
+import { useAppLockSettings } from '@/stores/appLock'
 import type * as PixelImageModule from '@/features/pet/render/pixelImage'
 import { planPetWidgetSnapshot } from '@/app/widgets/petWidgetInput'
 import { renderPetWidget } from '@/app/widgets/petWidget'
@@ -68,6 +69,7 @@ const WIDGET_PREFERENCES = [
   'widgetContactAction',
   'widgetAppointmentWindow',
   'showStreaks',
+  'dataProtectionMode',
 ] as const satisfies (keyof ReturnType<typeof usePreferences.getState>)[]
 
 export function setWidgetBuddiesEnabled(enabled: boolean): void {
@@ -143,6 +145,9 @@ async function pushSnapshotNow(reason: string): Promise<void> {
       })
     )
 
+    const hideHouseholderData =
+      prefs.dataProtectionMode === true || useAppLockSettings.getState().enabled
+
     const snapshot = buildWidgetSnapshot({
       serviceReports: sr.serviceReports,
 
@@ -160,8 +165,10 @@ async function pushSnapshotNow(reason: string): Promise<void> {
       timeDisplayFormat: prefs.timeDisplayFormat,
       dayPlans: sr.dayPlans,
       recurringPlans: sr.recurringPlans,
-      contacts: contactsState.contacts,
-      conversations: conversationsState.conversations,
+      contacts: hideHouseholderData ? [] : contactsState.contacts,
+      conversations: hideHouseholderData
+        ? []
+        : conversationsState.conversations,
       defaultNavigationMapProvider: prefs.defaultNavigationMapProvider,
       defaultPhoneRegionCode,
       stalenessBreakpoints: prefs.stalenessBreakpoints,
@@ -205,6 +212,11 @@ const debouncedPush = debounce(() => pushSnapshot('store-change'), 500, {
   leading: false,
   trailing: true,
 })
+
+export function flushWidgetSnapshot(reason = 'manual'): Promise<void> {
+  debouncedPush.cancel()
+  return pushSnapshot(reason)
+}
 
 if (Platform.OS === 'ios' && !TaskManager.isTaskDefined(WIDGET_REFRESH_TASK)) {
   TaskManager.defineTask(WIDGET_REFRESH_TASK, async () => {
@@ -257,6 +269,9 @@ export function installWidgetSync(): () => void {
     if (state.pet !== previous.pet || state.room !== previous.room)
       debouncedPush()
   })
+  const unsubAppLock = useAppLockSettings.subscribe((state, previous) => {
+    if (state.enabled !== previous.enabled) debouncedPush()
+  })
   const unsubBuddies = useBuddies.subscribe((state, previous) => {
     if (
       state.buddies !== previous.buddies ||
@@ -287,6 +302,7 @@ export function installWidgetSync(): () => void {
     unsubSupporter()
     unsubBuddies()
     unsubPet()
+    unsubAppLock()
     debouncedPush.cancel()
     foregroundSub.remove()
     BackgroundTask.unregisterTaskAsync(WIDGET_REFRESH_TASK).catch(() => {})

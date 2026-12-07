@@ -6,10 +6,13 @@ import {
   type RouteProp,
 } from '@react-navigation/native'
 import {
+  Globe as GlobeIcon,
   ShieldCheck as ShieldCheckIcon,
   SquareArrowOutUpRight as ExternalIcon,
 } from 'lucide-react-native'
+import { usePreferences } from '@/stores/preferences'
 import Button from '@/components/ui/Button'
+import Switch from '@/components/ui/Switch'
 import { ChecklistIcon } from '@/components/ui/DirectionalIcon'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
@@ -92,6 +95,8 @@ const ScribeConsentSheet = () => {
 
 function TermsStep({ onAccept }: { onAccept: () => void }) {
   const theme = useTheme()
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
+  const [aiConsentChecked, setAiConsentChecked] = useState(false)
   return (
     <>
       {}
@@ -128,6 +133,13 @@ function TermsStep({ onAccept }: { onAccept: () => void }) {
           title={i18n.t('scribe_termsPrivateTitle')}
           body={i18n.t(scribeKey('scribe_termsPrivateBody'))}
         />
+        {dataProtectionMode ? (
+          <Point
+            icon={GlobeIcon}
+            title={i18n.t('scribe_termsGdprProcessorsTitle')}
+            body={i18n.t('scribe_termsGdprProcessorsBody')}
+          />
+        ) : null}
         <Point
           icon={ChecklistIcon}
           title={i18n.t('scribe_termsMistakesTitle')}
@@ -154,8 +166,50 @@ function TermsStep({ onAccept }: { onAccept: () => void }) {
           </View>
         </View>
       </ScrollView>
-      <View style={{ paddingHorizontal: 22, paddingTop: 8, paddingBottom: 8 }}>
-        <PrimaryButton label={i18n.t('scribe_termsAgree')} onPress={onAccept} />
+      <View
+        style={{
+          paddingHorizontal: 22,
+          paddingTop: 8,
+          paddingBottom: 8,
+          gap: 12,
+        }}
+      >
+        {dataProtectionMode ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+              borderRadius: 16,
+              backgroundColor: theme.colors.card,
+            }}
+          >
+            <Text
+              style={{
+                flex: 1,
+                fontSize: theme.fontSize('sm'),
+                color: theme.colors.text,
+                lineHeight: 19,
+              }}
+            >
+              {i18n.t('scribe_termsGdprConsentToggle')}
+            </Text>
+            <Switch
+              accessibilityLabel={i18n.t('scribe_termsGdprConsentToggle')}
+              value={aiConsentChecked}
+              onValueChange={setAiConsentChecked}
+              testID='scribe-gdpr-consent-switch'
+            />
+          </View>
+        ) : null}
+        <PrimaryButton
+          label={i18n.t('scribe_termsAgree')}
+          onPress={onAccept}
+          disabled={dataProtectionMode && !aiConsentChecked}
+        />
       </View>
     </>
   )
@@ -241,14 +295,17 @@ function PolicyLink({ label, url }: { label: string; url: string }) {
 function PrimaryButton({
   label,
   onPress,
+  disabled = false,
 }: {
   label: string
   onPress: () => void
+  disabled?: boolean
 }) {
   const theme = useTheme()
   return (
     <Button
       noTransform
+      disabled={disabled}
       onPress={onPress}
       style={{
         minHeight: 52,
@@ -256,6 +313,7 @@ function PrimaryButton({
         paddingVertical: 10,
         borderRadius: 999,
         backgroundColor: theme.colors.accent,
+        opacity: disabled ? 0.45 : 1,
         alignItems: 'center',
         justifyContent: 'center',
       }}

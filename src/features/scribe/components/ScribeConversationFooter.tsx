@@ -20,6 +20,9 @@ import {
   type RenderSupporterCta,
 } from '@/features/scribe/components/ScribeStateCards'
 import { CONVERSATION_MAX_WIDTH } from '@/features/scribe/components/ScribeTimeline'
+import Text from '@/components/ui/MyText'
+import i18n from '@/lib/locales'
+import { usePreferences } from '@/stores/preferences'
 import { useFoldColumn } from '@/components/ui/layout/FoldPane'
 
 interface Props {
@@ -44,6 +47,7 @@ const ScribeConversationFooter = ({
   onUpgrade,
   renderSupporterCta,
 }: Props) => {
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
   const foldColumn = useFoldColumn(CONVERSATION_MAX_WIDTH)
   const theme = useTheme()
   const { isWide } = useAdaptiveLayout()
@@ -110,6 +114,17 @@ const ScribeConversationFooter = ({
         />
       ) : null}
       {bottom}
+      {dataProtectionMode && !pendingProposalId ? (
+        <Text
+          style={{
+            fontSize: theme.fontSize('xs'),
+            color: theme.colors.textAlt,
+            textAlign: 'center',
+          }}
+        >
+          {i18n.t('scribe_disclaimer')}
+        </Text>
+      ) : null}
     </View>
   )
 }

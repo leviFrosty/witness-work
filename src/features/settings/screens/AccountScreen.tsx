@@ -20,6 +20,7 @@ import SectionFooter from '@/features/settings/components/account/SectionFooter'
 import AccountHeader from '@/features/settings/components/account/AccountHeader'
 import SignInSection from '@/features/settings/components/account/SignInSection'
 import WebSignOutSection from '@/features/settings/components/account/WebSignOutSection'
+import AccountDataRightsSection from '@/features/settings/components/account/AccountDataRightsSection'
 import KeyChangeSection from '@/features/settings/components/account/keyChange/KeyChangeSection'
 import useAccountOverview from '@/features/settings/hooks/useAccountOverview'
 import useDeviceSyncAvailable from '@/features/settings/hooks/useDeviceSyncAvailable'
@@ -94,6 +95,7 @@ const AccountScreen = () => {
           </View>
           {!isWeb && <SignInSection onAccountChanged={() => void refresh()} />}
           {isWeb && <WebSignOutSection />}
+          <AccountDataRightsSection />
         </SettingsScrollView>
       </Wrapper>
     </SettingsInputLayout>

@@ -81,17 +81,42 @@ export const ScribeUserBubble = ({
 
 export const ScribeAssistantText = ({ text }: { text: string }) => {
   const theme = useTheme()
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
+  if (!dataProtectionMode) {
+    return (
+      <Text
+        selectable
+        style={{
+          fontSize: theme.fontSize('md'),
+          lineHeight: 23,
+          paddingHorizontal: 4,
+        }}
+      >
+        {text}
+      </Text>
+    )
+  }
   return (
-    <Text
-      selectable
-      style={{
-        fontSize: theme.fontSize('md'),
-        lineHeight: 23,
-        paddingHorizontal: 4,
-      }}
-    >
-      {text}
-    </Text>
+    <View style={{ paddingHorizontal: 4, gap: 4 }}>
+      <Text
+        style={{
+          fontSize: theme.fontSize('xs'),
+          fontFamily: theme.fonts.semiBold,
+          color: theme.colors.textAlt,
+        }}
+      >
+        {i18n.t('scribe_aiBadge')}
+      </Text>
+      <Text
+        selectable
+        style={{
+          fontSize: theme.fontSize('md'),
+          lineHeight: 23,
+        }}
+      >
+        {text}
+      </Text>
+    </View>
   )
 }
 

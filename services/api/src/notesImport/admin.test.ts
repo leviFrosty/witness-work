@@ -81,11 +81,11 @@ describe('admin Notes Import usage reset', () => {
     expect(resetUsage).toHaveBeenCalledOnce()
     expect(log).toHaveBeenCalledWith({
       event: 'notes_import_usage_reset',
-      objectId: 'opaque-do-id',
       previousUsed: 4,
       hadActiveWindow: true,
       deletedEmptyRuns: 2,
     })
+    expect(JSON.stringify(log.mock.calls)).not.toContain('opaque-do-id')
     expect(JSON.stringify(log.mock.calls)).not.toContain(VALID_METER)
     log.mockRestore()
   })

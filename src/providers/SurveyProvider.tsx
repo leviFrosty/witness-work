@@ -7,8 +7,11 @@ import { usePreferences } from '@/stores/preferences'
 
 export default function SurveyProvider({ children }: PropsWithChildren) {
   const onboardingComplete = usePreferences((s) => s.onboardingComplete)
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
+  const analyticsEnabled = usePreferences((s) => s.analyticsEnabled)
   const takingOver = useIsTakingOver()
   if (!surveyClient) return children
+  const allowSurveys = !dataProtectionMode || analyticsEnabled
 
   return (
     <PostHogProvider
@@ -17,7 +20,7 @@ export default function SurveyProvider({ children }: PropsWithChildren) {
       debug={logger.isEnabled()}
     >
       <PostHogSurveyProvider
-        autoPresentSurveys={onboardingComplete && !takingOver}
+        autoPresentSurveys={onboardingComplete && !takingOver && allowSurveys}
       >
         {children}
       </PostHogSurveyProvider>

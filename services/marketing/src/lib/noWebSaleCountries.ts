@@ -6,7 +6,11 @@ export const EU_27_COUNTRIES =
 export const NO_WEB_SALE_COUNTRIES = [
   ...EU_27_COUNTRIES,
 
+  'IS',
+  'LI',
+  'NO',
   'GB',
+  'CH',
 
   ...'IM MC'.split(' '),
 

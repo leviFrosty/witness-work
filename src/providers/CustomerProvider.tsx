@@ -26,6 +26,9 @@ import { addForegroundListener } from '@/lib/appLifecycle'
 import { addReconnectListener } from '@/lib/http/online'
 import { ensureRevenueCatLinked } from '@/lib/serverAccount/revenueCatLinkRuntime'
 import { forgetBrowserAppUserId } from '@/lib/revenueCatBrowser'
+import { replayCountry } from '@/lib/sessionReplay/replayCountry'
+import { isDataProtectionRegion } from '@/lib/dataProtection'
+import { isDataProtectionActive } from '@/lib/dataProtectionPolicy'
 
 interface Props {}
 
@@ -80,6 +83,14 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
       )
       logger.error(error.message)
       errorTracking.captureException(error)
+      return
+    }
+
+    if (
+      Platform.OS === 'web' &&
+      (isDataProtectionActive() || isDataProtectionRegion(replayCountry()))
+    ) {
+      setUnavailable(true)
       return
     }
 

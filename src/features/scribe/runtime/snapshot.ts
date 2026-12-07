@@ -373,16 +373,20 @@ export function buildScribeContext(
     ),
   ]
 
-  const buddies = [...stores.buddies]
-    .filter((buddy) => buddy.status === 'active')
-    .sort(
-      (a, b) => a.pairedAt - b.pairedAt || a.inboxId.localeCompare(b.inboxId)
-    )
-    .slice(0, CONTEXT_MAX_BUDDIES)
-    .map(
-      (buddy) =>
-        `${refs.issue('b', buddy.inboxId)} ${clip(buddyName(buddy), CONTEXT_NAME_MAX)}`
-    )
+  const dataProtection = prefs.dataProtectionMode
+  const buddies = dataProtection
+    ? []
+    : [...stores.buddies]
+        .filter((buddy) => buddy.status === 'active')
+        .sort(
+          (a, b) =>
+            a.pairedAt - b.pairedAt || a.inboxId.localeCompare(b.inboxId)
+        )
+        .slice(0, CONTEXT_MAX_BUDDIES)
+        .map(
+          (buddy) =>
+            `${refs.issue('b', buddy.inboxId)} ${clip(buddyName(buddy), CONTEXT_NAME_MAX)}`
+        )
 
   const plans: string[] = []
   let plannedRemainingMinutes = 0
@@ -406,7 +410,6 @@ export function buildScribeContext(
     }
   }
 
-  const dataProtection = prefs.dataProtectionMode
   const ordered = dataProtection ? [] : contactsByRecency(stores)
   const contacts = ordered
     .slice(0, CONTEXT_MAX_CONTACTS)

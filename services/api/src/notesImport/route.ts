@@ -84,8 +84,10 @@ import {
 import type { NotesImportSuccess } from './events'
 import { resolveTerminalSupporter } from './settlement'
 import {
+  ANALYTICS_OPT_OUT_HEADER,
   analyticsDistinctId,
   analyticsEnabled,
+  analyticsOptedOut,
   captureAnalyticsEvent,
   type AnalyticsEvent,
 } from '../analytics'
@@ -99,6 +101,7 @@ import {
 /** Send a usage event after the response, without delaying it. */
 const track = (ctx: AppContext, event: AnalyticsEvent) => {
   if (!analyticsEnabled(ctx.env)) return
+  if (analyticsOptedOut(ctx.req.header(ANALYTICS_OPT_OUT_HEADER))) return
   const delivery = captureAnalyticsEvent(ctx.env, event)
   try {
     ctx.executionCtx.waitUntil(delivery)

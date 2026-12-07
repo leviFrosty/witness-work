@@ -1,4 +1,5 @@
 import { toB64u } from '@/lib/bytes'
+import { isDataProtectionActive } from '@/lib/dataProtectionPolicy'
 import { HttpError } from '@/lib/http/request'
 import {
   type BearerAccountOptions,
@@ -442,7 +443,12 @@ export async function deleteSyncSlot(
     'sync/delete',
     slotId ? { slotId } : {},
     options,
-    { idempotent: true }
+    {
+      idempotent: true,
+      ...(isDataProtectionActive()
+        ? { headers: { 'x-ww-data-protection': '1' } }
+        : {}),
+    }
   )
   if (response.data?.ok !== true) throw unexpected(response.status)
 }

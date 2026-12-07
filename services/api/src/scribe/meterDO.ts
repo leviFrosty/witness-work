@@ -381,6 +381,13 @@ export class ScribeMeter extends DurableObject<Environment> {
     await this.ctx.storage.setAlarm(last + CHARGE_RETENTION_MS)
   }
 
+  /** Immediate erasure for GDPR Art. 17 account deletion. */
+  async purge(): Promise<void> {
+    await this.ctx.storage.deleteAlarm()
+    await this.ctx.storage.deleteAll()
+    this.#schemaReady = false
+  }
+
   // --- Internals ----------------------------------------------------------------
 
   #charge(args: ChargeArgs): UsageSnapshot {

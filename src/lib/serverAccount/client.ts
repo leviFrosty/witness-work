@@ -37,6 +37,7 @@ export type SignedAccountOp =
   | 'web/recovery'
   | 'sync/request'
   | 'account/rekey'
+  | 'account/delete'
 
 const SIGNED_PATHS: Record<SignedAccountOp, string> = {
   'session/open': 'sessions',
@@ -48,6 +49,11 @@ const SIGNED_PATHS: Record<SignedAccountOp, string> = {
   'web/recovery': 'web/recovery',
   'sync/request': 'sync/request',
   'account/rekey': 'account/rekey',
+  'account/delete': 'account',
+}
+
+const SIGNED_METHODS: Partial<Record<SignedAccountOp, 'DELETE'>> = {
+  'account/delete': 'DELETE',
 }
 
 export type SignedRequest = {
@@ -102,7 +108,7 @@ export async function sendSignedAccountOp<T>(
   const send = async (signed: SignedRequest) =>
     request<T>({
       url: `${options.baseUrl}/accounts/v1/${SIGNED_PATHS[op]}`,
-      method: 'POST',
+      method: SIGNED_METHODS[op] ?? 'POST',
       json: { ...transport.body, ...signed },
       headers: transport.headers,
       timeoutMs: transport.timeoutMs ?? ACCOUNT_TIMEOUT_MS,
@@ -133,6 +139,7 @@ export type BearerAccountOptions = {
 
 export type BearerAccountOp =
   | 'account/info'
+  | 'account/export'
   | 'account/key-history'
   | 'handoff/open'
   | 'handoff/status'
@@ -170,6 +177,7 @@ const BEARER_ROUTES: Partial<
   Record<BearerAccountOp, { method: 'GET'; path: string }>
 > = {
   'account/info': { method: 'GET', path: 'account' },
+  'account/export': { method: 'GET', path: 'account/export' },
   'account/key-history': { method: 'GET', path: 'account/key-history' },
   sync: { method: 'GET', path: 'sync' },
   'sync/photos/usage': { method: 'GET', path: 'sync/photos/usage' },
@@ -377,6 +385,116 @@ export async function fetchAccountInfo(
       })
     ),
   }
+}
+
+export type ServerAccountExport = {
+  exportedAt: number
+  account: {
+    id: string
+    status: AccountStatus
+    createdAt: number
+    createdVia: string
+    keyEpoch: number
+    keyChangedAt: number | null
+    hasPasskeyUserHandle: boolean
+    hasKeyHistory: boolean
+    keyHistoryUpdatedAt: number | null
+  }
+  retiredKeys: { keyEpoch: number; retiredAt: number }[]
+  statusEvents: { status: AccountStatus; reason: string; createdAt: number }[]
+  sessions: {
+    id: string
+    platform: string
+    device: string | null
+    createdAt: number
+    expiresAt: number
+    revokedAt: number | null
+    endedReason: string | null
+    appVersion: string | null
+    method: string | null
+    keyEpoch: number
+  }[]
+  activity: {
+    id: number
+    kind: string
+    sessionId: string | null
+    sessionPlatform: string | null
+    sessionDevice: string | null
+    actorSessionId: string | null
+    actorPlatform: string | null
+    actorDevice: string | null
+    slotId: string | null
+    createdAt: number
+    method: string | null
+    credentialId: string | null
+  }[]
+  passkeys: {
+    credentialId: string
+    deviceType: string
+    backedUp: boolean
+    aaguid: string | null
+    rpId: string
+    createdPlatform: string
+    label: string | null
+    name: string | null
+    createdAt: number
+    lastUsedAt: number | null
+  }[]
+  inboxes: {
+    inboxId: string
+    createdAt: number
+    keyEpoch: number
+    firstKeyEpoch: number
+  }[]
+  inboxSuccessors: {
+    inboxId: string
+    successorId: string
+    recordedAt: number
+  }[]
+  revenueCatCustomers: {
+    appUserId: string
+    linkedAt: number
+    firstLinkedAt: number
+    supporter: boolean | null
+    supporterExpiresAt: number | null
+    checkedAt: number | null
+  }[]
+  backups: { slotId: string; size: number; uploadedAt: number }[]
+  cloudSync: {
+    slots: {
+      slotId: string
+      size: number
+      updatedAt: number
+      changedAt: number | null
+      seenAt: number | null
+      sessionId: string
+    }[]
+    changeCount: number
+    photoCount: number
+    photoBytes: number
+    pendingPhotoPurges: number
+  } | null
+}
+
+export async function fetchAccountExport(
+  options: BearerAccountOptions
+): Promise<ServerAccountExport> {
+  const response = await sendBearerAccountOp<
+    ServerAccountExport & { ok?: boolean }
+  >('account/export', null, options, { idempotent: true })
+  const data = response.data
+  if (!data || data.ok !== true || !data.account) {
+    throw new HttpError('server', response.status, 'unexpected_response')
+  }
+  const { ok: _ok, ...rest } = data
+  return rest
+}
+
+export async function deleteAccountOnServer(
+  options: BearerSignedAccountOptions
+): Promise<void> {
+  const answer = await sendBearerSignedAccountOp('account/delete', {}, options)
+  okOnly(answer)
 }
 
 function staleServerTime(error: unknown): number | null {

@@ -16,6 +16,7 @@ import {
 } from '@/lib/serverAccount/backupStore'
 import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
 import { alertBuddiesError } from '@/features/buddies/lib/buddiesErrorAlert'
+import { usePreferences } from '@/stores/preferences'
 
 export default function BuddiesDeleteDataButton() {
   return Platform.OS === 'web' ? (
@@ -82,6 +83,11 @@ function PhoneBuddiesDeleteDataButton() {
       return
     }
     if (!useBackupState.getState().enabled) return
+
+    if (usePreferences.getState().dataProtectionMode) {
+      useBackupState.setState({ enabled: false })
+      return
+    }
 
     requestBackupSoon()
     Alert.alert(

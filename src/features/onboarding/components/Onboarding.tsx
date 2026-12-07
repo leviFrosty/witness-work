@@ -52,6 +52,8 @@ import {
 } from '@/features/onboarding/components/OnboardingProgressContext'
 import { completeGuidedOnboarding } from '@/features/onboarding/lib/completeGuidedOnboarding'
 import { useProfile } from '@/stores/profile'
+import { getLocales } from 'expo-localization'
+import { isDataProtectionRegion } from '@/lib/dataProtection'
 import { analytics } from '@/lib/analytics'
 import { hasCapability } from '@/lib/platformCapabilities'
 import { freshSetupPreferences } from '@/lib/syncPreferencePolicy'
@@ -179,10 +181,18 @@ const OnBoarding = () => {
   const stepViewedAt = useRef(Date.now())
   const lastViewedStep = useRef<StepId | null>(null)
   const initialStepId = useRef(onboardingStepId)
+  const awaitingGdprChoice = () => {
+    const prefs = usePreferences.getState()
+    return (
+      !prefs.dataProtectionModeSetByUser &&
+      isDataProtectionRegion(getLocales()[0]?.regionCode)
+    )
+  }
+
   useEffect(() => {
     const step = visibleSteps[stepIndex]
     if (!isFocused || !step || lastViewedStep.current === step.id) return
-    if (lastViewedStep.current === null) {
+    if (lastViewedStep.current === null && !awaitingGdprChoice()) {
       analytics.capture(
         initialStepId.current ? 'onboarding_resumed' : 'onboarding_started',
         {
@@ -220,32 +230,36 @@ const OnBoarding = () => {
           visibleSteps,
           step?.branch ? (branchOrigin.current ?? 0) : stepIndex
         )
-    analytics.capture('onboarding_step_completed', {
-      step_id: step?.id,
-      elapsed_ms: Date.now() - stepViewedAt.current,
-      next_step_id: visibleSteps[target]?.id ?? 'complete',
-      publisher_role: preferences.role,
-      ...(visibleSteps[stepIndex]?.id === 'hoursLogging'
-        ? { selected_option: preferences.logsHours ? 'yes' : 'no' }
-        : {}),
-      ...(visibleSteps[stepIndex]?.id === 'defaultNav'
-        ? { selected_option: preferences.defaultNavigationMapProvider }
-        : {}),
-      ...(visibleSteps[stepIndex]?.id === 'cloudSync'
-        ? { selected_option: cloudSyncOptedOut(preferences) ? 'off' : 'on' }
-        : {}),
-      ...(visibleSteps[stepIndex]?.id === 'buddies'
-        ? {
-            selected_option: useBuddies
-              .getState()
-              .outgoingInvites.some(
-                (invite) => invite.createdAt >= onboardingStartedAt.current
-              )
-              ? 'invited'
-              : 'skipped',
-          }
-        : {}),
-    })
+    if (!awaitingGdprChoice()) {
+      analytics.capture('onboarding_step_completed', {
+        step_id: step?.id,
+        elapsed_ms: Date.now() - stepViewedAt.current,
+        next_step_id: visibleSteps[target]?.id ?? 'complete',
+        ...(preferences.dataProtectionMode
+          ? {}
+          : { publisher_role: preferences.role }),
+        ...(visibleSteps[stepIndex]?.id === 'hoursLogging'
+          ? { selected_option: preferences.logsHours ? 'yes' : 'no' }
+          : {}),
+        ...(visibleSteps[stepIndex]?.id === 'defaultNav'
+          ? { selected_option: preferences.defaultNavigationMapProvider }
+          : {}),
+        ...(visibleSteps[stepIndex]?.id === 'cloudSync'
+          ? { selected_option: cloudSyncOptedOut(preferences) ? 'off' : 'on' }
+          : {}),
+        ...(visibleSteps[stepIndex]?.id === 'buddies'
+          ? {
+              selected_option: useBuddies
+                .getState()
+                .outgoingInvites.some(
+                  (invite) => invite.createdAt >= onboardingStartedAt.current
+                )
+                ? 'invited'
+                : 'skipped',
+            }
+          : {}),
+      })
+    }
     if (redirect) {
       branchOrigin.current = stepIndex
       setStepIndex(welcomeBack)

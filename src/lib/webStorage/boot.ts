@@ -79,8 +79,28 @@ export function createWebStorageBoot(env: Environment) {
 
   async function clearAllWebData() {
     try {
-      globalThis.localStorage?.removeItem('ww-web-signed-in')
+      const local = globalThis.localStorage
+      if (local) {
+        local.removeItem('ww-web-signed-in')
+        local.removeItem('revenuecat_user_id')
+        const keys: string[] = []
+        for (let i = 0; i < local.length; i++) {
+          const key = local.key(i)
+          if (
+            key &&
+            (key.startsWith('ww.territoryGuest.v1.') || key.startsWith('ph_'))
+          ) {
+            keys.push(key)
+          }
+        }
+        for (const key of keys) local.removeItem(key)
+      }
     } catch {}
+    session((s) => {
+      s.removeItem('ww-replay-draw')
+      s.removeItem('ww-web-sign-in')
+      s.removeItem('ww.staleChunkReload')
+    })
     await env.stores.wipe()
     await env.photos.wipe()
     if (env.secureKv.available) await env.secureKv.clearAll()

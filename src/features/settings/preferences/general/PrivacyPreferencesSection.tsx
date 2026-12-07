@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import {
+  FileText as FileTextIcon,
   Map as MapIcon,
+  Share2 as Share2Icon,
   ShieldCheck as ShieldCheckIcon,
   Trash2 as Trash2Icon,
 } from 'lucide-react-native'
-import { Alert, View } from 'react-native'
+import { Alert, Share, View } from 'react-native'
 import Section from '@/components/ui/inputs/Section'
 import InputRowContainer from '@/components/ui/inputs/InputRowContainer'
 import InputRowSwitch from '@/components/ui/inputs/InputRowSwitch'
@@ -13,7 +16,7 @@ import SectionTitle from '@/features/settings/components/shared/SectionTitle'
 import i18n from '@/lib/locales'
 import { syncKey } from '@/lib/syncCopy'
 import { usePreferences } from '@/stores/preferences'
-import { deleteAllHouseholderData } from '@/stores/householderData'
+import { eraseAllHouseholderData } from '@/app/data-protection/deleteAllHouseholderData'
 import useTheme from '@/contexts/theme'
 import SettingsSearchTarget from '@/features/settings/components/search/SettingsSearchTarget'
 import { analytics } from '@/lib/analytics'
@@ -26,9 +29,11 @@ import {
   beforeDoorRecordsGo,
   confirmDataProtectionOff,
 } from '@/app/data-protection/dataProtectionFlows'
+import GdprPrivacyDisclosuresSheet from '@/features/settings/preferences/general/GdprPrivacyDisclosuresSheet'
 
 const PrivacyPreferencesSection = () => {
   const theme = useTheme()
+  const [disclosuresOpen, setDisclosuresOpen] = useState(false)
   const {
     dataProtectionMode,
     dataProtectionAccount,
@@ -65,7 +70,7 @@ const PrivacyPreferencesSection = () => {
           text: i18n.t('delete'),
           style: 'destructive',
           onPress: () => {
-            const { contacts, visits } = deleteAllHouseholderData()
+            const { contacts, visits } = eraseAllHouseholderData()
             Alert.alert(
               i18n.t('dataProtectionDeleteAllDoneTitle'),
               i18n.t('dataProtectionDeleteAllDoneSummary', {
@@ -82,6 +87,18 @@ const PrivacyPreferencesSection = () => {
         },
       ]
     )
+  }
+
+  const handleShareHouseholderNotice = async () => {
+    const message = i18n.t('gdprHouseholderNotice_shareText')
+    try {
+      await Share.share({
+        title: i18n.t('gdprHouseholderNotice_title'),
+        message,
+      })
+    } catch {
+      Alert.alert(i18n.t('gdprHouseholderNotice_title'), message)
+    }
   }
 
   const handleDataProtectionToggle = (value: boolean) => {
@@ -129,18 +146,36 @@ const PrivacyPreferencesSection = () => {
             lastInSection={!dataProtectionMode}
           />
           {dataProtectionMode && (
-            <SettingsSearchTarget id='deleteHouseholderData'>
+            <>
               <InputRowButton
-                leftIcon={Trash2Icon}
-                leftIconColor={theme.colors.error}
-                label={i18n.t('dataProtectionDeleteAll')}
-                onPress={handleDeleteAllHouseholderData}
-                lastInSection
+                leftIcon={FileTextIcon}
+                label={i18n.t('gdprDisclosures_row')}
+                onPress={() => setDisclosuresOpen(true)}
+                testID='gdpr-privacy-disclosures'
               />
-            </SettingsSearchTarget>
+              <InputRowButton
+                leftIcon={Share2Icon}
+                label={i18n.t('gdprHouseholderNotice_row')}
+                onPress={() => void handleShareHouseholderNotice()}
+                testID='gdpr-householder-notice'
+              />
+              <SettingsSearchTarget id='deleteHouseholderData'>
+                <InputRowButton
+                  leftIcon={Trash2Icon}
+                  leftIconColor={theme.colors.error}
+                  label={i18n.t('dataProtectionDeleteAll')}
+                  onPress={handleDeleteAllHouseholderData}
+                  lastInSection
+                />
+              </SettingsSearchTarget>
+            </>
           )}
         </Section>
       </View>
+      <GdprPrivacyDisclosuresSheet
+        open={disclosuresOpen}
+        setOpen={setDisclosuresOpen}
+      />
       <Section>
         <SettingsSearchTarget id='anonymousAnalytics'>
           <InputRowSwitch

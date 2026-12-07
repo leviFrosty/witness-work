@@ -124,8 +124,10 @@ export interface RunStepArgs {
   toolChoice: 'auto' | 'none'
   /** The server's input estimate, charged as uncached input after an abort. */
   inputEstimate: number
-  /** `prompt_cache_key` to send (`cacheKeyFor`); none when undefined. */
-  cacheKey?: string
+  /** `prompt_cache_key` to send (`cacheKeyFor`); none when null/undefined. */
+  cacheKey?: string | null
+  /** When true (GDPR / Data Protection Mode), disables Azure prompt caching. */
+  disablePromptCache?: boolean
   stepTimeoutMs: number
   /** Aborts when the client goes away. */
   signal: AbortSignal
@@ -328,7 +330,11 @@ export const runScribeStep = async (args: RunStepArgs): Promise<StepOutcome> => 
           ...(args.model.strictTools && args.tools.length
             ? { tools: strictWireTools(args.tools) }
             : {}),
-          ...(args.cacheKey ? { prompt_cache_key: args.cacheKey } : {}),
+          ...(args.disablePromptCache
+            ? { prompt_cache_options: { mode: 'explicit' } }
+            : args.cacheKey
+              ? { prompt_cache_key: args.cacheKey }
+              : {}),
         },
       },
     })

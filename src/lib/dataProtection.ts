@@ -38,12 +38,48 @@ export const DATA_PROTECTION_REGIONS: ReadonlySet<string> = new Set([
   'CH',
 ])
 
+export const DATA_PROTECTION_LANGUAGES: ReadonlySet<string> = new Set([
+  'bg',
+  'cs',
+  'da',
+  'de',
+  'el',
+  'et',
+  'fi',
+  'fr',
+  'ga',
+  'hr',
+  'hu',
+  'is',
+  'it',
+  'lb',
+  'lt',
+  'lv',
+  'mt',
+  'nb',
+  'nl',
+  'nn',
+  'no',
+  'pl',
+  'rm',
+  'ro',
+  'sk',
+  'sl',
+  'sv',
+])
+
 export const DATA_PROTECTION_RETENTION_DAYS = 90
 
 export const isDataProtectionRegion = (
   regionCode: string | null | undefined
 ): boolean =>
   !!regionCode && DATA_PROTECTION_REGIONS.has(regionCode.toUpperCase())
+
+export const isDataProtectionLanguage = (
+  languageCode: string | null | undefined
+): boolean =>
+  !!languageCode &&
+  DATA_PROTECTION_LANGUAGES.has(languageCode.toLowerCase().split('-')[0])
 
 export const DATA_PROTECTION_RETENTION_PROMPT_INTERVAL_DAYS = 30
 

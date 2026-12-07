@@ -17,6 +17,7 @@ const MAX_RANGE_DAYS = 366
 export default defineReadTool({
   name: 'followups_list',
   area: 'visits',
+  offInDataProtection: true,
   description:
     'List planned Follow-ups (return visits) through to (default 14 days ahead), with every overdue one unless from is in the past. Use it for "who should I visit" or "what\'s overdue". Dismissed ones are left out.',
   input: z.strictObject({ from: optionalDay, to: optionalDay }),

@@ -46,4 +46,8 @@ export type NotesImportOperationalEvent =
 /** Expected business event, intentionally emitted to Worker logs—not Sentry. */
 export const emitNotesImportOperationalEvent = (
   event: NotesImportOperationalEvent
-): void => console.log(event)
+): void => {
+  // Never log persistent account-derived Durable Object IDs in Worker logs.
+  const { objectId: _omitted, ...safe } = event
+  console.log(safe)
+}

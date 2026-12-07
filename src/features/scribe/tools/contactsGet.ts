@@ -21,6 +21,7 @@ export default defineReadTool({
     const contact = resolved.contact!
     const visits = visitsFor(ctx.stores.visits, contact.id)
     const last = visits[0]
+    const followUp = nextFollowUp(visits, ctx.today)
     return {
       ok: true,
       trust: 'app',
@@ -36,10 +37,13 @@ export default defineReadTool({
           ? {
               date: localDayKey(last.date),
               notAtHome: !!last.notAtHome,
-              bibleStudy: !!last.isBibleStudy,
+              bibleStudy: ctx.dataProtection ? false : !!last.isBibleStudy,
             }
           : null,
-        nextFollowUp: nextFollowUp(visits, ctx.today),
+        nextFollowUp:
+          ctx.dataProtection && followUp
+            ? { ...followUp, topic: null }
+            : followUp,
       },
     }
   },

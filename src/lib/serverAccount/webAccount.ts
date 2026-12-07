@@ -467,6 +467,11 @@ export function createWebAccount(deps: WebAccountDeps) {
       await deps.sessions.close({ waitMs: closeWaitMs })
       await wipeAndReload()
     },
+
+    async wipeAfterDeletion(): Promise<void> {
+      await deps.markWipePending().catch(() => undefined)
+      await wipeAndReload()
+    },
     decide,
 
     beforeSignOut(hook: () => Promise<unknown>): () => void {

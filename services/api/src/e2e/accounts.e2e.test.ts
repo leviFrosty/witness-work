@@ -519,3 +519,34 @@ describe('GET /accounts/handoff', () => {
     expect(res.text).toContain('Scan this code in WitnessWork')
   })
 })
+
+describe.skipIf(!DEV_BYPASS_TOKEN)('GDPR account export and deletion (dev bypass)', () => {
+  it('exports account data and permanently deletes the account over HTTP', async () => {
+    const session = await openSession()
+
+    const exported = await http('GET', '/accounts/v1/account/export', {
+      headers: bearer(session),
+    })
+    expect(exported.status).toBe(200)
+    expect(exported.headers.get('cache-control')).toBe('no-store')
+    expect(exported.body).toMatchObject({
+      ok: true,
+      account: { id: session.accountId, status: 'active' },
+    })
+    expect(Array.isArray(exported.body.sessions)).toBe(true)
+    expect(Array.isArray(exported.body.activity)).toBe(true)
+
+    const deleted = await http('DELETE', '/accounts/v1/account', {
+      headers: bearer(session),
+      body: await signedEnvelope('account/delete', session.key),
+    })
+    expect(deleted.status).toBe(200)
+    expect(deleted.body).toEqual({ ok: true })
+
+    // Session and account are gone immediately afterwards.
+    const after = await http('GET', '/accounts/v1/account', {
+      headers: bearer(session),
+    })
+    expect(after.status).toBe(401)
+  })
+})

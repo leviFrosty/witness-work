@@ -32,6 +32,7 @@ import i18n, { type TranslationKey } from '@/lib/locales'
 import { formatPlanLocation, type ResolvedPlace } from '@/lib/placeSearch'
 import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
+import { usePreferences } from '@/stores/preferences'
 import type { Coordinate } from '@/types/contact'
 import type { AddedStopSource } from '@/features/route-planning/hooks/useRouteBuilder'
 import { parseCoordinateInput } from '@/features/route-planning/lib/coordinateInput'
@@ -107,6 +108,7 @@ export default function AddRouteStopSheet({
   ) => void
 }) {
   const theme = useTheme()
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
   const [tab, setTab] = useState<Tab>('places')
   const [placeQuery, setPlaceQuery] = useState('')
   const [contactQuery, setContactQuery] = useState('')
@@ -418,7 +420,7 @@ export default function AddRouteStopSheet({
                   query={placeQuery}
                   onChangeQuery={setPlaceQuery}
                   onSelect={pickPlace}
-                  searchEnabled={!pasted}
+                  searchEnabled={!pasted && !dataProtectionMode}
                   placeholder={i18n.t('routeBuilder_searchPlaces')}
                   accessibilityLabel={i18n.t('routeBuilder_searchPlaces')}
                 />

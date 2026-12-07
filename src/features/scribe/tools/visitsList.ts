@@ -21,6 +21,7 @@ const TOPIC_MAX = 120
 export default defineReadTool({
   name: 'visits_list',
   area: 'visits',
+  offInDataProtection: true,
   description:
     'List Visits, newest first, for one Contact or everyone, in a date range (default the last 30 days). Use it to answer when someone was visited, not before logging a Visit. Returns refs, outcome and follow-up, not note text.',
   input: z.strictObject({

@@ -5859,6 +5859,13 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     await resetLocalState()
   }
 
+  async function leaveSharedSpacesForDeletion() {
+    await deps.cars?.leaveAll?.().catch(() => undefined)
+    await deps.territories?.leaveAll?.().catch(() => undefined)
+    cachedIdentity = null
+    pairCache.clear()
+  }
+
   async function leaveThisDevice() {
     const me = await currentIdentity()
     const cars = await deps.cars?.finishPending?.()
@@ -6000,6 +6007,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     alertContext,
     describePush,
     deleteEverything,
+    leaveSharedSpacesForDeletion,
     leaveThisDevice,
   }
 }

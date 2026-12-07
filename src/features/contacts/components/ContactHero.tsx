@@ -19,6 +19,7 @@ import useContactAvatarActions from '@/features/contacts/hooks/useContactAvatarA
 import { Contact } from '@/types/contact'
 import { Visit } from '@/types/visit'
 import { hasCapability } from '@/lib/platformCapabilities'
+import { usePreferences } from '@/stores/preferences'
 import moment from 'moment'
 
 type Props = {
@@ -43,11 +44,17 @@ const ContactHero = ({
   onEdit,
 }: Props) => {
   const theme = useTheme()
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
   const [viewerOpen, setViewerOpen] = useState(false)
-  const avatar = contact.avatar ?? { type: 'none' as const, value: '' }
+  const rawAvatar = contact.avatar ?? { type: 'none' as const, value: '' }
+  const avatar = dataProtectionMode
+    ? { type: 'none' as const, value: '' }
+    : rawAvatar
 
   const isImageAvatar =
-    avatar.type === 'image' && isRenderableImageValue(avatar.value)
+    !dataProtectionMode &&
+    avatar.type === 'image' &&
+    isRenderableImageValue(avatar.value)
   const photo = useContactAvatarActions(contact, isImageAvatar)
   const initialIsLight = relativeLuminance(theme.colors.textInverse) > 0.5
   const avatarNode = (
@@ -167,7 +174,7 @@ const ContactHero = ({
           >
             {contact.name}
           </Copyeable>
-          {contact.gender && (
+          {contact.gender && !dataProtectionMode && (
             <GenderIcon
               gender={contact.gender}
               size={16}

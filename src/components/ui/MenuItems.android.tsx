@@ -55,25 +55,34 @@ export default function MenuItems({
       image,
       destructive,
       checked,
+      disabled,
     }: Partial<
       Pick<
         ContextMenuAction,
-        'systemImage' | 'image' | 'destructive' | 'checked'
+        'systemImage' | 'image' | 'destructive' | 'checked' | 'disabled'
       >
     > = {}
   ) => {
     const color = destructive ? theme.colors.error : theme.colors.text
     const icon = iconFor(systemImage)
+    const iconTint = disabled ? theme.colors.textAlt : color
     return (
       <DropdownMenuItem
         key={key}
-        elementColors={{ textColor: color }}
+        enabled={!disabled}
+        elementColors={{
+          textColor: color,
+          disabledTextColor: theme.colors.textAlt,
+          disabledLeadingIconColor: theme.colors.textAlt,
+        }}
         modifiers={
           checked === undefined
             ? undefined
             : [selectable(checked, onClick, 'radioButton')]
         }
-        onClick={onClick}
+        onClick={() => {
+          if (!disabled) onClick()
+        }}
       >
         <DropdownMenuItem.Text>
           <Text>{title}</Text>
@@ -86,7 +95,7 @@ export default function MenuItems({
                 modifiers={[size(MENU_IMAGE_SIZE, MENU_IMAGE_SIZE)]}
               />
             ) : icon ? (
-              <Icon source={icon} size={24} tint={color} />
+              <Icon source={icon} size={24} tint={iconTint} />
             ) : (
               <Spacer modifiers={[size(24, 24)]} />
             )}

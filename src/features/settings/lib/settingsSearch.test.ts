@@ -46,7 +46,6 @@ const everything: SettingsSearchAvailability = {
   addressLookup: true,
   deviceNotifications: true,
   haptics: true,
-  otaUpdates: true,
   appLock: true,
 }
 
@@ -181,7 +180,6 @@ describe('settings search on the web', () => {
     calendarSync: false,
     deviceNotifications: false,
     haptics: false,
-    otaUpdates: false,
   }).map((item) => item.id)
 
   it('leaves out rows the web hides', () => {
@@ -199,7 +197,6 @@ describe('settings search on the web', () => {
       'buddiesNotifications',
       'page:PreferencesNotifications',
       'haptics',
-      'checkForUpdate',
       'page:PreferencesWidgets',
       'page:PreferencesAppIcon',
       'page:PreferencesCalendar',

@@ -10,7 +10,12 @@ import {
   createUpdateChecks,
   registerWorker,
 } from '@/lib/webOffline/serviceWorkerClient'
+import {
+  createWebUpdateAction,
+  type WebUpdateRunner,
+} from '@/lib/webOffline/manualUpdateCheck'
 import { createUpdateController } from '@/lib/webOffline/updateFlow'
+import { registerAppUpdateAction, useAppUpdate } from '@/stores/appUpdate'
 import { toast } from '@/stores/toasts'
 
 const PROMPT_MS = 20_000
@@ -58,7 +63,12 @@ function ServiceWorkerUpdates() {
   }, [precacheDue])
 
   useEffect(() => {
-    if (__DEV__ || !('serviceWorker' in navigator)) return
+    let runner: WebUpdateRunner | null = null
+    registerAppUpdateAction(createWebUpdateAction(() => runner))
+
+    if (__DEV__ || !('serviceWorker' in navigator)) {
+      return () => registerAppUpdateAction(null)
+    }
     let worker: RegisteredWorker | null = null
     let kept = false
     const keep = () => {
@@ -98,7 +108,10 @@ function ServiceWorkerUpdates() {
       controller.returned()
     }
     registerWorker(navigator.serviceWorker, workerScriptURL(), {
-      onWaiting: controller.workerWaiting,
+      onWaiting: () => {
+        useAppUpdate.setState({ status: 'ready', bundleId: 'web' })
+        controller.workerWaiting()
+      },
       onControllerChange: () => {
         controller.controllerChanged()
         keep()
@@ -108,6 +121,17 @@ function ServiceWorkerUpdates() {
       .then((result) => {
         worker = result
         registered.current = result
+        runner = {
+          accept: () => {
+            analytics.capture('web_update_accepted')
+            controller.accept()
+          },
+          checkForWaiting: () => result.checkForWaiting(),
+          offerWaiting: () => {
+            controller.workerWaiting()
+            controller.returned()
+          },
+        }
         if (precacheDueRef.current) result.allowPrecache()
       })
       .catch((error) => logger.warn('[webOffline] no service worker', error))
@@ -119,6 +143,8 @@ function ServiceWorkerUpdates() {
 
     const periodic = setInterval(checks.due, 60_000)
     return () => {
+      runner = null
+      registerAppUpdateAction(null)
       appState.remove()
       focus.remove()
       clearInterval(periodic)

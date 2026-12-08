@@ -25,12 +25,16 @@ import hideIcon from '@/assets/android-menu-icons/ww_menu_hide.xml'
 import storeIcon from '@/assets/android-menu-icons/ww_menu_store.xml'
 import lockOpenIcon from '@/assets/android-menu-icons/ww_menu_lock_open.xml'
 import peopleIcon from '@/assets/android-menu-icons/ww_menu_people.xml'
+import refreshIcon from '@/assets/android-menu-icons/ww_menu_refresh.xml'
+import downloadIcon from '@/assets/android-menu-icons/ww_menu_download.xml'
 
 const androidMenuIcons: Partial<Record<string, ImageSourcePropType>> = {
   'person.crop.circle': profileIcon,
   gearshape: settingsIcon,
   heart: heartIcon,
   'questionmark.circle': helpIcon,
+  'arrow.clockwise': refreshIcon,
+  'square.and.arrow.down': downloadIcon,
   'square.and.arrow.up': shareIcon,
   pencil: editIcon,
   clock: clockIcon,

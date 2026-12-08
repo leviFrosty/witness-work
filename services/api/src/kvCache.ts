@@ -4,9 +4,14 @@ import type { Environment } from './types'
  * In-isolate memory cache for `NOTES_KV` switch reads.
  *
  * Cloudflare KV bills every `kv.get(key, { cacheTtl })` call even when the
- * edge cache serves it ($0.50/M reads past 10M). Caching switch reads per
- * isolate for 60 seconds cuts billable KV reads by >99% without changing any
- * KV key name or rollout semantics.
+ * edge cache serves it ($0.50/M reads past 10M). Caching completed switch
+ * reads per isolate for 60 seconds cuts billable KV reads by >99% without
+ * changing any KV key name or rollout semantics.
+ *
+ * Only completed values cross requests: Cloudflare Workers binds I/O promises
+ * (like `kv.get()`) to the request context that created them, so sharing a
+ * pending promise across concurrent requests throws
+ * `Cannot perform I/O on behalf of a different request`.
  *
  * Scoped per `KVNamespace` object (`WeakMap`) so unit tests with distinct fake
  * KVs never leak state across tests, and bypassed on `development` workers
@@ -27,7 +32,6 @@ type KvReader = {
 type KvCacheEnv = Partial<Pick<Environment, 'APP_ATTEST_ENVIRONMENT'>>
 
 const store = new WeakMap<object, Map<string, CacheEntry>>()
-const inflight = new WeakMap<object, Map<string, Promise<string | null>>>()
 
 const mapFor = <V>(weak: WeakMap<object, Map<string, V>>, kv: object): Map<string, V> => {
   let map = weak.get(kv)
@@ -44,13 +48,11 @@ export const shouldCacheKv = (env?: KvCacheEnv): boolean =>
 export const resetKvCache = (kv?: KvReader): void => {
   if (kv) {
     store.delete(kv)
-    inflight.delete(kv)
   }
 }
 
 export const invalidateKvCache = (kv: object, key: string): void => {
   store.get(kv)?.delete(key)
-  inflight.get(kv)?.delete(key)
 }
 
 export const cachedKvGet = async (
@@ -72,20 +74,10 @@ export const cachedKvGet = async (
   const hit = entries.get(key)
   if (hit && hit.expiresAt > now) return hit.value
 
-  const pending = mapFor(inflight, kv)
-  const existing = pending.get(key)
-  if (existing) return existing
-
-  const promise = Promise.resolve()
-    .then(() => kv.get(key, { cacheTtl: ttlSeconds }))
-    .then((value) => {
-      entries.set(key, { value, expiresAt: (options.now ?? Date.now)() + ttlSeconds * 1_000 })
-      return value
-    })
-    .finally(() => {
-      pending.delete(key)
-    })
-
-  pending.set(key, promise)
-  return promise
+  const value = await kv.get(key, { cacheTtl: ttlSeconds })
+  entries.set(key, {
+    value,
+    expiresAt: (options.now ?? Date.now)() + ttlSeconds * 1_000,
+  })
+  return value
 }

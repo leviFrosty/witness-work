@@ -199,6 +199,53 @@ describe('resolveSharedSuggestions & generateScribeSuggestions', () => {
     expect(mocks.generateText).toHaveBeenCalledTimes(2)
   })
 
+  it('does not share pending generation promises across concurrent cold requests', async () => {
+    let call = 0
+    mocks.generateText.mockImplementation(async ({ abortSignal }: { abortSignal?: AbortSignal }) => {
+      call += 1
+      if (call === 1) {
+        return await new Promise((_, reject) => {
+          abortSignal?.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+      }
+      return {
+        text: JSON.stringify({ templates: SAMPLE_TEMPLATES }),
+        usage: { inputTokens: 480, outputTokens: 140, totalTokens: 620 },
+        providerMetadata: { openrouter: { provider: 'Azure', usage: { cost: 0.00021 } } },
+        finishReason: 'stop',
+      }
+    })
+
+    const { kv } = makeKv()
+    const target = { model: 'openai/gpt-6-luna', providers: ['azure'] }
+    const firstAbort = new AbortController()
+
+    const first = resolveSharedSuggestions({
+      kv,
+      apiKey: 'sk-test',
+      target,
+      locale: 'en-US',
+      now: 1_000_000,
+      abortSignal: firstAbort.signal,
+    })
+    const second = resolveSharedSuggestions({
+      kv,
+      apiKey: 'sk-test',
+      target,
+      locale: 'en-US',
+      now: 1_000_000,
+    })
+
+    // Second request must complete independently without awaiting the first request's I/O.
+    const secondResult = await second
+    expect(secondResult.ok).toBe(true)
+    expect(mocks.generateText).toHaveBeenCalledTimes(2)
+
+    firstAbort.abort()
+    const firstResult = await first
+    expect(firstResult.ok).toBe(false)
+  })
+
   it('calls OpenRouter with strict ZDR provider pinning, explicit cache mode, and zero user data', async () => {
     mocks.generateText.mockResolvedValue({
       text: JSON.stringify({ templates: SAMPLE_TEMPLATES }),

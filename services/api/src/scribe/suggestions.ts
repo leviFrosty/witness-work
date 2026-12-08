@@ -385,12 +385,12 @@ interface IsolateCatalogEntry {
   checkedAt: number
 }
 
+// Only completed catalogs cross requests: Workers I/O promises (fetch, kv.put)
+// belong to the request that created them.
 const isolateCache = new Map<string, IsolateCatalogEntry>()
-const inFlight = new Map<string, Promise<GeneratedCatalogOutcome>>()
 
 export const resetSuggestionsCache = (): void => {
   isolateCache.clear()
-  inFlight.clear()
 }
 
 export const suggestionsKvKey = (locale: string): string =>
@@ -549,74 +549,64 @@ export const resolveSharedSuggestions = async (args: {
     }
   }
 
-  const refresh = (signal?: AbortSignal): Promise<GeneratedCatalogOutcome> => {
-    const existing = inFlight.get(key)
-    if (existing) return existing
-
-    const work = (async (): Promise<GeneratedCatalogOutcome> => {
-      const metrics = emptyMetrics()
-      const timeout = AbortSignal.timeout(SUGGESTIONS_TIMEOUT_MS)
-      const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
-      let output: GenerateSuggestionsOutput
-      try {
-        output = await generate({
-          apiKey: args.apiKey,
-          target: args.target,
-          locale: args.locale,
-          cycleSeed: defaultCycleSeed(now),
-          abortSignal: combined,
-        })
-      } catch (error) {
-        if (combined.aborted) {
-          return {
-            ok: false,
-            reason: timeout.aborted ? 'timeout' : 'cancelled',
-            metrics,
-          }
-        }
-        return { ok: false, reason: 'upstream', error, metrics }
-      }
-
-      metrics.inputTokens = output.usage.inputTokens ?? 0
-      metrics.cachedInputTokens =
-        output.usage.inputTokenDetails?.cacheReadTokens ?? 0
-      metrics.cacheWriteTokens =
-        output.usage.inputTokenDetails?.cacheWriteTokens ?? 0
-      metrics.outputTokens = output.usage.outputTokens ?? 0
-      metrics.costUsd = output.costUsd ?? null
-      metrics.provider = output.resolvedProvider ?? null
-      metrics.truncated = output.finishReason === 'length'
-
-      const parsed = parseSuggestionsOutput(output.text)
-      metrics.dropped = parsed.dropped
-      if (parsed.malformed) {
-        metrics.malformed = true
-        return { ok: false, reason: 'malformed', metrics }
-      }
-      metrics.templatesCount = parsed.templates.length
-
-      const generatedAt = Date.now()
-      const catalog: StoredCatalog = {
-        model: args.target.model,
+  const refresh = async (signal?: AbortSignal): Promise<GeneratedCatalogOutcome> => {
+    const metrics = emptyMetrics()
+    const timeout = AbortSignal.timeout(SUGGESTIONS_TIMEOUT_MS)
+    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
+    let output: GenerateSuggestionsOutput
+    try {
+      output = await generate({
+        apiKey: args.apiKey,
+        target: args.target,
         locale: args.locale,
-        templates: parsed.templates,
-        generatedAt,
+        cycleSeed: defaultCycleSeed(now),
+        abortSignal: combined,
+      })
+    } catch (error) {
+      if (combined.aborted) {
+        return {
+          ok: false,
+          reason: timeout.aborted ? 'timeout' : 'cancelled',
+          metrics,
+        }
       }
-      isolateCache.set(key, { catalog, checkedAt: generatedAt })
-      if (args.kv) {
-        await args.kv
-          .put(key, JSON.stringify(catalog), {
-            expirationTtl: SUGGESTIONS_KV_TTL_SECONDS,
-          })
-          .catch(() => undefined)
-      }
-      return { ok: true, catalog, metrics }
-    })().finally(() => {
-      inFlight.delete(key)
-    })
+      return { ok: false, reason: 'upstream', error, metrics }
+    }
 
-    inFlight.set(key, work)
-    return work
+    metrics.inputTokens = output.usage.inputTokens ?? 0
+    metrics.cachedInputTokens =
+      output.usage.inputTokenDetails?.cacheReadTokens ?? 0
+    metrics.cacheWriteTokens =
+      output.usage.inputTokenDetails?.cacheWriteTokens ?? 0
+    metrics.outputTokens = output.usage.outputTokens ?? 0
+    metrics.costUsd = output.costUsd ?? null
+    metrics.provider = output.resolvedProvider ?? null
+    metrics.truncated = output.finishReason === 'length'
+
+    const parsed = parseSuggestionsOutput(output.text)
+    metrics.dropped = parsed.dropped
+    if (parsed.malformed) {
+      metrics.malformed = true
+      return { ok: false, reason: 'malformed', metrics }
+    }
+    metrics.templatesCount = parsed.templates.length
+
+    const generatedAt = Date.now()
+    const catalog: StoredCatalog = {
+      model: args.target.model,
+      locale: args.locale,
+      templates: parsed.templates,
+      generatedAt,
+    }
+    isolateCache.set(key, { catalog, checkedAt: generatedAt })
+    if (args.kv) {
+      await args.kv
+        .put(key, JSON.stringify(catalog), {
+          expirationTtl: SUGGESTIONS_KV_TTL_SECONDS,
+        })
+        .catch(() => undefined)
+    }
+    return { ok: true, catalog, metrics }
   }
 
   if (stored) {

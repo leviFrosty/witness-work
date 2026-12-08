@@ -59,7 +59,6 @@ export default function useAvailableSettingsSearchItems() {
     addressLookup: !dataProtection,
     deviceNotifications: hasCapability('deviceNotifications'),
     haptics: hasCapability('haptics'),
-    otaUpdates: hasCapability('otaUpdates'),
     appLock: hasCapability('appLock'),
   }
 

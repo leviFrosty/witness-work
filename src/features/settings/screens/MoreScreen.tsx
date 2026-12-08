@@ -1,23 +1,18 @@
 import {
   Clock as ClockIcon,
-  Download as DownloadIcon,
   FileInput as FileInputIcon,
   Sprout as SproutIcon,
 } from 'lucide-react-native'
 import { UndoIcon } from '@/components/ui/DirectionalIcon'
 import { Alert } from 'react-native'
-import { useState } from 'react'
 import {
   GroupedList,
   GroupedListRow,
   GroupedListSection,
 } from '@/components/ui/GroupedList'
-import Spinner from '@/components/ui/Spinner'
 import i18n from '@/lib/locales'
 import { StackActions, useNavigation } from '@react-navigation/native'
 import { RootStackNavigation, RootStackParamList } from '@/types/rootStack'
-import { fetchUpdate } from '@/features/updates/lib/updates'
-import { hasCapability } from '@/lib/platformCapabilities'
 import { usePreferences } from '@/stores/preferences'
 import {
   importContactFromFile,
@@ -47,17 +42,6 @@ const MoreScreen = () => {
 
   const pushScreen = (screen: keyof RootStackParamList) => {
     navigation.dispatch(StackActions.push(screen))
-  }
-
-  const [checkingUpdate, setCheckingUpdate] = useState(false)
-  const checkForUpdate = async () => {
-    if (checkingUpdate) return
-    setCheckingUpdate(true)
-    try {
-      await fetchUpdate(pushScreen)
-    } finally {
-      setCheckingUpdate(false)
-    }
   }
 
   const callbacks: ImportHandlerCallbacks = {
@@ -119,19 +103,6 @@ const MoreScreen = () => {
           label={i18n.t('importContact')}
           onPress={handleImportContact}
         />
-        {hasCapability('otaUpdates') && (
-          <GroupedListRow
-            icon={DownloadIcon}
-            label={i18n.t('checkForUpdate')}
-            onPress={checkForUpdate}
-            accessory={checkingUpdate ? 'none' : 'chevron'}
-            trailing={
-              checkingUpdate ? (
-                <Spinner size='small' label={i18n.t('update_checking')} />
-              ) : undefined
-            }
-          />
-        )}
         <GroupedListRow
           icon={SproutIcon}
           label={i18n.t('restartOnboarding')}

@@ -167,7 +167,12 @@ export default function WebMenu({ groups, onSelect }: Props) {
       {rows.map((row, index) => {
         const { key, title, kind, activate, entry } = row
         const destructive = entry?.destructive === true
-        const color = destructive ? theme.colors.error : theme.colors.text
+        const disabled = entry?.disabled === true
+        const color = disabled
+          ? theme.colors.textAlt
+          : destructive
+            ? theme.colors.error
+            : theme.colors.text
         const icon = iconFor(row.systemImage)
         const checked = entry?.checked
         const style: CSSProperties = {
@@ -180,13 +185,14 @@ export default function WebMenu({ groups, onSelect }: Props) {
           border: 'none',
           borderRadius: theme.numbers.borderRadiusSm + 2,
           background:
-            active === index
+            active === index && !disabled
               ? `color-mix(in srgb, ${theme.colors.text} 9%, transparent)`
               : 'transparent',
           color,
+          opacity: disabled ? 0.65 : 1,
           font: `${theme.fontSize('md')}px ${theme.fonts.regular}, system-ui, sans-serif`,
           textAlign: 'start',
-          cursor: 'pointer',
+          cursor: disabled ? 'default' : 'pointer',
           outline: 'none',
           gap: 10,
         }
@@ -197,8 +203,10 @@ export default function WebMenu({ groups, onSelect }: Props) {
             ) : null}
             <button
               type='button'
+              disabled={disabled}
               role={checked === undefined ? 'menuitem' : 'menuitemradio'}
               aria-checked={checked === undefined ? undefined : checked}
+              aria-disabled={disabled || undefined}
               aria-haspopup={kind === 'submenu' ? 'menu' : undefined}
               aria-label={kind === 'back' ? i18n.t('goBack') : undefined}
               data-menu-item=''
@@ -209,10 +217,14 @@ export default function WebMenu({ groups, onSelect }: Props) {
                 index === active || (active < 0 && index === 0) ? 0 : -1
               }
               style={style}
-              onClick={pressed(activate)}
+              onClick={disabled ? undefined : pressed(activate)}
               onFocus={() => setActive(index)}
               onPointerMove={(event) => {
-                if (event.pointerType !== 'touch' && active !== index)
+                if (
+                  !disabled &&
+                  event.pointerType !== 'touch' &&
+                  active !== index
+                )
                   move(index)
               }}
               onKeyDown={(event) => {

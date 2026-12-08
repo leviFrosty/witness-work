@@ -1,4 +1,5 @@
 import { Button, Divider, Image, Label, Menu, Toggle } from '@expo/ui/swift-ui'
+import { disabled as disabledModifier } from '@expo/ui/swift-ui/modifiers'
 import { Fragment } from 'react'
 import { isSubmenu } from '@/components/ui/menuEntries'
 import type {
@@ -7,12 +8,16 @@ import type {
 } from '@/components/ui/ContextMenu.types'
 
 export default function MenuItems({ groups }: { groups: ContextMenuItem[][] }) {
-  const action = (item: ContextMenuAction, key: string) =>
-    item.image && item.checked === undefined ? (
+  const action = (item: ContextMenuAction, key: string) => {
+    const modifiers = item.disabled ? [disabledModifier(true)] : undefined
+    return item.image && item.checked === undefined ? (
       <Button
         key={key}
         role={item.destructive ? 'destructive' : undefined}
-        onPress={() => item.onPress()}
+        modifiers={modifiers}
+        onPress={() => {
+          if (!item.disabled) item.onPress()
+        }}
       >
         <Label
           title={item.title}
@@ -31,7 +36,10 @@ export default function MenuItems({ groups }: { groups: ContextMenuItem[][] }) {
         label={item.title}
         systemImage={item.systemImage}
         role={item.destructive ? 'destructive' : undefined}
-        onPress={() => item.onPress()}
+        modifiers={modifiers}
+        onPress={() => {
+          if (!item.disabled) item.onPress()
+        }}
       />
     ) : (
       <Toggle
@@ -39,9 +47,13 @@ export default function MenuItems({ groups }: { groups: ContextMenuItem[][] }) {
         label={item.title}
         systemImage={item.systemImage}
         isOn={item.checked}
-        onIsOnChange={() => item.onPress()}
+        modifiers={modifiers}
+        onIsOnChange={() => {
+          if (!item.disabled) item.onPress()
+        }}
       />
     )
+  }
 
   return groups.map((group, index) => (
     <Fragment key={index}>

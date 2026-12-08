@@ -23,6 +23,8 @@ export type ContextMenuAction = {
   image?: MenuImage
 
   checked?: boolean
+
+  disabled?: boolean
 }
 
 export type ContextMenuSubmenu = {

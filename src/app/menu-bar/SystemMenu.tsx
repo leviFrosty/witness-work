@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { usePreferences } from '@/stores/preferences'
+import { effectiveAppUpdateStatus, useAppUpdate } from '@/stores/appUpdate'
 import usePublisher from '@/hooks/usePublisher'
 import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import { navigationRef } from '@/features/contacts/lib/linking'
@@ -20,30 +21,24 @@ export default function SystemMenu({ language }: { language: string }) {
   const scribe = useScribeAvailability()
   const voice = useScribeVoiceAvailability()
   const showsScribe = scribe.status !== 'hidden'
-  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const updateStatus = useAppUpdate(effectiveAppUpdateStatus)
 
   useEffect(() => {
     if (!SystemMenuBridge.isAvailable) return
     const groups = onboardingComplete
-      ? menuGroups({ showsTimeEntry, showsScribe, checkingUpdate, language })
+      ? menuGroups({ showsTimeEntry, showsScribe, updateStatus, language })
       : []
     void SystemMenuBridge.configure(groups).catch((error: unknown) => {
       errorTracking.captureException(error)
     })
-  }, [
-    onboardingComplete,
-    language,
-    showsTimeEntry,
-    showsScribe,
-    checkingUpdate,
-  ])
+  }, [onboardingComplete, language, showsTimeEntry, showsScribe, updateStatus])
 
   useEffect(() => {
     if (!SystemMenuBridge.isAvailable || !onboardingComplete) return
     const allowed = menuGroups({
       showsTimeEntry,
       showsScribe,
-      checkingUpdate,
+      updateStatus,
       language,
     }).flatMap((group) =>
       group.actions
@@ -54,20 +49,18 @@ export default function SystemMenu({ language }: { language: string }) {
       const command = allowed.find((command) => command === action)
       if (!navigationRef.isReady() || !command) return
 
-      if (action === 'check_update') setCheckingUpdate(true)
       await runMenuCommand(command, hasSidebar, () =>
         openScribe(navigationRef, 'menu_bar', scribe, voice)
       ).catch((error: unknown) => {
         errorTracking.captureException(error)
       })
-      if (action === 'check_update') setCheckingUpdate(false)
     })
     return () => subscription?.remove()
   }, [
     onboardingComplete,
     showsTimeEntry,
     showsScribe,
-    checkingUpdate,
+    updateStatus,
     hasSidebar,
     language,
     scribe,

@@ -4,7 +4,6 @@ const runtime = vi.hoisted(() => ({
   enabled: true,
   platform: 'ios',
   check: vi.fn(),
-  alert: vi.fn(),
   capture: vi.fn(),
   captureException: vi.fn(),
   knownOffline: false,
@@ -15,7 +14,6 @@ const runtime = vi.hoisted(() => ({
   launchRead: Promise.resolve(),
 }))
 vi.mock('react-native', () => ({
-  Alert: { alert: runtime.alert },
   AppState: {
     get currentState() {
       return runtime.appState
@@ -66,11 +64,18 @@ vi.mock('@/lib/http/online', () => ({
 }))
 
 import { usePendingUpdate } from '@/features/updates/stores/pendingUpdate'
+import { resetAppUpdateState, useAppUpdate } from '@/stores/appUpdate'
+import { resetToasts, useToasts } from '@/stores/toasts'
 import {
   applyPendingUpdate,
   checkForUpdateInBackground,
+  checkOrApplyUpdate,
   fetchUpdate,
+  UPDATE_TOAST_KEY,
 } from './updates'
+
+const latestToast = () =>
+  useToasts.getState().toasts.find((item) => item.key === UPDATE_TOAST_KEY)
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -81,23 +86,56 @@ beforeEach(() => {
   runtime.prepared = false
   runtime.calls = []
   runtime.check.mockResolvedValue(null)
-  usePendingUpdate.setState({ bundleId: null })
+  resetAppUpdateState()
+  resetToasts()
 })
 
-it('checks Hot Updater and enters the existing Update screen only for an available update', async () => {
-  runtime.check.mockResolvedValue({ id: 'test-update', updateBundle: vi.fn() })
-  const navigate = vi.fn()
-  expect(await fetchUpdate(navigate)).toBe('available')
+it('downloads an available update inline, marks it ready, and shows a restart toast', async () => {
+  const seenStates: string[] = []
+  const unsub = useAppUpdate.subscribe((state) => seenStates.push(state.status))
+  const updateBundle = vi.fn().mockImplementation(async () => {
+    runtime.prepared = true
+    return true
+  })
+  runtime.check.mockResolvedValue({ id: 'test-update', updateBundle })
+
+  expect(await checkOrApplyUpdate()).toBe('available')
+  unsub()
+
   expect(runtime.check).toHaveBeenCalledOnce()
-  expect(navigate).toHaveBeenCalledWith('Update')
+  expect(updateBundle).toHaveBeenCalledOnce()
+  expect(seenStates).toEqual(['checking', 'downloading', 'ready'])
+  expect(useAppUpdate.getState()).toEqual({
+    status: 'ready',
+    bundleId: 'staged',
+  })
+  expect(latestToast()).toMatchObject({
+    intent: 'success',
+    title: 'pendingUpdateCard_title',
+    message: 'pendingUpdateCard_body',
+    action: { label: 'pendingUpdateCard_cta' },
+  })
   expect(runtime.capture).not.toHaveBeenCalled()
 })
 
-it('reports up-to-date without opening the download screen', async () => {
-  const navigate = vi.fn()
-  expect(await fetchUpdate(navigate)).toBe('up_to_date')
-  expect(navigate).not.toHaveBeenCalled()
-  expect(runtime.alert).toHaveBeenCalledWith('noUpdateAvailable')
+it('restarts immediately when the single button is pressed while an update is ready', async () => {
+  useAppUpdate.setState({ status: 'ready', bundleId: 'staged' })
+  runtime.capture.mockImplementation((event: string) =>
+    runtime.calls.push(event)
+  )
+
+  expect(await checkOrApplyUpdate()).toBe('applied')
+  expect(runtime.check).not.toHaveBeenCalled()
+  expect(runtime.calls).toEqual(['pending_update_applied', 'flush', 'reload'])
+})
+
+it('reports up-to-date with a non-blocking toast', async () => {
+  expect(await fetchUpdate()).toBe('up_to_date')
+  expect(useAppUpdate.getState().status).toBe('idle')
+  expect(latestToast()).toMatchObject({
+    intent: 'info',
+    title: 'noUpdateAvailable',
+  })
 })
 
 it.each(['development', 'disabled'])(
@@ -105,25 +143,30 @@ it.each(['development', 'disabled'])(
   async (build) => {
     vi.stubGlobal('__DEV__', build === 'development')
     runtime.enabled = build !== 'disabled'
-    expect(await fetchUpdate(vi.fn())).toBe('unavailable')
+    expect(await fetchUpdate()).toBe('unavailable')
     expect(runtime.check).not.toHaveBeenCalled()
-    expect(runtime.alert).toHaveBeenCalledWith('updatesUnavailable')
+    expect(latestToast()).toMatchObject({
+      intent: 'info',
+      title: 'updatesUnavailable',
+    })
   }
 )
 
-it('prevents simultaneous checks from Settings and the menu bar', async () => {
+it('prevents simultaneous checks from the profile menu and menu bar', async () => {
   let finish: (value: null) => void = () => {}
   runtime.check.mockReturnValue(
     new Promise((resolve) => {
       finish = resolve
     })
   )
-  const pending = fetchUpdate(vi.fn())
-  expect(await fetchUpdate(vi.fn())).toBe('busy')
+  const pending = fetchUpdate()
+  expect(useAppUpdate.getState().status).toBe('checking')
+  expect(await fetchUpdate()).toBe('busy')
   expect(runtime.check).toHaveBeenCalledOnce()
   finish(null)
   await pending
-  expect(await fetchUpdate(vi.fn())).toBe('up_to_date')
+  expect(useAppUpdate.getState().status).toBe('idle')
+  expect(await fetchUpdate()).toBe('up_to_date')
 })
 
 it.each(['ios', 'android'])(
@@ -132,11 +175,16 @@ it.each(['ios', 'android'])(
     runtime.platform = platform
     const error = new Error('private network details')
     runtime.check.mockRejectedValue(error)
-    expect(await fetchUpdate(vi.fn())).toBe('failed')
-    expect(runtime.alert).toHaveBeenCalledWith(
-      platform === 'android' ? 'updateViaTheStoreAndroid' : 'updateViaTheStore',
-      'update_error'
-    )
+    expect(await fetchUpdate()).toBe('failed')
+    expect(useAppUpdate.getState().status).toBe('idle')
+    expect(latestToast()).toMatchObject({
+      intent: 'error',
+      title: 'update_error',
+      message:
+        platform === 'android'
+          ? 'updateViaTheStoreAndroid'
+          : 'updateViaTheStore',
+    })
     expect(runtime.capture).not.toHaveBeenCalled()
     expect(runtime.captureException).toHaveBeenCalledWith(error)
   }
@@ -146,26 +194,32 @@ it('tells an offline user to connect instead of updating through the store', asy
   runtime.check.mockRejectedValue(
     new Error('The Internet connection appears to be offline.')
   )
-  expect(await fetchUpdate(vi.fn())).toBe('offline')
-  expect(runtime.alert).toHaveBeenCalledWith(
-    'common_offlineTitle',
-    'update_offline'
-  )
+  expect(await fetchUpdate()).toBe('offline')
+  expect(latestToast()).toMatchObject({
+    intent: 'info',
+    title: 'common_offlineTitle',
+    message: 'update_offline',
+  })
   expect(runtime.captureException).not.toHaveBeenCalled()
 })
 
 it('skips the check when the OS already reports no connection', async () => {
   runtime.knownOffline = true
-  expect(await fetchUpdate(vi.fn())).toBe('offline')
+  expect(await fetchUpdate()).toBe('offline')
   expect(runtime.check).not.toHaveBeenCalled()
 })
 
-it('restarts into an already staged startup update instead of saying up to date', async () => {
+it('surfaces an already staged startup update as ready instead of saying up to date', async () => {
   runtime.prepared = true
-  const navigate = vi.fn()
-  expect(await fetchUpdate(navigate)).toBe('available')
-  expect(navigate).toHaveBeenCalledWith('Update')
-  expect(runtime.alert).not.toHaveBeenCalled()
+  expect(await fetchUpdate()).toBe('available')
+  expect(useAppUpdate.getState()).toEqual({
+    status: 'ready',
+    bundleId: 'staged',
+  })
+  expect(latestToast()).toMatchObject({
+    intent: 'success',
+    title: 'pendingUpdateCard_title',
+  })
 })
 
 it('adopts metadata for the running artifact without requesting a restart', async () => {
@@ -174,13 +228,12 @@ it('adopts metadata for the running artifact without requesting a restart', asyn
     transitionKind: 'ADOPT_RELEASE',
     updateBundle,
   })
-  const navigate = vi.fn()
-  expect(await fetchUpdate(navigate)).toBe('up_to_date')
+  expect(await fetchUpdate()).toBe('up_to_date')
   expect(updateBundle).toHaveBeenCalledOnce()
-  expect(navigate).not.toHaveBeenCalled()
+  expect(useAppUpdate.getState().status).toBe('idle')
 })
 
-it('lists an update a background check downloaded in the tray', async () => {
+it('lists an update a background check downloaded in the tray and app update store', async () => {
   const updateBundle = vi.fn().mockImplementation(async () => {
     runtime.prepared = true
     return true
@@ -189,13 +242,12 @@ it('lists an update a background check downloaded in the tray', async () => {
   await checkForUpdateInBackground()
   expect(updateBundle).toHaveBeenCalledOnce()
   expect(usePendingUpdate.getState().bundleId).toBe('staged')
+  expect(useAppUpdate.getState().status).toBe('ready')
 })
 
-it('keeps an update the Update screen downloaded in the tray', async () => {
+it('keeps an update downloadSelectedUpdate prepared in the tray', async () => {
   runtime.prepared = true
   runtime.check.mockResolvedValue({ updateBundle: async () => true })
-  const navigate = vi.fn()
-  expect(await fetchUpdate(navigate)).toBe('available')
   const { downloadSelectedUpdate } = await import('./updates')
   expect(await downloadSelectedUpdate()).toBe(true)
   expect(usePendingUpdate.getState().bundleId).toBe('staged')
@@ -209,7 +261,7 @@ it('sends Update Now before the restart can drop it', async () => {
   expect(runtime.calls).toEqual(['pending_update_applied', 'flush', 'reload'])
 })
 
-it('skips a background check while offline or while the Update screen downloads', async () => {
+it('skips a background check while offline or while an update downloads', async () => {
   runtime.knownOffline = true
   await checkForUpdateInBackground()
   expect(runtime.check).not.toHaveBeenCalled()
@@ -256,7 +308,7 @@ describe('background check failures', () => {
     await check()
     expect(runtime.check).toHaveBeenCalledTimes(2)
     expect(runtime.captureException).toHaveBeenCalledOnce()
-    expect(runtime.alert).not.toHaveBeenCalled()
+    expect(latestToast()).toBeUndefined()
   })
 
   it('never report a lost connection', async () => {

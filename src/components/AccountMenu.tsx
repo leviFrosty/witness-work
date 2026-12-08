@@ -10,6 +10,12 @@ import { shownStreak } from '@/lib/serviceStreak'
 import { usePreferences } from '@/stores/preferences'
 import { useProfile } from '@/stores/profile'
 import { useProfileOverlay } from '@/stores/profileOverlay'
+import {
+  appUpdateMenuPresentation,
+  effectiveAppUpdateStatus,
+  runAppUpdateAction,
+  useAppUpdate,
+} from '@/stores/appUpdate'
 import Avatar from '@/components/ui/Avatar'
 import Text from '@/components/ui/MyText'
 import PullDownMenu from '@/components/ui/PullDownMenu'
@@ -48,6 +54,10 @@ export default function AccountMenu({
   const showStreaks = usePreferences((s) => s.showStreaks)
   const streak = shownStreak(useServiceStreak())
   const hasCompletedProfileSetup = useProfile((s) => s.hasCompletedProfileSetup)
+  const updateStatus = useAppUpdate(effectiveAppUpdateStatus)
+  const updateMenu = appUpdateMenuPresentation(updateStatus)
+  const hasUpdateReady = updateStatus === 'ready'
+  const showAvatarBadge = !hasCompletedProfileSetup || hasUpdateReady
   const setOverlayOrigin = useProfileOverlay((s) => s.setOrigin)
   const showOverlay = useProfileOverlay((s) => s.show)
   const avatarRef = useRef<View>(null)
@@ -78,8 +88,9 @@ export default function AccountMenu({
         name={name}
         size={inSidebar ? SIDEBAR_AVATAR_SIZE : ROOT_HEADER_AVATAR_SIZE}
       />
-      {!hasCompletedProfileSetup && (
+      {showAvatarBadge && (
         <View
+          testID='account-menu-badge'
           style={{
             position: 'absolute',
             top: -1,
@@ -140,11 +151,13 @@ export default function AccountMenu({
       placement={inSidebar ? 'right' : undefined}
     >
       <PullDownMenu
-        accessibilityLabel={
-          hasCompletedProfileSetup
-            ? i18n.t('accountMenu')
-            : `${i18n.t('accountMenu')}, ${i18n.t('profileIncompleteTitle')}`
-        }
+        accessibilityLabel={[
+          i18n.t('accountMenu'),
+          !hasCompletedProfileSetup && i18n.t('profileIncompleteTitle'),
+          hasUpdateReady && i18n.t('pendingUpdateCard_title'),
+        ]
+          .filter(Boolean)
+          .join(', ')}
         fill={showsName}
         pointerEffect={inSidebar ? 'tint' : undefined}
         hoverRadius={inSidebar ? 16 : 999}
@@ -186,6 +199,13 @@ export default function AccountMenu({
               title: i18n.t('helpCenter'),
               systemImage: 'questionmark.circle',
               onPress: () => navigation.navigate('FAQ'),
+            },
+            {
+              id: 'check_update',
+              title: i18n.t(updateMenu.titleKey),
+              systemImage: updateMenu.systemImage,
+              disabled: updateMenu.disabled,
+              onPress: () => void runAppUpdateAction(),
             },
           ],
           [

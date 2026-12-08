@@ -71,6 +71,24 @@ export async function registerWorker(
       return true
     },
     check: () => registration.update().catch(() => {}),
+    checkForWaiting: async (timeoutMs = TAKE_NEWEST_TIMEOUT_MS) => {
+      if (registration.waiting) return true
+      await registration.update()
+      if (registration.installing) startPrecache(registration.installing)
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const deadline = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs)
+      })
+      try {
+        const waiting = await Promise.race([
+          installedWorker(registration),
+          deadline,
+        ])
+        return waiting !== null
+      } finally {
+        clearTimeout(timer)
+      }
+    },
 
     allowPrecache: () => {
       precacheAllowed = true

@@ -2,7 +2,11 @@ import * as Crypto from 'expo-crypto'
 import { CommonActions } from '@react-navigation/native'
 import i18n, { type TranslationKey } from '@/lib/locales'
 import { navigationRef } from '@/features/contacts/lib/linking'
-import { fetchUpdate } from '@/features/updates/lib/updates'
+import {
+  appUpdateMenuPresentation,
+  type AppUpdateStatus,
+  runAppUpdateAction,
+} from '@/stores/appUpdate'
 
 import { openURL } from '@/lib/links'
 import { email } from '@/constants/contactInformation'
@@ -29,16 +33,17 @@ type MenuGroup = Omit<SystemMenuGroup, 'actions'> & {
 export function menuGroups({
   showsTimeEntry,
   showsScribe,
-  checkingUpdate,
+  updateStatus,
   language,
 }: {
   showsTimeEntry: boolean
 
   showsScribe: boolean
-  checkingUpdate: boolean
+  updateStatus: AppUpdateStatus
   language: string
 }): MenuGroup[] {
   const t = (key: TranslationKey) => i18n.t(key, { locale: language })
+  const updateItem = appUpdateMenuPresentation(updateStatus)
   const action = (id: MenuCommand, title: string, enabled = true) => ({
     id,
     title,
@@ -76,7 +81,7 @@ export function menuGroups({
         action('help_center', t('helpCenter')),
         action('whats_new', t('whatsNew')),
         action('contact_support', t('menuBarContactSupport')),
-        action('check_update', t('checkForUpdate'), !checkingUpdate),
+        action('check_update', t(updateItem.titleKey), !updateItem.disabled),
       ],
     },
   ]
@@ -142,6 +147,6 @@ export async function runMenuCommand(
       await openURL(`mailto:${email}`)
       break
     case 'check_update':
-      return fetchUpdate(() => navigationRef.navigate('Update'))
+      return runAppUpdateAction()
   }
 }

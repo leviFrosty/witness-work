@@ -274,7 +274,7 @@ function seed(name: string) {
 
   appUpdateHarness.clear()
   useUpdateRequired.setState({ required: null })
-  usePendingUpdate.setState({ bundleId: null })
+  usePendingUpdate.setState({ status: 'idle', bundleId: null })
   if (fakeDrive) mmkvStorage.set(FAKE_GOOGLE_DRIVE_KEY, fakeDrive)
 
   if (forceRtl) setDevForceRtl(true)

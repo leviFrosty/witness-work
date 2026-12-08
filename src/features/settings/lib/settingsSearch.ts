@@ -73,7 +73,6 @@ export type SettingsSearchRequirement =
   | 'addressLookup'
   | 'deviceNotifications'
   | 'haptics'
-  | 'otaUpdates'
   | 'appLock'
 
 export type SettingsSearchAvailability = Readonly<
@@ -620,12 +619,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: 'importContact',
     title: 'importContact',
     page: 'More',
-  },
-  {
-    id: 'checkForUpdate',
-    title: 'checkForUpdate',
-    page: 'More',
-    requires: ['otaUpdates'],
   },
   {
     id: 'restartOnboarding',

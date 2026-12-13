@@ -79,6 +79,11 @@ const CAMERA_PERMISSION = enUS.cameraPermissionPurpose
 
 const MICROPHONE_PERMISSION = enUS.microphonePermissionPurpose
 
+const ANDROID_EXTRA_PROGUARD_RULES = [
+  '-keep class * extends androidx.room.RoomDatabase { <init>(); }',
+  '-keep class * extends androidx.work.InputMerger { <init>(); }',
+].join('\n')
+
 const ALTERNATE_APP_ICONS = readdirSync(
   path.join(__dirname, 'src', 'assets', 'icons')
 )
@@ -240,7 +245,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         'expo-build-properties',
         {
-          ...(PERF_PROBE && { android: { usesCleartextTraffic: true } }),
+          android: {
+            extraProguardRules: ANDROID_EXTRA_PROGUARD_RULES,
+            ...(PERF_PROBE && { usesCleartextTraffic: true }),
+          },
         },
       ],
       './plugins/with-android-build-memory',

@@ -11,9 +11,19 @@ import StarterKit from '@tiptap/starter-kit'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import Image from '@tiptap/extension-image'
 import { CharacterCount, Placeholder } from '@tiptap/extensions'
-import { Extension, type NodeViewRenderer } from '@tiptap/core'
+import {
+  Extension,
+  Node as TiptapNode,
+  type NodeViewRenderer,
+} from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, Selection } from '@tiptap/pm/state'
+import {
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  Selection,
+  TextSelection,
+} from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import {
   EMBEDDED_NOTE_MAX_HEIGHT,
@@ -26,12 +36,25 @@ import {
   type EditorImageSource,
   type EditorSetup,
 } from '@/components/richText/editor/editorProtocol'
+import { attachImageDrag } from '@/components/richText/editor/imageDrag'
 import {
   pastedImageFiles,
   transferHasFiles,
 } from '@/components/richText/editor/pastedImages'
-import { normalizeImageScale, snapImageScale } from '@/lib/richText/imageScale'
+import {
+  DEFAULT_IMAGE_MAX_HEIGHT,
+  IMAGE_ROW_GAP,
+  MAX_IMAGES_PER_ROW,
+  computeImageRowLayout,
+  toEditorDoc,
+} from '@/lib/richText/imageLayout'
+import {
+  MIN_IMAGE_SCALE,
+  normalizeImageScale,
+  snapImageScale,
+} from '@/lib/richText/imageScale'
 import { textDirection } from '@/lib/textDirection'
+import type { RichTextDoc } from '@/types/richText'
 
 export type BridgeValue = Parameters<DOMImperativeFactory[string]>[number]
 
@@ -67,7 +90,6 @@ const SELECTION_PREFILL_CHARS = 200
 const imageSources = new Map<string, string>()
 const imageElements = new Map<string, Set<HTMLImageElement>>()
 
-const DEFAULT_IMAGE_MAX_HEIGHT = 360
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
 function contentWidth(element: HTMLElement | null): number {
@@ -140,10 +162,11 @@ function setMissing(img: HTMLImageElement, missing: boolean) {
 
 const imageView: NodeViewRenderer = ({ node, getPos, editor }) => {
   let current = node
+  let isDragging = false
   const id = String(node.attrs.id)
   const frame = document.createElement('div')
   frame.className = 'note-image'
-  frame.style.width = imageWidth(node.attrs)
+  frame.style.setProperty('--note-image-width', imageWidth(node.attrs))
   const img = document.createElement('img')
   img.setAttribute('data-note-image', id)
   img.style.aspectRatio = `${node.attrs.width} / ${node.attrs.height}`
@@ -159,16 +182,104 @@ const imageView: NodeViewRenderer = ({ node, getPos, editor }) => {
   set.add(img)
   imageElements.set(id, set)
 
+  const detachDrag = attachImageDrag({
+    frame,
+    img,
+    getPos: () => {
+      const pos = getPos()
+      return typeof pos === 'number' ? pos : undefined
+    },
+    getView: () => editor.view,
+    isEditable: () => editor.isEditable,
+    onDragChange: (dragging) => {
+      isDragging = dragging
+      reportHandles()
+    },
+  })
+
+  const applyRowPreview = (
+    rowEl: HTMLElement,
+    siblings: { width: number; height: number; scale?: number }[],
+    childIndex: number,
+    previewScale: number | undefined
+  ) => {
+    const next = siblings.map((item, i) =>
+      i === childIndex ? { ...item, scale: previewScale } : item
+    )
+    const layout = computeImageRowLayout(next)
+    rowEl.style.width =
+      layout.maxWidthPx !== null
+        ? `min(100%, ${layout.maxWidthPx}px)`
+        : layout.widthPercent !== null
+          ? `${layout.widthPercent}%`
+          : '100%'
+    const children = Array.from(rowEl.children).filter(
+      (el): el is HTMLElement => el.classList.contains('note-image')
+    )
+    children.forEach((child, i) => {
+      const weight = layout.weights[i]
+      if (weight !== undefined) {
+        child.style.setProperty('--note-image-flex', String(weight))
+      }
+    })
+  }
+
   const commit = (scale: number) => {
     const pos = getPos()
     if (typeof pos !== 'number' || current.attrs.scale === scale) {
-      frame.style.width = imageWidth(current.attrs)
+      frame.style.setProperty('--note-image-width', imageWidth(current.attrs))
       return
     }
+    const $pos = editor.state.doc.resolve(pos)
+    const inRow = $pos.parent.type.name === 'imageRow'
     editor
       .chain()
       .command(({ tr }) => {
+        if (!inRow) {
+          tr.setNodeMarkup(pos, undefined, { ...current.attrs, scale })
+          return true
+        }
+        const rowNode = $pos.parent
+        const rowStart = $pos.start($pos.depth)
+        const targetIndex = $pos.index($pos.depth)
+        const children: { node: ProseMirrorNode; pos: number }[] = []
+        rowNode.forEach((child, offset) => {
+          children.push({ node: child, pos: rowStart + offset })
+        })
+
+        const otherScaled = children
+          .map((entry, idx) => ({
+            idx,
+            scale: normalizeImageScale(entry.node.attrs.scale),
+          }))
+          .filter(
+            (entry): entry is { idx: number; scale: number } =>
+              entry.idx !== targetIndex && entry.scale !== undefined
+          )
+        const otherUnscaledCount = children.length - 1 - otherScaled.length
+        const budget = Math.max(
+          0,
+          1 - scale - otherUnscaledCount * MIN_IMAGE_SCALE
+        )
+        const otherScaledSum = otherScaled.reduce((s, e) => s + e.scale, 0)
+
         tr.setNodeMarkup(pos, undefined, { ...current.attrs, scale })
+        if (otherScaledSum > budget && otherScaledSum > 0) {
+          const factor = budget / otherScaledSum
+          for (const entry of otherScaled) {
+            const adjusted =
+              normalizeImageScale(
+                Math.max(MIN_IMAGE_SCALE, entry.scale * factor)
+              ) ?? MIN_IMAGE_SCALE
+            const child = children[entry.idx]
+            if (adjusted !== child.node.attrs.scale) {
+              tr.setNodeMarkup(child.pos, undefined, {
+                ...child.node.attrs,
+                scale: adjusted,
+              })
+            }
+          }
+        }
         return true
       })
       .setNodeSelection(pos)
@@ -180,18 +291,60 @@ const imageView: NodeViewRenderer = ({ node, getPos, editor }) => {
     handle: HTMLElement,
     side: 1 | -1
   ) => {
-    const available = contentWidth(frame.parentElement)
+    const rowEl = frame.parentElement?.classList.contains('note-image-row')
+      ? frame.parentElement
+      : null
+    const available = contentWidth(
+      rowEl ? rowEl.parentElement : frame.parentElement
+    )
     if (!editor.isEditable || !event.isPrimary || !available) return
     event.preventDefault()
+    event.stopPropagation()
     handle.setPointerCapture(event.pointerId)
     const startWidth = frame.getBoundingClientRect().width
     const startX = event.clientX
     let scale: number | null = null
+
+    let rowSiblings:
+      | { width: number; height: number; scale?: number }[]
+      | null = null
+    let rowChildIndex = -1
+    if (rowEl) {
+      const pos = getPos()
+      if (typeof pos === 'number') {
+        const $pos = editor.state.doc.resolve(pos)
+        if ($pos.parent.type.name === 'imageRow') {
+          rowChildIndex = $pos.index($pos.depth)
+          rowSiblings = []
+          $pos.parent.forEach((child) => {
+            rowSiblings!.push({
+              width: Number(child.attrs.width),
+              height: Number(child.attrs.height),
+              scale: normalizeImageScale(child.attrs.scale),
+            })
+          })
+        }
+      }
+    }
+
+    const maxRowScale = rowSiblings
+      ? Math.max(
+          MIN_IMAGE_SCALE,
+          1 - (rowSiblings.length - 1) * MIN_IMAGE_SCALE
+        )
+      : 1
+
     frame.classList.add('resizing')
     const move = (moved: PointerEvent) => {
-      const width = startWidth + 2 * side * (moved.clientX - startX)
-      scale = snapImageScale(width / available)
-      frame.style.width = `${scale * 100}%`
+      const multiplier = rowEl ? 1 : 2
+      const width = startWidth + multiplier * side * (moved.clientX - startX)
+      const snapped = snapImageScale(width / available)
+      scale = rowEl ? Math.min(maxRowScale, snapped) : snapped
+      if (rowEl && rowSiblings && rowChildIndex !== -1) {
+        applyRowPreview(rowEl, rowSiblings, rowChildIndex, scale)
+      } else {
+        frame.style.setProperty('--note-image-width', `${scale * 100}%`)
+      }
     }
     const end = () => {
       handle.removeEventListener('pointermove', move)
@@ -199,7 +352,16 @@ const imageView: NodeViewRenderer = ({ node, getPos, editor }) => {
       handle.removeEventListener('pointercancel', end)
       frame.classList.remove('resizing')
 
-      if (scale !== null) commit(scale)
+      if (scale !== null) {
+        commit(scale)
+      } else if (rowEl && rowSiblings && rowChildIndex !== -1) {
+        applyRowPreview(
+          rowEl,
+          rowSiblings,
+          rowChildIndex,
+          normalizeImageScale(current.attrs.scale)
+        )
+      }
       reportHandles()
     }
     handle.addEventListener('pointermove', move)
@@ -225,7 +387,7 @@ const imageView: NodeViewRenderer = ({ node, getPos, editor }) => {
         return false
       }
       current = next
-      frame.style.width = imageWidth(next.attrs)
+      frame.style.setProperty('--note-image-width', imageWidth(next.attrs))
       return true
     },
 
@@ -240,9 +402,14 @@ const imageView: NodeViewRenderer = ({ node, getPos, editor }) => {
       reportHandles()
     },
     stopEvent: (event) =>
-      event.target instanceof Element &&
-      event.target.closest('.note-image-handle') !== null,
+      isDragging ||
+      event.type === 'dragstart' ||
+      (event.type === 'mousedown' &&
+        frame.classList.contains('ProseMirror-selectednode')) ||
+      (event.target instanceof Element &&
+        event.target.closest('.note-image-handle') !== null),
     destroy: () => {
+      detachDrag()
       imageElements.get(id)?.delete(img)
       if (handles.frame === frame) handles.frame = null
       reportHandles()
@@ -251,6 +418,7 @@ const imageView: NodeViewRenderer = ({ node, getPos, editor }) => {
 }
 
 const NoteImage = Image.extend({
+  draggable: false,
   addAttributes() {
     return {
       id: {
@@ -287,6 +455,144 @@ const NoteImage = Image.extend({
     return imageView
   },
 }).configure({ inline: false, allowBase64: false })
+
+function imageRowDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = []
+  doc.descendants((node, pos) => {
+    if (node.type.name !== 'imageRow') return true
+    const images: { width: number; height: number; scale?: number }[] = []
+    const positions: { pos: number; size: number }[] = []
+    node.forEach((child, offset) => {
+      images.push({
+        width: Number(child.attrs.width),
+        height: Number(child.attrs.height),
+        scale: normalizeImageScale(child.attrs.scale),
+      })
+      positions.push({ pos: pos + 1 + offset, size: child.nodeSize })
+    })
+    const layout = computeImageRowLayout(images)
+    const rowWidth =
+      layout.maxWidthPx !== null
+        ? `min(100%, ${layout.maxWidthPx}px)`
+        : layout.widthPercent !== null
+          ? `${layout.widthPercent}%`
+          : '100%'
+    decorations.push(
+      Decoration.node(pos, pos + node.nodeSize, { style: `width:${rowWidth};` })
+    )
+    positions.forEach((entry, index) => {
+      const weight = layout.weights[index]
+      if (weight !== undefined) {
+        decorations.push(
+          Decoration.node(entry.pos, entry.pos + entry.size, {
+            style: `;--note-image-flex:${weight};`,
+          })
+        )
+      }
+    })
+    return false
+  })
+  return DecorationSet.create(doc, decorations)
+}
+
+const imageRowLayoutKey = new PluginKey<DecorationSet>('noteImageRowLayout')
+
+const NoteImageRow = TiptapNode.create({
+  name: 'imageRow',
+  group: 'block',
+  content: 'image+',
+  selectable: false,
+  isolating: false,
+  draggable: false,
+  parseHTML() {
+    return [{ tag: 'div.note-image-row' }]
+  },
+  renderHTML() {
+    return ['div', { class: 'note-image-row' }, 0]
+  },
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const { state, view } = this.editor
+        const { selection } = state
+        if (
+          !(selection instanceof NodeSelection) ||
+          selection.node.type.name !== 'image'
+        ) {
+          return false
+        }
+        const $from = selection.$from
+        if ($from.parent.type.name !== 'imageRow') return false
+        const afterPos = $from.after($from.depth)
+        const tr = state.tr.insert(
+          afterPos,
+          state.schema.nodes.paragraph.create()
+        )
+        tr.setSelection(TextSelection.create(tr.doc, afterPos + 1))
+        view.dispatch(tr.scrollIntoView())
+        return true
+      },
+    }
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DecorationSet>({
+        key: imageRowLayoutKey,
+        state: {
+          init: (_, state) => imageRowDecorations(state.doc),
+          apply: (tr, prev) =>
+            tr.docChanged ? imageRowDecorations(tr.doc) : prev,
+        },
+        props: {
+          decorations: (state) => imageRowLayoutKey.getState(state),
+        },
+        appendTransaction: (transactions, _old, state) => {
+          if (!transactions.some((tr) => tr.docChanged)) return null
+          const fixes: {
+            from: number
+            to: number
+            nodes: ProseMirrorNode[]
+          }[] = []
+          const rowType = state.schema.nodes.imageRow
+          state.doc.descendants((node, pos) => {
+            if (node.type.name !== 'imageRow') return true
+            if (node.childCount === 0) {
+              fixes.push({ from: pos, to: pos + node.nodeSize, nodes: [] })
+            } else if (node.childCount === 1) {
+              fixes.push({
+                from: pos,
+                to: pos + node.nodeSize,
+                nodes: [node.firstChild!],
+              })
+            } else if (node.childCount > MAX_IMAGES_PER_ROW) {
+              const children: ProseMirrorNode[] = []
+              node.forEach((child) => {
+                children.push(child)
+              })
+              const chunks: ProseMirrorNode[] = []
+              for (let i = 0; i < children.length; i += MAX_IMAGES_PER_ROW) {
+                const slice = children.slice(i, i + MAX_IMAGES_PER_ROW)
+                chunks.push(
+                  slice.length === 1 ? slice[0] : rowType.create(null, slice)
+                )
+              }
+              fixes.push({ from: pos, to: pos + node.nodeSize, nodes: chunks })
+            }
+            return false
+          })
+          if (!fixes.length) return null
+          const tr = state.tr
+          for (let i = fixes.length - 1; i >= 0; i--) {
+            const fix = fixes[i]
+            if (!fix.nodes.length) tr.delete(fix.from, fix.to)
+            else tr.replaceWith(fix.from, fix.to, fix.nodes)
+          }
+          return tr
+        },
+      }),
+    ]
+  },
+})
 
 const DIRECTED_NODES = new Set(['paragraph', 'heading', 'listItem', 'taskItem'])
 
@@ -337,9 +643,12 @@ const TextDirections = Extension.create({
 
 type DocJson = { content?: { type?: string }[] }
 
+const isImageBlockType = (type: string | undefined) =>
+  type === 'image' || type === 'imageRow'
+
 function withTrailingParagraph<T extends DocJson>(doc: T): T {
   const last = doc.content?.[doc.content.length - 1]
-  if (last?.type !== 'image') return doc
+  if (!isImageBlockType(last?.type)) return doc
   return { ...doc, content: [...doc.content!, { type: 'paragraph' }] }
 }
 
@@ -352,7 +661,7 @@ const TrailingParagraph = Extension.create({
         appendTransaction: (transactions, _old, state) => {
           if (!transactions.some((tr) => tr.docChanged)) return null
           const { doc, schema } = state
-          if (doc.lastChild?.type.name !== 'image') return null
+          if (!isImageBlockType(doc.lastChild?.type.name)) return null
           return state.tr.insert(
             doc.content.size,
             schema.nodes.paragraph.create()
@@ -480,8 +789,26 @@ function runCommand(editor: Editor, command: EditorCommand) {
     case 'unsetLink':
       chain().extendMarkRange('link').unsetLink().run()
       return
-    case 'insertImage':
+    case 'insertImage': {
       setImageSource(command.image.id, command.src)
+      const { selection } = editor.state
+      if (
+        selection instanceof NodeSelection &&
+        selection.node.type.name === 'image'
+      ) {
+        const $from = selection.$from
+        const afterPos =
+          $from.parent.type.name === 'imageRow'
+            ? $from.after($from.depth)
+            : selection.to
+        chain()
+          .insertContentAt(afterPos, [
+            { type: 'image', attrs: command.image },
+            { type: 'paragraph' },
+          ])
+          .run()
+        return
+      }
       chain()
         .insertContent([
           { type: 'image', attrs: command.image },
@@ -489,6 +816,7 @@ function runCommand(editor: Editor, command: EditorCommand) {
         ])
         .run()
       return
+    }
     case 'undo':
       chain().undo().run()
       return
@@ -564,12 +892,21 @@ ${inlineScroll}${embedded}/* On a wide screen the side padding grows so the text
 .ProseMirror ul[data-type=taskList] li[data-checked=true]>div{color:${t.textAlt};text-decoration:line-through;}
 .ProseMirror input[type=checkbox]{accent-color:${t.accent};width:18px;height:18px;margin:0;}
 .ProseMirror a{color:${t.accent};text-decoration:underline;}
-.note-image{position:relative;max-width:100%;margin:6px auto;}
-.note-image img{display:block;width:100%;height:auto;border-radius:10px;background:${t.border};}
+.note-image{position:relative;width:var(--note-image-width,100%);max-width:100%;margin:6px auto;cursor:grab;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
+.note-image.ProseMirror-selectednode{touch-action:none;}
+.note-image.dragging-source{opacity:.35;}
+.note-image.dragging-source .note-image-handle{display:none;}
+.note-image-row{display:flex;flex-direction:row;align-items:flex-start;gap:${IMAGE_ROW_GAP}px;max-width:100%;margin:6px auto;}
+.note-image-row>.note-image{width:auto;flex:var(--note-image-flex,1) 1 0;min-width:0;margin:0;}
+.note-image img{display:block;width:100%;height:auto;border-radius:10px;background:${t.border};-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
 .note-image.ProseMirror-selectednode img,.note-image.ProseMirror-selectednode .note-image-missing{outline:3px solid ${t.accent};}
 .note-image.missing img{display:none;}
 .note-image-missing{display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:96px;max-height:160px;padding:12px;border-radius:10px;background:${t.border};color:${t.textAlt};font-size:.85em;line-height:1.3;text-align:center;}
 .note-image.resizing img{opacity:.85;}
+.note-image-ghost{position:fixed;left:0;top:0;z-index:9999;pointer-events:none;border-radius:10px;overflow:hidden;box-shadow:0 12px 28px rgba(0,0,0,.45);outline:2px solid ${t.accent};opacity:.94;will-change:transform;}
+.note-image-ghost img{display:block;width:100%;height:100%;object-fit:cover;}
+.note-image-drop-indicator{position:fixed;z-index:9998;pointer-events:none;border-radius:2px;background:${t.accent};box-shadow:0 0 0 2px ${t.background};}
+html.note-image-dragging,html.note-image-dragging .ProseMirror{user-select:none !important;-webkit-user-select:none !important;cursor:grabbing !important;}
 .note-image-handle{display:none;position:absolute;z-index:1;width:44px;height:44px;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
 .note-image.ProseMirror-selectednode .note-image-handle{display:block;}
 .note-image-handle::after{content:"";position:absolute;left:13px;top:13px;width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:${t.accent};border:3px solid ${t.background};box-shadow:0 1px 3px rgba(0,0,0,.35);}
@@ -645,7 +982,11 @@ export default function RichTextEditorDom(props: Props) {
       shouldRerenderOnTransaction: false,
       autofocus: setup?.autofocus ? 'end' : false,
 
-      content: withTrailingParagraph(setup?.doc ?? EMPTY_DOC),
+      content: withTrailingParagraph(
+        setup?.doc
+          ? toEditorDoc(setup.doc as unknown as RichTextDoc)
+          : EMPTY_DOC
+      ),
       injectCSS: false,
       editable: !!setup,
       extensions: [
@@ -667,6 +1008,7 @@ export default function RichTextEditorDom(props: Props) {
         TaskList,
         TaskItem.configure({ nested: true }),
         NoteImage,
+        NoteImageRow,
         Placeholder.configure({ placeholder: setup?.placeholder ?? '' }),
         TextDirections,
         TrailingParagraph,

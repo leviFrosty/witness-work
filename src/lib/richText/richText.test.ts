@@ -9,6 +9,7 @@ import { contentHash } from '@/lib/contentHash'
 import {
   compactRichText,
   isRichTextEmpty,
+  mapRichTextImages,
   richTextImages,
   richTextLinks,
   richTextPreviewLines,
@@ -16,6 +17,11 @@ import {
   toggleRichTextTask,
   withoutRichTextImages,
 } from '@/lib/richText/inspect'
+import {
+  computeImageRowLayout,
+  groupImageRows,
+  toEditorDoc,
+} from '@/lib/richText/imageLayout'
 import { getNoteDoc, hasNote, noteFields } from '@/lib/richText/notes'
 import { snapImageScale } from '@/lib/richText/imageScale'
 import { parseRichText, parseRichTextDoc } from '@/lib/richText/parse'
@@ -244,6 +250,7 @@ describe('parseRichTextDoc', () => {
             'taskItem',
             'text',
             'image',
+            'imageRow',
             'hardBreak',
             'blockquote'
           ),
@@ -255,6 +262,7 @@ describe('parseRichTextDoc', () => {
             width: fc.integer(),
             height: fc.integer(),
             start: fc.integer(),
+            sameRow: fc.boolean(),
           }),
           marks: fc.array(
             fc.record({
@@ -275,6 +283,52 @@ describe('parseRichTextDoc', () => {
         expect(parseRichTextDoc(once)).toEqual(once)
       })
     )
+  })
+
+  it('normalizes sameRow and imageRow blocks for side-by-side rows and grids', () => {
+    const img = (id: string, sameRow?: boolean) => ({
+      type: 'image',
+      attrs: { id, width: 600, height: 800, ...(sameRow ? { sameRow } : {}) },
+    })
+
+    expect(
+      parseRichTextDoc(
+        doc(img('img10001', true), p(text('hi')), img('img10002', true))
+      )
+    ).toEqual(doc(img('img10001'), p(text('hi')), img('img10002')))
+
+    const editorGrid = {
+      type: 'doc',
+      content: [
+        { type: 'imageRow', content: [img('img10001'), img('img10002')] },
+        { type: 'imageRow', content: [img('img10003'), img('img10004')] },
+      ],
+    }
+    const persisted = parseRichTextDoc(editorGrid)!
+    expect(persisted).toEqual(
+      doc(
+        img('img10001'),
+        img('img10002', true),
+        img('img10003'),
+        img('img10004', true)
+      )
+    )
+    expect(toEditorDoc(persisted)).toEqual(editorGrid)
+
+    const five = parseRichTextDoc(
+      doc(
+        img('img10001'),
+        img('img10002', true),
+        img('img10003', true),
+        img('img10004', true),
+        img('img10005', true)
+      )
+    )!
+    expect(
+      groupImageRows(five.content).map((g) =>
+        g.type === 'imageRow' ? g.images.length : 1
+      )
+    ).toEqual([4, 1])
   })
 
   it('never throws on arbitrary input', () => {
@@ -354,6 +408,51 @@ describe('inspect', () => {
 
   it('removes photos', () => {
     expect(richTextImages(withoutRichTextImages(formatted))).toEqual([])
+  })
+
+  it('strips sameRow when mapping removes the leading image of a row', () => {
+    const rowDoc = doc(
+      { type: 'image', attrs: { id: 'img10001', width: 600, height: 800 } },
+      {
+        type: 'image',
+        attrs: { id: 'img10002', width: 600, height: 800, sameRow: true },
+      }
+    )
+    const mapped = mapRichTextImages(rowDoc, (attrs) =>
+      attrs.id === 'img10001' ? null : attrs
+    )
+    expect(mapped).toEqual(
+      doc({
+        type: 'image',
+        attrs: { id: 'img10002', width: 600, height: 800 },
+      })
+    )
+  })
+
+  it('computes equal-height and scaled layouts for image rows', () => {
+    const mixed = computeImageRowLayout([
+      { width: 600, height: 800 },
+      { width: 800, height: 600 },
+    ])
+    expect(mixed.widthPercent).toBeNull()
+    expect(mixed.weights[0]).toBeCloseTo(0.75)
+    expect(mixed.weights[1]).toBeCloseTo(4 / 3)
+    expect(mixed.maxWidthPx).toBe(Math.round((0.75 + 4 / 3) * 360 + 8))
+
+    const smallScaled = computeImageRowLayout([
+      { width: 600, height: 800, scale: 0.35 },
+      { width: 600, height: 800, scale: 0.4 },
+    ])
+    expect(smallScaled.widthPercent).toBe(75)
+    expect(smallScaled.maxWidthPx).toBeNull()
+    expect(smallScaled.weights).toEqual([0.35, 0.4])
+
+    const clampedScaled = computeImageRowLayout([
+      { width: 600, height: 800, scale: 0.8 },
+      { width: 600, height: 800, scale: 0.8 },
+    ])
+    expect(clampedScaled.widthPercent).toBeNull()
+    expect(clampedScaled.weights).toEqual([0.8, 0.8])
   })
 
   it('splits the doc where its photos sit', () => {

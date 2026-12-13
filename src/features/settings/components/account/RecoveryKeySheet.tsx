@@ -57,10 +57,12 @@ export function RecoveryKeyContent({
   recoveryKey,
   title = i18n.t('account_recoveryKeyTitle'),
   padding = 20,
+  showHeader = true,
 }: {
   recoveryKey: string
   title?: string
   padding?: number
+  showHeader?: boolean
 }) {
   const theme = useTheme()
 
@@ -76,22 +78,24 @@ export function RecoveryKeyContent({
 
   return (
     <View style={{ padding, gap: 16 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text
-          accessibilityRole='header'
-          style={{
-            flexShrink: 1,
-            fontSize: theme.fontSize('lg'),
-            fontFamily: theme.fonts.bold,
-          }}
-        >
-          {title}
-        </Text>
-        <InfoPopover
-          title={i18n.t('account_recoveryKeyTitle')}
-          description={i18n.t('account_recoveryKeyInfo')}
-        />
-      </View>
+      {showHeader && (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Text
+            accessibilityRole='header'
+            style={{
+              flexShrink: 1,
+              fontSize: theme.fontSize('lg'),
+              fontFamily: theme.fonts.bold,
+            }}
+          >
+            {title}
+          </Text>
+          <InfoPopover
+            title={i18n.t('account_recoveryKeyTitle')}
+            description={i18n.t('account_recoveryKeyInfo')}
+          />
+        </View>
+      )}
       <RecoveryKeyBox recoveryKey={recoveryKey} />
       <View
         style={{

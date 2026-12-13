@@ -18,8 +18,9 @@ export type StepId =
   | 'dataProtection'
   | 'importRecords'
   | 'cloudSync'
-  | 'buddies'
   | 'passkeys'
+  | 'recoveryKey'
+  | 'buddies'
   | 'notifications'
   | 'calendarSync'
   | 'defaultNav'
@@ -38,9 +39,13 @@ export interface StepShowIfContext {
 
   cloudSyncAvailable: boolean
 
+  cloudSyncOptedIn: boolean
+
   buddiesAvailable: boolean
 
   passkeysAvailable: boolean
+
+  recoveryKeyAvailable: boolean
 
   calendarAvailable: boolean
 
@@ -94,16 +99,22 @@ export const onboardingSteps: StepDef[] = [
     showIf: ({ cloudSyncAvailable }) => cloudSyncAvailable,
   },
   {
+    id: 'passkeys',
+    countsTowardProgress: true,
+    showIf: ({ cloudSyncAvailable, cloudSyncOptedIn, passkeysAvailable }) =>
+      passkeysAvailable && (!cloudSyncAvailable || cloudSyncOptedIn),
+  },
+  {
+    id: 'recoveryKey',
+    countsTowardProgress: true,
+    showIf: ({ cloudSyncAvailable, cloudSyncOptedIn, recoveryKeyAvailable }) =>
+      cloudSyncAvailable && cloudSyncOptedIn && recoveryKeyAvailable,
+  },
+  {
     id: 'buddies',
     countsTowardProgress: true,
 
     showIf: ({ buddiesAvailable }) => buddiesAvailable,
-  },
-  {
-    id: 'passkeys',
-    countsTowardProgress: true,
-
-    showIf: ({ passkeysAvailable }) => passkeysAvailable,
   },
   {
     id: 'notifications',

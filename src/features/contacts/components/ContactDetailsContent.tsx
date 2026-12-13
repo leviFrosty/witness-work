@@ -23,6 +23,7 @@ import Header from '@/components/ui/layout/Header'
 import Wrapper from '@/components/ui/layout/Wrapper'
 import XView from '@/components/ui/layout/XView'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
+import { useSharedContacts } from '@/contexts/sharedContacts'
 import useTheme from '@/contexts/theme'
 import useDismissFollowUp from '@/hooks/useDismissFollowUp'
 import { navigateTo } from '@/lib/address'
@@ -33,6 +34,7 @@ import {
   contactStudiedForGivenMonth,
 } from '@/lib/conversations'
 import { formatDate } from '@/lib/dates'
+import { useLab } from '@/lib/labs'
 import { getNoteText } from '@/lib/richText/notes'
 import { openURL } from '@/lib/links'
 import i18n from '@/lib/locales'
@@ -40,7 +42,10 @@ import { handleCall, handleMessage } from '@/lib/phone'
 import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
 import { usePreferences } from '@/stores/preferences'
+import useSharedContactsStore from '@/stores/sharedContactsStore'
+import { toast } from '@/stores/toasts'
 import { RootStackNavigation } from '@/types/rootStack'
+import type { FollowUpProposal } from '@/types/visit'
 import ContactCustomFieldsCard from '@/features/contacts/components/ContactCustomFieldsCard'
 import ContactDetailsActions, {
   type ContactDetailsNavigation,
@@ -48,8 +53,10 @@ import ContactDetailsActions, {
 import ContactHero from '@/features/contacts/components/ContactHero'
 import ContactReachCard from '@/features/contacts/components/ContactReachCard'
 import ContactVisitCard, {
+  type ContactFollowUpBuddy,
   type ContactVisitPlan,
 } from '@/features/contacts/components/ContactVisitCard'
+import ContactNotesPreviewCard from '@/features/contacts/components/notes/ContactNotesPreviewCard'
 import JsonViewer from '@/features/contacts/components/JsonViewer'
 import VisitHistorySummary from '@/features/contacts/components/VisitHistorySummary'
 import VisitTimeline from '@/features/contacts/components/VisitTimeline'
@@ -121,9 +128,26 @@ const ContactDetailsContent = ({
   const foldColumn = useFoldColumn(CONTENT_MAX_WIDTH)
 
   const [controls, setControls] = useState(NO_WINDOW_CONTROLS)
-  const { developerTools, defaultNavigationMapProvider } = usePreferences()
+  const { developerTools, defaultNavigationMapProvider, dataProtectionMode } =
+    usePreferences()
+  const sharedContactsLab = useLab('sharedContacts')
   const { contacts, customFieldDefs } = useContacts()
   const { conversations } = useConversations()
+  const {
+    buddies: sharedBuddies,
+    answerFollowUpProposal,
+    cancelTransfer,
+    dismissSharedFollowUp,
+  } = useSharedContacts()
+  const incomingProposals = useSharedContactsStore(
+    (s) => s.incomingFollowUpProposals
+  )
+  const followUpChildSpaces = useSharedContactsStore(
+    (s) => s.followUpChildSpaces
+  )
+  const contactPrivateNotesCount = useSharedContactsStore(
+    (s) => s.privateNotes[id]?.length ?? 0
+  )
   const contact = contacts.find((c) => c.id === id)
   const heroBackground = useContactHeroBackground(contact)
   const actionColor = useContactActionColor(contact)
@@ -162,14 +186,16 @@ const ContactDetailsContent = ({
   const dismissFollowUp = useDismissFollowUp()
   const [heroHeight, setHeroHeight] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(0)
-  const [historyY, setHistoryY] = useState(0)
+  const [historyLayout, setHistoryLayout] = useState({ y: 0, offset: 0 })
   const [lastNoteShown, setLastNoteShown] = useState(false)
   const [lastNoteHeight, setLastNoteHeight] = useState(0)
 
+  const activeLastNoteOffset =
+    lastNoteShown && lastNoteHeight > 0 ? lastNoteHeight + LAST_NOTE_GAP : 0
+  const baseHistoryY = historyLayout.y - historyLayout.offset
   const lastNoteRowBottom =
     heroHeight +
-    historyY -
-    (lastNoteShown ? lastNoteHeight + LAST_NOTE_GAP : 0) +
+    baseHistoryY +
     HISTORY_HEADING +
     (journey ? HISTORY_TALLY : 0) +
     Math.max(lastConversationIndex, 0) * HISTORY_ROW +
@@ -177,7 +203,7 @@ const ContactDetailsContent = ({
   const lastNoteBelowFold =
     !!lastNote &&
     viewportHeight > 0 &&
-    historyY > 0 &&
+    historyLayout.y > 0 &&
     lastNoteRowBottom > viewportHeight
 
   useEffect(() => {
@@ -334,6 +360,185 @@ const ContactDetailsContent = ({
         })
     : undefined
 
+  const activeChildSpace =
+    Object.values(followUpChildSpaces).find(
+      (m) => m.contactId === contact.id && m.completionState !== 'done'
+    ) ??
+    Object.values(followUpChildSpaces).find((m) => m.contactId === contact.id)
+
+  const followUpBuddies: ContactFollowUpBuddy[] = (() => {
+    const byId = new Map<string, ContactFollowUpBuddy>()
+    for (const inboxId of plan?.visit.followUp?.buddies ?? []) {
+      const b = sharedBuddies.find((cand) => cand.inboxId === inboxId)
+      const m = contact.shared?.members.find((cand) => cand.inboxId === inboxId)
+      const resolvedName = (b?.name ?? m?.name ?? '').trim()
+      if (!resolvedName) continue
+      byId.set(inboxId, {
+        id: inboxId,
+        name: resolvedName,
+        color: b?.color ?? m?.color,
+        avatar: b?.avatar ?? m?.avatar,
+        status: m ? 'going' : 'pending',
+      })
+    }
+    for (const m of activeChildSpace?.members ?? []) {
+      if (m.role === 'owner') continue
+      const key = m.inboxId ?? m.memberId
+      const b = m.inboxId
+        ? sharedBuddies.find((cand) => cand.inboxId === m.inboxId)
+        : undefined
+      byId.set(key, {
+        id: key,
+        name: b?.name ?? m.name,
+        color: b?.color ?? m.color,
+        avatar: b?.avatar ?? m.avatar,
+        status: 'going',
+      })
+    }
+    for (const inv of activeChildSpace?.pendingInvites ?? []) {
+      if (byId.get(inv.inboxId)?.name) continue
+      const b = sharedBuddies.find((cand) => cand.inboxId === inv.inboxId)
+      byId.set(inv.inboxId, {
+        id: inv.inboxId,
+        name: b?.name ?? inv.name,
+        color: b?.color ?? inv.color,
+        avatar: b?.avatar,
+        status: 'pending',
+      })
+    }
+    return [...byId.values()].filter((entry) => Boolean(entry.name))
+  })()
+
+  const proposerColorFor = (inboxId: string): string | undefined => {
+    const b = sharedBuddies.find((cand) => cand.inboxId === inboxId)
+    if (b?.color) return b.color
+    const m = contact.shared?.members.find((cand) => cand.inboxId === inboxId)
+    if (m?.color) return m.color
+    const cm = activeChildSpace?.members?.find(
+      (cand) => cand.inboxId === inboxId
+    )
+    return cm?.color
+  }
+
+  const isFollowUpShareGuest =
+    contact.shared?.scope === 'followUp' && contact.shared.role !== 'owner'
+  const canOpenShare = sharedContactsLab && !dataProtectionMode
+  const ownerInboxForProposal =
+    contact.shared?.members.find((m) => m.role === 'owner')?.inboxId ??
+    undefined
+  const activeNotesVisit =
+    (contact.shared?.anchorVisitId
+      ? contactVisits.find((v) => v.id === contact.shared!.anchorVisitId)
+      : undefined) ??
+    (activeChildSpace?.visitId
+      ? contactVisits.find((v) => v.id === activeChildSpace.visitId)
+      : undefined) ??
+    plan?.visit ??
+    latestVisit
+  const showInlineCollaborativeNotes =
+    !dataProtectionMode &&
+    (isFollowUpShareGuest ||
+      Boolean(activeChildSpace) ||
+      Boolean(contact.shared) ||
+      contactPrivateNotesCount > 0 ||
+      contactVisits.some((v) => (v.noteEntries?.length ?? 0) > 0))
+  const isContactOwner = !contact.shared || contact.shared.role === 'owner'
+  const canAddVisitNotes =
+    isContactOwner || contact.shared?.myEffectiveAccess?.logVisits !== false
+
+  const leadName = (() => {
+    const fu = plan?.visit.followUp
+    if (!fu) return undefined
+    if (fu.leadMemberId && fu.leadMemberId === contact.shared?.myMemberId) {
+      return i18n.t('sharedContacts.visitedByYou')
+    }
+    return fu.leadName || undefined
+  })()
+
+  const pendingProposals: FollowUpProposal[] = (() => {
+    if (!plan) return []
+    const byId = new Map<string, FollowUpProposal>()
+    for (const p of plan.visit.followUp?.proposals ?? []) {
+      if (p.status === 'pending') byId.set(p.id, p)
+    }
+    for (const inc of Object.values(incomingProposals)) {
+      if (inc.status !== 'pending') continue
+      const matchesVisit = inc.visitId && inc.visitId === plan.visit.id
+      const matchesSpace =
+        inc.spaceId &&
+        contact.shared?.spaceId &&
+        inc.spaceId === contact.shared.spaceId
+      if (!matchesVisit && !matchesSpace) continue
+      if (!byId.has(inc.proposalId)) {
+        byId.set(inc.proposalId, {
+          id: inc.proposalId,
+          fromInboxId: inc.fromInboxId,
+          fromName: inc.fromName,
+          proposedDate: new Date(inc.proposedDateIso),
+          proposedTopic: inc.proposedTopic,
+          note: inc.note,
+          createdAt: inc.createdAt,
+          status: inc.status,
+        })
+      }
+    }
+    return [...byId.values()]
+  })()
+
+  const handleAcceptProposal = (proposal: FollowUpProposal) => {
+    if (!plan) return
+    void answerFollowUpProposal({
+      contactId: contact.id,
+      visitId: plan.visit.id,
+      proposalId: proposal.id,
+      decision: 'accepted',
+    }).then((ok) => {
+      if (ok) {
+        toast.success(
+          i18n.t('followUpProposals.acceptedToast', { name: proposal.fromName })
+        )
+      }
+    })
+  }
+
+  const handleDeclineProposal = (proposal: FollowUpProposal) => {
+    if (!plan) return
+    void answerFollowUpProposal({
+      contactId: contact.id,
+      visitId: plan.visit.id,
+      proposalId: proposal.id,
+      decision: 'declined',
+    }).then((ok) => {
+      if (ok) {
+        toast.info(i18n.t('followUpProposals.declinedToast'))
+      }
+    })
+  }
+
+  const handleCounterProposal = (proposal: FollowUpProposal) => {
+    if (!plan) return
+    const matchingIncoming = Object.values(incomingProposals).find(
+      (inc) => inc.proposalId === proposal.id
+    )
+    navigation.navigate('ProposeFollowUpChanges', {
+      from: proposal.fromInboxId,
+      shareId: matchingIncoming?.shareId ?? `followUp:${plan.visit.id}`,
+      contactId: contact.id,
+      visitId: plan.visit.id,
+    })
+  }
+
+  const handleCancelTransfer = () => {
+    void cancelTransfer(contact.id).then((ok) => {
+      if (ok) {
+        toast.success(i18n.t('sharedContacts.transferCancelledToast'))
+      }
+    })
+  }
+
+  const showVisitAuthors =
+    Boolean(contact.shared) || contactVisits.some((v) => Boolean(v.authorName))
+
   const isActiveStudy = contactStudiedForGivenMonth({
     contact,
     conversations,
@@ -488,6 +693,38 @@ const ContactDetailsContent = ({
               isActiveStudy={isActiveStudy}
               mostRecentStudy={mostRecentStudy}
               onEdit={editContact}
+              extraSharedPeople={
+                !contact.shared && activeChildSpace
+                  ? [
+                      ...(activeChildSpace.members ?? [])
+                        .filter((m) => m.role !== 'owner')
+                        .map((m) => ({
+                          id: m.memberId,
+                          name: m.name,
+                          avatar: m.avatar,
+                          color: m.color,
+                        })),
+                      ...(activeChildSpace.pendingInvites ?? []).map((inv) => ({
+                        id: inv.inviteId,
+                        name: inv.name,
+                        color: inv.color,
+                      })),
+                    ]
+                  : undefined
+              }
+              extraSharedLabel={
+                !contact.shared && activeChildSpace
+                  ? i18n.t('sharedContacts.sharedFollowUpBadge')
+                  : undefined
+              }
+              onPressShared={
+                canOpenShare || contact.shared
+                  ? () =>
+                      navigation.navigate('ShareContact', {
+                        contactId: contact.id,
+                      })
+                  : undefined
+              }
             />
           </View>
         </View>
@@ -526,8 +763,76 @@ const ContactDetailsContent = ({
                 onDismiss={() => plan && dismissFollowUp(plan.visit)}
                 onLogVisit={logVisit}
                 onPlan={planVisit}
+                onInviteBuddy={
+                  canOpenShare && isContactOwner && plan
+                    ? () =>
+                        navigation.navigate('ShareContact', {
+                          contactId: contact.id,
+                          initialScope: 'followUp',
+                        })
+                    : undefined
+                }
+                onManageBuddies={
+                  canOpenShare && plan
+                    ? () =>
+                        navigation.navigate('ShareContact', {
+                          contactId: contact.id,
+                          initialScope: isContactOwner ? 'followUp' : 'contact',
+                        })
+                    : undefined
+                }
+                onSuggestFollowUpChange={
+                  !isContactOwner &&
+                  ownerInboxForProposal &&
+                  contact.shared?.spaceId &&
+                  activeNotesVisit
+                    ? () =>
+                        navigation.navigate('ProposeFollowUpChanges', {
+                          from: ownerInboxForProposal,
+                          shareId: contact.shared!.spaceId,
+                          contactId: contact.id,
+                          visitId: activeNotesVisit.id,
+                        })
+                    : undefined
+                }
+                onDismissSharedFollowUp={
+                  isFollowUpShareGuest
+                    ? () => {
+                        void dismissSharedFollowUp(contact.id).then((ok) => {
+                          if (ok) {
+                            navigation.goBack()
+                          }
+                        })
+                      }
+                    : undefined
+                }
+                proposerColorFor={proposerColorFor}
+                sharedMeta={contact.shared}
+                followUpBuddies={followUpBuddies}
+                leadName={leadName}
+                pendingProposals={pendingProposals}
+                onAcceptProposal={handleAcceptProposal}
+                onDeclineProposal={handleDeclineProposal}
+                onCounterProposal={handleCounterProposal}
+                onCancelTransfer={handleCancelTransfer}
+                onOpenDisposition={() =>
+                  navigation.navigate('PostTransferDisposition', {
+                    contactId: contact.id,
+                  })
+                }
               />
             </View>
+            {showInlineCollaborativeNotes ? (
+              <ContactNotesPreviewCard
+                contact={contact}
+                visits={contactVisits}
+                onOpenAll={() =>
+                  navigation.navigate('ContactNotes', {
+                    contactId: contact.id,
+                  })
+                }
+              />
+            ) : null}
             <ContactReachCard
               contact={contact}
               phoneDisplay={phone?.number?.international}
@@ -536,8 +841,10 @@ const ContactDetailsContent = ({
               onEmail={email}
               onNavigate={navigate}
             />
-            <ContactCustomFieldsCard contact={contact} />
-            {!hasInformation && (
+            {!isFollowUpShareGuest && (
+              <ContactCustomFieldsCard contact={contact} />
+            )}
+            {!hasInformation && isContactOwner && (
               <Button
                 onPress={editContact}
                 style={{
@@ -560,9 +867,17 @@ const ContactDetailsContent = ({
                 </Text>
               </Button>
             )}
-            {latestVisit && (
+            {latestVisit && !isFollowUpShareGuest && (
               <View
-                onLayout={(e) => setHistoryY(e.nativeEvent.layout.y)}
+                onLayout={(e) => {
+                  const nextY = e.nativeEvent.layout.y
+                  setHistoryLayout((prev) =>
+                    Math.abs(prev.y - nextY) < 0.5 &&
+                    Math.abs(prev.offset - activeLastNoteOffset) < 0.5
+                      ? prev
+                      : { y: nextY, offset: activeLastNoteOffset }
+                  )
+                }}
                 style={{ gap: 12 }}
               >
                 <View
@@ -620,6 +935,8 @@ const ContactDetailsContent = ({
                   featuredVisitId={plan?.visit.id}
                   highlightedVisitId={highlightedVisitId}
                   highlightedRef={highlightedRowRef}
+                  showAuthor={showVisitAuthors}
+                  myMemberId={contact.shared?.myMemberId}
                 />
               </View>
             )}
@@ -643,7 +960,7 @@ const ContactDetailsContent = ({
           </View>
         </View>
       </ScrollView>
-      {visitCardScrolledAway && (
+      {visitCardScrolledAway && !isFollowUpShareGuest && canAddVisitNotes && (
         <Animated.View
           entering={FadeInDown.duration(180)}
           exiting={FadeOutDown.duration(140)}

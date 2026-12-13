@@ -171,7 +171,9 @@ export function mayPutRecord(
   isOwner: boolean
 ): boolean {
   if (recordId.startsWith('m.')) return recordId === memberRecordId(memberId)
-  if (recordId.startsWith('k.')) return isOwner
+  if (recordId.startsWith('k.') || recordId.startsWith('o.')) return isOwner
+  if (recordId.startsWith('n.'))
+    return isOwner || recordId.startsWith(`n.${memberId}.`)
   return true
 }
 

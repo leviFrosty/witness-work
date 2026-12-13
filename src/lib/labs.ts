@@ -12,7 +12,12 @@ type LabDefinition = {
   icon?: AppIcon
 }
 
-export const LABS = {} satisfies Record<string, LabDefinition>
+export const LABS = {
+  sharedContacts: {
+    title: 'labs_sharedContactsTitle',
+    description: 'labs_sharedContactsDescription',
+  },
+} satisfies Record<string, LabDefinition>
 
 export type LabId = keyof typeof LABS
 

@@ -5,14 +5,15 @@ import {
   MapPin as MapPinIcon,
   MessageSquareText as MessageSquareTextIcon,
   MessagesSquare as MessagesSquareIcon,
+  NotebookPen as NotebookPenIcon,
 } from 'lucide-react-native'
 import moment from 'moment'
 import { View } from 'react-native'
-import { parsePhoneNumberAsync } from '@/lib/parsePhoneNumberAsync'
 import { getLocales } from 'expo-localization'
 import { useNavigation } from '@react-navigation/native'
-import useTheme from '@/contexts/theme'
+import ContactPreview from '@/components/ContactPreview'
 import Avatar from '@/components/ui/Avatar'
+import AvatarGroup from '@/components/ui/AvatarGroup'
 import Button from '@/components/ui/Button'
 import ContextMenu, {
   type ContextMenuEntries,
@@ -20,18 +21,20 @@ import ContextMenu, {
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import PullDownMenu from '@/components/ui/PullDownMenu'
-import ContactPreview from '@/components/ContactPreview'
+import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
+import { useSharedContacts } from '@/contexts/sharedContacts'
+import useTheme from '@/contexts/theme'
+import useDismissFollowUp from '@/hooks/useDismissFollowUp'
+import useOpenContact from '@/hooks/useOpenContact'
 import { addressToString, navigateTo } from '@/lib/address'
-
-import { formatCalendar, formatRelative } from '@/lib/dates'
 import type { FollowUpCardItem } from '@/lib/conversations'
+import { formatCalendar, formatRelative } from '@/lib/dates'
 import i18n from '@/lib/locales'
+import { parsePhoneNumberAsync } from '@/lib/parsePhoneNumberAsync'
 import { handleCall, handleMessage } from '@/lib/phone'
 import useContacts from '@/stores/contactsStore'
 import { usePreferences } from '@/stores/preferences'
 import type { RootStackNavigation } from '@/types/rootStack'
-import useDismissFollowUp from '@/hooks/useDismissFollowUp'
-import useOpenContact from '@/hooks/useOpenContact'
 
 type Props = {
   item: FollowUpCardItem
@@ -48,12 +51,29 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
   const defaultNavigationMapProvider = usePreferences(
     (s) => s.defaultNavigationMapProvider
   )
-  const { visit, answeredBy } = item
+  const { visit, answeredBy, sharedFollowUp } = item
+  const { buddies: sharedBuddies, dismissSharedFollowUp } = useSharedContacts()
   const contact = useContacts((s) =>
     s.contacts.find((c) => c.id === visit.contact.id)
   )
 
   if (!contact || !visit.followUp) return null
+
+  const invitedBuddies = (visit.followUp.buddies ?? []).flatMap((inboxId) => {
+    const b = sharedBuddies.find((cand) => cand.inboxId === inboxId)
+    const m = contact.shared?.members.find((cand) => cand.inboxId === inboxId)
+    const name = b?.name ?? m?.name
+    if (!name) return []
+    return [{ id: inboxId, name, color: b?.color ?? m?.color }]
+  })
+  const leadDisplay = (() => {
+    const fu = visit.followUp
+    if (!fu) return null
+    if (fu.leadMemberId && fu.leadMemberId === contact.shared?.myMemberId) {
+      return i18n.t('sharedContacts.visitedByYou')
+    }
+    return fu.leadName || null
+  })()
 
   const followUpDate = moment(visit.followUp.date)
   const isToday = followUpDate.isSame(moment(), 'day')
@@ -72,8 +92,13 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
     ? `${formatCalendar(followUpDate)} · ${formatRelative(followUpDate)}`
     : formatCalendar(followUpDate)
 
-  const openVisit = () =>
+  const openVisit = () => {
+    if (sharedFollowUp) {
+      openContactDetails({ id: contact.id })
+      return
+    }
     navigation.navigate('Visit Details', { visitId: visit.id })
+  }
   const openContact = () =>
     openContactDetails({
       id: contact.id,
@@ -87,58 +112,101 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
     })
   }
   const reschedule = () => {
+    if (sharedFollowUp?.ownerInboxId && contact.shared?.spaceId) {
+      navigation.navigate('ProposeFollowUpChanges', {
+        from: sharedFollowUp.ownerInboxId,
+        shareId: contact.shared.spaceId,
+        contactId: contact.id,
+        visitId: visit.id,
+      })
+      return
+    }
     navigation.navigate('RescheduleVisit', {
       contactId: contact.id,
       visitId: visit.id,
     })
   }
 
-  const actions: ContextMenuEntries = [
-    [
-      !!phoneInput && {
-        id: 'call',
-        title: i18n.t('call'),
-        systemImage: 'phone',
-        onPress: () =>
-          withParsedPhone((parsed) => handleCall(contact, parsed, navigation)),
-      },
-      !!phoneInput && {
-        id: 'message',
-        title: i18n.t('message'),
-        systemImage: 'message',
-        onPress: () =>
-          withParsedPhone((parsed) =>
-            handleMessage(contact, parsed, navigation)
-          ),
-      },
-      (!!address || !!contact.coordinate) && {
-        id: 'navigate',
-        title: i18n.t('navigate'),
-        systemImage: 'arrow.triangle.turn.up.right.diamond',
-        onPress: () => navigateTo(contact, defaultNavigationMapProvider),
-      },
-      {
-        id: 'reschedule',
-        title: i18n.t('rescheduleEllipsis'),
-        systemImage: 'calendar',
-        onPress: reschedule,
-      },
-    ],
-    [
-      {
-        id: 'open_contact',
-        title: i18n.t('openContact'),
-        systemImage: 'person.crop.circle',
-        onPress: openContact,
-      },
-      !answeredBy && {
-        id: 'dismiss_follow_up',
-        title: i18n.t('dismissFollowUpAction'),
-        systemImage: 'bell.slash',
-        onPress: () => dismissFollowUp(visit),
-      },
-    ],
-  ]
+  const actions: ContextMenuEntries = sharedFollowUp
+    ? [
+        [
+          (!!address || !!contact.coordinate) && {
+            id: 'navigate',
+            title: i18n.t('navigate'),
+            systemImage: 'arrow.triangle.turn.up.right.diamond',
+            onPress: () => navigateTo(contact, defaultNavigationMapProvider),
+          },
+          sharedFollowUp.completionState === 'open' &&
+            !!sharedFollowUp.ownerInboxId && {
+              id: 'suggest_time',
+              title: i18n.t('followUpProposals.proposeChanges'),
+              systemImage: 'calendar',
+              onPress: reschedule,
+            },
+        ],
+        [
+          {
+            id: 'open_contact',
+            title: i18n.t('openContact'),
+            systemImage: 'person.crop.circle',
+            onPress: openContact,
+          },
+          {
+            id: 'dismiss_shared_followup',
+            title: i18n.t('sharedContacts.dismissAction'),
+            systemImage: 'xmark.circle',
+            onPress: () => void dismissSharedFollowUp(contact.id),
+          },
+        ],
+      ]
+    : [
+        [
+          !!phoneInput && {
+            id: 'call',
+            title: i18n.t('call'),
+            systemImage: 'phone',
+            onPress: () =>
+              withParsedPhone((parsed) =>
+                handleCall(contact, parsed, navigation)
+              ),
+          },
+          !!phoneInput && {
+            id: 'message',
+            title: i18n.t('message'),
+            systemImage: 'message',
+            onPress: () =>
+              withParsedPhone((parsed) =>
+                handleMessage(contact, parsed, navigation)
+              ),
+          },
+          (!!address || !!contact.coordinate) && {
+            id: 'navigate',
+            title: i18n.t('navigate'),
+            systemImage: 'arrow.triangle.turn.up.right.diamond',
+            onPress: () => navigateTo(contact, defaultNavigationMapProvider),
+          },
+          {
+            id: 'reschedule',
+            title: i18n.t('rescheduleEllipsis'),
+            systemImage: 'calendar',
+            onPress: reschedule,
+          },
+        ],
+        [
+          {
+            id: 'open_contact',
+            title: i18n.t('openContact'),
+            systemImage: 'person.crop.circle',
+            onPress: openContact,
+          },
+          !answeredBy && {
+            id: 'dismiss_follow_up',
+            title: i18n.t('dismissFollowUpAction'),
+            systemImage: 'bell.slash',
+            onPress: () => dismissFollowUp(visit),
+          },
+        ],
+      ]
 
   const detail = (icon: AppIcon, text: string) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -158,9 +226,10 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
   )
 
   const buttonStyle = {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderRadius: theme.numbers.borderRadiusSm,
+    minHeight: MIN_TOUCH_TARGET,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderCurve: 'continuous' as const,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -178,6 +247,70 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
   }
 
   const footer = (() => {
+    if (sharedFollowUp) {
+      if (sharedFollowUp.completionState !== 'open') {
+        return (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <LucideIcon
+              icon={CircleCheckIcon}
+              size={18}
+              color={theme.colors.accent}
+            />
+            <Text style={{ ...buttonLabelStyle, flex: 1 }} numberOfLines={1}>
+              {i18n.t('sharedContacts.loggedByBanner', {
+                name:
+                  sharedFollowUp.completedByName ?? sharedFollowUp.ownerName,
+              })}
+            </Text>
+            <Button
+              testID={`shared-followup-dismiss-${contact.id}`}
+              onPress={() => void dismissSharedFollowUp(contact.id)}
+              style={secondaryButtonStyle}
+            >
+              <Text style={buttonLabelStyle}>
+                {i18n.t('sharedContacts.dismissAction')}
+              </Text>
+            </Button>
+          </View>
+        )
+      }
+
+      return (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button
+            testID={`shared-followup-open-${contact.id}`}
+            onPress={openContact}
+            style={{ ...secondaryButtonStyle, flex: 1 }}
+          >
+            <LucideIcon
+              icon={NotebookPenIcon}
+              size={16}
+              color={theme.colors.text}
+            />
+            <Text numberOfLines={1} style={buttonLabelStyle}>
+              {i18n.t('sharedContacts.openVisitNotesAction')}
+            </Text>
+          </Button>
+          {sharedFollowUp.ownerInboxId ? (
+            <Button
+              testID={`shared-followup-suggest-${contact.id}`}
+              onPress={reschedule}
+              style={{ ...secondaryButtonStyle, flex: 1 }}
+            >
+              <LucideIcon
+                icon={CalendarClockIcon}
+                size={16}
+                color={theme.colors.text}
+              />
+              <Text numberOfLines={1} style={buttonLabelStyle}>
+                {i18n.t('sharedContacts.suggestTimeShort')}
+              </Text>
+            </Button>
+          ) : null}
+        </View>
+      )
+    }
+
     if (answeredBy) {
       return (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -237,7 +370,6 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
             {i18n.t('followUpCard_talked')}
           </Text>
         </Button>
-        {}
         {!dataProtectionMode && (
           <Button
             onPress={() => onNotAtHome(item)}
@@ -270,6 +402,7 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
 
   return (
     <View
+      testID={`follow-up-card-${contact.id}`}
       style={{
         width,
         padding: 14,
@@ -281,7 +414,6 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
       }}
     >
       <View style={{ flexDirection: 'row', gap: 4 }}>
-        {}
         <ContextMenu
           actions={actions}
           onPress={openVisit}
@@ -290,7 +422,7 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
           preview={<ContactPreview contact={contact} lastVisit={visit} />}
           style={{ flex: 1, minWidth: 0 }}
         >
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: 10 }}>
             <View
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
             >
@@ -321,9 +453,74 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
                 </Text>
               </View>
             </View>
+            {sharedFollowUp ? (
+              <View
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}
+              >
+                <Avatar
+                  avatar={{ type: 'none', value: '' }}
+                  name={sharedFollowUp.ownerName}
+                  size={20}
+                  background={sharedFollowUp.ownerColor}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    flex: 1,
+                    fontSize: theme.fontSize('xs') + 1,
+                    color: theme.colors.textAlt,
+                    fontFamily: theme.fonts.medium,
+                  }}
+                >
+                  {visit.isBibleStudy
+                    ? i18n.t('sharedContacts.studyWithOwner', {
+                        name: sharedFollowUp.ownerName,
+                      })
+                    : i18n.t('sharedContacts.visitWithOwner', {
+                        name: sharedFollowUp.ownerName,
+                      })}
+                </Text>
+              </View>
+            ) : null}
             {!!visit.followUp.topic &&
               detail(MessageSquareTextIcon, visit.followUp.topic)}
             {!!address && detail(MapPinIcon, address)}
+            {!sharedFollowUp && (invitedBuddies.length > 0 || leadDisplay) && (
+              <View
+                testID={`follow-up-card-buddies-${visit.id}`}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+              >
+                {invitedBuddies.length > 0 ? (
+                  <AvatarGroup
+                    size={20}
+                    ringColor={theme.colors.backgroundLighter}
+                  >
+                    {invitedBuddies.slice(0, 3).map((b) => (
+                      <Avatar
+                        key={b.id}
+                        avatar={{ type: 'none', value: '' }}
+                        name={b.name}
+                        size={20}
+                        background={b.color}
+                      />
+                    ))}
+                  </AvatarGroup>
+                ) : null}
+                {leadDisplay ? (
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      flex: 1,
+                      fontSize: theme.fontSize('xs') + 1,
+                      color: theme.colors.textAlt,
+                      fontFamily: theme.fonts.medium,
+                    }}
+                  >
+                    {i18n.t('sharedContacts.leadLabel', { name: leadDisplay })}
+                  </Text>
+                ) : null}
+              </View>
+            )}
           </View>
         </ContextMenu>
         <PullDownMenu

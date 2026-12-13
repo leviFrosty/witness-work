@@ -257,6 +257,91 @@ describe('other ops', () => {
     const parsed = parse('sync', { ...member(), since: 0 })
     expect(parsed.ok && parsed.value.limit).toBe(SPACES_LIMITS.syncRecords)
   })
+
+  it('parses transfer/create, transfer/cancel, transfer/claim, and join.claimTransfer', () => {
+    const limit = NOW + 7 * DAY + 5 * 60_000
+    const transferId = randomId()
+    const targetMemberId = randomId()
+    const inviteId = randomId()
+
+    const toMember = parse('transfer/create', {
+      ...member(),
+      transferId,
+      targetMemberId,
+      expiresAt: limit,
+    })
+    expect(toMember.ok && toMember.value).toMatchObject({
+      transferId,
+      targetMemberId,
+      inviteId: null,
+      expiresAt: limit,
+    })
+
+    const toInvite = parse('transfer/create', {
+      ...member(),
+      transferId,
+      inviteId,
+      expiresAt: limit,
+    })
+    expect(toInvite.ok && toInvite.value).toMatchObject({
+      transferId,
+      targetMemberId: null,
+      inviteId,
+      expiresAt: limit,
+    })
+
+    for (const bad of [
+      // Neither targetMemberId nor inviteId
+      { ...member(), transferId, expiresAt: limit },
+      // Bad transferId
+      { ...member(), transferId: 'short', targetMemberId, expiresAt: limit },
+      // Bad targetMemberId / inviteId
+      { ...member(), transferId, targetMemberId: 'bad', expiresAt: limit },
+      { ...member(), transferId, inviteId: 'bad', expiresAt: limit },
+      // Out of bounds expiresAt
+      { ...member(), transferId, targetMemberId, expiresAt: NOW },
+      { ...member(), transferId, targetMemberId, expiresAt: limit + 1 },
+      { ...member(), transferId, targetMemberId, expiresAt: NOW + 1.5 },
+    ])
+      expect(parse('transfer/create', bad)).toEqual({
+        ok: false,
+        error: 'bad_request',
+      })
+
+    const cancelAll = parse('transfer/cancel', member())
+    expect(cancelAll.ok && cancelAll.value.transferId).toBeNull()
+    const cancelOne = parse('transfer/cancel', { ...member(), transferId })
+    expect(cancelOne.ok && cancelOne.value.transferId).toBe(transferId)
+    expect(
+      parse('transfer/cancel', { ...member(), transferId: 'bad' })
+    ).toEqual({ ok: false, error: 'bad_request' })
+
+    const claim = parse('transfer/claim', { ...member(), transferId })
+    expect(claim.ok && claim.value.transferId).toBe(transferId)
+    expect(parse('transfer/claim', member())).toEqual({
+      ok: false,
+      error: 'bad_request',
+    })
+
+    const joinBase = {
+      spaceId: randomId(),
+      inviteId,
+      joinSecret: bytes32(),
+      epoch: 1,
+      memberId: randomId(),
+      dhPub: bytes32(),
+      tokenHash: bytes32(),
+      wrap: b64u(randomBytes(105)),
+    }
+    const defaultJoin = parse('join', joinBase)
+    expect(defaultJoin.ok && defaultJoin.value.claimTransfer).toBe(false)
+    const claimJoin = parse('join', { ...joinBase, claimTransfer: true })
+    expect(claimJoin.ok && claimJoin.value.claimTransfer).toBe(true)
+    expect(parse('join', { ...joinBase, claimTransfer: 'yes' })).toEqual({
+      ok: false,
+      error: 'bad_request',
+    })
+  })
 })
 
 describe('member ids', () => {
@@ -359,7 +444,7 @@ describe('errors and headers', () => {
 describe('reserved record ids', () => {
   const [joe, ann] = [randomId(), randomId()]
 
-  it('keeps m.<memberId> to that member and k.<x> to the owner', () => {
+  it('keeps m.<memberId> to that member, k.<x>/o.<x> to the owner, and n.<memberId>.<x> to author or owner', () => {
     expect(mayPutRecord(`m.${joe}`, joe, ann)).toBe(true)
     expect(mayPutRecord(`m.${ann}`, joe, ann)).toBe(false)
     // An m. id that names nobody on the space yet is someone else's too.
@@ -369,6 +454,14 @@ describe('reserved record ids', () => {
     expect(mayPutRecord('k.2', joe, ann)).toBe(false)
     expect(mayPutRecord('k.', joe, ann)).toBe(false)
     expect(mayPutRecord(rekeyLinkId(3), ann, ann)).toBe(true)
+    expect(mayPutRecord('o.policy', ann, ann)).toBe(true)
+    expect(mayPutRecord('o.policy', joe, ann)).toBe(false)
+    expect(mayPutRecord('o.mod', ann, ann)).toBe(true)
+    expect(mayPutRecord('o.mod', joe, ann)).toBe(false)
+    expect(mayPutRecord(`n.${joe}.note-1`, joe, ann)).toBe(true)
+    expect(mayPutRecord(`n.${joe}.note-1`, ann, ann)).toBe(true)
+    expect(mayPutRecord(`n.${ann}.note-1`, joe, ann)).toBe(false)
+    expect(mayPutRecord('n.someone', joe, ann)).toBe(false)
   })
 
   it('leaves every other id to anyone', () => {

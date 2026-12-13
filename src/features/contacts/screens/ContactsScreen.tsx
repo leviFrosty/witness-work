@@ -240,6 +240,7 @@ const ContactsScreen = ({
     contacts: searchSortedAndFilteredContacts,
     index: conversationIndex,
     enabled: contactSort === 'suggested' && !hasSearch,
+    pinSharedFollowUps: !hasSearch,
     listVisible: !showsMap,
   })
   const listContacts = contactsList.contacts

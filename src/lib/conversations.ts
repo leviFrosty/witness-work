@@ -2,8 +2,26 @@ import moment from 'moment'
 import { Contact } from '@/types/contact'
 import { Visit } from '@/types/visit'
 
-export const isOwnVisit = (visit: Pick<Visit, 'receivedAt'>): boolean =>
-  visit.receivedAt === undefined
+type OwnVisitInput = Pick<
+  Visit,
+  'receivedAt' | 'authorMemberId' | 'coVisitors' | 'ownCredit'
+>
+
+export function isOwnVisit(visit: OwnVisitInput): boolean
+export function isOwnVisit(visit: OwnVisitInput, myMemberId?: string): boolean
+export function isOwnVisit(visit: OwnVisitInput, myMemberId?: string): boolean {
+  if (visit.ownCredit !== undefined) return visit.ownCredit
+  if (visit.authorMemberId !== undefined) {
+    if (typeof myMemberId === 'string') {
+      return (
+        visit.authorMemberId === myMemberId ||
+        (visit.coVisitors?.some((v) => v.memberId === myMemberId) ?? false)
+      )
+    }
+    return visit.receivedAt === undefined
+  }
+  return visit.receivedAt === undefined
+}
 
 export const contactStudiedForGivenMonth = ({
   conversations,
@@ -182,7 +200,18 @@ export const followUpAnswer = (
   return answer
 }
 
-export type FollowUpCardItem = { visit: Visit; answeredBy?: Visit }
+export type FollowUpCardItem = {
+  visit: Visit
+  answeredBy?: Visit
+  sharedFollowUp?: {
+    ownerName: string
+    ownerColor?: string
+    ownerInboxId?: string
+    completionState: 'open' | 'done' | 'canceled'
+    completedByName?: string
+    completedNotAtHome?: boolean
+  }
+}
 
 export const followUpCardItems = ({
   currentTime,

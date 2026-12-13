@@ -16,11 +16,13 @@ import { tracking } from '@/lib/tracking'
 
 export type SuggestedHeaderSection =
   | SuggestedSectionKey
+  | 'sharedFollowUps'
   | 'all'
   | 'other'
   | 'search'
 
 const ICONS: Record<SuggestedHeaderSection, AppIcon> = {
+  sharedFollowUps: UsersIcon,
   nearby: MapPinIcon,
   followUpsDue: ClockIcon,
   recent: HistoryIcon,

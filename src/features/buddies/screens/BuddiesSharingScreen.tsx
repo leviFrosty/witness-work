@@ -1,4 +1,5 @@
 import i18n from '@/lib/locales'
+import BuddiesContactsSharingSection from '@/features/buddies/components/BuddiesContactsSharingSection'
 import BuddiesPausedNotice from '@/features/buddies/components/BuddiesPausedNotice'
 import BuddiesPlansSharingSection from '@/features/buddies/components/BuddiesPlansSharingSection'
 import BuddiesSharingSection from '@/features/buddies/components/BuddiesSharingSection'
@@ -12,6 +13,7 @@ export default function BuddiesSharingScreen() {
           {buddy && <BuddiesPausedNotice />}
           <BuddiesSharingSection />
           <BuddiesPlansSharingSection />
+          <BuddiesContactsSharingSection />
         </>
       )}
     </BuddySettingsScreenFrame>

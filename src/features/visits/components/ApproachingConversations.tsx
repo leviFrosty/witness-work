@@ -53,9 +53,14 @@ const NAV_BUTTON_FRAME = [
   { borderRadius: 999 },
 ]
 
+const isItemDone = (item: FollowUpCardItem) =>
+  Boolean(item.answeredBy) ||
+  (item.sharedFollowUp !== undefined &&
+    item.sharedFollowUp.completionState !== 'open')
+
 const nextOpenIndex = (items: FollowUpCardItem[], from: number) => {
-  const after = items.findIndex((item, i) => i > from && !item.answeredBy)
-  return after >= 0 ? after : items.findIndex((item) => !item.answeredBy)
+  const after = items.findIndex((item, i) => i > from && !isItemDone(item))
+  return after >= 0 ? after : items.findIndex((item) => !isItemDone(item))
 }
 
 const ApproachingConversations = ({
@@ -83,8 +88,10 @@ const ApproachingConversations = ({
   const [index, setIndex] = useState(0)
   const [lastNotAtHome, setLastNotAtHome] = useState<Visit>()
 
-  const done = items.filter((item) => item.answeredBy).length
-  const allDone = items.length > 0 && done === items.length
+  const hasSharedFollowUp = items.some((item) => Boolean(item.sharedFollowUp))
+  const done = items.filter(isItemDone).length
+  const allDone =
+    items.length > 0 && done === items.length && !hasSharedFollowUp
   const single = items.length === 1
   const currentIndex = Math.max(0, Math.min(index, items.length - 1))
   const entryWidth = Math.max(

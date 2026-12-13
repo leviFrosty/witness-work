@@ -6,6 +6,7 @@ import useServiceReport from '@/stores/serviceReport'
 import useMileage from '@/stores/mileage'
 import useSharedCars from '@/stores/sharedCars'
 import { useSharedCarsSession } from '@/stores/sharedCarsSession'
+import useSharedContactsStore from '@/stores/sharedContactsStore'
 import { forgetDeviceInviteSecrets } from '@/lib/sharedSpaces/deviceInviteSecrets'
 import { forgetDeviceSpaceKeys } from '@/lib/sharedSpaces/deviceKeyring'
 import usePet from '@/stores/pet'
@@ -75,6 +76,7 @@ export const RESET_STORES: readonly ResettableStore[] = [
 
   useSharedCars,
   useSharedCarsSession,
+  useSharedContactsStore,
   useCategories,
   useSavedPlaces,
   useSavedRoutes,

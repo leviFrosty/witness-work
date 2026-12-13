@@ -8,8 +8,11 @@ import {
   Tag as TagIcon,
 } from 'lucide-react-native'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
+import AvatarGroup from '@/components/ui/AvatarGroup'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
+import Text from '@/components/ui/MyText'
 import { View } from 'react-native'
+import { useNavigation } from '@react-navigation/native'
 import useTheme from '@/contexts/theme'
 import useAccessibilityTextSize from '@/hooks/useAccessibilityTextSize'
 import ContactCard, {
@@ -18,6 +21,7 @@ import ContactCard, {
 } from '@/components/ContactCard'
 import { Contact } from '@/types/contact'
 import { useState } from 'react'
+import { useLab } from '@/lib/labs'
 import i18n from '@/lib/locales'
 import { formatRelative } from '@/lib/dates'
 import IconButton from '@/components/ui/IconButton'
@@ -30,6 +34,7 @@ import Haptics from '@/lib/haptics'
 import SwipeableArchive from '@/features/contacts/components/swipeableActions/Archive'
 import SwipeableDismiss from '@/features/contacts/components/swipeableActions/Dismiss'
 import DismissContactSheet from '@/features/contacts/components/DismissContactSheet'
+import SharedPersonAvatar from '@/features/contacts/components/sharing/SharedPersonAvatar'
 import ContextMenu from '@/components/ui/ContextMenu'
 import ContactPreview from '@/components/ContactPreview'
 import { stalenessToColor } from '@/lib/contactStaleness'
@@ -51,6 +56,8 @@ import HighlightedText from '@/features/contacts/components/HighlightedText'
 import { SelectionCheck } from '@/features/contacts/components/ListSelection'
 import useShareContact from '@/features/contacts/hooks/useShareContact'
 import { usePreferences } from '@/stores/preferences'
+import useSharedContactsStore from '@/stores/sharedContactsStore'
+import type { RootStackNavigation } from '@/types/rootStack'
 import {
   contactRowAccessibilityLabel,
   previewText,
@@ -104,13 +111,22 @@ const ContactRow = ({
 }) => {
   const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
   const theme = useTheme()
+  const navigation = useNavigation<RootStackNavigation>()
+  const sharedContactsLab = useLab('sharedContacts')
+  const incomingProposals = useSharedContactsStore(
+    (s) => s.incomingFollowUpProposals
+  )
 
   const largeText = useAccessibilityTextSize()
   const markerColors = useMarkerColors()
   const [dismissSheetOpen, setDismissSheetOpen] = useState(false)
 
   const [dismissSheetMounted, setDismissSheetMounted] = useState(false)
-  const share = useShareContact(contact)
+  const legacyShare = useShareContact(contact)
+  const share =
+    sharedContactsLab && !dataProtectionMode
+      ? () => navigation.navigate('ShareContact', { contactId: contact.id })
+      : legacyShare
   const dismiss = useDismissContact()
   const menu = useContactMenuActions(contact, {
     showOpen: showOpenInMenu,
@@ -138,6 +154,56 @@ const ContactRow = ({
     ? formatRelative(mostRecentConversation.date)
     : i18n.t('noRecentConversation_plural')
   const cityText = contact.address?.city ? ` · ${contact.address.city}` : ''
+
+  const sharedCollaborators = contact.shared
+    ? contact.shared.members.filter(
+        (m) => m.memberId !== contact.shared!.myMemberId
+      )
+    : []
+
+  const hasPendingProposal =
+    Boolean(
+      mostRecentConversation?.followUp?.proposals?.some(
+        (p) => p.status === 'pending'
+      )
+    ) ||
+    Boolean(
+      contact.shared?.spaceId &&
+        Object.values(incomingProposals).some(
+          (inc) =>
+            inc.status === 'pending' && inc.spaceId === contact.shared?.spaceId
+        )
+    )
+  const hasPendingTransfer = Boolean(
+    contact.shared?.pendingTransfer && contact.shared.role === 'owner'
+  )
+
+  const isFollowUpShare =
+    contact.shared?.scope === 'followUp' && contact.shared.role !== 'owner'
+  const followUpDone =
+    isFollowUpShare && contact.shared?.completionState !== 'open'
+  const followUpOwnerName = isFollowUpShare
+    ? (contact.shared?.members.find((m) => m.role === 'owner')?.name ??
+      contact.shared?.completedByName ??
+      '')
+    : ''
+
+  const sharedStatusBadge = followUpDone
+    ? {
+        label: i18n.t('sharedContacts.doneReadyToDismiss'),
+        needsAttention: true,
+      }
+    : hasPendingProposal
+      ? {
+          label: i18n.t('sharedContacts.proposalWaiting'),
+          needsAttention: true,
+        }
+      : hasPendingTransfer
+        ? {
+            label: i18n.t('sharedContacts.transferOfferedBadge'),
+            needsAttention: false,
+          }
+        : null
 
   const accessibilityLabel = contactRowAccessibilityLabel({
     name: contact.name,
@@ -194,55 +260,123 @@ const ContactRow = ({
           />
         }
         subtitle={
-          previewMatch ? (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <LucideIcon
-                icon={ICON_BY_SOURCE[previewMatch.source]}
-                size={9}
-                style={{ color: theme.colors.textAlt }}
-              />
-              <View style={{ flex: 1 }}>
-                <HighlightedText
-                  text={previewMatch.match.value ?? ''}
-                  match={previewMatch.match}
-                  contextChars={SNIPPET_CONTEXT_CHARS}
-                  baseStyle={{
-                    color: theme.colors.textAlt,
-                    fontSize: 11,
-                  }}
-                  numberOfLines={1}
-                  ltr={
-                    previewMatch.source === 'phone' ||
-                    previewMatch.source === 'email'
-                  }
+          <View style={{ gap: 4 }}>
+            {previewMatch ? (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <LucideIcon
+                  icon={ICON_BY_SOURCE[previewMatch.source]}
+                  size={9}
+                  style={{ color: theme.colors.textAlt }}
                 />
+                <View style={{ flex: 1 }}>
+                  <HighlightedText
+                    text={previewMatch.match.value ?? ''}
+                    match={previewMatch.match}
+                    contextChars={SNIPPET_CONTEXT_CHARS}
+                    baseStyle={{
+                      color: theme.colors.textAlt,
+                      fontSize: 11,
+                    }}
+                    numberOfLines={1}
+                    ltr={
+                      previewMatch.source === 'phone' ||
+                      previewMatch.source === 'email'
+                    }
+                  />
+                </View>
               </View>
-            </View>
-          ) : detail ? (
-            <ContactCardSubtitle
-              color={detail.tone === 'due' ? theme.colors.warnText : undefined}
-            >
-              {detail.text}
-            </ContactCardSubtitle>
-          ) : (
-            <ContactCardSubtitle>
-              {lastVisitText}
-              {cityText}
-            </ContactCardSubtitle>
-          )
+            ) : isFollowUpShare ? (
+              <ContactCardSubtitle>
+                {followUpOwnerName
+                  ? i18n.t('sharedContacts.visitWithOwner', {
+                      name: followUpOwnerName,
+                    })
+                  : i18n.t('sharedContacts.sharedFollowUpBadge')}
+                {cityText}
+              </ContactCardSubtitle>
+            ) : detail ? (
+              <ContactCardSubtitle
+                color={
+                  detail.tone === 'due' ? theme.colors.warnText : undefined
+                }
+              >
+                {detail.text}
+              </ContactCardSubtitle>
+            ) : (
+              <ContactCardSubtitle>
+                {lastVisitText}
+                {cityText}
+              </ContactCardSubtitle>
+            )}
+            {sharedStatusBadge ? (
+              <View
+                style={{
+                  alignSelf: 'flex-start',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  paddingHorizontal: 8,
+                  paddingVertical: 2,
+                  borderRadius: 999,
+                  backgroundColor: theme.colors.card,
+                }}
+              >
+                {sharedStatusBadge.needsAttention ? (
+                  <View
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: 3,
+                      backgroundColor: theme.colors.accent,
+                    }}
+                  />
+                ) : null}
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: 10,
+                    fontFamily: theme.fonts.semiBold,
+                    color: theme.colors.textAlt,
+                  }}
+                >
+                  {sharedStatusBadge.label}
+                </Text>
+              </View>
+            ) : null}
+          </View>
         }
         trailing={
           <View
-            style={{ flexDirection: 'row', gap: 10 }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
             accessibilityElementsHidden
             importantForAccessibility='no-hide-descendants'
           >
+            {sharedCollaborators.length > 0 ? (
+              <AvatarGroup
+                size={16}
+                ringColor={
+                  selected
+                    ? theme.colors.accentTranslucent
+                    : theme.colors.backgroundLighter
+                }
+              >
+                {sharedCollaborators.slice(0, 3).map((member) => (
+                  <SharedPersonAvatar
+                    key={member.memberId}
+                    name={member.name}
+                    avatar={member.avatar}
+                    color={member.color}
+                    size={16}
+                  />
+                ))}
+              </AvatarGroup>
+            ) : null}
             {hasStudiedPreviously && (
               <IconButton
                 iconStyle={{

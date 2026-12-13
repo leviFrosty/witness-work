@@ -4,19 +4,25 @@ import {
   MessagesSquare as MessagesSquareIcon,
 } from 'lucide-react-native'
 import { noteUserAction } from '@/lib/userAction'
-import { ReactNode, useCallback } from 'react'
+import { ReactNode, useCallback, useState } from 'react'
 import { View } from 'react-native'
+import FilterChip from '@/components/ui/FilterChip'
+import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import Switch from '@/components/ui/Switch'
 import Text from '@/components/ui/MyText'
 import * as Crypto from 'expo-crypto'
 import { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { useEffect, useRef } from 'react'
 import Header from '@/components/ui/layout/Header'
-import { webTextTargetFrame } from '@/components/ui/touchTarget'
+import {
+  MIN_TOUCH_TARGET,
+  webTextTargetFrame,
+} from '@/components/ui/touchTarget'
+import { useSharedContacts } from '@/contexts/sharedContacts'
 import useTheme from '@/contexts/theme'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'
 import Section, { SectionRows } from '@/components/ui/inputs/Section'
-import { Visit } from '@/types/visit'
+import { Visit, type VisitCoVisitor } from '@/types/visit'
 import InputRowContainer from '@/components/ui/inputs/InputRowContainer'
 import InputRowSwitch from '@/components/ui/inputs/InputRowSwitch'
 import VisitCustomFieldsSection from '@/features/visits/components/VisitCustomFieldsSection'
@@ -25,6 +31,7 @@ import NoteInputRow from '@/components/ui/inputs/NoteInputRow'
 import { richTextImages } from '@/lib/richText/inspect'
 import { getNoteDoc, hasNote, noteFields } from '@/lib/richText/notes'
 import moment from 'moment'
+import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
 import i18n from '@/lib/locales'
 import { measureReward } from '@/lib/actionRewards'
@@ -194,6 +201,17 @@ const VisitFormScreen = ({
     : undefined
 
   const contactId = params.contactId || conversationToUpdate?.contact.id || ''
+  const contact = useContacts((s) => s.contacts.find((c) => c.id === contactId))
+  const sharedContacts = useSharedContacts()
+  const sharedMeta = !dataProtectionMode ? contact?.shared : undefined
+  const otherSharedMembers = sharedMeta
+    ? sharedMeta.members.filter((m) => m.memberId !== sharedMeta.myMemberId)
+    : []
+  const mySharedMember = sharedMeta?.members.find(
+    (m) => m.memberId === sharedMeta.myMemberId
+  )
+  const [duplicateDismissed, setDuplicateDismissed] = useState(false)
+  const [joiningRecent, setJoiningRecent] = useState(false)
   const scrollRef = useRef<KeyboardAwareScrollView>(null)
 
   const notAtHome = dataProtectionMode ? undefined : params.notAtHome
@@ -316,6 +334,15 @@ const VisitFormScreen = ({
                   conversationToUpdate.followUp.autoRescheduleSkippedAt,
               }
             : {}),
+          ...(conversationToUpdate.followUp?.leadMemberId
+            ? { leadMemberId: conversationToUpdate.followUp.leadMemberId }
+            : {}),
+          ...(conversationToUpdate.followUp?.leadName
+            ? { leadName: conversationToUpdate.followUp.leadName }
+            : {}),
+          ...(conversationToUpdate.followUp?.proposals?.length
+            ? { proposals: conversationToUpdate.followUp.proposals }
+            : {}),
         },
         note: conversationToUpdate.note,
         noteDoc: conversationToUpdate.noteDoc,
@@ -323,8 +350,44 @@ const VisitFormScreen = ({
         ...(conversationToUpdate.customFields
           ? { customFields: conversationToUpdate.customFields }
           : {}),
+        ...(conversationToUpdate.authorMemberId
+          ? { authorMemberId: conversationToUpdate.authorMemberId }
+          : {}),
+        ...(conversationToUpdate.authorInboxId
+          ? { authorInboxId: conversationToUpdate.authorInboxId }
+          : {}),
+        ...(conversationToUpdate.authorName
+          ? { authorName: conversationToUpdate.authorName }
+          : {}),
+        ...(conversationToUpdate.authorColor
+          ? { authorColor: conversationToUpdate.authorColor }
+          : {}),
+        ...(conversationToUpdate.coVisitors?.length
+          ? { coVisitors: conversationToUpdate.coVisitors }
+          : {}),
+        ...(conversationToUpdate.editedByName
+          ? { editedByName: conversationToUpdate.editedByName }
+          : {}),
+        ...(conversationToUpdate.ownCredit !== undefined
+          ? { ownCredit: conversationToUpdate.ownCredit }
+          : {}),
       }
     }
+    const followUpVisit = params.followUpVisitId
+      ? conversations.find((c) => c.id === params.followUpVisitId)
+      : undefined
+    const followUpBuddyIds = new Set(followUpVisit?.followUp?.buddies ?? [])
+    const preselectedCoVisitors: VisitCoVisitor[] =
+      sharedMeta && followUpBuddyIds.size > 0
+        ? otherSharedMembers
+            .filter((m) => m.inboxId && followUpBuddyIds.has(m.inboxId))
+            .map((m) => ({
+              memberId: m.memberId,
+              inboxId: m.inboxId,
+              name: m.name,
+              color: m.color,
+            }))
+        : []
     return {
       id: Crypto.randomUUID(),
       contact: {
@@ -340,6 +403,9 @@ const VisitFormScreen = ({
       notAtHome,
       ...(params.initialNote?.trim()
         ? { note: params.initialNote.trim() }
+        : {}),
+      ...(preselectedCoVisitors.length > 0
+        ? { coVisitors: preselectedCoVisitors }
         : {}),
     }
   }
@@ -419,14 +485,36 @@ const VisitFormScreen = ({
 
   const submit = useCallback(() => {
     const buildVisit = (): Visit => {
-      const visit = { ...conversation, ...noteFields(getNoteDoc(conversation)) }
-      if (!followUpEnabled || !visit.followUp) {
-        return { ...visit, followUp: undefined }
+      const base: Visit = {
+        ...conversation,
+        ...noteFields(getNoteDoc(conversation)),
       }
-      const { followUp } = visit
+      const attributed: Visit =
+        sharedMeta && !params.visitToEditId
+          ? {
+              ...base,
+              authorMemberId: sharedMeta.myMemberId,
+              authorInboxId: sharedContacts.myInboxId ?? undefined,
+              authorName: sharedContacts.myName || mySharedMember?.name,
+              authorColor: mySharedMember?.color,
+              ownCredit: true,
+              coVisitors: base.coVisitors?.length ? base.coVisitors : undefined,
+            }
+          : sharedMeta
+            ? {
+                ...base,
+                coVisitors: base.coVisitors?.length
+                  ? base.coVisitors
+                  : undefined,
+              }
+            : base
+      if (!followUpEnabled || !attributed.followUp) {
+        return { ...attributed, followUp: undefined }
+      }
+      const { followUp } = attributed
       const minutes = followUp.notifyMe ? offsetToMinutes(notifyMeOffset) : null
       return {
-        ...visit,
+        ...attributed,
         followUp: {
           ...followUp,
           reminderOffsetMinutes: minutes ?? undefined,
@@ -464,8 +552,13 @@ const VisitFormScreen = ({
     addConversation,
     conversation,
     followUpEnabled,
+    mySharedMember?.color,
+    mySharedMember?.name,
     notifyMeOffset,
     params.visitToEditId,
+    sharedContacts.myInboxId,
+    sharedContacts.myName,
+    sharedMeta,
     updateConversation,
   ])
 
@@ -599,6 +692,68 @@ const VisitFormScreen = ({
 
   const planning = !!params?.planFollowUp && !!params?.visitToEditId
 
+  const recentOtherVisit =
+    !isEditing && !planning && sharedMeta && !duplicateDismissed
+      ? conversations.find((v) => {
+          if (v.contact.id !== contactId) return false
+          if (!v.authorMemberId || v.authorMemberId === sharedMeta.myMemberId)
+            return false
+          if (
+            v.coVisitors?.some((co) => co.memberId === sharedMeta.myMemberId)
+          ) {
+            return false
+          }
+          const ageMs = Date.now() - new Date(v.date).getTime()
+          return ageMs >= -60_000 && ageMs <= 24 * 60 * 60 * 1000
+        })
+      : undefined
+
+  const selectedCoVisitorIds = new Set(
+    (conversation.coVisitors ?? []).map((co) => co.memberId)
+  )
+
+  const toggleCoVisitor = (member: {
+    memberId: string
+    inboxId?: string
+    name: string
+    color?: string
+  }) => {
+    const current = conversation.coVisitors ?? []
+    const exists = current.some((co) => co.memberId === member.memberId)
+    const next = exists
+      ? current.filter((co) => co.memberId !== member.memberId)
+      : [
+          ...current,
+          {
+            memberId: member.memberId,
+            inboxId: member.inboxId,
+            name: member.name,
+            color: member.color,
+          },
+        ]
+    setConversation({
+      ...conversation,
+      coVisitors: next.length > 0 ? next : undefined,
+    })
+  }
+
+  const coVisitorDescription = (() => {
+    const selected = conversation.coVisitors ?? []
+    if (selected.length === 0) return i18n.t('sharedContacts.statsCreditYou')
+    const names = [
+      i18n.t('sharedContacts.visitedByYou'),
+      ...selected.map((c) => c.name),
+    ]
+    const formatted =
+      names.length === 2
+        ? `${names[0]} & ${names[1]}`
+        : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
+    return i18n.t('sharedContacts.statsCreditBoth', { names: formatted })
+  })()
+
+  const showCoVisitorsRow =
+    !planning && Boolean(sharedMeta) && otherSharedMembers.length > 0
+
   const getTitle = () => {
     if (planning) {
       const planned = conversationToUpdate?.followUp
@@ -671,6 +826,104 @@ const VisitFormScreen = ({
             {getTitle()}
           </Text>
         </View>
+        {recentOtherVisit ? (
+          <View
+            testID='visit-form-duplicate-guard'
+            style={{
+              borderRadius: inputLayout.sectionRadius,
+              borderCurve: 'continuous',
+              backgroundColor: theme.colors.card,
+              padding: 16,
+              gap: 12,
+            }}
+          >
+            <View style={{ gap: 2 }}>
+              <Text
+                style={{
+                  fontFamily: theme.fonts.semiBold,
+                  fontSize: theme.fontSize('md'),
+                }}
+              >
+                {i18n.t('sharedContacts.duplicateGuardTitle', {
+                  name: recentOtherVisit.authorName ?? '',
+                })}
+              </Text>
+              <Text
+                style={{
+                  fontSize: theme.fontSize('sm'),
+                  color: theme.colors.textAlt,
+                }}
+              >
+                {i18n.t('sharedContacts.duplicateGuardBody', {
+                  name: recentOtherVisit.authorName ?? '',
+                })}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button
+                testID='visit-form-join-recent'
+                loading={joiningRecent}
+                disabled={joiningRecent}
+                onPress={() => {
+                  setJoiningRecent(true)
+                  void sharedContacts
+                    .joinRecentVisit(contactId, recentOtherVisit.id)
+                    .then((ok) => {
+                      setJoiningRecent(false)
+                      if (!ok) return
+                      allowLeave()
+                      navigation.goBack()
+                    })
+                }}
+                style={{
+                  flex: 1,
+                  minHeight: MIN_TOUCH_TARGET,
+                  borderRadius: 999,
+                  paddingHorizontal: 14,
+                  backgroundColor: theme.colors.accentTranslucent,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontFamily: theme.fonts.semiBold,
+                    fontSize: theme.fontSize('sm'),
+                    color: theme.colors.accent,
+                  }}
+                >
+                  {i18n.t('sharedContacts.joinRecentVisit', {
+                    name: recentOtherVisit.authorName ?? '',
+                  })}
+                </Text>
+              </Button>
+              <Button
+                testID='visit-form-log-separate'
+                disabled={joiningRecent}
+                onPress={() => setDuplicateDismissed(true)}
+                style={{
+                  minHeight: MIN_TOUCH_TARGET,
+                  borderRadius: 999,
+                  paddingHorizontal: 16,
+                  backgroundColor: theme.colors.backgroundLighter,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: theme.fonts.semiBold,
+                    fontSize: theme.fontSize('sm'),
+                    color: theme.colors.text,
+                  }}
+                >
+                  {i18n.t('sharedContacts.logSeparateVisit')}
+                </Text>
+              </Button>
+            </View>
+          </View>
+        ) : null}
         {!planning && (
           <Section>
             <InputRowContainer
@@ -703,7 +956,7 @@ const VisitFormScreen = ({
               }
               surface='visit'
               allowImages={!dataProtectionMode}
-              lastInSection={notAtHome}
+              lastInSection={Boolean(notAtHome) && !showCoVisitorsRow}
               testID='visit-note'
             />
             {!notAtHome && (
@@ -713,8 +966,31 @@ const VisitFormScreen = ({
                 onValueChange={(isBibleStudy) =>
                   setConversation({ ...conversation, isBibleStudy })
                 }
-                lastInSection
+                lastInSection={!showCoVisitorsRow}
               />
+            )}
+            {showCoVisitorsRow && (
+              <InputRowContainer
+                label={i18n.t('sharedContacts.whoWasWithYou')}
+                info={coVisitorDescription}
+                controlWidth='full'
+                lastInSection
+              >
+                <View
+                  style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+                >
+                  {otherSharedMembers.map((member) => (
+                    <FilterChip
+                      key={member.memberId}
+                      testID={`visit-covisitor-${member.memberId}`}
+                      label={member.name}
+                      color={member.color}
+                      active={selectedCoVisitorIds.has(member.memberId)}
+                      onPress={() => toggleCoVisitor(member)}
+                    />
+                  ))}
+                </View>
+              </InputRowContainer>
             )}
           </Section>
         )}
@@ -784,6 +1060,78 @@ const VisitFormScreen = ({
                       },
                     }),
                 })}
+              {sharedMeta ? (
+                <InputRowContainer
+                  label={i18n.t('sharedContacts.pointPerson')}
+                  info={i18n.t('sharedContacts.pointPersonSub')}
+                  controlWidth='full'
+                  lastInSection={
+                    !hasCapability('deviceNotifications') &&
+                    !autoRescheduleMissedFollowUps
+                  }
+                >
+                  <View
+                    style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+                  >
+                    <FilterChip
+                      testID='visit-lead-anyone'
+                      label={i18n.t('sharedContacts.pointPersonAnyone')}
+                      active={!conversation.followUp?.leadMemberId}
+                      onPress={() =>
+                        setConversation({
+                          ...conversation,
+                          followUp: conversation.followUp && {
+                            ...conversation.followUp,
+                            leadMemberId: undefined,
+                            leadName: undefined,
+                          },
+                        })
+                      }
+                    />
+                    <FilterChip
+                      testID='visit-lead-self'
+                      label={i18n.t('sharedContacts.visitedByYou')}
+                      active={
+                        conversation.followUp?.leadMemberId ===
+                        sharedMeta.myMemberId
+                      }
+                      onPress={() =>
+                        setConversation({
+                          ...conversation,
+                          followUp: conversation.followUp && {
+                            ...conversation.followUp,
+                            leadMemberId: sharedMeta.myMemberId,
+                            leadName:
+                              sharedContacts.myName || mySharedMember?.name,
+                          },
+                        })
+                      }
+                    />
+                    {otherSharedMembers.map((member) => (
+                      <FilterChip
+                        key={member.memberId}
+                        testID={`visit-lead-${member.memberId}`}
+                        label={member.name}
+                        color={member.color}
+                        active={
+                          conversation.followUp?.leadMemberId ===
+                          member.memberId
+                        }
+                        onPress={() =>
+                          setConversation({
+                            ...conversation,
+                            followUp: conversation.followUp && {
+                              ...conversation.followUp,
+                              leadMemberId: member.memberId,
+                              leadName: member.name,
+                            },
+                          })
+                        }
+                      />
+                    ))}
+                  </View>
+                </InputRowContainer>
+              ) : null}
               {hasCapability('deviceNotifications') && (
                 <NotificationSection
                   conversation={conversation}

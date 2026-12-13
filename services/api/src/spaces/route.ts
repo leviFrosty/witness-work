@@ -110,6 +110,9 @@ const EDGE_TIER_OP: Record<SpacesOp | typeof SPACES_LIVE_OP, BuddiesRouteOp> = {
   'link/create': 'event/put',
   'link/end': 'event/put',
   'link/expiry': 'event/put',
+  'transfer/create': 'event/put',
+  'transfer/cancel': 'event/put',
+  'transfer/claim': 'event/put',
   live: 'inbox/live',
 }
 
@@ -294,6 +297,7 @@ const RUNNERS: Runners = {
         tokenHash: fields.tokenHash,
         wrap: fields.wrap,
         maxMembers: await spacesMaxMembers(c.env),
+        claimTransfer: fields.claimTransfer,
       })
     )
   },
@@ -395,6 +399,33 @@ const RUNNERS: Runners = {
         ...(await memberAuth(fields)),
         linkId: fields.linkId,
         expiresAt: fields.expiresAt,
+      })
+    ),
+  'transfer/create': async (c, fields) =>
+    reply(
+      c,
+      await space(c.env, fields.spaceId).createTransfer({
+        ...(await memberAuth(fields)),
+        transferId: fields.transferId,
+        targetMemberId: fields.targetMemberId,
+        inviteId: fields.inviteId,
+        expiresAt: fields.expiresAt,
+      })
+    ),
+  'transfer/cancel': async (c, fields) =>
+    reply(
+      c,
+      await space(c.env, fields.spaceId).cancelTransfer({
+        ...(await memberAuth(fields)),
+        transferId: fields.transferId,
+      })
+    ),
+  'transfer/claim': async (c, fields) =>
+    reply(
+      c,
+      await space(c.env, fields.spaceId).claimTransfer({
+        ...(await memberAuth(fields)),
+        transferId: fields.transferId,
       })
     ),
 }

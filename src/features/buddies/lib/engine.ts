@@ -527,6 +527,36 @@ export const TERRITORY_PUSH_KINDS = [
 ] as const
 export type TerritoryPushKind = (typeof TERRITORY_PUSH_KINDS)[number]
 
+export const CONTACT_PUSH_KINDS = [
+  'contact.invite',
+  'contact.transfer',
+  'contact.transfer.reply',
+  'followup.propose',
+  'followup.propose.reply',
+] as const
+export type ContactPushKind = (typeof CONTACT_PUSH_KINDS)[number]
+
+export const CUSTOM_RELAY_EVENT_KINDS: readonly string[] = [
+  'contact.invite',
+  'contact.cancel',
+  'contact.reply',
+  'contact.transfer',
+  'contact.transfer.reply',
+  'followup.propose',
+  'followup.propose.reply',
+  'followup.guest.cancel',
+]
+
+export type CustomRelayEvent = {
+  from: string
+  fromName: string
+  kind: string
+  eventId: string
+  createdAt: number
+  seq: number
+  body: unknown
+}
+
 const SPACE_EVENT_KINDS: readonly string[] = [
   'car.invite',
   'car.cancel',
@@ -4399,6 +4429,77 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     }))
   }
 
+  const customEventListeners = new Set<(event: CustomRelayEvent) => void>()
+
+  function onCustomEvent(
+    listener: (event: CustomRelayEvent) => void
+  ): () => void {
+    customEventListeners.add(listener)
+    return () => {
+      customEventListeners.delete(listener)
+    }
+  }
+
+  async function sendCustomEvent(
+    to: string,
+    kind: string,
+    body: unknown,
+    options?: { push?: boolean; eventId?: string }
+  ): Promise<boolean> {
+    const buddy = activeBuddy(to)
+    if (!buddy) return false
+    const me = await ensureInbox()
+    const current = activeBuddy(to)
+    if (!current) return false
+    await sendEvent(
+      me,
+      current,
+      kind,
+      body,
+      options?.push ?? true,
+      options?.eventId ?? newId()
+    )
+    return true
+  }
+
+  function applyCustomRelayEvent(
+    me: BuddyIdentity,
+    event: RelaySyncResponse['events'][number]
+  ) {
+    const buddy = senderOf(me, event.slotId)
+    if (!buddy) return
+    if (store.getState().seenCarEvents[event.eventId] !== undefined) return
+    let body: unknown
+    try {
+      body = openEvent(me, buddy, event)
+    } catch {
+      return
+    }
+    const now = deps.now()
+    store.setState((state) => ({
+      seenCarEvents: {
+        ...Object.fromEntries(
+          Object.entries(state.seenCarEvents).filter(
+            ([, seenAt]) => seenAt + SEEN_CAR_EVENT_TTL_MS > now
+          )
+        ),
+        [event.eventId]: now,
+      },
+    }))
+    const payload: CustomRelayEvent = {
+      from: buddy.inboxId,
+      fromName: buddy.nickname || buddy.name,
+      kind: event.kind,
+      eventId: event.eventId,
+      createdAt: Number.isFinite(event.createdAt)
+        ? Math.min(event.createdAt, now)
+        : now,
+      seq: event.seq,
+      body,
+    }
+    for (const listener of customEventListeners) listener(payload)
+  }
+
   async function sendCarInvite(
     to: string,
     invite: CarInvitePayload
@@ -5526,6 +5627,8 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         applyClaim(me, event)
       } else if (event.kind === 'pair.confirmed') {
         rosterChanged = applyConfirmation(me, event) || rosterChanged
+      } else if (CUSTOM_RELAY_EVENT_KINDS.includes(event.kind)) {
+        applyCustomRelayEvent(me, event)
       } else if (
         event.kind === 'share.reply' ||
         shareTypeOfKind(event.kind) !== null
@@ -5984,6 +6087,8 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     sendTerritoryInvite,
     sendTerritoryCancel,
     sendTerritoryHandoff,
+    sendCustomEvent,
+    onCustomEvent,
     answerCarInvite,
     carInviteSecrets,
     deliverCarEvents,

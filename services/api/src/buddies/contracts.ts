@@ -456,11 +456,17 @@ export const BUDDIES_IMMEDIATE_PUSH_KINDS: ReadonlySet<string> = new Set([
   'share.reply',
   'plan.invite',
   'followup.invite',
+  'followup.propose',
+  'followup.propose.reply',
   'car.invite',
   // Territories (witness-work `docs/territories-protocol.md`): an invitation
   // to a territory, and a street handed to someone already on it.
   'territory.invite',
   'territory.handoff',
+  // Shared contacts: invitations and consented ownership transfer offers/replies.
+  'contact.invite',
+  'contact.transfer',
+  'contact.transfer.reply',
 ])
 /** `join.request.<tag>`: the tag is per buddy, so it matches by prefix. */
 export const BUDDIES_IMMEDIATE_PUSH_PREFIX = 'join.request.'

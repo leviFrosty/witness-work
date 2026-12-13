@@ -41,6 +41,7 @@ export function useContactsSorted() {
   } = query
 
   const search = useSearchQuery()
+  const sharedOnly = useContactsSearchStore((s) => s.sharedOnly)
 
   const actives = useMemo(() => filterActivesContacts(contacts), [contacts])
 
@@ -79,23 +80,23 @@ export function useContactsSorted() {
     return map
   }, [searched])
 
-  const filtered = useMemo(
-    () =>
-      applyFilters(matchedContacts, contactsFilters, {
-        conversations,
-        customFieldDefs,
-        stalenessBreakpoints,
-        conversationIndex,
-      }),
-    [
-      matchedContacts,
-      contactsFilters,
+  const filtered = useMemo(() => {
+    const base = applyFilters(matchedContacts, contactsFilters, {
       conversations,
       customFieldDefs,
       stalenessBreakpoints,
       conversationIndex,
-    ]
-  )
+    })
+    return sharedOnly ? base.filter((c) => Boolean(c.shared)) : base
+  }, [
+    matchedContacts,
+    contactsFilters,
+    conversations,
+    customFieldDefs,
+    stalenessBreakpoints,
+    conversationIndex,
+    sharedOnly,
+  ])
 
   const comparator = useMemo(
     () =>
@@ -119,30 +120,29 @@ export function useContactsSorted() {
     [filtered, comparator, hasSearch]
   )
 
-  const sortedAndFilteredContacts = useMemo(
-    () =>
-      hasSearch
-        ? [
-            ...applyFilters(actives, contactsFilters, {
-              conversations,
-              customFieldDefs,
-              stalenessBreakpoints,
-              conversationIndex,
-            }),
-          ].sort(comparator)
-        : searchSortedAndFilteredContacts,
-    [
-      hasSearch,
-      actives,
-      contactsFilters,
+  const sortedAndFilteredContacts = useMemo(() => {
+    if (!hasSearch) return searchSortedAndFilteredContacts
+    const base = applyFilters(actives, contactsFilters, {
       conversations,
       customFieldDefs,
       stalenessBreakpoints,
       conversationIndex,
-      comparator,
-      searchSortedAndFilteredContacts,
-    ]
-  )
+    })
+    return [
+      ...(sharedOnly ? base.filter((c) => Boolean(c.shared)) : base),
+    ].sort(comparator)
+  }, [
+    hasSearch,
+    actives,
+    contactsFilters,
+    conversations,
+    customFieldDefs,
+    stalenessBreakpoints,
+    conversationIndex,
+    comparator,
+    searchSortedAndFilteredContacts,
+    sharedOnly,
+  ])
 
   return {
     searchSortedAndFilteredContacts,
@@ -155,7 +155,7 @@ export function useContactsSorted() {
     contactSort,
     contactSortDirection,
     hasSearch,
-    hasActiveFilters,
+    hasActiveFilters: hasActiveFilters || sharedOnly,
     isSortNonDefault,
   }
 }

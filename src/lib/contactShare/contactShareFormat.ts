@@ -130,6 +130,7 @@ const CONTACT_FIELDS: FieldRules<Contact> = {
   heroBackground: omit,
 
   avatarMeta: omit,
+  shared: omit,
 }
 
 type FollowUp = NonNullable<Visit['followUp']>
@@ -152,6 +153,9 @@ const FOLLOW_UP_FIELDS: FieldRules<FollowUp> = {
   autoRescheduledAt: omit,
   autoRescheduleCount: omit,
   autoRescheduleSkippedAt: omit,
+  leadMemberId: omit,
+  leadName: omit,
+  proposals: omit,
 }
 
 const VISIT_FIELDS: FieldRules<Visit> = {
@@ -169,6 +173,14 @@ const VISIT_FIELDS: FieldRules<Visit> = {
   updatedAt: omit,
 
   receivedAt: omit,
+  authorMemberId: omit,
+  authorInboxId: omit,
+  authorName: omit,
+  authorColor: omit,
+  coVisitors: omit,
+  noteEntries: omit,
+  editedByName: omit,
+  ownCredit: omit,
 }
 
 const CUSTOM_FIELD_DEF_FIELDS: FieldRules<CustomFieldDefinition> = {

@@ -455,10 +455,15 @@ describe('devices that registered kindSealed', () => {
     'pair.confirmed',
     'plan.invite',
     'followup.cancel',
+    'followup.propose',
+    'followup.propose.reply',
     'share.reply',
     'join.request.0123456789ab',
     'car.invite',
     'territory.handoff',
+    'contact.invite',
+    'contact.transfer',
+    'contact.transfer.reply',
   ]
 
   it('get only the seq and the neutral text over APNs, whatever the kind', () => {

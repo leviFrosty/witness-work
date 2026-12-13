@@ -192,6 +192,15 @@ export type ScopedSyncState = {
   links: SpaceLinkEntry[]
 }
 
+export type PendingTransfer = {
+  transferId: string
+  fromOwnerId: string
+  targetMemberId?: string | null
+  inviteId?: string | null
+  createdAt: number
+  expiresAt: number
+}
+
 export type SpaceSyncPage = {
   mode: SpaceMode | null
 
@@ -207,6 +216,8 @@ export type SpaceSyncPage = {
   members: SpaceMemberEntry[]
 
   invites: SpaceInviteEntry[]
+
+  pendingTransfer?: PendingTransfer
 
   rekeyNeeded: boolean
 
@@ -419,6 +430,35 @@ function readRecord(value: unknown): SpaceWireRecord | null {
   }
 }
 
+function readPendingTransfer(
+  value: unknown,
+  status: number
+): PendingTransfer | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'object') throw unexpected(status)
+  const entry = value as Record<string, unknown>
+  if (
+    !isId(entry.transferId) ||
+    !isId(entry.fromOwnerId) ||
+    (entry.targetMemberId !== undefined &&
+      !isNullableId(entry.targetMemberId)) ||
+    (entry.inviteId !== undefined && !isNullableId(entry.inviteId)) ||
+    !isInt(entry.createdAt) ||
+    !isInt(entry.expiresAt)
+  )
+    throw unexpected(status)
+  return {
+    transferId: entry.transferId,
+    fromOwnerId: entry.fromOwnerId,
+    ...(entry.targetMemberId !== undefined && {
+      targetMemberId: entry.targetMemberId,
+    }),
+    ...(entry.inviteId !== undefined && { inviteId: entry.inviteId }),
+    createdAt: entry.createdAt,
+    expiresAt: entry.expiresAt,
+  }
+}
+
 function readSyncPage(
   data: Record<string, unknown>,
   status: number,
@@ -441,6 +481,7 @@ function readSyncPage(
   const mode = data.mode === 'scoped' ? 'scoped' : null
   const scoped = mode ? readScopedState(data, members, invites) : null
   if (mode && !scoped) throw unexpected(status)
+  const pendingTransfer = readPendingTransfer(data.pendingTransfer, status)
   const { parsed, last } = readRecords(records as unknown[], since)
   const hasMore = more === true
 
@@ -454,6 +495,7 @@ function readSyncPage(
     ownerId,
     members,
     invites,
+    ...(pendingTransfer !== undefined && { pendingTransfer }),
     rekeyNeeded: rekeyNeeded === true,
     records: parsed,
     more: hasMore,
@@ -503,6 +545,12 @@ function checkSince(since: number, limit: number | undefined, max: number) {
 }
 
 const seqOf = (data: Record<string, unknown>) => {
+  if (!isInt(data.seq)) throw unexpected(200)
+  return { seq: data.seq }
+}
+
+const optionalSeqOf = (data: Record<string, unknown>): { seq?: number } => {
+  if (data.seq === undefined) return {}
   if (!isInt(data.seq)) throw unexpected(200)
   return { seq: data.seq }
 }
@@ -797,6 +845,7 @@ export function createSpacesClient(deps: SpacesClientDeps) {
         inviteId: string
         joinSecret: string
         epoch: number
+        claimTransfer?: boolean
       },
       call: SpaceCallOptions = {}
     ): Promise<{ seq: number; epoch: number; joinedAt: number }> {
@@ -808,6 +857,7 @@ export function createSpacesClient(deps: SpacesClientDeps) {
         dhPub,
         tokenHash,
         wrap,
+        claimTransfer,
       } = fields
       const { seq, epoch, joinedAt } = await post(
         'join',
@@ -820,6 +870,7 @@ export function createSpacesClient(deps: SpacesClientDeps) {
           dhPub,
           tokenHash,
           wrap,
+          ...(claimTransfer && { claimTransfer: true }),
         },
         call,
         { idempotent: true }
@@ -962,6 +1013,71 @@ export function createSpacesClient(deps: SpacesClientDeps) {
           idempotent: true,
         })
       )
+    },
+
+    async transferCreate(
+      auth: SpaceMemberAuth,
+      fields: {
+        transferId: string
+        targetMemberId?: string
+        inviteId?: string
+        expiresAt: number
+      },
+      call: SpaceCallOptions = {}
+    ): Promise<{ seq?: number }> {
+      const { transferId, targetMemberId, inviteId, expiresAt } = fields
+      const data = await post(
+        'transfer/create',
+        {
+          ...member(auth),
+          transferId,
+          ...(targetMemberId !== undefined && { targetMemberId }),
+          ...(inviteId !== undefined && { inviteId }),
+          expiresAt,
+        },
+        call,
+        { idempotent: true }
+      )
+      return optionalSeqOf(data)
+    },
+
+    async transferCancel(
+      auth: SpaceMemberAuth,
+      fields: { transferId?: string } = {},
+      call: SpaceCallOptions = {}
+    ): Promise<{ seq?: number }> {
+      const data = await post(
+        'transfer/cancel',
+        {
+          ...member(auth),
+          ...(fields.transferId !== undefined && {
+            transferId: fields.transferId,
+          }),
+        },
+        call,
+        { idempotent: true }
+      )
+      return optionalSeqOf(data)
+    },
+
+    async transferClaim(
+      auth: SpaceMemberAuth,
+      fields: { transferId: string },
+      call: SpaceCallOptions = {}
+    ): Promise<{ seq?: number; ownerId?: string }> {
+      const data = await post(
+        'transfer/claim',
+        { ...member(auth), transferId: fields.transferId },
+        call,
+        { idempotent: true }
+      )
+      const { seq } = optionalSeqOf(data)
+      if (data.ownerId !== undefined && !isId(data.ownerId))
+        throw unexpected(200)
+      return {
+        ...(seq !== undefined && { seq }),
+        ...(data.ownerId !== undefined && { ownerId: data.ownerId }),
+      }
     },
 
     async deleteSpace(

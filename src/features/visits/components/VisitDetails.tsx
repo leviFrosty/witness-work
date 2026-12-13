@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import DetailsHeaderActions from '@/components/DetailsHeaderActions'
+import SharedVisitNotesCard from '@/components/SharedVisitNotesCard'
 import DetailsLayout from '@/components/ui/layout/DetailsLayout'
 import { useContactActionColor } from '@/hooks/useContactActionColor'
 import useDismissFollowUp from '@/hooks/useDismissFollowUp'
@@ -8,9 +9,11 @@ import useLogNotAtHome from '@/hooks/useLogNotAtHome'
 import useOpenContact from '@/hooks/useOpenContact'
 import useVisitMenuActions from '@/hooks/useVisitMenuActions'
 import { followUpAnswer } from '@/lib/conversations'
+import { useLab } from '@/lib/labs'
 import i18n from '@/lib/locales'
 import useConversations from '@/stores/conversationStore'
 import { usePreferences } from '@/stores/preferences'
+import useSharedContactsStore from '@/stores/sharedContactsStore'
 import type { Contact } from '@/types/contact'
 import type { RootStackNavigation } from '@/types/rootStack'
 import type { Visit } from '@/types/visit'
@@ -26,9 +29,7 @@ import {
 export type FollowUpDetailsBuddiesSlot = (props: {
   visit: Visit
   now: number
-
   onInvited: () => void
-
   surface: string
 }) => ReactNode
 
@@ -45,8 +46,17 @@ export default function VisitDetails({
 }) {
   const navigation = useNavigation<RootStackNavigation>()
   const openContactDetails = useOpenContact()
+  const sharedContactsLab = useLab('sharedContacts')
   const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
   const conversations = useConversations((s) => s.conversations)
+  const childFollowUpSpaces = useSharedContactsStore(
+    (s) => s.followUpChildSpaces
+  )
+  const hasPrivateNotesForVisit = useSharedContactsStore((s) =>
+    (s.privateNotes[contact.id] ?? []).some(
+      (n) => !n.visitId || n.visitId === visit.id
+    )
+  )
   const actionColor = useContactActionColor(contact)
   const dismissFollowUp = useDismissFollowUp()
   const notAtHome = useLogNotAtHome()
@@ -103,11 +113,27 @@ export default function VisitDetails({
   const openVisit = (visitId: string) =>
     navigation.push('Visit Details', { visitId })
 
+  const hasChildSpaceForVisit = Object.values(childFollowUpSpaces).some(
+    (m) => m.contactId === contact.id && m.visitId === visit.id
+  )
+  const isSharedSurface =
+    Boolean(contact.shared) ||
+    hasChildSpaceForVisit ||
+    hasPrivateNotesForVisit ||
+    (visit.noteEntries?.length ?? 0) > 0 ||
+    sharedContactsLab
+
   const followUpFirst =
     status === 'upcoming' ||
     status === 'overdue' ||
     (status === 'kept' && !!answer?.notAtHome)
-  const summary = <VisitSummaryCard visit={visit} />
+  const summary = (
+    <VisitSummaryCard
+      visit={visit}
+      showAuthor={Boolean(contact.shared) || Boolean(visit.authorName)}
+      myMemberId={contact.shared?.myMemberId}
+    />
+  )
 
   return (
     <DetailsLayout
@@ -145,6 +171,18 @@ export default function VisitDetails({
         }
         onOpenVisit={openVisit}
       />
+      {isSharedSurface && !dataProtectionMode ? (
+        <SharedVisitNotesCard
+          contact={contact}
+          visits={contactVisits}
+          visitId={visit.id}
+          onOpenAll={() =>
+            navigation.navigate('ContactNotes', {
+              contactId: contact.id,
+            })
+          }
+        />
+      ) : null}
       {followUpFirst ? summary : null}
     </DetailsLayout>
   )

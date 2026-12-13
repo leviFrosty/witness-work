@@ -1069,6 +1069,37 @@ describe('caps and rate limits', () => {
     expect((await owner.sync()).body.events).toHaveLength(16)
   })
 
+  it('lets contact and followup proposal kinds skip the 60 s push spacing', async () => {
+    const immediate = [
+      'contact.invite',
+      'contact.transfer',
+      'contact.transfer.reply',
+      'followup.propose',
+      'followup.propose.reply',
+    ]
+    const owner = await Owner.create(h)
+    await owner.registerDevice(
+      randomId(),
+      Object.fromEntries(
+        ['plan.update', ...immediate].map((kind) => [
+          kind,
+          { title: 't', body: kind },
+        ])
+      )
+    )
+    const buddy = await owner.addWriter()
+    const kinds = () =>
+      h.pushes.map((push) => (push.body as { ww: { kind: string } }).ww.kind)
+
+    await buddy.putEvent({ kind: 'plan.update', push: true })
+    for (const kind of immediate) {
+      advance(1_000)
+      await buddy.putEvent({ kind, push: true })
+    }
+    await h.flush()
+    expect(kinds()).toEqual(['plan.update', ...immediate])
+  })
+
   it('still caps immediate kinds at 10 alerts per slot per day', async () => {
     const owner = await Owner.create(h)
     await owner.registerDevice(randomId(), {

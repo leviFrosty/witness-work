@@ -20,6 +20,7 @@ import useServiceReport from '@/stores/serviceReport'
 import useMileage from '@/stores/mileage'
 import { useServerBuddyLimits } from '@/stores/serverBuddyLimits'
 import useSharedCars from '@/stores/sharedCars'
+import { useSharedContactsStore } from '@/stores/sharedContactsStore'
 import usePet from '@/stores/pet'
 import { usePetPriceDrop } from '@/features/pet/stores/petPriceDrop'
 import useRoutine from '@/stores/routine'
@@ -57,6 +58,7 @@ import {
 import { checkCryptoVectors } from '@/features/buddies/lib/testing/cryptoVectors'
 import { checkSpaceVectors } from '@/lib/sharedSpaces/testing/spaceVectors'
 import { sharedCarsHarness } from '@/app/dev-harness/sharedCars'
+import { sharedContactsHarness } from '@/app/dev-harness/sharedContacts'
 import { territoriesHarness } from '@/app/dev-harness/territories'
 import apis from '@/constants/apis'
 import { SCENARIO_NAMES } from '@/app/dev-harness/scenarios'
@@ -334,6 +336,8 @@ export function installDevHarness() {
 
     sharedCars: sharedCarsHarness,
 
+    sharedContacts: sharedContactsHarness,
+
     territories: territoriesHarness,
 
     buddiesEngine,
@@ -507,6 +511,7 @@ export function installDevHarness() {
       mileage: useMileage,
 
       sharedCars: useSharedCars,
+      sharedContacts: useSharedContactsStore,
 
       savedRoutes: useSavedRoutes,
       savedPlaces: useSavedPlaces,

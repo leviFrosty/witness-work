@@ -5,6 +5,8 @@ import {
 } from 'lucide-react-native'
 import { View } from 'react-native'
 import RichNote from '@/components/RichNote'
+import Avatar from '@/components/ui/Avatar'
+import AvatarGroup from '@/components/ui/AvatarGroup'
 import Text from '@/components/ui/MyText'
 import StatusCaption from '@/components/ui/StatusCaption'
 import useTheme from '@/contexts/theme'
@@ -22,7 +24,22 @@ import {
   outcomeLabel,
 } from '@/features/visits/lib/visitDetails'
 
-export default function VisitSummaryCard({ visit }: { visit: Visit }) {
+function formatNameList(names: string[]): string {
+  const clean = names.map((n) => n.trim()).filter(Boolean)
+  if (clean.length <= 1) return clean[0] ?? ''
+  if (clean.length === 2) return `${clean[0]} & ${clean[1]}`
+  return `${clean.slice(0, -1).join(', ')} & ${clean[clean.length - 1]}`
+}
+
+export default function VisitSummaryCard({
+  visit,
+  showAuthor = false,
+  myMemberId,
+}: {
+  visit: Visit
+  showAuthor?: boolean
+  myMemberId?: string
+}) {
   const theme = useTheme()
   const fieldDefs = useConversations((state) => state.conversationFieldDefs)
   const updateConversation = useConversations(
@@ -39,6 +56,47 @@ export default function VisitSummaryCard({ visit }: { visit: Visit }) {
       ? BookOpenIcon
       : MessageCircleIcon
   const textStyle = { fontSize: theme.fontSize('sm') + 1, lineHeight: 19 }
+
+  const attribution = (() => {
+    if (!showAuthor) return null
+    const you = i18n.t('sharedContacts.visitedByYou')
+    const people: {
+      key: string
+      name: string
+      displayName: string
+      isMe: boolean
+      color?: string
+    }[] = []
+    if (visit.authorName) {
+      const isMe = Boolean(myMemberId && visit.authorMemberId === myMemberId)
+      people.push({
+        key: visit.authorMemberId ?? `author-${visit.authorName}`,
+        name: visit.authorName,
+        displayName: isMe ? you : visit.authorName,
+        isMe,
+        color: visit.authorColor,
+      })
+    }
+    for (const co of visit.coVisitors ?? []) {
+      if (people.some((p) => p.key === co.memberId)) continue
+      const isMe = Boolean(myMemberId && co.memberId === myMemberId)
+      people.push({
+        key: co.memberId,
+        name: co.name,
+        displayName: isMe ? you : co.name,
+        isMe,
+        color: co.color,
+      })
+    }
+    if (people.length === 0) return null
+    if (people.length === 1 && people[0].isMe && !visit.editedByName)
+      return null
+    const names = formatNameList(people.map((p) => p.displayName))
+    const label = visit.notAtHome
+      ? i18n.t('sharedContacts.triedBy', { names })
+      : i18n.t('sharedContacts.visitedBy', { names })
+    return { people, label }
+  })()
 
   return (
     <DetailsCard
@@ -82,6 +140,43 @@ export default function VisitSummaryCard({ visit }: { visit: Visit }) {
               {field.value}
             </Text>
           ))}
+        </View>
+      ) : null}
+      {attribution ? (
+        <View
+          testID={`visit-summary-author-${visit.id}`}
+          style={{
+            paddingTop: 6,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
+          <AvatarGroup size={20} ringColor={theme.colors.card}>
+            {attribution.people.slice(0, 3).map((person) => (
+              <Avatar
+                key={person.key}
+                avatar={{ type: 'none', value: '' }}
+                name={person.name}
+                size={20}
+                background={person.color}
+              />
+            ))}
+          </AvatarGroup>
+          <Text
+            style={{
+              flex: 1,
+              fontSize: theme.fontSize('xs') + 1,
+              color: theme.colors.textAlt,
+            }}
+          >
+            {attribution.label}
+            {visit.editedByName
+              ? ` · ${i18n.t('sharedContacts.editedBy', {
+                  name: visit.editedByName,
+                })}`
+              : ''}
+          </Text>
         </View>
       ) : null}
     </DetailsCard>

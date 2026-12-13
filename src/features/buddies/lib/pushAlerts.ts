@@ -163,6 +163,11 @@ export type BuddyAlert =
   | { type: 'territoryInvite'; name: string; handoff: boolean }
   | { type: 'territoryJoined'; name: string }
   | { type: 'territoryHandoff'; name: string }
+  | { type: 'contactInvite'; name: string }
+  | { type: 'contactTransfer'; name: string }
+  | { type: 'contactTransferReply'; name: string; accepted: boolean }
+  | { type: 'followUpProposal'; name: string }
+  | { type: 'followUpProposalReply'; name: string; accepted: boolean }
 
 export type BuddyAlertFailure =
   | 'noContext'
@@ -231,6 +236,11 @@ type Handler =
   | 'territoryInvite'
   | 'territoryReply'
   | 'territoryHandoff'
+  | 'contactInvite'
+  | 'contactTransfer'
+  | 'contactTransferReply'
+  | 'followUpProposal'
+  | 'followUpProposalReply'
 
 function handlerOf(kind: string): Handler | null {
   if (kind === 'pair.confirmed') return 'paired'
@@ -250,6 +260,13 @@ function handlerOf(kind: string): Handler | null {
   if (kind === 'territory.reply') return 'territoryReply'
   if (kind === 'territory.handoff') return 'territoryHandoff'
   if (kind === 'territory.cancel') return 'quiet'
+  if (kind === 'contact.invite') return 'contactInvite'
+  if (kind === 'contact.transfer') return 'contactTransfer'
+  if (kind === 'contact.transfer.reply') return 'contactTransferReply'
+  if (kind === 'contact.cancel' || kind === 'contact.reply') return 'quiet'
+  if (kind === 'followup.propose') return 'followUpProposal'
+  if (kind === 'followup.propose.reply') return 'followUpProposalReply'
+  if (kind === 'followup.guest.cancel') return 'quiet'
   return null
 }
 
@@ -410,5 +427,25 @@ export function describeBuddyEvent(
       return parsed(territoryHandoffEventSchema, body)
         ? { alert: { type: 'territoryHandoff', name } }
         : failed('unreadable')
+    case 'contactInvite':
+      return { alert: { type: 'contactInvite', name } }
+    case 'contactTransfer':
+      return { alert: { type: 'contactTransfer', name } }
+    case 'contactTransferReply': {
+      const accepted =
+        typeof body === 'object' &&
+        body !== null &&
+        (body as { status?: unknown }).status === 'accepted'
+      return { alert: { type: 'contactTransferReply', name, accepted } }
+    }
+    case 'followUpProposal':
+      return { alert: { type: 'followUpProposal', name } }
+    case 'followUpProposalReply': {
+      const accepted =
+        typeof body === 'object' &&
+        body !== null &&
+        (body as { decision?: unknown }).decision === 'accepted'
+      return { alert: { type: 'followUpProposalReply', name, accepted } }
+    }
   }
 }

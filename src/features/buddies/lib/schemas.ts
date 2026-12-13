@@ -391,6 +391,111 @@ export const territoryHandoffEventSchema = z.object({
 })
 export type TerritoryHandoffEvent = z.infer<typeof territoryHandoffEventSchema>
 
+export const contactInviteEventSchema = z.object({
+  v: z.literal(1),
+  spaceId: relayId,
+  inviteId: relayId,
+  joinSecret: b64uKey,
+  epoch: z.number().int().min(1).safe(),
+  key: b64uKey,
+  contactName: z.string().max(120),
+  scope: z.enum(['contact', 'followUp']).optional(),
+  plannedDate: z.string().max(40).optional(),
+  topic: z.string().max(160).optional(),
+  visitCount: z.number().int().min(0).safe().default(0),
+  hasUpcomingFollowUp: z.boolean().default(false),
+  isBibleStudy: z.boolean().default(false),
+  people: z.number().int().min(0).safe().default(1),
+  expiresAt: z.number(),
+})
+export type ContactInviteEvent = z.infer<typeof contactInviteEventSchema>
+
+export const contactCancelEventSchema = z.object({
+  v: z.literal(1),
+  spaceId: relayId,
+  inviteId: relayId,
+  rev: z.number(),
+})
+export type ContactCancelEvent = z.infer<typeof contactCancelEventSchema>
+
+export const contactReplyEventSchema = z.object({
+  v: z.literal(1),
+  spaceId: relayId,
+  inviteId: relayId,
+  status: z.enum(['joined', 'declined']),
+  rev: z.number(),
+})
+export type ContactReplyEvent = z.infer<typeof contactReplyEventSchema>
+
+export const contactTransferEventSchema = z.object({
+  v: z.literal(1),
+  spaceId: relayId,
+  transferId: relayId,
+  inviteId: relayId.optional(),
+  joinSecret: b64uKey.optional(),
+  epoch: z.number().int().min(1).safe().optional(),
+  key: b64uKey.optional(),
+  contactName: z.string().max(120),
+  addressSummary: z.string().max(160).optional(),
+  visitCount: z.number().int().min(0).safe().default(0),
+  hasUpcomingFollowUp: z.boolean().default(false),
+  isBibleStudy: z.boolean().default(false),
+  guestNames: z.array(z.string().max(80)).max(20).default([]),
+  expiresAt: z.number(),
+})
+export type ContactTransferEvent = z.infer<typeof contactTransferEventSchema>
+
+export const contactTransferReplyEventSchema = z.object({
+  v: z.literal(1),
+  spaceId: relayId,
+  transferId: relayId,
+  status: z.enum(['accepted', 'declined', 'cancelled']),
+  contactName: z.string().max(120).optional(),
+  rev: z.number(),
+})
+export type ContactTransferReplyEvent = z.infer<
+  typeof contactTransferReplyEventSchema
+>
+
+export const followUpProposalEventSchema = z.object({
+  v: z.literal(1),
+  shareId: relayId,
+  proposalId: z.string().min(4).max(64),
+  spaceId: relayId.optional(),
+  visitId: z.string().max(64).optional(),
+  d: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  s: z.number().int().min(0).max(1439),
+  topic: z.string().max(120).optional(),
+  note: z.string().max(240).optional(),
+  createdAt: z.number(),
+})
+export type FollowUpProposalEvent = z.infer<typeof followUpProposalEventSchema>
+
+export const followUpProposalReplyEventSchema = z.object({
+  v: z.literal(1),
+  shareId: relayId,
+  proposalId: z.string().min(4).max(64),
+  spaceId: relayId.optional(),
+  visitId: z.string().max(64).optional(),
+  decision: z.enum(['accepted', 'declined']),
+  createdAt: z.number(),
+})
+export type FollowUpProposalReplyEvent = z.infer<
+  typeof followUpProposalReplyEventSchema
+>
+
+export const followUpGuestCancelEventSchema = z.object({
+  v: z.literal(1),
+  shareId: relayId,
+  spaceId: relayId.optional(),
+  visitId: z.string().max(64).optional(),
+  reason: z.string().max(120).optional(),
+  createdAt: z.number(),
+})
+export type FollowUpGuestCancelEvent = z.infer<
+  typeof followUpGuestCancelEventSchema
+>
+
 const b64uSecret = z.string().regex(/^[A-Za-z0-9_-]{22}$/)
 
 const shareKey = z.string().regex(/^[A-Za-z0-9_-]{22}\|[A-Za-z0-9_-]{22}$/)
@@ -539,6 +644,12 @@ export const rosterSchema = z.object({
 
   territories: lenientRecord(relayId, z.object({ at: z.number().finite() })),
   leftTerritories: lenientRecord(relayId, z.number().finite()),
+
+  contacts: lenientRecord(
+    relayId,
+    z.object({ at: z.number().finite() })
+  ).optional(),
+  leftContacts: lenientRecord(relayId, z.number().finite()).optional(),
 
   reconnects: lenientRecord(
     relayId,

@@ -129,5 +129,35 @@ export function buddyAlertText(alert: BuddyAlert): {
         title: i18n.t('buddies_alertTerritoryHandoff', { name }),
         body: i18n.t('buddies_pushTerritoryBody'),
       }
+    case 'contactInvite':
+      return {
+        title: i18n.t('sharedContacts.notifContactInvite', { name }),
+      }
+    case 'contactTransfer':
+      return {
+        title: i18n.t('sharedContacts.notifContactTransfer', { name }),
+      }
+    case 'contactTransferReply':
+      return {
+        title: alert.accepted
+          ? i18n.t('sharedContacts.notifContactTransferAccepted', {
+              name,
+              contact: i18n.t('Contacts'),
+            })
+          : i18n.t('sharedContacts.notifContactTransferDeclined', {
+              name,
+              contact: i18n.t('Contacts'),
+            }),
+      }
+    case 'followUpProposal':
+      return {
+        title: i18n.t('followUpProposals.notifProposed', { name }),
+      }
+    case 'followUpProposalReply':
+      return {
+        title: alert.accepted
+          ? i18n.t('followUpProposals.notifAccepted', { name })
+          : i18n.t('followUpProposals.notifDeclined', { name }),
+      }
   }
 }

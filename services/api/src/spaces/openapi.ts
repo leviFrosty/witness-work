@@ -264,6 +264,23 @@ const syncSchema = z.object({
       description:
         'Guest links until 24 hours past their `expiresAt`, ended ones included: every link for the owner and whole members, only your own for anyone else. (`invites` likewise, in a scoped space.)',
     }),
+  pendingTransfer: z
+    .object({
+      transferId: buddiesId('The transfer offer'),
+      fromOwnerId: buddiesId('The current owner offering ownership'),
+      targetMemberId: buddiesId(
+        'The target member, or null while waiting for an invitee to join'
+      ).nullable(),
+      inviteId: buddiesId(
+        'The open invite for the target, or null once bound to a member'
+      ).nullable(),
+      createdAt: epochMs('When the offer was created'),
+      expiresAt: epochMs('When the offer lapses'),
+    })
+    .optional()
+    .meta({
+      description: 'An open ownership transfer offer; omitted when none is pending.',
+    }),
 })
 
 const putRecord = z.object({
@@ -467,12 +484,24 @@ export const spacesOpDocs: Record<SpacesOp, MiddlewareHandler> = {
           description:
             'The current epoch’s key wrapped to you (base64url, no padding)',
         }),
+        claimTransfer: z.boolean().optional().meta({
+          description:
+            'If this invite is bound to a pending ownership transfer, atomically claim ownership during join. Default false.',
+        }),
       })
     ),
     responses: {
       200: jsonResponse(
         'Joined.',
-        z.object({ ok: z.literal(true), seq, epoch, joinedAt })
+        z.object({
+          ok: z.literal(true),
+          seq,
+          epoch,
+          joinedAt,
+          ownerId: buddiesId(
+            'Set to your member id when `claimTransfer` atomically transferred ownership on join'
+          ).optional(),
+        })
       ),
       ...refusals({
         bad_request: 'Malformed fields, or `memberId` doesn’t match `dhPub`.',
@@ -753,6 +782,103 @@ export const spacesOpDocs: Record<SpacesOp, MiddlewareHandler> = {
         bad_request: 'Malformed fields, `expiresAt` out of range, or a space without a mode.',
         forbidden: 'Your member token is wrong, or you’re neither the link’s creator nor the owner.',
         not_found: 'No such space, or the link is unknown, ended or expired.',
+      }),
+    },
+  }),
+  'transfer/create': describeOp({
+    summary: 'Offer space ownership to a member or invitee (owner)',
+    description: paragraphs(
+      'Starts a 2-phase consented ownership transfer to an existing member (`targetMemberId`) or an open invite (`inviteId`). Only one unexpired transfer may be pending at a time; sending the same `transferId` and target again is idempotent.',
+      `Limits: \`expiresAt\` at most 7 days (plus 5 minutes) away, and ${tier('write')}.`
+    ),
+    requestBody: jsonBody(
+      z.object({
+        ...memberShape,
+        transferId: buddiesId('The transfer offer'),
+        targetMemberId: buddiesId('An existing member (not the owner)').optional(),
+        inviteId: buddiesId('An open unexpired invite for a prospective owner').optional(),
+        expiresAt: epochMs('When the offer lapses: in the future and at most 7 days (plus 5 minutes) away'),
+      })
+    ),
+    responses: {
+      200: jsonResponse(
+        'Offered.',
+        z.object({
+          ok: z.literal(true),
+          seq,
+          transfer: z.object({
+            transferId: buddiesId('The transfer offer'),
+            fromOwnerId: buddiesId('The current owner'),
+            targetMemberId: buddiesId('The target member, or null').nullable(),
+            inviteId: buddiesId('The target invite, or null').nullable(),
+            createdAt: epochMs('When the offer was created'),
+            expiresAt: epochMs('When the offer lapses'),
+          }),
+        })
+      ),
+      ...refusals({
+        ...memberRefusals('write'),
+        bad_request:
+          'Malformed fields, neither `targetMemberId` nor `inviteId` supplied, `targetMemberId` is the owner, or `expiresAt` out of range.',
+        forbidden: OWNER_ONLY,
+        suspended: SUSPENDED,
+        not_found: '`targetMemberId` is not a member, or `inviteId` is not an open unexpired invite.',
+        conflict: 'Another unexpired ownership transfer is already pending.',
+      }),
+    },
+  }),
+  'transfer/cancel': describeOp({
+    summary: 'Cancel a pending ownership transfer',
+    description: paragraphs(
+      'The owner withdraws a pending ownership transfer offer, or the target member declines it. Idempotent: when no transfer is pending, answers `cancelled: false`.',
+      `${KILL_SWITCH_EXEMPT.replace('leave', 'cancel a pending transfer')} Limits: ${tier('write')}.`
+    ),
+    requestBody: jsonBody(
+      z.object({
+        ...memberShape,
+        transferId: buddiesId('Optional transfer id to match').optional(),
+      })
+    ),
+    responses: {
+      200: jsonResponse(
+        'Cancelled.',
+        z.object({ ok: z.literal(true), seq, cancelled: z.boolean() })
+      ),
+      ...refusals({
+        ...memberRefusals('write', { killSwitch: false }),
+        forbidden:
+          'Your member token is wrong, or a transfer is pending and you’re neither the owner nor its target.',
+        conflict: '`transferId` was given and does not match the pending transfer.',
+      }),
+    },
+  }),
+  'transfer/claim': describeOp({
+    summary: 'Accept a pending ownership transfer',
+    description: paragraphs(
+      'The target member claims a pending ownership transfer: atomically becomes the space’s owner and clears the pending transfer. The former owner remains a member.',
+      `Limits: ${tier('write')}.`
+    ),
+    requestBody: jsonBody(
+      z.object({
+        ...memberShape,
+        transferId: buddiesId('The pending transfer offer'),
+      })
+    ),
+    responses: {
+      200: jsonResponse(
+        'Claimed.',
+        z.object({
+          ok: z.literal(true),
+          seq,
+          ownerId: buddiesId('Your member id, now the space owner'),
+        })
+      ),
+      ...refusals({
+        ...memberRefusals('write'),
+        forbidden: 'Your member token is wrong, or you are not the transfer’s target member.',
+        suspended: SUSPENDED,
+        not_found: 'No pending transfer exists, or it has expired.',
+        conflict: '`transferId` does not match the pending transfer.',
       }),
     },
   }),

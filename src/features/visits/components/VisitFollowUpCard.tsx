@@ -63,7 +63,7 @@ type Props = {
   actionColor: string
   renderBuddies?: (surface: string) => ReactNode
   onEdit: () => void
-  onReschedule: () => void
+  onReschedule?: () => void
   onDismiss: () => void
   onLogVisit: () => void
   onNotAtHome: () => void
@@ -303,12 +303,14 @@ export default function VisitFollowUpCard({
               icon={BellOffIcon}
               text={i18n.t('contactDetails.followUpDismissed')}
             />
-            <ActionChip
-              icon={CalendarPlusIcon}
-              label={i18n.t('visitDetails_planAgain')}
-              onPress={onReschedule}
-              testID='visit-details-plan-again'
-            />
+            {onReschedule ? (
+              <ActionChip
+                icon={CalendarPlusIcon}
+                label={i18n.t('visitDetails_planAgain')}
+                onPress={onReschedule}
+                testID='visit-details-plan-again'
+              />
+            ) : null}
           </>
         )
     }

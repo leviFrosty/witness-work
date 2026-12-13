@@ -1,12 +1,14 @@
 import {
   Info as InfoIcon,
   SlidersHorizontal as SlidersHorizontalIcon,
+  Users as UsersIcon,
 } from 'lucide-react-native'
 import { useNavigation } from '@react-navigation/native'
 import LucideIcon from '@/components/ui/LucideIcon'
 import FilterChip from '@/components/ui/FilterChip'
 import { touchTargetFrame } from '@/components/ui/touchTarget'
 import useTheme from '@/contexts/theme'
+import { useLab } from '@/lib/labs'
 import i18n, { TranslationKey } from '@/lib/locales'
 import { analytics } from '@/lib/analytics'
 import {
@@ -18,6 +20,7 @@ import { ConversationIndex } from '@/lib/conversationIndex'
 import { useMarkerColors } from '@/hooks/useMarkerColors'
 import { usePreferences } from '@/stores/preferences'
 import useContactsQuery from '@/features/contacts/hooks/useContactsQuery'
+import useContactsSearchStore from '@/features/contacts/stores/contactsSearchStore'
 import { Contact } from '@/types/contact'
 import Button from '@/components/ui/Button'
 import SortableChipRow from '@/components/ui/SortableChipRow'
@@ -50,6 +53,11 @@ const ContactsStalenessChips = ({
     query: { filters: contactsFilters },
     setFilters: setContactsFilters,
   } = useContactsQuery()
+  const sharedContactsLab = useLab('sharedContacts')
+  const sharedOnly = useContactsSearchStore((s) => s.sharedOnly)
+  const setSharedOnly = useContactsSearchStore((s) => s.setSharedOnly)
+  const toggleSharedOnly = useContactsSearchStore((s) => s.toggleSharedOnly)
+  const sharedCount = contacts.filter((c) => Boolean(c.shared)).length
 
   const counts: Record<ContactStaleness, number> = {
     never: 0,
@@ -121,9 +129,22 @@ const ContactsStalenessChips = ({
           <FilterChip
             label={i18n.t('contacts_stalenessChip_all')}
             count={contacts.length}
-            active={selected.size === 0}
-            onPress={() => select(undefined)}
+            active={selected.size === 0 && !sharedOnly}
+            onPress={() => {
+              setSharedOnly(false)
+              select(undefined)
+            }}
           />
+          {sharedContactsLab && sharedCount > 0 ? (
+            <FilterChip
+              testID='contacts-filter-shared'
+              icon={UsersIcon}
+              label={i18n.t('sharedContacts.filterShared')}
+              count={sharedCount}
+              active={sharedOnly}
+              onPress={toggleSharedOnly}
+            />
+          ) : null}
         </>
       }
       renderItem={(bucket) => (

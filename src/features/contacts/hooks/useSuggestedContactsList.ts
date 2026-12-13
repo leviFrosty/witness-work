@@ -10,12 +10,14 @@ export default function useSuggestedContactsList({
   contacts,
   index,
   enabled,
+  pinSharedFollowUps = true,
   listVisible,
 }: {
   contacts: Contact[]
   index: ConversationIndex
 
   enabled: boolean
+  pinSharedFollowUps?: boolean
 
   listVisible: boolean
 }) {
@@ -38,6 +40,7 @@ export default function useSuggestedContactsList({
     contacts,
     suggested,
     currentTime: new Date(location.at),
+    pinSharedFollowUps,
   })
 
   return {

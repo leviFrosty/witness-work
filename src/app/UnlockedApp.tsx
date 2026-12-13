@@ -25,6 +25,7 @@ import { perf } from '@/lib/perf'
 import { reportLaunch } from '@/lib/perfProbe'
 import PostLaunchRuntimes from '@/app/PostLaunchRuntimes'
 import MileageSharingProvider from '@/app/mileage/MileageSharingProvider'
+import SharedContactsProvider from '@/app/sharedContacts/SharedContactsProvider'
 import TerritorySharingProvider from '@/app/territories/TerritorySharingProvider'
 import NotificationResponseListener from '@/app/notifications/NotificationResponseListener'
 import SilentForegroundAlerts from '@/app/notifications/SilentForegroundAlerts'
@@ -138,7 +139,9 @@ export default function UnlockedApp() {
                               <SystemMenu language={loadedLocale} />
                               <MileageSharingProvider>
                                 <TerritorySharingProvider>
-                                  <RootStackComponent />
+                                  <SharedContactsProvider>
+                                    <RootStackComponent />
+                                  </SharedContactsProvider>
                                 </TerritorySharingProvider>
                               </MileageSharingProvider>
                               <ToastHost />

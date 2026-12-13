@@ -1,37 +1,57 @@
-import { BookOpen as BookOpenIcon } from 'lucide-react-native'
+import {
+  BookOpen as BookOpenIcon,
+  UserPlus as UserPlusIcon,
+} from 'lucide-react-native'
+import moment from 'moment'
 import { useState } from 'react'
-import { Platform, View } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
+import GenderIcon from '@/components/GenderIcon'
+import PhotoNotSyncedBadge from '@/components/PhotoNotSyncedBadge'
 import Avatar, { isRenderableImageValue } from '@/components/ui/Avatar'
+import AvatarGroup from '@/components/ui/AvatarGroup'
 import ContextMenu from '@/components/ui/ContextMenu'
 import Copyeable from '@/components/ui/Copyeable'
+import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import InfoPopover from '@/components/ui/InfoPopover'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
+import PointerHover from '@/components/ui/PointerHover'
+import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import useTheme from '@/contexts/theme'
 import { mix, relativeLuminance, withAlpha } from '@/lib/color'
 import { formatMonthDayCompact } from '@/lib/dates'
 import i18n from '@/lib/locales'
-import ContactAvatarViewer from '@/features/contacts/components/ContactAvatarViewer'
-import PhotoNotSyncedBadge from '@/components/PhotoNotSyncedBadge'
+import { hasCapability } from '@/lib/platformCapabilities'
 import { contactPhotoFilename } from '@/lib/syncTransport/imageNames'
-import GenderIcon from '@/components/GenderIcon'
-import useContactAvatarActions from '@/features/contacts/hooks/useContactAvatarActions'
+import { usePreferences } from '@/stores/preferences'
 import { Contact } from '@/types/contact'
 import { Visit } from '@/types/visit'
-import { hasCapability } from '@/lib/platformCapabilities'
-import { usePreferences } from '@/stores/preferences'
-import moment from 'moment'
+import ContactAvatarViewer from '@/features/contacts/components/ContactAvatarViewer'
+import SharedPersonAvatar from '@/features/contacts/components/sharing/SharedPersonAvatar'
+import useContactAvatarActions from '@/features/contacts/hooks/useContactAvatarActions'
+import {
+  formatSharedNames,
+  sharedHeroPillLabel,
+} from '@/features/contacts/lib/sharedContactLabels'
+
+type HeroSharedPerson = {
+  id: string
+  name: string
+  avatar?: string
+  color?: string
+}
 
 type Props = {
   contact: Contact
   heroBackground: string
   heroForeground: string
-
   overlap: number
   isActiveStudy: boolean
   mostRecentStudy: Visit | null
-
   onEdit: () => void
+  onPressShared?: () => void
+  extraSharedPeople?: HeroSharedPerson[]
+  extraSharedLabel?: string
 }
 
 const ContactHero = ({
@@ -42,6 +62,9 @@ const ContactHero = ({
   isActiveStudy,
   mostRecentStudy,
   onEdit,
+  onPressShared,
+  extraSharedPeople,
+  extraSharedLabel,
 }: Props) => {
   const theme = useTheme()
   const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
@@ -73,6 +96,42 @@ const ContactHero = ({
   const studyDate = mostRecentStudy
     ? formatMonthDayCompact(moment(mostRecentStudy.date))
     : null
+
+  const pillState = (() => {
+    if (contact.shared) {
+      const others = contact.shared.members.filter(
+        (m) => m.memberId !== contact.shared!.myMemberId
+      )
+      const people: HeroSharedPerson[] =
+        others.length > 0
+          ? others.slice(0, 3).map((m) => ({
+              id: m.memberId,
+              name: m.name,
+              avatar: m.avatar,
+              color: m.color,
+            }))
+          : contact.shared.pendingInvites.slice(0, 3).map((inv) => ({
+              id: inv.inviteId,
+              name: inv.name,
+              color: inv.color,
+            }))
+      return {
+        shared: true,
+        people,
+        label: sharedHeroPillLabel(contact.shared),
+      }
+    }
+    if (extraSharedPeople && extraSharedPeople.length > 0) {
+      return {
+        shared: true,
+        people: extraSharedPeople.slice(0, 3),
+        label:
+          extraSharedLabel ??
+          formatSharedNames(extraSharedPeople.map((p) => p.name)),
+      }
+    }
+    return null
+  })()
 
   return (
     <View
@@ -206,6 +265,112 @@ const ContactHero = ({
             />
           </View>
         )}
+        {pillState ? (
+          <PointerHover effect='highlight'>
+            <Pressable
+              testID='contact-hero-shared-pill'
+              accessibilityRole='button'
+              accessibilityLabel={pillState.label}
+              onPress={onPressShared}
+              style={({ pressed }) => ({
+                minHeight: MIN_TOUCH_TARGET,
+                justifyContent: 'center',
+                alignSelf: 'flex-start',
+                marginVertical: -8,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  minHeight: 28,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor: 'rgba(0,0,0,0.26)',
+                }}
+              >
+                {pillState.people.length > 0 ? (
+                  <AvatarGroup size={18} ringColor='rgba(0,0,0,0.26)'>
+                    {pillState.people.map((person) => (
+                      <SharedPersonAvatar
+                        key={person.id}
+                        name={person.name}
+                        avatar={person.avatar}
+                        color={person.color}
+                        size={18}
+                      />
+                    ))}
+                  </AvatarGroup>
+                ) : null}
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: theme.fontSize('xs') + 1,
+                    fontFamily: theme.fonts.semiBold,
+                    color: '#FFFFFF',
+                    flexShrink: 1,
+                  }}
+                >
+                  {pillState.label}
+                </Text>
+                <LucideIcon
+                  icon={ChevronForwardIcon}
+                  size={12}
+                  color='rgba(255,255,255,0.85)'
+                />
+              </View>
+            </Pressable>
+          </PointerHover>
+        ) : onPressShared ? (
+          <PointerHover effect='highlight'>
+            <Pressable
+              testID='contact-hero-share-button'
+              accessibilityRole='button'
+              accessibilityLabel={i18n.t('sharedContacts.shareAction')}
+              onPress={onPressShared}
+              style={({ pressed }) => ({
+                minHeight: MIN_TOUCH_TARGET,
+                justifyContent: 'center',
+                alignSelf: 'flex-start',
+                marginVertical: -8,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  minHeight: 28,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor: 'rgba(0,0,0,0.20)',
+                }}
+              >
+                <LucideIcon icon={UserPlusIcon} size={13} color='#FFFFFF' />
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: theme.fontSize('xs') + 1,
+                    fontFamily: theme.fonts.semiBold,
+                    color: '#FFFFFF',
+                  }}
+                >
+                  {i18n.t('sharedContacts.shareAction')}
+                </Text>
+                <LucideIcon
+                  icon={ChevronForwardIcon}
+                  size={12}
+                  color='rgba(255,255,255,0.85)'
+                />
+              </View>
+            </Pressable>
+          </PointerHover>
+        ) : null}
         <PhotoNotSyncedBadge
           filename={contactPhotoFilename(contact.id, avatar)}
           variant='inline'

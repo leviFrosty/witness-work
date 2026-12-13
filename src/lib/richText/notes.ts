@@ -83,3 +83,32 @@ export function noteFields(doc: RichTextDoc | null | undefined): NoteUpdate {
     },
   }
 }
+
+export function richTextFromDoc(doc: RichTextDoc | null | undefined): {
+  note: string
+  noteDoc: RichText
+} {
+  const compact =
+    doc && !isRichTextEmpty(doc) ? compactRichText(doc) : EMPTY_DOC
+  const note = richTextToPlainText(compact).trim()
+  return {
+    note,
+    noteDoc: {
+      v: RICH_TEXT_VERSION,
+      doc: compact,
+      textHash: contentHash(note),
+    },
+  }
+}
+
+export function richTextFromPlainText(text: string): RichText {
+  const trimmed = text.trim()
+  const doc = trimmed
+    ? compactRichText(plainTextToRichText(trimmed))
+    : EMPTY_DOC
+  return {
+    v: RICH_TEXT_VERSION,
+    doc,
+    textHash: contentHash(trimmed),
+  }
+}

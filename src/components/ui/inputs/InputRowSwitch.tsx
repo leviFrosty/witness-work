@@ -13,11 +13,15 @@ interface Props
   description?: string
   value: boolean
   onValueChange: (value: boolean) => void
+  disabled?: boolean
+  testID?: string
 }
 
 export default function InputRowSwitch({
   value,
   onValueChange,
+  disabled,
+  testID,
   ...props
 }: Props) {
   return (
@@ -25,10 +29,12 @@ export default function InputRowSwitch({
       {...props}
       labelReadByControl
       descriptionReadByControl
-      onRowPress={() => onValueChange(!value)}
+      onRowPress={disabled ? undefined : () => onValueChange(!value)}
       controlStyle={{ width: 'auto', flexShrink: 0 }}
     >
       <Switch
+        testID={testID}
+        disabled={disabled}
         accessibilityLabel={props.label}
         accessibilityHint={props.description}
         value={value}

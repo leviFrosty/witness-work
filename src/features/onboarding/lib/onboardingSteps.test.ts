@@ -29,7 +29,9 @@ const ctx = (
   hasCatchUpReports: false,
   buddiesAvailable: true,
   passkeysAvailable: false,
+  recoveryKeyAvailable: false,
   cloudSyncAvailable: false,
+  cloudSyncOptedIn: false,
   calendarAvailable: true,
   notificationsAvailable: true,
   importAvailable: true,
@@ -57,12 +59,13 @@ describe('visibleOnboardingSteps', () => {
     ])
   })
 
-  it('offers Save a Passkey after Buddies only where one can be saved', () => {
+  it('offers Save a Passkey before Buddies when Cloud Sync is unavailable and an account can add one', () => {
     expect(ids(ctx('publisher'))).not.toContain('passkeys')
     const offered = ids(ctx('publisher', { passkeysAvailable: true }))
-    expect(offered.slice(offered.indexOf('buddies'))).toEqual([
-      'buddies',
+    expect(offered.slice(offered.indexOf('importRecords'))).toEqual([
+      'importRecords',
       'passkeys',
+      'buddies',
       'notifications',
       'calendarSync',
       'defaultNav',
@@ -71,15 +74,65 @@ describe('visibleOnboardingSteps', () => {
     ])
   })
 
-  it('tells a new install about Cloud Sync after data protection, where it turns on', () => {
+  it('places Save a Passkey and Save Your Recovery Key immediately after Cloud Sync when opted in', () => {
     expect(ids(ctx('publisher'))).not.toContain('cloudSync')
-    const shown = ids(ctx('publisher', { cloudSyncAvailable: true }))
+    const optedIn = ids(
+      ctx('publisher', {
+        cloudSyncAvailable: true,
+        cloudSyncOptedIn: true,
+        passkeysAvailable: true,
+        recoveryKeyAvailable: true,
+      })
+    )
     expect(
-      shown.slice(
-        shown.indexOf('dataProtection'),
-        shown.indexOf('dataProtection') + 4
+      optedIn.slice(
+        optedIn.indexOf('dataProtection'),
+        optedIn.indexOf('dataProtection') + 6
+      )
+    ).toEqual([
+      'dataProtection',
+      'importRecords',
+      'cloudSync',
+      'passkeys',
+      'recoveryKey',
+      'buddies',
+    ])
+  })
+
+  it('skips passkey and recovery key steps when the user opts out of Cloud Sync', () => {
+    const optedOut = ids(
+      ctx('publisher', {
+        cloudSyncAvailable: true,
+        cloudSyncOptedIn: false,
+        passkeysAvailable: true,
+        recoveryKeyAvailable: true,
+      })
+    )
+    expect(optedOut).not.toContain('passkeys')
+    expect(optedOut).not.toContain('recoveryKey')
+    expect(
+      optedOut.slice(
+        optedOut.indexOf('dataProtection'),
+        optedOut.indexOf('dataProtection') + 4
       )
     ).toEqual(['dataProtection', 'importRecords', 'cloudSync', 'buddies'])
+  })
+
+  it('still shows Save Your Recovery Key after Cloud Sync when passkeys are unavailable', () => {
+    const noPasskeys = ids(
+      ctx('publisher', {
+        cloudSyncAvailable: true,
+        cloudSyncOptedIn: true,
+        passkeysAvailable: false,
+        recoveryKeyAvailable: true,
+      })
+    )
+    expect(
+      noPasskeys.slice(
+        noPasskeys.indexOf('cloudSync'),
+        noPasskeys.indexOf('cloudSync') + 3
+      )
+    ).toEqual(['cloudSync', 'recoveryKey', 'buddies'])
   })
 
   it('adds tenure, planning, and backfill for a mid-year regular pioneer', () => {
@@ -207,9 +260,11 @@ describe('retired step ids', () => {
 
   it('counts a relaunch at or after Save a Passkey as reached, and before it as not', () => {
     expect(reachedStep('passkeys', 'passkeys', false)).toBe(true)
+    expect(reachedStep('recoveryKey', 'passkeys', false)).toBe(true)
+    expect(reachedStep('buddies', 'passkeys', false)).toBe(true)
     expect(reachedStep('notifications', 'passkeys', false)).toBe(true)
     expect(reachedStep('founderNote', 'passkeys', true)).toBe(true)
-    expect(reachedStep('buddies', 'passkeys', false)).toBe(false)
+    expect(reachedStep('cloudSync', 'passkeys', false)).toBe(false)
     expect(reachedStep(null, 'passkeys', false)).toBe(false)
   })
 
@@ -222,7 +277,7 @@ describe('retired step ids', () => {
     )
     const skipped = visibleOnboardingSteps(ctx('publisher'))
     expect(skipped[resumeStepIndex('passkeys', skipped, false)]?.id).toBe(
-      'notifications'
+      'buddies'
     )
   })
 

@@ -1,5 +1,6 @@
 import { storedDayKey } from '@/lib/normalizeDate'
 import type { DayPlan } from '@/types/timeEntry'
+import type { Visit } from '@/types/visit'
 import {
   type Buddy,
   type BuddySharing,
@@ -20,7 +21,9 @@ export function buildBuddyDayMarkers({
   sharing,
   cards,
   dayPlans,
+  visits,
   repliesFor,
+  followUpRepliesFor,
   incomingShares,
   now,
   today,
@@ -30,8 +33,12 @@ export function buildBuddyDayMarkers({
   sharing: BuddySharing
   cards: Record<string, ReceivedCard | undefined>
   dayPlans: DayPlan[]
+  visits?: Visit[]
 
   repliesFor: (plan: DayPlan) => Record<string, ReceivedReply> | undefined
+  followUpRepliesFor?: (
+    visit: Visit
+  ) => Record<string, ReceivedReply> | undefined
   incomingShares: IncomingShare[]
   now: number
   today: string
@@ -57,6 +64,17 @@ export function buildBuddyDayMarkers({
     if (!plan.buddies?.length) continue
     const replies = repliesFor(plan)
     for (const inboxId of plan.buddies) {
+      if (replies?.[inboxId]?.status === 'declined') continue
+      addWith(day, byId(inboxId))
+    }
+  }
+
+  for (const visit of visits ?? []) {
+    const fu = visit.followUp
+    if (!fu || fu.dismissed || !fu.buddies?.length) continue
+    const day = storedDayKey(fu.date)
+    const replies = followUpRepliesFor?.(visit)
+    for (const inboxId of fu.buddies) {
       if (replies?.[inboxId]?.status === 'declined') continue
       addWith(day, byId(inboxId))
     }

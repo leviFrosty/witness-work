@@ -388,6 +388,260 @@ describe('spaces client', () => {
       },
     ])
   })
+
+  it('sends transfer/create, transfer/cancel, transfer/claim and parses pendingTransfer on sync', async () => {
+    const spaceId = newSpaceId(random)
+    const owner = deriveSpaceMember(seed, spaceId)
+    const target = deriveSpaceMember(random(32), spaceId)
+    const transferId = newSpaceId(random)
+    const inviteId = newSpaceId(random)
+    const createdAt = 1_700_000_000_000
+    const expiresAt = createdAt + 60_000
+
+    const calls: { url: string; body: Record<string, unknown> }[] = []
+    const responses: Record<string, unknown>[] = [
+      { ok: true, seq: 2 },
+      { ok: true, seq: 3 },
+      { ok: true, seq: 4 },
+      { ok: true },
+      { ok: true, seq: 5, ownerId: target.memberId },
+      {
+        ok: true,
+        seq: 5,
+        epoch: 1,
+        wrap: toB64u(random(89)),
+        ownerId: owner.memberId,
+        members: [
+          {
+            memberId: owner.memberId,
+            dhPub: owner.dhPub,
+            joinedAt: createdAt,
+          },
+        ],
+        invites: [],
+        pendingTransfer: {
+          transferId,
+          fromOwnerId: owner.memberId,
+          targetMemberId: target.memberId,
+          inviteId: null,
+          createdAt,
+          expiresAt,
+        },
+        rekeyNeeded: false,
+        records: [],
+        more: false,
+      },
+    ]
+
+    const customClient = createSpacesClient({
+      baseUrl: 'https://spaces.test',
+      authorize: (run) => run('Bearer test-token'),
+      fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+        calls.push({
+          url: String(url),
+          body: JSON.parse(String(init?.body ?? '{}')) as Record<
+            string,
+            unknown
+          >,
+        })
+        const next = responses.shift()
+        return new Response(JSON.stringify(next), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }) as typeof fetch,
+    })
+
+    const ownerAuth: SpaceMemberAuth = {
+      spaceId,
+      memberId: owner.memberId,
+      token: owner.token,
+    }
+    const targetAuth: SpaceMemberAuth = {
+      spaceId,
+      memberId: target.memberId,
+      token: target.token,
+    }
+
+    expect(
+      await customClient.transferCreate(ownerAuth, {
+        transferId,
+        targetMemberId: target.memberId,
+        expiresAt,
+      })
+    ).toEqual({ seq: 2 })
+
+    expect(
+      await customClient.transferCreate(ownerAuth, {
+        transferId,
+        inviteId,
+        expiresAt,
+      })
+    ).toEqual({ seq: 3 })
+
+    expect(
+      await customClient.transferCancel(ownerAuth, { transferId })
+    ).toEqual({ seq: 4 })
+
+    expect(await customClient.transferCancel(ownerAuth)).toEqual({})
+
+    expect(
+      await customClient.transferClaim(targetAuth, { transferId })
+    ).toEqual({ seq: 5, ownerId: target.memberId })
+
+    const page = await customClient.sync(ownerAuth, { since: 0 })
+    expect(page.pendingTransfer).toEqual({
+      transferId,
+      fromOwnerId: owner.memberId,
+      targetMemberId: target.memberId,
+      inviteId: null,
+      createdAt,
+      expiresAt,
+    })
+
+    expect(calls).toEqual([
+      {
+        url: 'https://spaces.test/spaces/v1/transfer/create',
+        body: {
+          spaceId,
+          memberId: owner.memberId,
+          token: owner.token,
+          transferId,
+          targetMemberId: target.memberId,
+          expiresAt,
+        },
+      },
+      {
+        url: 'https://spaces.test/spaces/v1/transfer/create',
+        body: {
+          spaceId,
+          memberId: owner.memberId,
+          token: owner.token,
+          transferId,
+          inviteId,
+          expiresAt,
+        },
+      },
+      {
+        url: 'https://spaces.test/spaces/v1/transfer/cancel',
+        body: {
+          spaceId,
+          memberId: owner.memberId,
+          token: owner.token,
+          transferId,
+        },
+      },
+      {
+        url: 'https://spaces.test/spaces/v1/transfer/cancel',
+        body: {
+          spaceId,
+          memberId: owner.memberId,
+          token: owner.token,
+        },
+      },
+      {
+        url: 'https://spaces.test/spaces/v1/transfer/claim',
+        body: {
+          spaceId,
+          memberId: target.memberId,
+          token: target.token,
+          transferId,
+        },
+      },
+      {
+        url: 'https://spaces.test/spaces/v1/sync',
+        body: {
+          spaceId,
+          memberId: owner.memberId,
+          token: owner.token,
+          since: 0,
+        },
+      },
+    ])
+  })
+
+  it('sends claimTransfer on join only when requested', async () => {
+    const spaceId = newSpaceId(random)
+    const joiner = deriveSpaceMember(random(32), spaceId)
+    const inviteId = newSpaceId(random)
+    const joinSecret = toB64u(random(32))
+    const wrap = toB64u(random(89))
+    const calls: { url: string; body: Record<string, unknown> }[] = []
+
+    const customClient = createSpacesClient({
+      baseUrl: 'https://spaces.test',
+      authorize: (run) => run('Bearer test-token'),
+      fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+        calls.push({
+          url: String(url),
+          body: JSON.parse(String(init?.body ?? '{}')) as Record<
+            string,
+            unknown
+          >,
+        })
+        return new Response(
+          JSON.stringify({ ok: true, seq: 6, epoch: 1, joinedAt: 1000 }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }
+        )
+      }) as typeof fetch,
+    })
+
+    await customClient.join({
+      spaceId,
+      inviteId,
+      joinSecret,
+      epoch: 1,
+      memberId: joiner.memberId,
+      dhPub: joiner.dhPub,
+      tokenHash: joiner.tokenHash,
+      wrap,
+      claimTransfer: true,
+    })
+
+    await customClient.join({
+      spaceId,
+      inviteId,
+      joinSecret,
+      epoch: 1,
+      memberId: joiner.memberId,
+      dhPub: joiner.dhPub,
+      tokenHash: joiner.tokenHash,
+      wrap,
+    })
+
+    expect(calls).toEqual([
+      {
+        url: 'https://spaces.test/spaces/v1/join',
+        body: {
+          spaceId,
+          inviteId,
+          joinSecret,
+          epoch: 1,
+          memberId: joiner.memberId,
+          dhPub: joiner.dhPub,
+          tokenHash: joiner.tokenHash,
+          wrap,
+          claimTransfer: true,
+        },
+      },
+      {
+        url: 'https://spaces.test/spaces/v1/join',
+        body: {
+          spaceId,
+          inviteId,
+          joinSecret,
+          epoch: 1,
+          memberId: joiner.memberId,
+          dhPub: joiner.dhPub,
+          tokenHash: joiner.tokenHash,
+          wrap,
+        },
+      },
+    ])
+  })
 })
 
 describe('back-pressure', () => {

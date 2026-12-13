@@ -177,6 +177,9 @@ export const SPACES_OPS = [
   'link/create',
   'link/end',
   'link/expiry',
+  'transfer/create',
+  'transfer/cancel',
+  'transfer/claim',
 ] as const
 
 export type SpacesOp = (typeof SPACES_OPS)[number]
@@ -198,9 +201,10 @@ export const SPACES_ALWAYS_ALLOWED_OPS: ReadonlySet<SpacesOp> = new Set([
   'leave',
   'member/remove',
   'delete',
-  // Giving a street back and ending a guest link only take access away.
+  // Giving a street back, ending a guest link, and cancelling a transfer offer only take access/commitment away.
   'handoff/end',
   'link/end',
+  'transfer/cancel',
 ])
 
 /**
@@ -218,6 +222,9 @@ export const SPACES_SUSPENDED_REFUSED_OPS: ReadonlySet<SpacesOp> = new Set([
   'handoff/create',
   'link/create',
   'link/expiry',
+  // Consented ownership transfer offers and claims.
+  'transfer/create',
+  'transfer/claim',
 ])
 
 export const SPACES_HEADERS = {
@@ -346,7 +353,10 @@ export const mayPutRecord = (
 ): boolean => {
   if (recordId.startsWith(MEMBER_RECORD_PREFIX))
     return recordId === `${MEMBER_RECORD_PREFIX}${memberId}`
-  if (recordId.startsWith(KEY_RECORD_PREFIX)) return memberId === ownerId
+  if (recordId.startsWith(KEY_RECORD_PREFIX) || recordId.startsWith('o.'))
+    return memberId === ownerId
+  if (recordId.startsWith('n.'))
+    return memberId === ownerId || recordId.startsWith(`n.${memberId}.`)
   return true
 }
 
@@ -539,6 +549,8 @@ export interface JoinFields {
   dhPub: string
   tokenHash: string
   wrap: string
+  /** Atomically claim a pending ownership transfer bound to this invite. */
+  claimTransfer: boolean
 }
 
 export interface RemoveFields extends MemberFields {
@@ -609,6 +621,21 @@ export interface LinkExpiryFields extends MemberFields {
   expiresAt: number
 }
 
+export interface TransferCreateFields extends MemberFields {
+  transferId: string
+  targetMemberId: string | null
+  inviteId: string | null
+  expiresAt: number
+}
+
+export interface TransferCancelFields extends MemberFields {
+  transferId: string | null
+}
+
+export interface TransferClaimFields extends MemberFields {
+  transferId: string
+}
+
 /** A guest op's credentials, as the guest page sends them. */
 export interface GuestFields {
   spaceId: string
@@ -649,6 +676,9 @@ export interface SpacesFields {
   'link/create': LinkCreateFields
   'link/end': LinkEndFields
   'link/expiry': LinkExpiryFields
+  'transfer/create': TransferCreateFields
+  'transfer/cancel': TransferCancelFields
+  'transfer/claim': TransferClaimFields
 }
 
 const withMember = <T extends object>(
@@ -877,7 +907,9 @@ export const SPACES_FIELD_PARSERS: Parsers = {
     ),
   join: (body) => {
     const joinSecret = bytes32(body.joinSecret)
-    const { epoch } = body
+    const { epoch, claimTransfer } = body
+    if (claimTransfer !== undefined && typeof claimTransfer !== 'boolean')
+      return refused()
     return asParsed(
       isId(body.spaceId) &&
         isId(body.inviteId) &&
@@ -897,6 +929,7 @@ export const SPACES_FIELD_PARSERS: Parsers = {
             dhPub: body.dhPub,
             tokenHash: body.tokenHash,
             wrap: body.wrap,
+            claimTransfer: claimTransfer === true,
           }
         : null
     )
@@ -986,6 +1019,50 @@ export const SPACES_FIELD_PARSERS: Parsers = {
           ? { ...member, linkId, expiresAt }
           : null
       })
+    ),
+  'transfer/create': (body, now) =>
+    asParsed(
+      withMember(body, (member) => {
+        const { transferId, expiresAt } = body
+        if (!isId(transferId)) return null
+        if (
+          !isSafeInteger(expiresAt) ||
+          expiresAt <= now ||
+          expiresAt > now + SPACES_LIMITS.maxInviteLifetimeMs
+        )
+          return null
+        let targetMemberId: string | null = null
+        if (body.targetMemberId !== undefined && body.targetMemberId !== null) {
+          if (!isId(body.targetMemberId)) return null
+          targetMemberId = body.targetMemberId
+        }
+        let inviteId: string | null = null
+        if (body.inviteId !== undefined && body.inviteId !== null) {
+          if (!isId(body.inviteId)) return null
+          inviteId = body.inviteId
+        }
+        if (targetMemberId == null && inviteId == null) return null
+        return { ...member, transferId, targetMemberId, inviteId, expiresAt }
+      })
+    ),
+  'transfer/cancel': (body) =>
+    asParsed(
+      withMember(body, (member) => {
+        let transferId: string | null = null
+        if (body.transferId !== undefined && body.transferId !== null) {
+          if (!isId(body.transferId)) return null
+          transferId = body.transferId
+        }
+        return { ...member, transferId }
+      })
+    ),
+  'transfer/claim': (body) =>
+    asParsed(
+      withMember(body, (member) =>
+        isId(body.transferId)
+          ? { ...member, transferId: body.transferId }
+          : null
+      )
     ),
 }
 

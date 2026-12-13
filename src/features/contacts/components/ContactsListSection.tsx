@@ -9,6 +9,7 @@ import type {
 
 const titleKey: Record<ContactsListSectionKey, TranslationKey> = {
   ...suggestedSectionTitleKey,
+  sharedFollowUps: 'sharedContacts.sharedFollowUpsHeader',
   other: 'suggested_otherContacts',
 }
 

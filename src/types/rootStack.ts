@@ -1,5 +1,5 @@
 import { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { Address, Coordinate } from '@/types/contact'
+import { Address, ContactShareScope, Coordinate } from '@/types/contact'
 import type moment from 'moment'
 import type {
   BuddyShareRef,
@@ -184,6 +184,26 @@ export type RootStackParamList = {
   'Follow-Up Invitation': BuddyShareRef
 
   'Going List': BuddyShareRef
+
+  ShareContact: {
+    contactId: string
+    initialScope?: ContactShareScope
+    memberId?: string
+  }
+  ContactNotes: {
+    contactId: string
+    visitId?: string
+    initialFilter?: 'all' | 'shared' | 'private'
+  }
+  TransferContact: { contactId: string }
+  ContactTransferOffer: { spaceId: string; fromInboxId: string }
+  PostTransferDisposition: { contactId: string }
+  ProposeFollowUpChanges: {
+    from: string
+    shareId: string
+    contactId?: string
+    visitId?: string
+  }
 
   'Plan Details': {
     dayPlanId?: string

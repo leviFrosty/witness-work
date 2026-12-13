@@ -8,6 +8,7 @@ import DeepLinkListeners from '@/app/deep-links/DeepLinkListeners'
 import { useAfterLaunch } from '@/app/launch/useAfterLaunch'
 import { useNoteImageCleanup } from '@/app/notes/useNoteImageCleanup'
 import SharedCarsRuntime from '@/app/sharedCars/SharedCarsRuntime'
+import SharedContactsRuntime from '@/app/sharedContacts/SharedContactsRuntime'
 import { registerCloudSync } from '@/app/sync/cloudSync'
 import CloudSyncDefault from '@/app/sync/components/CloudSyncDefault'
 import { useICloudSync } from '@/app/sync/useICloudSync'
@@ -97,6 +98,7 @@ export default function PostLaunchRuntimesInner() {
       <DeepLinkListeners />
       <BuddiesRuntime />
       <SharedCarsRuntime />
+      <SharedContactsRuntime />
       <TerritoriesRuntime />
       <TerritoryVisitTally />
       <BadgesRuntime />

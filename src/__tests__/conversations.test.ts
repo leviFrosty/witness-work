@@ -244,11 +244,64 @@ describe('lib/conversations', () => {
   })
 
   describe('isOwnVisit', () => {
-    it('is false only for a Visit that came with a shared contact', () => {
+    it('is true for solo unshared visits and false for imported snapshot visits', () => {
       expect(isOwnVisit(baseVisit())).toBe(true)
       expect(isOwnVisit(baseVisit({ receivedAt: 1_700_000_000_000 }))).toBe(
         false
       )
+    })
+
+    it('credits shared visits authored by or co-visited with me, and excludes buddy-only visits', () => {
+      const ownShared = baseVisit({ authorMemberId: 'member-me' })
+      const coVisit = baseVisit({
+        authorMemberId: 'member-buddy',
+        coVisitors: [{ memberId: 'member-me', name: 'Me' }],
+      })
+      const buddyOnly = baseVisit({
+        authorMemberId: 'member-buddy',
+        coVisitors: [{ memberId: 'member-other', name: 'Other' }],
+      })
+
+      expect(isOwnVisit(ownShared, 'member-me')).toBe(true)
+      expect(isOwnVisit(coVisit, 'member-me')).toBe(true)
+      expect(isOwnVisit(buddyOnly, 'member-me')).toBe(false)
+    })
+
+    it('honors explicit ownCredit override and falls back cleanly without myMemberId', () => {
+      const projectedBuddyOnly = baseVisit({
+        authorMemberId: 'member-buddy',
+        ownCredit: false,
+      })
+      const projectedCoVisit = baseVisit({
+        authorMemberId: 'member-buddy',
+        receivedAt: 1_700_000_000_000,
+        ownCredit: true,
+      })
+      const sharedWithoutMemberId = baseVisit({
+        authorMemberId: 'member-me',
+      })
+      const receivedSharedWithoutMemberId = baseVisit({
+        authorMemberId: 'member-buddy',
+        receivedAt: 1_700_000_000_000,
+      })
+
+      expect(isOwnVisit(projectedBuddyOnly)).toBe(false)
+      expect(isOwnVisit(projectedBuddyOnly, 'member-buddy')).toBe(false)
+      expect(isOwnVisit(projectedCoVisit)).toBe(true)
+      expect(isOwnVisit(sharedWithoutMemberId)).toBe(true)
+      expect(isOwnVisit(receivedSharedWithoutMemberId)).toBe(false)
+
+      const list = [
+        baseVisit({ id: 'solo' }),
+        sharedWithoutMemberId,
+        projectedBuddyOnly,
+        projectedCoVisit,
+      ]
+      expect(list.filter(isOwnVisit).map((v) => v.id)).toEqual([
+        'solo',
+        sharedWithoutMemberId.id,
+        projectedCoVisit.id,
+      ])
     })
   })
 

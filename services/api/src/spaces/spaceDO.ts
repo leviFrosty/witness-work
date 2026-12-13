@@ -150,6 +150,8 @@ export interface JoinSpaceArgs {
   tokenHash: string
   wrap: string
   maxMembers: number
+  /** Atomically claim a pending ownership transfer bound to this invite. */
+  claimTransfer?: boolean
 }
 
 export interface RemoveSpaceMemberArgs extends MemberAuth {
@@ -207,6 +209,21 @@ export interface LinkExpiryArgs extends MemberAuth {
   expiresAt: number
 }
 
+export interface CreateTransferArgs extends MemberAuth {
+  transferId: string
+  targetMemberId: string | null
+  inviteId: string | null
+  expiresAt: number
+}
+
+export interface CancelTransferArgs extends MemberAuth {
+  transferId: string | null
+}
+
+export interface ClaimTransferArgs extends MemberAuth {
+  transferId: string
+}
+
 /** A guest op's link, with its token already hashed by the Worker. */
 export interface GuestAuth {
   spaceId: string
@@ -235,6 +252,8 @@ export interface SpaceJoined {
   seq: number
   epoch: number
   joinedAt: number
+  /** Present when `claimTransfer: true` atomically transferred ownership on join. */
+  ownerId?: string
 }
 
 export interface SpaceRecordView {
@@ -283,6 +302,15 @@ export type SpaceLinkView = {
   endedAt: number | null
 }
 
+export type SpacePendingTransferView = {
+  transferId: string
+  fromOwnerId: string
+  targetMemberId: string | null
+  inviteId: string | null
+  createdAt: number
+  expiresAt: number
+}
+
 export interface SpaceSyncView {
   /** The head, or the last record's `seq` when `more`. */
   seq: number
@@ -299,6 +327,8 @@ export interface SpaceSyncView {
   mode?: SpaceMode
   holders?: SpaceHolderView[]
   links?: SpaceLinkView[]
+  /** Present only while an unexpired ownership transfer offer is pending. */
+  pendingTransfer?: SpacePendingTransferView
 }
 
 /** `guest/sync`'s answer. */
@@ -536,6 +566,16 @@ const SCHEMA = [
      records INTEGER NOT NULL,
      PRIMARY KEY (link_id, hour)
    )`,
+  // At most one pending 2-phase consented ownership transfer per space.
+  `CREATE TABLE IF NOT EXISTS pending_transfer (
+     id               INTEGER PRIMARY KEY CHECK (id = 1),
+     transfer_id      TEXT NOT NULL,
+     from_owner_id    TEXT NOT NULL,
+     target_member_id TEXT,
+     invite_id        TEXT,
+     created_at       INTEGER NOT NULL,
+     expires_at       INTEGER NOT NULL
+   )`,
 ]
 
 /**
@@ -569,6 +609,7 @@ const SPACE_TABLES = [
   'invite_author',
   'link_request',
   'link_record_hour',
+  'pending_transfer',
   'space',
 ]
 
@@ -793,6 +834,9 @@ export class SharedSpace extends DurableObject<Environment> {
                 seq: space.seq,
                 epoch: space.epoch,
                 joinedAt: member.joinedAt,
+                ...(args.claimTransfer && space.ownerId === args.memberId
+                  ? { ownerId: space.ownerId }
+                  : {}),
               }),
             }
           : refusal('conflict')
@@ -851,9 +895,33 @@ export class SharedSpace extends DurableObject<Environment> {
           now,
           args.inviteId
         )
+      // Bind (or atomically execute) a pending ownership transfer targeting this invite.
+      let transferredOwnerId: string | undefined
+      const pending = this.#pendingTransfer()
+      if (pending && pending.inviteId === args.inviteId) {
+        if (args.claimTransfer === true) {
+          this.#sql.exec(
+            'UPDATE space SET owner_id = ? WHERE singleton = 1',
+            args.memberId
+          )
+          this.#sql.exec('DELETE FROM pending_transfer WHERE id = 1')
+          transferredOwnerId = args.memberId
+        } else {
+          this.#sql.exec(
+            `UPDATE pending_transfer SET target_member_id = ?, invite_id = NULL
+             WHERE id = 1`,
+            args.memberId
+          )
+        }
+      }
       const seq = this.#advance()
       return {
-        result: ok({ seq, epoch: space.epoch, joinedAt: now }),
+        result: ok({
+          seq,
+          epoch: space.epoch,
+          joinedAt: now,
+          ...(transferredOwnerId ? { ownerId: transferredOwnerId } : {}),
+        }),
         changed: true,
       }
     }).result
@@ -1293,6 +1361,16 @@ export class SharedSpace extends DurableObject<Environment> {
         args.newMemberId,
         args.memberId
       )
+      this.#sql.exec(
+        'UPDATE pending_transfer SET from_owner_id = ? WHERE from_owner_id = ?',
+        args.newMemberId,
+        args.memberId
+      )
+      this.#sql.exec(
+        'UPDATE pending_transfer SET target_member_id = ? WHERE target_member_id = ?',
+        args.newMemberId,
+        args.memberId
+      )
       this.#sql.exec('UPDATE space SET rekey_needed = 1 WHERE singleton = 1')
       const seq = this.#advance()
       return {
@@ -1382,6 +1460,133 @@ export class SharedSpace extends DurableObject<Environment> {
       this.#wipe(now)
       return { result: ok({}), wiped: true }
     })
+  }
+
+  // --- Consented ownership transfer ------------------------------------------
+
+  /**
+   * Starts a 2-phase consented ownership transfer to an existing member
+   * (`targetMemberId`) or an open unexpired invite (`inviteId`). Owner-only.
+   * Idempotent if an unexpired transfer with the same `transferId` and target
+   * is already pending; otherwise `conflict`.
+   */
+  async createTransfer(
+    args: CreateTransferArgs
+  ): Promise<SpacesResult<{ seq: number; transfer: SpacePendingTransferView }>> {
+    return this.#commit(
+      (now): Change<{ seq: number; transfer: SpacePendingTransferView }> => {
+        const auth = this.#authenticateOwner(args)
+        if (!auth.ok) return { result: auth }
+        this.#prune(now)
+        const existing = this.#pendingTransfer()
+        if (existing) {
+          const same =
+            existing.transferId === args.transferId &&
+            existing.targetMemberId === args.targetMemberId &&
+            existing.inviteId === args.inviteId
+          return same
+            ? { result: ok({ seq: this.#space()!.seq, transfer: existing }) }
+            : refusal('conflict')
+        }
+        if (args.targetMemberId != null) {
+          if (args.targetMemberId === auth.value.ownerId)
+            return refusal('bad_request')
+          if (!this.#member(args.targetMemberId)) return refusal('not_found')
+        }
+        if (args.inviteId != null) {
+          const invite = this.#invite(args.inviteId)
+          if (!invite || invite.joinedMemberId != null)
+            return refusal('not_found')
+        }
+        this.#sql.exec(
+          `INSERT INTO pending_transfer (id, transfer_id, from_owner_id,
+                                         target_member_id, invite_id,
+                                         created_at, expires_at)
+           VALUES (1, ?, ?, ?, ?, ?, ?)`,
+          args.transferId,
+          args.memberId,
+          args.targetMemberId,
+          args.inviteId,
+          now,
+          args.expiresAt
+        )
+        const seq = this.#advance()
+        const transfer: SpacePendingTransferView = {
+          transferId: args.transferId,
+          fromOwnerId: args.memberId,
+          targetMemberId: args.targetMemberId,
+          inviteId: args.inviteId,
+          createdAt: now,
+          expiresAt: args.expiresAt,
+        }
+        return { result: ok({ seq, transfer }), changed: true }
+      }
+    ).result
+  }
+
+  /**
+   * Cancels a pending ownership transfer. Allowed for the owner or the
+   * transfer's target member (`forbidden` for anyone else). Idempotent when
+   * no transfer is pending (`cancelled: false`). If `transferId` is provided
+   * and doesn't match the pending transfer, answers `conflict`.
+   */
+  async cancelTransfer(
+    args: CancelTransferArgs
+  ): Promise<SpacesResult<{ seq: number; cancelled: boolean }>> {
+    return this.#commit(
+      (now): Change<{ seq: number; cancelled: boolean }> => {
+        const auth = this.#authenticate(args)
+        if (!auth.ok) return { result: auth }
+        this.#prune(now)
+        const space = this.#space()!
+        const pending = this.#pendingTransfer()
+        if (!pending)
+          return { result: ok({ seq: space.seq, cancelled: false }) }
+        if (
+          space.ownerId !== args.memberId &&
+          pending.targetMemberId !== args.memberId
+        )
+          return refusal('forbidden')
+        if (args.transferId != null && pending.transferId !== args.transferId)
+          return refusal('conflict')
+        this.#sql.exec('DELETE FROM pending_transfer WHERE id = 1')
+        const seq = this.#advance()
+        return { result: ok({ seq, cancelled: true }), changed: true }
+      }
+    ).result
+  }
+
+  /**
+   * Claims a pending ownership transfer: caller must be a current member
+   * matching `target_member_id` and supply the matching `transferId`.
+   * Atomically updates `space.owner_id`, deletes `pending_transfer`, bumps
+   * `seq`, and broadcasts `changed`. The former owner remains a member.
+   */
+  async claimTransfer(
+    args: ClaimTransferArgs
+  ): Promise<SpacesResult<{ seq: number; ownerId: string }>> {
+    return this.#commit(
+      (now): Change<{ seq: number; ownerId: string }> => {
+        const auth = this.#authenticate(args)
+        if (!auth.ok) return { result: auth }
+        this.#prune(now)
+        const pending = this.#pendingTransfer()
+        if (!pending) return refusal('not_found')
+        if (pending.transferId !== args.transferId) return refusal('conflict')
+        if (pending.targetMemberId !== args.memberId)
+          return refusal('forbidden')
+        this.#sql.exec(
+          'UPDATE space SET owner_id = ? WHERE singleton = 1',
+          args.memberId
+        )
+        this.#sql.exec('DELETE FROM pending_transfer WHERE id = 1')
+        const seq = this.#advance()
+        return {
+          result: ok({ seq, ownerId: args.memberId }),
+          changed: true,
+        }
+      }
+    ).result
   }
 
   // --- Territories: scopes, hand-offs, guest links ---------------------------
@@ -2040,6 +2245,11 @@ export class SharedSpace extends DurableObject<Environment> {
       )
     }
     this.#sql.exec('DELETE FROM member WHERE member_id = ?', memberId)
+    this.#sql.exec(
+      'DELETE FROM pending_transfer WHERE target_member_id = ? OR from_owner_id = ?',
+      memberId,
+      memberId
+    )
     this.#closeInvites({ invitedBy: memberId }, now)
     this.#sql.exec('UPDATE space SET rekey_needed = 1 WHERE singleton = 1')
     return dropped
@@ -2131,6 +2341,7 @@ export class SharedSpace extends DurableObject<Environment> {
       ...bindings
     )
     this.#clearLapsedHolds(now)
+    this.#clearLapsedTransfer(now)
   }
 
   /**
@@ -2548,12 +2759,38 @@ export class SharedSpace extends DurableObject<Environment> {
    * Expired invites go, used and closed ones included: a retried join can't
    * outlive them, and a retried `invite/create` can't name a past expiry. A
    * pending hand-off whose invite expired is no longer held, which advances
-   * `seq`.
+   * `seq`. Expired or invite-lapsed pending ownership transfers are also pruned.
    */
   #prune(now: number): void {
     this.#sql.exec('DELETE FROM invite WHERE expires_at <= ?', now)
     this.#sql.exec('DELETE FROM closed_invite WHERE expires_at <= ?', now)
     if (this.#clearLapsedHolds(now)) this.#advance()
+    this.#clearLapsedTransfer(now)
+  }
+
+  #pendingTransfer(): SpacePendingTransferView | null {
+    return (
+      this.#sql
+        .exec<SpacePendingTransferView>(
+          `SELECT transfer_id AS transferId, from_owner_id AS fromOwnerId,
+                  target_member_id AS targetMemberId, invite_id AS inviteId,
+                  created_at AS createdAt, expires_at AS expiresAt
+           FROM pending_transfer WHERE id = 1`
+        )
+        .toArray()[0] ?? null
+    )
+  }
+
+  #clearLapsedTransfer(now: number): void {
+    this.#sql.exec(
+      `DELETE FROM pending_transfer
+       WHERE expires_at <= ?
+          OR (invite_id IS NOT NULL AND invite_id NOT IN (
+            SELECT invite_id FROM invite WHERE joined_member_id IS NULL AND expires_at > ?
+          ))`,
+      now,
+      now
+    )
   }
 
   #touch(now: number): void {
@@ -2711,6 +2948,7 @@ export class SharedSpace extends DurableObject<Environment> {
       scoped ? this.#scopedFilter(access!, caller!) : EVERY_RECORD
     )
     const records = page.records
+    const pendingTransfer = this.#pendingTransfer()
     const base: SpaceSyncView = {
       seq: page.more ? records[records.length - 1].seq : space.seq,
       epoch: space.epoch,
@@ -2721,6 +2959,7 @@ export class SharedSpace extends DurableObject<Environment> {
       rekeyNeeded: space.rekeyNeeded === 1,
       records,
       more: page.more,
+      ...(pendingTransfer ? { pendingTransfer } : {}),
     }
     if (!scoped) {
       base.members = this.#sql

@@ -12,6 +12,76 @@ export type VisitTombstone = {
   importUndone?: true
 }
 
+export type VisitCoVisitor = {
+  memberId: string
+  inboxId?: string
+  name: string
+  color?: string
+}
+
+export type NoteVisibility = 'private' | 'shared'
+
+export type PrivateContactNote = {
+  id: string
+  contactId: string
+  visitId?: string
+  note: string
+  noteDoc: RichText
+  createdAt: number
+  updatedAt: number
+}
+
+export type ContactNoteItem = {
+  id: string
+  contactId: string
+  visitId?: string
+  visibility: NoteVisibility
+  authorMemberId?: string
+  authorInboxId?: string
+  authorName: string
+  authorColor?: string
+  isMine: boolean
+  canModerate: boolean
+  note: string
+  noteDoc: RichText
+  createdAt: number
+  updatedAt: number
+  editedByName?: string
+  accessNames: string[]
+}
+
+export type VisitNoteEntry = {
+  id: string
+  visitId: string
+  authorMemberId: string
+  authorInboxId?: string
+  authorName: string
+  authorColor?: string
+  note: string
+  noteDoc: RichText
+  createdAt: number
+  updatedAt: number
+  editedByName?: string
+}
+
+export type FollowUpProposalStatus =
+  | 'pending'
+  | 'accepted'
+  | 'declined'
+  | 'superseded'
+
+export type FollowUpProposal = {
+  id: string
+  fromInboxId: string
+  fromMemberId?: string
+  fromName: string
+  proposedDate: Date
+  proposedTopic?: string
+  note?: string
+  createdAt: number
+  status: FollowUpProposalStatus
+}
+
 export type Visit = {
   id: string
 
@@ -48,9 +118,24 @@ export type Visit = {
     autoRescheduleCount?: number
 
     autoRescheduleSkippedAt?: number
+
+    leadMemberId?: string
+
+    leadName?: string
+
+    proposals?: FollowUpProposal[]
   }
   isBibleStudy: boolean
   notAtHome?: boolean
 
   customFields?: Record<string, string>
+
+  authorMemberId?: string
+  authorInboxId?: string
+  authorName?: string
+  authorColor?: string
+  coVisitors?: VisitCoVisitor[]
+  noteEntries?: VisitNoteEntry[]
+  editedByName?: string
+  ownCredit?: boolean
 }

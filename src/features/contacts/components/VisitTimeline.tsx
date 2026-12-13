@@ -156,6 +156,8 @@ type Props = {
   featuredVisitId?: string
   highlightedVisitId?: string
   highlightedRef: RefObject<View | null>
+  showAuthor?: boolean
+  myMemberId?: string
 }
 
 const VisitTimeline = ({
@@ -163,6 +165,8 @@ const VisitTimeline = ({
   featuredVisitId,
   highlightedVisitId,
   highlightedRef,
+  showAuthor = false,
+  myMemberId,
 }: Props) => {
   const theme = useTheme()
   const now = new Date()
@@ -211,7 +215,12 @@ const VisitTimeline = ({
                 />
               </View>
               <View style={{ flex: 1, minWidth: 0, paddingLeft: 6 }}>
-                <VisitTimelineCard visit={visit} highlighted={highlighted} />
+                <VisitTimelineCard
+                  visit={visit}
+                  highlighted={highlighted}
+                  showAuthor={showAuthor}
+                  myMemberId={myMemberId}
+                />
               </View>
             </View>
           </Fragment>

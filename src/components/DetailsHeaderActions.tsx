@@ -9,21 +9,23 @@ export default function DetailsHeaderActions({
   onEdit,
   menu,
 }: {
-  onEdit: () => void
+  onEdit?: () => void
   menu: ContextMenuEntries
 }) {
   return (
     <>
-      <PointerTooltip label={i18n.t('edit')} effect='none'>
-        <IconButton
-          frame
-          icon={PencilIcon}
-          size={20}
-          onPress={onEdit}
-          testID='details-header-edit'
-          accessibilityLabel={i18n.t('edit')}
-        />
-      </PointerTooltip>
+      {onEdit ? (
+        <PointerTooltip label={i18n.t('edit')} effect='none'>
+          <IconButton
+            frame
+            icon={PencilIcon}
+            size={20}
+            onPress={onEdit}
+            testID='details-header-edit'
+            accessibilityLabel={i18n.t('edit')}
+          />
+        </PointerTooltip>
+      ) : null}
       <PointerTooltip label={i18n.t('more')} effect='none'>
         <PullDownMenu
           actions={menu}

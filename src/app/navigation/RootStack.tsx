@@ -369,6 +369,51 @@ const RootStackComponent = () => {
           }
         />
         <RootStack.Screen
+          options={{ headerShown: false }}
+          name='ShareContact'
+          getComponent={() =>
+            require('@/features/contacts/screens/ShareContactScreen').default
+          }
+        />
+        <RootStack.Screen
+          options={{ headerShown: false }}
+          name='ContactNotes'
+          getComponent={() =>
+            require('@/features/contacts/screens/ContactNotesScreen').default
+          }
+        />
+        <RootStack.Screen
+          options={{ headerShown: false }}
+          name='TransferContact'
+          getComponent={() =>
+            require('@/features/contacts/screens/TransferContactScreen').default
+          }
+        />
+        <RootStack.Screen
+          options={{ presentation: 'modal', headerShown: false }}
+          name='ContactTransferOffer'
+          getComponent={() =>
+            require('@/features/contacts/screens/ContactTransferOfferScreen')
+              .default
+          }
+        />
+        <RootStack.Screen
+          options={{ presentation: 'modal', headerShown: false }}
+          name='PostTransferDisposition'
+          getComponent={() =>
+            require('@/features/contacts/screens/PostTransferDispositionScreen')
+              .default
+          }
+        />
+        <RootStack.Screen
+          options={{ presentation: 'modal', headerShown: false }}
+          name='ProposeFollowUpChanges'
+          getComponent={() =>
+            require('@/features/buddies/screens/ProposeFollowUpChangesScreen')
+              .default
+          }
+        />
+        <RootStack.Screen
           options={({ route }) => {
             const params = route.params as RootStackParamList['PlanDay']
             let title = i18n.t('createPlan')

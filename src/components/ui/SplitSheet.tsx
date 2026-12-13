@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -22,9 +23,8 @@ import { useTakeoverHold } from '@/hooks/useTakeoverTurn'
 import i18n from '@/lib/locales'
 import {
   clampSplitSheetRatio,
-  SPLIT_SHEET_KEYBOARD_RATIO,
+  resolveSplitSheetHeights,
   SPLIT_SHEET_MAX_RATIO,
-  SPLIT_SHEET_MIN_RATIO,
   useSplitSheetPreferences,
 } from '@/stores/splitSheet'
 import PointerStyleView from '../../../modules/pointer-style'
@@ -81,6 +81,7 @@ export default function SplitSheet({
   useTakeoverHold(`split-sheet:${holdId}`, shown)
   const { height: windowHeight } = useWindowDimensions()
   const { sidebarWidth } = useAdaptiveLayout()
+  const insets = useSafeAreaInsets()
 
   const pane = useWindowFoldPane()
   const areaStart = Math.max(sidebarWidth, pane.start)
@@ -88,15 +89,16 @@ export default function SplitSheet({
   const sheetWidth = Math.min(areaWidth, MAX_WIDTH)
   const ratio = useSplitSheetPreferences((s) => s.ratio)
   const setRatio = useSplitSheetPreferences((s) => s.setRatio)
-  const minHeight = windowHeight * SPLIT_SHEET_MIN_RATIO
-  const maxHeight = windowHeight * SPLIT_SHEET_MAX_RATIO
-  const restingHeight =
-    windowHeight * Math.max(clampSplitSheetRatio(ratio), minRatio ?? 0)
   const [mounted, setMounted] = useState(open)
   const [keyboardUp, setKeyboardUp] = useState(false)
-  const targetHeight = keyboardUp
-    ? windowHeight * SPLIT_SHEET_KEYBOARD_RATIO
-    : restingHeight
+  const { minHeight, maxHeight, restingHeight, targetHeight } =
+    resolveSplitSheetHeights({
+      windowHeight,
+      topInset: insets.top,
+      ratio,
+      minRatio,
+      keyboardUp,
+    })
 
   const height = useSharedValue(targetHeight)
 

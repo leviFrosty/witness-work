@@ -166,7 +166,8 @@ export default function useScheduleCalendar({
 
   const focusLine = () =>
     Math.min(
-      ((listFrame.current?.height ?? 0) - sheetCover.current) * FOCUS_LINE,
+      Math.max(0, (listFrame.current?.height ?? 0) - sheetCover.current) *
+        FOCUS_LINE,
       MAX_FOCUS_LINE
     )
   const scrollOffset = () => listRef.current?.getAbsoluteLastScrollOffset() ?? 0

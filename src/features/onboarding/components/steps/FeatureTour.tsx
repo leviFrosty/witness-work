@@ -51,7 +51,6 @@ const FeatureTour = ({ goBack, goNext, buddiesAvailable }: Props) => {
   const veil = useSharedValue(fromWelcome ? 0 : 1)
   const content = useSharedValue(fromWelcome ? 0 : 1)
   const scene = useSharedValue(reduceMotion || fromWelcome ? 1 : 0)
-  const still = useSharedValue(0)
   useEffect(() => {
     perf.mark('tour:mount')
     veil.value = withTiming(0, { duration: 450, easing: EASE_OUT })
@@ -105,16 +104,10 @@ const FeatureTour = ({ goBack, goNext, buddiesAvailable }: Props) => {
           width={size.width}
           height={size.height}
           hub={fromWelcome ?? { x: size.width / 2, y: size.height * 0.4 }}
-          scale={1}
           palette={palette}
           time={time}
           tilt={tilt}
           reveal={scene}
-          orbits={still}
-          ringStart={still}
-          ringEnd={still}
-          pulse={still}
-          chrome={still}
         />
       )}
       <Animated.View

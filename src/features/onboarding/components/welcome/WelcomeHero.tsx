@@ -11,7 +11,6 @@ import { useIsFocused } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, {
   useAnimatedStyle,
-  useDerivedValue,
   useReducedMotion,
 } from 'react-native-reanimated'
 import LaunchSplash, { splashMarkWidth } from '@/app/launch/LaunchSplash'
@@ -137,7 +136,6 @@ const WelcomeHero = ({ onGetStarted, onReturningUser }: Props) => {
   const veilStyle = useAnimatedStyle(() => ({
     opacity: exit.value * values.veil.value,
   }))
-  const chrome = useDerivedValue(() => 1 - exit.value)
   const rehearsal = { collapse: values.ghost, on: values.rehearsing }
   const startTour = () => {
     welcomeScene.time = time.value + EXIT_MS / 1000
@@ -168,16 +166,11 @@ const WelcomeHero = ({ onGetStarted, onReturningUser }: Props) => {
           width={size.width}
           height={size.height}
           hub={hub}
-          scale={scale}
           palette={palette}
           time={time}
           tilt={tilt}
           reveal={values.reveal}
-          orbits={values.orbits}
-          ringStart={values.ringStart}
-          ringEnd={values.ringEnd}
           pulse={values.pulse}
-          chrome={chrome}
         />
       )}
       <View
@@ -295,7 +288,6 @@ const WelcomeHero = ({ onGetStarted, onReturningUser }: Props) => {
         palette={palette}
         collapse={values.collapse}
         tileScale={values.tileScale}
-        ripple={values.ripple}
         rehearsal={rehearsal}
         tilt={tilt}
         exit={exit}

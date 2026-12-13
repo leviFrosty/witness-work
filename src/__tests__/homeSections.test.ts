@@ -32,7 +32,6 @@ import {
   isHomeSectionShown,
   moveHomeSectionTo,
   showHomeSection,
-  stageHomeSections,
 } from '@/lib/homeSections'
 import usePet from '@/stores/pet'
 import {
@@ -272,104 +271,44 @@ describe('Home sections', () => {
     })
   })
 
-  describe('stageHomeSections', () => {
-    const sample: HomeScreenElementKey[] = [
-      'checklist',
-      'serviceReport',
-      'routine',
-      'pet',
-      'quickActions',
-      'thisWeek',
-      'mileage',
-      'timer',
-      'didYouKnow',
-    ]
-
-    it('suppresses unanswered setup prompts while the checklist is incomplete', () => {
-      expect(
-        stageHomeSections(sample, {
-          checklistIncomplete: true,
-          routinePrompt: true,
-          petPrompt: true,
-          mileagePrompt: true,
-        })
-      ).toEqual([
-        'checklist',
-        'serviceReport',
-        'quickActions',
-        'thisWeek',
-        'timer',
-        'didYouKnow',
-      ])
+  describe('Fresh install optional sections', () => {
+    it('shows routine, pet, and mileage prompts by default alongside the checklist', () => {
+      const state = usePreferences.getState()
+      const caps = {
+        ...phone,
+        mileageTrackingEnabled: state.mileageTrackingEnabled,
+      }
+      for (const key of ['checklist', 'routine', 'pet', 'mileage'] as const) {
+        expect(isHomeSectionAvailable(key, caps)).toBe(true)
+        expect(
+          isHomeSectionShown(key, {
+            homeScreenElements: state.homeScreenElements,
+            homeChecklistDismissed: state.homeChecklistDismissed,
+            petPromptDismissed: state.petPromptDismissed,
+            hasPet: false,
+            routineEnabled: state.routineEnabled,
+          })
+        ).toBe(true)
+      }
     })
 
-    it('stages at most one unanswered prompt below core ministry and above Did You Know', () => {
+    it('lets users opt out of routine and bring the offer back from customization', () => {
+      usePreferences.setState({ routineEnabled: false })
       expect(
-        stageHomeSections(sample, {
-          checklistIncomplete: false,
-          routinePrompt: true,
-          petPrompt: true,
-          mileagePrompt: true,
+        isHomeSectionShown('routine', {
+          ...usePreferences.getState(),
+          hasPet: false,
         })
-      ).toEqual([
-        'checklist',
-        'serviceReport',
-        'quickActions',
-        'thisWeek',
-        'timer',
-        'routine',
-        'didYouKnow',
-      ])
+      ).toBe(false)
 
+      showHomeSection('routine')
+      expect(usePreferences.getState().routineEnabled).toBeUndefined()
       expect(
-        stageHomeSections(
-          sample.filter((k) => k !== 'routine'),
-          {
-            checklistIncomplete: false,
-            routinePrompt: false,
-            petPrompt: true,
-            mileagePrompt: true,
-          }
-        )
-      ).toEqual([
-        'checklist',
-        'serviceReport',
-        'quickActions',
-        'thisWeek',
-        'timer',
-        'pet',
-        'didYouKnow',
-      ])
-    })
-
-    it('keeps enabled optional sections in place and preserves stored order while editing', () => {
-      expect(
-        stageHomeSections(sample, {
-          checklistIncomplete: false,
-          routinePrompt: false,
-          petPrompt: true,
-          mileagePrompt: true,
+        isHomeSectionShown('routine', {
+          ...usePreferences.getState(),
+          hasPet: false,
         })
-      ).toEqual([
-        'checklist',
-        'serviceReport',
-        'routine',
-        'quickActions',
-        'thisWeek',
-        'timer',
-        'pet',
-        'didYouKnow',
-      ])
-
-      expect(
-        stageHomeSections(sample, {
-          editing: true,
-          checklistIncomplete: true,
-          routinePrompt: true,
-          petPrompt: true,
-          mileagePrompt: true,
-        })
-      ).toEqual(sample)
+      ).toBe(true)
     })
   })
 })

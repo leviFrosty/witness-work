@@ -36,7 +36,6 @@ import UpgradeLegacyTimeReportsSheet from '@/features/service-reports/components
 import HomeGreeting from '@/features/profile/components/HomeGreeting'
 import EditLayoutButton from '@/components/ui/EditLayoutButton'
 import HomeChecklist from '@/features/onboarding/components/HomeChecklist'
-import useHomeChecklistComplete from '@/features/onboarding/hooks/useHomeChecklistComplete'
 import TodayRouteAction from '@/features/route-planning/components/TodayRouteAction'
 import TodayRouteEntry from '@/features/route-planning/components/TodayRouteEntry'
 import MileagePromptCard from '@/features/mileage/components/MileagePromptCard'
@@ -73,7 +72,6 @@ import {
   homeSectionTitle,
   moveHomeSectionTo,
   showHomeSection,
-  stageHomeSections,
 } from '@/lib/homeSections'
 import useAvailableHomeSections from '@/hooks/useAvailableHomeSections'
 import { useFoldColumn } from '@/components/ui/layout/FoldPane'
@@ -89,14 +87,12 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
   const { isWide, hasBottomBar } = useAdaptiveLayout()
 
   const foldColumn = useFoldColumn(isWide ? null : 720)
-  const { mileageTrackingEnabled, routineEnabled, petPromptDismissed } =
-    usePreferences(
-      useShallow((s) => ({
-        routineEnabled: s.routineEnabled,
-        mileageTrackingEnabled: s.mileageTrackingEnabled,
-        petPromptDismissed: s.petPromptDismissed,
-      }))
-    )
+  const { mileageTrackingEnabled, routineEnabled } = usePreferences(
+    useShallow((s) => ({
+      routineEnabled: s.routineEnabled,
+      mileageTrackingEnabled: s.mileageTrackingEnabled,
+    }))
+  )
   const hasPet = usePet((s) => s.pet !== null)
 
   const petVisits = usePetVisits()
@@ -150,15 +146,7 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
     obscuredBottom: hasBottomBar ? insets.bottom + TAB_BAR_HEIGHT : 0,
   })
   const sections = useAvailableHomeSections({ buddiesAvailable })
-  const checklistAllDone = useHomeChecklistComplete()
-  const shownSections = stageHomeSections(sections.shown, {
-    editing,
-    checklistIncomplete:
-      sections.shown.includes('checklist') && !checklistAllDone,
-    routinePrompt: routineEnabled === undefined,
-    petPrompt: !hasPet && !petPromptDismissed,
-    mileagePrompt: mileageTrackingEnabled === undefined,
-  })
+  const shownSections = sections.shown
 
   const sectionContent: Record<HomeScreenElementKey, () => ReactElement> = {
     checklist: () => <HomeChecklist />,

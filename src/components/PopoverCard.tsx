@@ -25,6 +25,7 @@ interface Props {
   expandedHeight?: number
 
   fill?: boolean
+  disabled?: boolean
 }
 
 const PopoverCard = ({
@@ -36,6 +37,7 @@ const PopoverCard = ({
   cardStyle,
   expandedHeight,
   fill,
+  disabled = false,
 }: Props) => {
   const theme = useTheme()
   const cardRef = useRef<View>(null)
@@ -63,20 +65,21 @@ const PopoverCard = ({
         collapsable={false}
         style={[containerStyle, fill && { alignSelf: 'stretch' }]}
       >
-        <PointerHover onHoverChange={setHovered}>
+        <PointerHover onHoverChange={disabled ? undefined : setHovered}>
           <Pressable
-            onPress={openPopover}
-            accessibilityRole='button'
+            onPress={disabled ? undefined : openPopover}
+            disabled={disabled}
+            accessibilityRole={disabled ? undefined : 'button'}
             accessibilityLabel={accessibilityLabel}
-            accessibilityHint={accessibilityHint}
+            accessibilityHint={disabled ? undefined : accessibilityHint}
             style={({ pressed }) => [
               fill && { flex: 1 },
-              { opacity: pressed ? 0.6 : 1 },
+              { opacity: pressed && !disabled ? 0.6 : 1 },
             ]}
           >
             <Card style={[fill && { flex: 1 }, cardStyle]}>{children}</Card>
             <HoverTint
-              visible={hovered}
+              visible={hovered && !disabled}
               borderRadius={
                 StyleSheet.flatten(cardStyle)?.borderRadius ??
                 theme.numbers.borderRadiusLg

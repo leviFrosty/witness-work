@@ -58,6 +58,8 @@ type Props = {
 
   standalone?: boolean
 
+  disableContextMenu?: boolean
+
   onDismiss?: () => void
 }
 
@@ -74,6 +76,7 @@ const AssistantSection = ({
   monthlyGoalHours,
   projection,
   standalone = false,
+  disableContextMenu = false,
   onDismiss,
 }: Props) => {
   const theme = useTheme()
@@ -250,7 +253,7 @@ const AssistantSection = ({
   }
 
   const menuArea = (gap: number, children: ReactNode) =>
-    standalone ? (
+    standalone && !disableContextMenu ? (
       <ContextMenu
         actions={[
           {
@@ -274,7 +277,9 @@ const AssistantSection = ({
     )
   const header = (
     <AssistantHeader
-      onPressSettings={standalone ? undefined : openPlanPreferences}
+      onPressSettings={
+        standalone && !disableContextMenu ? undefined : openPlanPreferences
+      }
     />
   )
 

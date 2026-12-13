@@ -145,10 +145,10 @@ const AvailabilityOnboardingSheet = ({
                   borderRadius: theme.numbers.borderRadiusSm,
                   borderWidth: 1,
                   borderColor: isSelected
-                    ? theme.colors.accent
+                    ? theme.colors.text
                     : theme.colors.border,
                   backgroundColor: isSelected
-                    ? theme.colors.accentTranslucent
+                    ? theme.colors.backgroundLighter
                     : 'transparent',
                 }}
                 accessibilityRole='button'
@@ -157,7 +157,9 @@ const AvailabilityOnboardingSheet = ({
                 <Text
                   style={{
                     fontFamily: theme.fonts.semiBold,
-                    color: isSelected ? theme.colors.accent : theme.colors.text,
+                    color: isSelected
+                      ? theme.colors.text
+                      : theme.colors.textAlt,
                     fontSize: theme.fontSize('sm'),
                   }}
                 >

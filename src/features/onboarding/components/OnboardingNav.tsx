@@ -4,24 +4,22 @@ import { View } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
-
-let lastSeenProgress = 0
 import { styles } from '@/features/onboarding/components/Onboarding.styles'
 import Text from '@/components/ui/MyText'
 import i18n from '@/lib/locales'
 import Button from '@/components/ui/Button'
 import useTheme from '@/contexts/theme'
 import { useOnboardingProgress } from '@/features/onboarding/components/OnboardingProgressContext'
+import { useSystemBackButton } from '@/components/ui/layout/SystemBackButton'
 
 interface Props {
   noActions?: boolean
   goBack: () => void
-
   currentStep?: number
-
   totalSteps?: number
 }
 
@@ -32,7 +30,9 @@ const OnboardingNav = ({
   totalSteps,
 }: Props) => {
   const theme = useTheme()
+  const reduceMotion = useReducedMotion()
   const progressCtx = useOnboardingProgress()
+  const systemBack = useSystemBackButton(!noActions)
 
   const resolvedCurrent = currentStep ?? progressCtx.currentStep
   const resolvedTotal = totalSteps ?? progressCtx.totalSteps
@@ -46,16 +46,23 @@ const OnboardingNav = ({
     ? Math.max(1, Math.min(resolvedCurrent as number, resolvedTotal as number))
     : 0
   const progress = showProgress ? clampedStep / (resolvedTotal as number) : 0
+  const initialProgress =
+    !reduceMotion && showProgress && progressCtx.previousRatio !== undefined
+      ? progressCtx.previousRatio
+      : progress
 
-  const progressValue = useSharedValue(lastSeenProgress)
+  const progressValue = useSharedValue(initialProgress)
 
   useEffect(() => {
+    if (reduceMotion) {
+      progressValue.value = progress
+      return
+    }
     progressValue.value = withTiming(progress, {
-      duration: 500,
+      duration: 420,
       easing: Easing.out(Easing.cubic),
     })
-    lastSeenProgress = progress
-  }, [progress, progressValue])
+  }, [progress, progressValue, reduceMotion])
 
   const fillAnimatedStyle = useAnimatedStyle(() => ({
     width: `${progressValue.value * 100}%`,
@@ -63,7 +70,6 @@ const OnboardingNav = ({
 
   return (
     <View style={styles.navContainer}>
-      {}
       <View style={styles.navProgressSlot}>
         {showProgress ? (
           <View
@@ -89,7 +95,7 @@ const OnboardingNav = ({
         ) : null}
       </View>
       <View style={styles.navTitleRow}>
-        {!noActions ? (
+        {!noActions && !systemBack ? (
           <Button
             variant='outline'
             style={styles.navBack}

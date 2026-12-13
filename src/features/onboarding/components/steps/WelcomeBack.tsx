@@ -28,10 +28,12 @@ import { syncKey } from '@/lib/syncCopy'
 import { hasAccountKey } from '@/lib/serverAccount'
 import { declineCloudSyncRestore } from '@/app/sync/cloudSyncRestore'
 import useCloudSyncRestore from '@/features/onboarding/hooks/useCloudSyncRestore'
+import type { OnboardingSubView } from '@/features/onboarding/components/OnboardingFlowContext'
 
 interface StepProps {
   goBack: () => void
   goNext: () => void
+  openSubView?: (subView: OnboardingSubView) => void
 }
 
 type Mode = 'choose' | 'icloud' | 'cloud_sync'
@@ -69,7 +71,7 @@ const SectionLabel = ({ children }: { children: string }) => {
   )
 }
 
-const WelcomeBack = ({ goBack, goNext }: StepProps) => {
+const WelcomeBack = ({ goBack, goNext, openSubView }: StepProps) => {
   const theme = useTheme()
   const isFocused = useIsFocused()
   const [mode, setMode] = useState<Mode>('choose')
@@ -106,7 +108,10 @@ const WelcomeBack = ({ goBack, goNext }: StepProps) => {
   }
   const selectRestore = (importType: HostedImportType) => {
     if (importType === 'backup_json') void restoreBackup()
-    else if (importType === 'icloud') setMode('icloud')
+    else if (importType === 'icloud') {
+      if (openSubView) openSubView('icloud')
+      else setMode('icloud')
+    }
   }
 
   if (mode === 'icloud') {
@@ -165,7 +170,10 @@ const WelcomeBack = ({ goBack, goNext }: StepProps) => {
               state={cloud.state}
               onRetry={cloud.retry}
               onRestore={(remote) => {
-                if (!cloud.restore(remote)) setMode('cloud_sync')
+                if (!cloud.restore(remote)) {
+                  if (openSubView) openSubView('cloud_sync')
+                  else setMode('cloud_sync')
+                }
               }}
             />
           )}

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  initialOnboardingStepIds,
   nextLinearStep,
   previousLinearStep,
   reachedStep,
   resumeStepIndex,
+  stepProgressForId,
   type StepShowIfContext,
   visibleOnboardingSteps,
 } from '@/features/onboarding/lib/onboardingSteps'
@@ -317,5 +319,55 @@ describe('the Welcome back branch', () => {
     expect(ids(ctx('publisher', { importAvailable: false }))).not.toContain(
       'importRecords'
     )
+  })
+})
+
+describe('initialOnboardingStepIds', () => {
+  const steps = visibleOnboardingSteps(ctx('regularPioneer'))
+
+  it('starts with only hero on a fresh install', () => {
+    expect(initialOnboardingStepIds(null, steps, false)).toEqual(['hero'])
+  })
+
+  it('seeds the linear back-stack up to a resumed step without branches', () => {
+    expect(initialOnboardingStepIds('planMonth', steps, false)).toEqual([
+      'hero',
+      'featureTour',
+      'publisherType',
+      'pioneerDate',
+      'planMonth',
+    ])
+  })
+
+  it('places a resumed branch step directly on top of hero', () => {
+    expect(
+      initialOnboardingStepIds('pickUpWhereLeftOff', steps, false)
+    ).toEqual(['hero', 'pickUpWhereLeftOff'])
+  })
+})
+
+describe('stepProgressForId', () => {
+  const steps = visibleOnboardingSteps(ctx('publisher'))
+
+  it('returns empty progress for non-counted steps', () => {
+    expect(stepProgressForId(steps, 'hero')).toEqual({})
+    expect(stepProgressForId(steps, 'featureTour')).toEqual({})
+    expect(stepProgressForId(steps, 'pickUpWhereLeftOff')).toEqual({})
+    expect(stepProgressForId(steps, 'founderNote')).toEqual({})
+  })
+
+  it('computes per-step current, total, and previousRatio independently', () => {
+    const first = stepProgressForId(steps, 'publisherType')
+    const second = stepProgressForId(steps, 'hoursLogging')
+    expect(first).toEqual({
+      currentStep: 1,
+      totalSteps: 9,
+      previousRatio: 0,
+    })
+    expect(second).toEqual({
+      currentStep: 2,
+      totalSteps: 9,
+      previousRatio: 1 / 9,
+    })
   })
 })

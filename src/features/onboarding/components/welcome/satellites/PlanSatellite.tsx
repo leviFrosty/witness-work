@@ -78,6 +78,7 @@ const Day = ({
           borderRadius: 9,
           borderWidth: today ? 1.5 : 0,
           borderColor: theme.colors.accent,
+          overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'center',
         }}

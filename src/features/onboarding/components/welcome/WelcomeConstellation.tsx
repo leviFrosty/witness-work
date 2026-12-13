@@ -133,7 +133,7 @@ const SatelliteSlot = ({
         justifyContent: 'center',
       }}
     >
-      <Animated.View style={style}>
+      <Animated.View shouldRasterizeIOS style={style}>
         <Content
           palette={palette}
           focus={focus}

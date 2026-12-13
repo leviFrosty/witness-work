@@ -82,6 +82,7 @@ export default function Jiggle({
 
   return (
     <Animated.View
+      shouldRasterizeIOS={active && !reduceMotion}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout
 

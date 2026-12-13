@@ -99,8 +99,11 @@ const ReportVisual = ({ palette, active, reduceMotion }: RevealVisualProps) => {
           cardIn,
         ]}
       >
-        <Animated.View style={[{ flex: 1 }, flightStyle]}>
-          <Surface palette={palette} style={{ flex: 1, padding: 18 }}>
+        <Animated.View shouldRasterizeIOS style={[{ flex: 1 }, flightStyle]}>
+          <Surface
+            palette={palette}
+            style={{ flex: 1, padding: 18, overflow: 'hidden' }}
+          >
             <View
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
             >

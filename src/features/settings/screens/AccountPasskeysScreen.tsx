@@ -24,6 +24,7 @@ import {
   loadPasskeys,
   accountPasskeySupport,
 } from '@/app/account/passkeys'
+import { syncKeyChangePasskeyNoticeWithPasskeys } from '@/app/account/keyChange/passkeyNoticeStore'
 import { addForegroundListener } from '@/lib/appLifecycle'
 import i18n from '@/lib/locales'
 import { logger } from '@/lib/logger'
@@ -57,6 +58,7 @@ const AccountPasskeysScreen = () => {
         if (run !== latest.current) return
         setLoaded(next)
         setFailure(null)
+        syncKeyChangePasskeyNoticeWithPasskeys(next.passkeys)
       })
       .catch((error: unknown) => {
         if (run !== latest.current) return

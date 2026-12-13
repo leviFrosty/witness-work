@@ -81,6 +81,11 @@ import { sharedCarsEngine } from '@/app/sharedCars/sharedCarsService'
 import { territoriesEngine } from '@/app/territories/territoriesService'
 import { createKeyChangeEventGate } from './analytics'
 import { createKeyChangeEngine, KeyChangeError } from './engine'
+import { checkKeyChangePasskeys } from './passkeyNoticeRuntime'
+import {
+  markKeyChangePasskeyNotice,
+  syncKeyChangePasskeyNoticeAccount,
+} from './passkeyNoticeStore'
 import {
   createPhotoResealRetry,
   createResealStep,
@@ -160,10 +165,6 @@ const web =
       })
     : null
 
-export const passkeyUnlocksAfterChange: (() => Promise<boolean>) | null = web
-  ? () => web.passkeyUnlocks()
-  : null
-
 export const passkeyStepUpAfterChange: (() => WebPasskeyStepUp) | null = web
   ? () => web.addPasskeyStepUp()
   : null
@@ -235,7 +236,11 @@ export const keyChange = createKeyChangeEngine({
       exclusive: <T>(run: () => Promise<T>) =>
         navigator.locks.request(KEY_CHANGE_LOCK, run),
     }),
-  ...(webAccount && { finished: () => webAccount?.rekeyed() }),
+  finished: ({ accountId, keyEpoch }) => {
+    webAccount?.rekeyed()
+    markKeyChangePasskeyNotice({ accountId, keyEpoch, at: Date.now() })
+    void checkKeyChangePasskeys({ force: true })
+  },
   prepare,
   adopt: accountKey.adoptChangedKey,
   saveHistory: keyHistoryCache.save,
@@ -479,6 +484,9 @@ export function installKeyChange(): void {
   })
   onAccountChange((change) => {
     const signedOut = keyChangedElsewhere()
+    syncKeyChangePasskeyNoticeAccount(
+      accountSessions.snapshot()?.accountId ?? null
+    )
     if (change === 'session_opened' || (change === 'key_changed' && signedOut))
       void noteSignedIn()
     if (change === 'session_opened') retryPhotosLeft()

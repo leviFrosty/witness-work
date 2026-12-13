@@ -5,7 +5,13 @@ import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 
-type Action = { label: string; onPress: () => void; testID?: string }
+type Action = {
+  label: string
+  onPress: () => void
+  loading?: boolean
+  disabled?: boolean
+  testID?: string
+}
 
 export default function HandoffStatus({
   icon,
@@ -19,7 +25,7 @@ export default function HandoffStatus({
   testID,
 }: {
   icon?: AppIcon
-  tone?: 'success' | 'error' | 'neutral'
+  tone?: 'success' | 'warn' | 'error' | 'neutral'
   loading?: boolean
   title?: string
   body?: string
@@ -33,9 +39,11 @@ export default function HandoffStatus({
   const color =
     tone === 'success'
       ? theme.colors.accent
-      : tone === 'error'
-        ? theme.colors.error
-        : theme.colors.textAlt
+      : tone === 'warn'
+        ? theme.colors.warnText
+        : tone === 'error'
+          ? theme.colors.error
+          : theme.colors.textAlt
   return (
     <View
       style={{ alignItems: 'center', gap: 14, paddingHorizontal: 10 }}
@@ -80,7 +88,12 @@ export default function HandoffStatus({
       )}
       {primary && (
         <View style={{ alignSelf: 'stretch', marginTop: 6 }}>
-          <ActionButton onPress={primary.onPress} testID={primary.testID}>
+          <ActionButton
+            onPress={primary.onPress}
+            loading={primary.loading}
+            disabled={primary.disabled}
+            testID={primary.testID}
+          >
             {primary.label}
           </ActionButton>
         </View>

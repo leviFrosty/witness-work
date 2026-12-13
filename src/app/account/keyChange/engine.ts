@@ -87,7 +87,7 @@ export type KeyChangeEngineDeps = {
 
   exclusive?: <T>(run: () => Promise<T>) => Promise<T>
 
-  finished?: () => void
+  finished?: (completed: { accountId: string; keyEpoch: number }) => void
   now: () => number
   randomBytes: (length: number) => Uint8Array
 
@@ -276,7 +276,10 @@ export function createKeyChangeEngine(deps: KeyChangeEngineDeps) {
     }
     await remove()
     track('account_key_change_completed')
-    deps.finished?.()
+    deps.finished?.({
+      accountId: record.accountId,
+      keyEpoch: record.oldKeyEpoch + 1,
+    })
   }
 
   async function precheck(oldKey: Uint8Array): Promise<void> {

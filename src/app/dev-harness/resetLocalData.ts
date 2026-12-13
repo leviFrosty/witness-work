@@ -44,6 +44,7 @@ import { useScribeSuggestionsStore } from '@/features/scribe/stores/suggestions'
 import { useScribeUsageStore } from '@/features/scribe/stores/usage'
 import { useNotificationsTray } from '@/features/notifications/stores/notificationsTray'
 import { useSignInNotices } from '@/app/account/signInNoticesStore'
+import { useKeyChangePasskeyNotice } from '@/app/account/keyChange/passkeyNoticeStore'
 import { usePetPriceDrop } from '@/features/pet/stores/petPriceDrop'
 import { usePetSeen } from '@/features/pet/stores/petSeen'
 import { useRoutineDayLog } from '@/features/routine/stores/routineDayLog'
@@ -85,6 +86,7 @@ export const RESET_STORES: readonly ResettableStore[] = [
   useNotificationsTray,
 
   useSignInNotices,
+  useKeyChangePasskeyNotice,
   usePetUnlockNews,
   usePetSeen,
   usePetPriceDrop,

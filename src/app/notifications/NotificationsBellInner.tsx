@@ -5,6 +5,8 @@ import {
   recheckPasskeyOffer,
   usePasskeyPromptNotification,
 } from '@/app/account/usePasskeyPromptNotification'
+import { recheckKeyChangePasskeyNotice } from '@/app/account/keyChange/passkeyNoticeRuntime'
+import { useKeyChangePasskeyNotification } from '@/app/account/keyChange/useKeyChangePasskeyNotification'
 import { useSignInNoticeNotifications } from '@/app/account/useSignInNoticeNotifications'
 import useCalendarSyncNotification from '@/app/calendar/useCalendarSyncNotification'
 import useCalendarSyncPausedNotification from '@/app/calendar/useCalendarSyncPausedNotification'
@@ -53,6 +55,7 @@ export default function NotificationsBell() {
     useSyncResolutionNotification(),
     useSyncResetNotification(),
     useCloudSyncTrayOffer(),
+    useKeyChangePasskeyNotification(),
     usePasskeyPromptNotification(now),
     ...useSignInNoticeNotifications(),
     useCalendarSyncPausedNotification(now),
@@ -82,6 +85,7 @@ export default function NotificationsBell() {
       onOpen={() => {
         refresh()
         recheckPasskeyOffer()
+        recheckKeyChangePasskeyNotice()
         if (buddiesEnabled) void syncBuddyNotifications()
       }}
       syncState={buddiesSync.state}

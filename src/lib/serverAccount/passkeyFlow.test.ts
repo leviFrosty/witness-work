@@ -20,6 +20,7 @@ const { StepUpNotConfirmedError } = await import('@/lib/sensitiveCheck')
 const {
   addPasskeyFlow,
   isLastUnlocking,
+  letAnyPasskeyUnlockFlow,
   letPasskeyUnlockFlow,
   removePasskeyFlow,
 } = await import('@/lib/serverAccount/passkeyFlow')
@@ -579,6 +580,49 @@ describe('letPasskeyUnlockFlow', () => {
       })
     }
   )
+})
+
+describe('letAnyPasskeyUnlockFlow', () => {
+  const OTHER = 'b3RoZXI'
+
+  it('offers every credential and wraps whichever one answered', async () => {
+    const { deps, server } = setup()
+    native.get.mockResolvedValue(otherAssertion(PRF))
+    expect(await letAnyPasskeyUnlockFlow(deps, [CREDENTIAL, OTHER])).toEqual({
+      status: 'unlocks',
+    })
+    expect(JSON.parse(native.get.mock.calls[0][0] as string)).toMatchObject({
+      allowCredentials: [
+        { id: CREDENTIAL, type: 'public-key' },
+        { id: OTHER, type: 'public-key' },
+      ],
+    })
+    expect(server.wrap).toHaveBeenCalledWith(
+      expect.objectContaining({ credentialId: OTHER })
+    )
+  })
+
+  it('fails with no_credentials when given an empty list', async () => {
+    const { deps, server } = setup()
+    expect(await letAnyPasskeyUnlockFlow(deps, [])).toEqual({
+      status: 'failed',
+      step: 'get',
+      reason: 'no_credentials',
+    })
+    expect(native.get).not.toHaveBeenCalled()
+    expect(server.wrap).not.toHaveBeenCalled()
+  })
+
+  it('refuses a response for a credential outside the allowed list', async () => {
+    const { deps, server } = setup()
+    native.get.mockResolvedValue(otherAssertion(PRF))
+    expect(await letAnyPasskeyUnlockFlow(deps, [CREDENTIAL])).toEqual({
+      status: 'failed',
+      step: 'get',
+      reason: 'failed',
+    })
+    expect(server.wrap).not.toHaveBeenCalled()
+  })
 })
 
 describe('removePasskeyFlow', () => {

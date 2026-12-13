@@ -4,15 +4,15 @@ import * as Crypto from 'expo-crypto'
 import moment from 'moment'
 import { styles } from '@/features/onboarding/components/Onboarding.styles'
 import OnboardingNav from '@/features/onboarding/components/OnboardingNav'
-import ServiceDayPicker from '@/features/onboarding/components/plan-month/ServiceDayPicker'
-import PlanMonthPreview from '@/features/onboarding/components/plan-month/PlanMonthPreview'
 import PlanMonthNextSteps from '@/features/onboarding/components/plan-month/PlanMonthNextSteps'
-import usePlanMonth from '@/features/onboarding/hooks/usePlanMonth'
+import ServiceDayPicker from '@/components/assistant/ServiceDayPicker'
+import MonthPlanCalendar from '@/components/assistant/MonthPlanCalendar'
+import useMonthPlan from '@/hooks/useMonthPlan'
 import {
   otherWeekdays,
   PLAN_DAY_DEFAULT_MINUTES,
   planTargetMonth,
-} from '@/features/onboarding/lib/planMonth'
+} from '@/lib/monthPlanner'
 import Text from '@/components/ui/MyText'
 import Wrapper from '@/components/ui/layout/Wrapper'
 import ActionButton from '@/components/ui/ActionButton'
@@ -21,6 +21,7 @@ import InfoPopover from '@/components/ui/InfoPopover'
 import useTheme from '@/contexts/theme'
 import useStartOfWeek from '@/hooks/useStartOfWeek'
 import { analytics } from '@/lib/analytics'
+import { formatDisplay } from '@/lib/dates'
 import Haptics from '@/lib/haptics'
 import i18n from '@/lib/locales'
 import { usePreferences } from '@/stores/preferences'
@@ -54,8 +55,13 @@ const PlanMonth = ({ goBack, goNext }: Props) => {
     () => new Map()
   )
   const [selectedDay, setSelectedDay] = useState<number | null>(null)
-  const plan = usePlanMonth(target, serviceDays, edits)
-  const monthName = moment({ ...target, day: 1 }).format('MMMM')
+  const plan = useMonthPlan({
+    target,
+    serviceDays,
+    edits,
+    includePastDays: true,
+  })
+  const monthName = formatDisplay({ ...target, day: 1 }, 'MMMM')
 
   const toggleDay = (weekday: number) => {
     Haptics.selection()
@@ -175,7 +181,7 @@ const PlanMonth = ({ goBack, goNext }: Props) => {
           startOfWeek={startOfWeek}
           onToggle={toggleDay}
         />
-        <PlanMonthPreview
+        <MonthPlanCalendar
           target={target}
           plan={plan}
           serviceDays={serviceDays}

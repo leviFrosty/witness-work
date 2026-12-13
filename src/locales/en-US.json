@@ -3148,15 +3148,22 @@
   "assistant": {
     "label": "Assistant",
     "settingsA11y": "Plan preferences",
-    "intro": {
-      "title": "Get a recommended plan",
-      "body": "Tell the Assistant your off days and meeting days, and it'll suggest the strongest plan to reach your goal.",
-      "cta": "Set up Assistant"
+    "planner": {
+      "title": "Plan {{month}}",
+      "serviceDaysLabel": "Days you usually go out",
+      "resetEdits": "Reset edits"
     },
-    "headline": {
-      "concentrated": "Plan **{{hours}}** on **{{day}}** to reach your goal",
-      "distributed": "Plan **{{hours}}** on **{{days}} days** to reach your goal",
-      "recurring": "Plan **{{hours}}** every **{{weekdayList}}** for the next **{{weeks}} weeks**"
+    "card": {
+      "setupBody": "Pick the days you usually go out to build a plan for your {{goal}} goal.",
+      "noOpenDaysTitle": "No open service days left in {{month}}",
+      "noOpenDaysBody": "You have **{{gap}}** left to plan. Pick another day to adjust your schedule.",
+      "gapContext": "{{gap}} left to reach your {{month}} goal.",
+      "singleDayGoal": "Plan **{{hours}}** on **{{day}}** to reach your goal",
+      "singleDayToward": "Plan **{{hours}}** on **{{day}}** toward your goal",
+      "uniformDaysGoal": "Plan **{{hours}}** on **{{days}} days** to reach your goal",
+      "uniformDaysToward": "Plan **{{hours}}** on **{{days}} days** toward your goal",
+      "spreadDaysGoal": "Plan **{{total}}** across **{{days}} days** to reach your goal",
+      "spreadDaysToward": "Plan **{{total}}** across **{{days}} days** toward your goal"
     },
     "rationale": {
       "small_gap_one_focused_plan": "A single focused plan is the fastest path.",
@@ -3168,18 +3175,22 @@
       "best_effort_unreachable_goal": "Closing your full goal is a stretch this month — here's the strongest finish."
     },
     "button": {
-      "preview": "Preview",
+      "reviewAndEdit": "Review & edit",
       "dismiss": "Dismiss",
-      "addToSchedule": "Add to Schedule",
-      "undo": "Undo"
+      "addToSchedule": "Add to schedule",
+      "addCountToSchedule": {
+        "one": "Add 1 plan to schedule",
+        "other": "Add {{count}} plans to schedule"
+      }
     },
     "preview": {
-      "notifyMe": "Notify me before each plan",
-      "proposedTotal": "This will put you at **{{projected}}**",
-      "goalReached": "Goal reached"
+      "notifyMe": "Notify me before each plan"
     },
     "snackbar": {
-      "addedPlans": "Assistant added {{count}} plans"
+      "addedPlans": {
+        "one": "Assistant added 1 plan",
+        "other": "Assistant added {{count}} plans"
+      }
     },
     "collapsedAfterAccept": "✓ You've planned enough"
   },
@@ -3187,9 +3198,13 @@
     "title": "Let's plan {{month}}",
     "subtitle": "Try the Assistant: pick the days you usually go out.",
     "infoTitle": "Your first plan",
-    "infoDescription": "This is a quick preview of the Assistant. It spreads your monthly goal across the days you pick, from the start of the month, and you can tap any day to change it. Your plans go on the Schedule tab, where you can change or delete them. Days you don't pick become off days, so the Assistant won't plan on them.",
+    "infoDescription": "This is a quick preview of the Assistant. It spreads your monthly goal across the days you pick, from the start of the month, and you can tap any day to change it. Your plans go on the Schedule tab, where you can change or delete them. Days you don't pick are marked unavailable for service, so the Assistant won't plan on them.",
     "add": "Add to my schedule",
     "later": "I'll plan later",
+    "legend": {
+      "new": "Suggested",
+      "scheduled": "Scheduled"
+    },
     "editor": {
       "none": "No plan",
       "a11y": "Plan for {{date}}"

@@ -386,7 +386,13 @@ const distributeAcrossNonMeetingPool = (
 }
 
 const buildEvenSpread = (ctx: BuildContext): Recommendation | null => {
-  const { gapMinutes, eligible, params } = ctx
+  const {
+    gapMinutes,
+    eligible,
+    params,
+    conversationDayKeys,
+    tirednessTriggered,
+  } = ctx
   const pool = eligible.filter((d) => !d.isMeetingDay)
   if (pool.length * params.stretchMaxHoursPerDay * 60 < gapMinutes) {
     return buildDistributed(ctx)
@@ -398,7 +404,26 @@ const buildEvenSpread = (ctx: BuildContext): Recommendation | null => {
       Math.floor(gapMinutes / (params.evenSpreadMinSessionHours * 60))
     )
   )
-  const chosen = pickEvenlySpacedDays(pool, nSlots, true)
+  const conversationDays = pool.filter((d) =>
+    conversationDayKeys.has(d.m.format('YYYY-MM-DD'))
+  )
+  const nonConversationDays = pool.filter(
+    (d) => !conversationDayKeys.has(d.m.format('YYYY-MM-DD'))
+  )
+  const picked =
+    nSlots < pool.length && conversationDays.length > 0
+      ? conversationDays.length >= nSlots
+        ? conversationDays.slice(-nSlots)
+        : [
+            ...conversationDays,
+            ...pickEvenlySpacedDays(
+              nonConversationDays,
+              nSlots - conversationDays.length,
+              true
+            ),
+          ]
+      : pickEvenlySpacedDays(pool, nSlots, true)
+  const chosen = picked.slice().sort((a, b) => (a.m.isBefore(b.m) ? -1 : 1))
 
   const runningTotal = (i: number) =>
     i === nSlots ? gapMinutes : Math.round((gapMinutes * i) / nSlots / 60) * 60
@@ -406,6 +431,31 @@ const buildEvenSpread = (ctx: BuildContext): Recommendation | null => {
     date: d.m.toDate(),
     minutes: runningTotal(i + 1) - runningTotal(i),
   }))
+
+  const layeredOnConversation = chosen.some((d) =>
+    conversationDayKeys.has(d.m.format('YYYY-MM-DD'))
+  )
+
+  if (nSlots === 1) {
+    const hours = Math.max(1, Math.ceil(gapMinutes / 60))
+    return {
+      shape: 'concentrated',
+      plans,
+      headline: {
+        code: 'shape.concentrated',
+        values: { hours, day: chosen[0].m.format('YYYY-MM-DD') },
+      },
+      rationale: {
+        code: layeredOnConversation
+          ? 'layered_on_conversation_days'
+          : tirednessTriggered
+            ? 'rest_recommended_then_resume'
+            : 'small_gap_one_focused_plan',
+        values: { hours },
+      },
+    }
+  }
+
   const hours = Math.max(1, Math.round(gapMinutes / nSlots / 60))
   return {
     shape: 'distributed',
@@ -415,7 +465,9 @@ const buildEvenSpread = (ctx: BuildContext): Recommendation | null => {
       values: { hours, days: nSlots },
     },
     rationale: {
-      code: 'spread_to_sustainable_pace',
+      code: layeredOnConversation
+        ? 'layered_on_conversation_days'
+        : 'spread_to_sustainable_pace',
       values: { hours, days: nSlots },
     },
   }

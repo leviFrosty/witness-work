@@ -6,19 +6,17 @@ import Text from '@/components/ui/MyText'
 import PointerHover from '@/components/ui/PointerHover'
 import GoalBar from '@/components/GoalBar'
 import useTheme from '@/contexts/theme'
-import { formatWeekdayMonthDayCompact } from '@/lib/dates'
+import { formatDisplay, formatWeekdayMonthDayCompact } from '@/lib/dates'
 import Haptics from '@/lib/haptics'
 import i18n, { TranslationKey } from '@/lib/locales'
 import { formatMinutes, formatMinutesCompact } from '@/lib/minutes'
+import { formatPlainNumber } from '@/lib/numbers'
 import { segmentBoldMarkup } from '@/lib/projectedTotalCopy'
 import type { CalendarMonth } from '@/lib/monthlyGoals'
 import { usePreferences } from '@/stores/preferences'
-import type { PlanMonth } from '@/features/onboarding/hooks/usePlanMonth'
-import {
-  monthWeeks,
-  orderedWeekdays,
-} from '@/features/onboarding/lib/planMonth'
-import PlanDaySlider from '@/features/onboarding/components/plan-month/PlanDaySlider'
+import type { MonthPlanModel } from '@/hooks/useMonthPlan'
+import { monthWeeks, orderedWeekdays } from '@/lib/monthPlanner'
+import PlanDaySlider from '@/components/assistant/PlanDaySlider'
 
 const WEEKDAY_KEYS: readonly TranslationKey[] = [
   'availability.weekday.sun',
@@ -30,21 +28,20 @@ const WEEKDAY_KEYS: readonly TranslationKey[] = [
   'availability.weekday.sat',
 ]
 
-const CELL_HEIGHT = 34
+const CELL_HEIGHT = 36
 
 type Props = {
   target: CalendarMonth
-  plan: PlanMonth
+  plan: MonthPlanModel
   serviceDays: readonly number[]
   startOfWeek: number
-
   selectedDay: number | null
   onSelectDay: (day: number | null) => void
-
   onChangeDay: (day: number, minutes: number) => void
+  testIDPrefix?: string
 }
 
-const PlanMonthPreview = ({
+const MonthPlanCalendar = ({
   target,
   plan,
   serviceDays,
@@ -52,19 +49,20 @@ const PlanMonthPreview = ({
   selectedDay,
   onSelectDay,
   onChangeDay,
+  testIDPrefix,
 }: Props) => {
   const theme = useTheme()
-  const { timeDisplayFormat } = usePreferences()
+  const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
   const format = (minutes: number) =>
     formatMinutes(minutes, timeDisplayFormat).formatted
-  const monthName = moment({ ...target, day: 1 }).format('MMMM')
+  const monthName = formatDisplay({ ...target, day: 1 }, 'MMMM')
   const weeks = monthWeeks(target, startOfWeek)
   const hasPlan = plan.plans.length > 0
+  const hasExisting = plan.existingByDay.size > 0
+  const hasMeetingDays = plan.meetingDays.length > 0
   const dateOf = (day: number) => moment({ ...target, day })
   const selectedMinutes =
-    selectedDay === null
-      ? 0
-      : (plan.plans.find((p) => p.day === selectedDay)?.minutes ?? 0)
+    selectedDay === null ? 0 : (plan.proposedByDay.get(selectedDay) ?? 0)
 
   const status = (() => {
     if (plan.alreadyOnTrack) {
@@ -126,19 +124,30 @@ const PlanMonthPreview = ({
               if (!cell) {
                 return <View key={col} style={{ flex: 1 }} />
               }
-              const minutes = plan.minutesByDay.get(cell.day)
+              const proposedMinutes = plan.proposedByDay.get(cell.day)
+              const existingMinutes = plan.existingByDay.get(cell.day)
               const isLogged = plan.loggedDays.has(cell.day)
+              const isPast = plan.pastDays.has(cell.day)
+              const isUnavailableDay = isLogged || isPast
+              const isMeetingDay =
+                !isUnavailableDay && plan.meetingDays.includes(cell.weekday)
               const isServiceDay =
-                !isLogged && serviceDays.includes(cell.weekday)
-
+                !isUnavailableDay && serviceDays.includes(cell.weekday)
               const editable =
-                !isLogged &&
+                !isUnavailableDay &&
                 !plan.alreadyOnTrack &&
-                !plan.savedDays.has(cell.day)
+                existingMinutes === undefined
               const isSelected = selectedDay === cell.day
+              const displayMinutes = proposedMinutes ?? existingMinutes
+
               return (
                 <PointerHover key={col} effect='highlight' enabled={editable}>
                   <Pressable
+                    testID={
+                      testIDPrefix
+                        ? `${testIDPrefix}-day-${cell.day}`
+                        : undefined
+                    }
                     disabled={!editable}
                     onPress={() => {
                       Haptics.selection()
@@ -149,7 +158,9 @@ const PlanMonthPreview = ({
                       dateOf(cell.day)
                     )}
                     accessibilityValue={
-                      minutes ? { text: format(minutes) } : undefined
+                      displayMinutes
+                        ? { text: format(displayMinutes) }
+                        : undefined
                     }
                     accessibilityState={{
                       selected: isSelected,
@@ -159,17 +170,19 @@ const PlanMonthPreview = ({
                       flex: 1,
                       height: CELL_HEIGHT,
                       borderRadius: theme.numbers.borderRadiusSm,
-                      backgroundColor: isServiceDay
-                        ? theme.colors.accentTranslucent
-                        : 'transparent',
+                      backgroundColor: isMeetingDay
+                        ? theme.colors.warnTranslucent
+                        : isServiceDay
+                          ? theme.colors.accentTranslucent
+                          : 'transparent',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      opacity: isLogged ? 0.35 : 1,
+                      opacity: isUnavailableDay ? 0.35 : 1,
                     }}
                   >
-                    {minutes ? (
+                    {proposedMinutes ? (
                       <Animated.View
-                        key={`${cell.day}-${minutes}`}
+                        key={`${cell.day}-${proposedMinutes}`}
                         entering={ZoomIn.duration(220)}
                         style={{
                           position: 'absolute',
@@ -189,17 +202,44 @@ const PlanMonthPreview = ({
                             color: theme.colors.textInverse,
                           }}
                         >
-                          {formatMinutesCompact(minutes)}
+                          {formatMinutesCompact(proposedMinutes)}
                         </Text>
                       </Animated.View>
+                    ) : existingMinutes ? (
+                      <View
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          borderRadius: theme.numbers.borderRadiusSm,
+                          backgroundColor: theme.colors.backgroundLighter,
+                          borderWidth: 1.5,
+                          borderColor: theme.colors.accent,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          style={{
+                            fontSize: theme.fontSize('xs'),
+                            fontFamily: theme.fonts.semiBold,
+                            color: theme.colors.accent,
+                          }}
+                        >
+                          {formatMinutesCompact(existingMinutes)}
+                        </Text>
+                      </View>
                     ) : (
                       <Text
                         style={{
                           fontSize: theme.fontSize('xs'),
-                          color: theme.colors.textAlt,
+                          color: isMeetingDay
+                            ? theme.colors.warnText
+                            : theme.colors.textAlt,
                         }}
                       >
-                        {cell.day}
+                        {formatPlainNumber(cell.day)}
                       </Text>
                     )}
                     {isSelected ? (
@@ -207,8 +247,8 @@ const PlanMonthPreview = ({
                         pointerEvents='none'
                         style={{
                           position: 'absolute',
-                          inset: -3,
-                          borderRadius: theme.numbers.borderRadiusSm + 3,
+                          inset: -2,
+                          borderRadius: theme.numbers.borderRadiusSm + 2,
                           borderWidth: 2,
                           borderColor: theme.colors.text,
                         }}
@@ -221,6 +261,42 @@ const PlanMonthPreview = ({
           </View>
         ))}
       </View>
+
+      {hasExisting || hasMeetingDays ? (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility='no-hide-descendants'
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 12,
+          }}
+        >
+          {hasPlan ? (
+            <LegendPill
+              label={i18n.t('planMonth.legend.new')}
+              swatchStyle={{ backgroundColor: theme.colors.accent }}
+            />
+          ) : null}
+          {hasExisting ? (
+            <LegendPill
+              label={i18n.t('planMonth.legend.scheduled')}
+              swatchStyle={{
+                backgroundColor: theme.colors.backgroundLighter,
+                borderWidth: 1.5,
+                borderColor: theme.colors.accent,
+              }}
+            />
+          ) : null}
+          {hasMeetingDays ? (
+            <LegendPill
+              label={i18n.t('scheduleCards.availability.legendMeeting')}
+              swatchStyle={{ backgroundColor: theme.colors.warn }}
+            />
+          ) : null}
+        </View>
+      ) : null}
 
       {selectedDay !== null ? (
         <Animated.View entering={FadeIn.duration(180)} style={{ gap: 2 }}>
@@ -302,4 +378,40 @@ const PlanMonthPreview = ({
   )
 }
 
-export default PlanMonthPreview
+const LegendPill = ({
+  label,
+  swatchStyle,
+}: {
+  label: string
+  swatchStyle: {
+    backgroundColor: string
+    borderWidth?: number
+    borderColor?: string
+  }
+}) => {
+  const theme = useTheme()
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      <View
+        style={[
+          {
+            width: 9,
+            height: 9,
+            borderRadius: 3,
+          },
+          swatchStyle,
+        ]}
+      />
+      <Text
+        style={{
+          fontSize: theme.fontSize('xs'),
+          color: theme.colors.textAlt,
+        }}
+      >
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+export default MonthPlanCalendar

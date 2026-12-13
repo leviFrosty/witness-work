@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "Assistant",
     "settingsA11y": "Préférences de plan",
-    "intro": {
-      "title": "Obtenez un plan recommandé",
-      "body": "Dites à l'assistant vos jours de repos et de réunion, et cela vous suggérera le plan le plus solide pour atteindre votre objectif.",
-      "cta": "Assistant de mise en place"
-    },
-    "headline": {
-      "concentrated": "Planifiez **{{hours}}** sur **{{day}}** pour atteindre votre objectif",
-      "distributed": "Planifiez **{{hours}}** les **{{days}} jours** pour atteindre votre objectif",
-      "recurring": "Planifiez **{{hours}}** tous les **{{weekdayList}}** pour les prochaines **{{weeks}} semaines**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "Un plan ciblé unique est le chemin le plus rapide.",
       "spread_to_sustainable_pace": "Écartez-vous pour qu’aucun jour ne pousse trop fort.",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "Conclure votre objectif complet est un défi ce mois-ci — voici la meilleure conclusion."
     },
     "button": {
-      "preview": "Aperçu",
       "dismiss": "Libérez",
-      "addToSchedule": "Ajouter au planning",
-      "undo": "Annuler"
+      "addToSchedule": "Ajouter au planning"
     },
     "preview": {
-      "notifyMe": "Prévenez-moi avant chaque plan",
-      "proposedTotal": "Cela vous placera à **{{projected}}**",
-      "goalReached": "Objectif atteint"
-    },
-    "snackbar": {
-      "addedPlans": "Assistant ajouté {{count}} plans"
+      "notifyMe": "Prévenez-moi avant chaque plan"
     },
     "collapsedAfterAccept": "✓ Tu as assez planifié"
   },

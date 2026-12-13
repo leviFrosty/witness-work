@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "助理",
     "settingsA11y": "方案偏好",
-    "intro": {
-      "title": "取得建議的計畫",
-      "body": "告訴助理你的休息日和會議日，它會建議最強的計畫來達成目標。",
-      "cta": "設定助理"
-    },
-    "headline": {
-      "concentrated": "在 **{{hours}}** 上規劃 **{{day}}** 以達成你的目標",
-      "distributed": "在**{{hours}}天**規劃**{{days}}**以達成目標",
-      "recurring": "未來 **{{weeks}} 週**，每個 **{{weekdayList}}** 安排 **{{hours}}**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "一個專注的計畫是最快的路徑。",
       "spread_to_sustainable_pace": "分散開來，讓每天都不會太緊。",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "這個月要完成完整目標真的很難——這是最強的結局。"
     },
     "button": {
-      "preview": "預覽",
       "dismiss": "解散",
-      "addToSchedule": "加入行程表",
-      "undo": "還原"
+      "addToSchedule": "加入行程表"
     },
     "preview": {
-      "notifyMe": "每次計畫前請通知我",
-      "proposedTotal": "這會讓你達到**{{projected}}**",
-      "goalReached": "達陣"
-    },
-    "snackbar": {
-      "addedPlans": "助理新增了{{count}}圖紙"
+      "notifyMe": "每次計畫前請通知我"
     },
     "collapsedAfterAccept": "✓ 你已經計畫夠多了"
   },

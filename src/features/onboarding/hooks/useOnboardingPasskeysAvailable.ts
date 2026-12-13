@@ -5,11 +5,23 @@ import { onAccountChange } from '@/lib/serverAccount'
 import { usePreferences } from '@/stores/preferences'
 
 export default function useOnboardingPasskeysAvailable(
-  reached: boolean
+  reached: boolean,
+  {
+    cloudSyncAvailable = false,
+    cloudSyncOptedIn = false,
+  }: {
+    cloudSyncAvailable?: boolean
+    cloudSyncOptedIn?: boolean
+  } = {}
 ): boolean {
-  const [live, setLive] = useState(false)
+  const allowNewAccount = cloudSyncAvailable && cloudSyncOptedIn
+  const eligible = !cloudSyncAvailable || cloudSyncOptedIn
+  const [checked, setChecked] = useState<{
+    allowNewAccount: boolean
+    offer: boolean
+  } | null>(null)
   const [held, setHeld] = useState<boolean | null>(() =>
-    reached
+    reached && eligible
       ? usePreferences.getState().onboardingPasskeysOffered === true
       : null
   )
@@ -18,8 +30,8 @@ export default function useOnboardingPasskeysAvailable(
     if (held !== null) return
     let current = true
     const check = () =>
-      void readPasskeyOffer().then((offer) => {
-        if (current) setLive(offer === 'offer')
+      void readPasskeyOffer({ allowNewAccount }).then((offer) => {
+        if (current) setChecked({ allowNewAccount, offer: offer === 'offer' })
       })
     check()
     const unsubscribe = onAccountChange(check)
@@ -27,14 +39,17 @@ export default function useOnboardingPasskeysAvailable(
       current = false
       unsubscribe()
     }
-  }, [held])
+  }, [held, allowNewAccount])
 
   useEffect(() => {
-    if (!reached || held !== null) return
-    setHeld(live)
-    usePreferences.getState().set({ onboardingPasskeysOffered: live })
-    if (live) analytics.capture('passkey_onboarding_shown')
-  }, [reached, held, live])
+    if (!reached || !eligible || held !== null) return
+    if (checked?.allowNewAccount !== allowNewAccount) return
+    setHeld(checked.offer)
+    usePreferences.getState().set({ onboardingPasskeysOffered: checked.offer })
+    if (checked.offer) analytics.capture('passkey_onboarding_shown')
+  }, [reached, eligible, held, checked, allowNewAccount])
 
+  const live =
+    checked?.allowNewAccount === allowNewAccount ? checked.offer : false
   return held ?? live
 }

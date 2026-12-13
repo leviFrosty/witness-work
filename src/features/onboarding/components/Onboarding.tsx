@@ -7,8 +7,9 @@ import {
   useRef,
   useState,
 } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { calendarBridgeAvailable } from '../../../../modules/calendar-bridge'
+import { accountKeyAvailable } from '@/app/account/accountKey'
 import StepOne from '@/features/onboarding/components/steps/One'
 import StepTwo from '@/features/onboarding/components/steps/Two'
 import StepHoursLogging from '@/features/onboarding/components/steps/HoursLogging'
@@ -28,7 +29,11 @@ import FounderNote from '@/features/onboarding/components/steps/FounderNote'
 import FeatureTour from '@/features/onboarding/components/steps/FeatureTour'
 import PlanMonth from '@/features/onboarding/components/steps/PlanMonth'
 import Buddies from '@/features/onboarding/components/steps/Buddies'
-import SavePasskey from '@/features/onboarding/components/steps/SavePasskey'
+import SavePasskey, {
+  forgetRememberedPasskeys,
+} from '@/features/onboarding/components/steps/SavePasskey'
+import SaveRecoveryKey from '@/features/onboarding/components/steps/SaveRecoveryKey'
+import { forgetOnboardingAccountState } from '@/features/onboarding/lib/onboardingCloudSyncAccount'
 import useOnboardingBuddiesAvailable from '@/features/onboarding/hooks/useOnboardingBuddiesAvailable'
 import useOnboardingPasskeysAvailable from '@/features/onboarding/hooks/useOnboardingPasskeysAvailable'
 import useOnboardingCloudSyncAvailable from '@/features/onboarding/hooks/useOnboardingCloudSyncAvailable'
@@ -83,8 +88,9 @@ const STEP_COMPONENTS: Record<StepId, ComponentType<StepProps>> = {
   dataProtection: DataProtection,
   importRecords: ImportRecords,
   cloudSync: CloudSync,
-  buddies: Buddies,
   passkeys: SavePasskey,
+  recoveryKey: SaveRecoveryKey,
+  buddies: Buddies,
   notifications: StepThree,
   calendarSync: CalendarSync,
   defaultNav: StepDefaultNav,
@@ -102,20 +108,36 @@ const OnBoarding = () => {
     onboardingStepId,
     installedOn,
     userSpecifiedHasAnnualGoal,
+    iCloudSyncSetByUser,
+    iCloudSyncEnabled,
   } = usePreferences()
   const { serviceReports } = useServiceReport()
   const hasCompletedProfileSetup = useProfile((s) => s.hasCompletedProfileSetup)
+
+  useEffect(
+    () => () => {
+      forgetOnboardingAccountState()
+      forgetRememberedPasskeys()
+    },
+    []
+  )
 
   const buddiesAvailable = useOnboardingBuddiesAvailable(
     reachedStep(onboardingStepId, 'buddies', hasCompletedProfileSetup)
   )
   const importAvailable = useImportAvailable()
-  const passkeysAvailable = useOnboardingPasskeysAvailable(
-    reachedStep(onboardingStepId, 'passkeys', hasCompletedProfileSetup)
-  )
   const cloudSyncAvailable = useOnboardingCloudSyncAvailable(
     reachedStep(onboardingStepId, 'cloudSync', hasCompletedProfileSetup)
   )
+  const cloudSyncOptedIn = !cloudSyncOptedOut({
+    iCloudSyncSetByUser,
+    iCloudSyncEnabled,
+  })
+  const passkeysAvailable = useOnboardingPasskeysAvailable(
+    reachedStep(onboardingStepId, 'passkeys', hasCompletedProfileSetup),
+    { cloudSyncAvailable, cloudSyncOptedIn }
+  )
+  const recoveryKeyAvailable = Platform.OS !== 'web' && accountKeyAvailable()
 
   const showIfCtx: StepShowIfContext = useMemo(
     () => ({
@@ -127,7 +149,9 @@ const OnBoarding = () => {
       hasCatchUpReports: hasReportsInCatchUpWindow(serviceReports, installedOn),
       buddiesAvailable,
       passkeysAvailable,
+      recoveryKeyAvailable,
       cloudSyncAvailable,
+      cloudSyncOptedIn,
       calendarAvailable:
         hasCapability('calendarBridge') && calendarBridgeAvailable,
       notificationsAvailable: hasCapability('deviceNotifications'),
@@ -142,8 +166,10 @@ const OnBoarding = () => {
       serviceReports,
       buddiesAvailable,
       passkeysAvailable,
+      recoveryKeyAvailable,
       importAvailable,
       cloudSyncAvailable,
+      cloudSyncOptedIn,
     ]
   )
 

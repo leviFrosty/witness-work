@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const runtime = vi.hoisted(() => ({
   os: 'ios',
   supported: true,
+  keyAvailable: true,
   session: { accountId: 'a' } as object | null,
   key: new Uint8Array(32) as Uint8Array | null,
   passkeys: [] as object[],
@@ -19,6 +20,7 @@ vi.mock('react-native', () => ({
 vi.mock('@/lib/logger', () => import('@/__tests__/mocks/logger'))
 vi.mock('@/app/account/accountKey', () => ({
   accountKey: { peek: async () => runtime.key },
+  accountKeyAvailable: () => runtime.keyAvailable,
 }))
 vi.mock('@/app/account/passkeys', () => ({
   accountPasskeySupport: async () => ({
@@ -44,6 +46,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   runtime.os = 'ios'
   runtime.supported = true
+  runtime.keyAvailable = true
   runtime.session = { accountId: 'a' }
   runtime.key = new Uint8Array(32)
   runtime.passkeys = []
@@ -87,5 +90,26 @@ describe('readPasskeyOffer', () => {
   it('offers nothing when the account can’t be read', async () => {
     runtime.listError = new Error('offline')
     expect(await readPasskeyOffer()).toBe('unavailable')
+  })
+
+  it('offers a passkey for a new Cloud Sync account before the session exists', async () => {
+    runtime.session = null
+    runtime.key = null
+    expect(await readPasskeyOffer({ allowNewAccount: true })).toBe('offer')
+    expect(loadPasskeys).not.toHaveBeenCalled()
+  })
+
+  it('still skips a new account when passkeys or account keys are unavailable', async () => {
+    runtime.session = null
+    runtime.key = null
+    runtime.keyAvailable = false
+    expect(await readPasskeyOffer({ allowNewAccount: true })).toBe(
+      'unavailable'
+    )
+    runtime.keyAvailable = true
+    runtime.supported = false
+    expect(await readPasskeyOffer({ allowNewAccount: true })).toBe(
+      'unavailable'
+    )
   })
 })

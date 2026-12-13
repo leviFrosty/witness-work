@@ -19,6 +19,8 @@ import PasskeyRow from '@/features/settings/components/account/passkeys/PasskeyR
 import RenamePasskeySheet, {
   type RenamingPasskey,
 } from '@/features/settings/components/account/passkeys/RenamePasskeySheet'
+import { prepareOnboardingCloudSyncAccount } from '@/features/onboarding/lib/onboardingCloudSyncAccount'
+import { accountKey } from '@/app/account/accountKey'
 import { type LoadedPasskeys, loadPasskeys } from '@/app/account/passkeys'
 import {
   backOffPasskeyPrompt,
@@ -89,13 +91,15 @@ const SavePasskey = ({ goBack, goNext }: Props) => {
   }
 
   const add = async () => {
-    const saved = await run(() =>
-      addPasskeyWithToasts({
+    const saved = await run(async () => {
+      if ((await accountKey.peek()) === null)
+        await prepareOnboardingCloudSyncAccount()
+      return addPasskeyWithToasts({
         count: passkeys.length,
         support: null,
         source: 'onboarding',
       })
-    )
+    })
     if (!saved) return
     void reload()
     goNext()
@@ -180,10 +184,12 @@ const SavePasskey = ({ goBack, goNext }: Props) => {
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Text
-              style={[
-                styles.description,
-                { color: theme.colors.textAlt, flexShrink: 1 },
-              ]}
+              style={{
+                fontSize: 14,
+                lineHeight: 20,
+                color: theme.colors.textAlt,
+                flexShrink: 1,
+              }}
             >
               {i18n.t(
                 added ? 'onboardingPasskey_addedDesc' : 'onboardingPasskey_desc'
@@ -223,14 +229,22 @@ const SavePasskey = ({ goBack, goNext }: Props) => {
       <OnboardingFooter style={{ gap: 10 }}>
         <ContentColumn style={{ gap: 10 }}>
           {added ? (
-            <ActionButton disabled={busy} onPress={goNext}>
+            <ActionButton
+              disabled={busy}
+              onPress={goNext}
+              testID='onboarding-passkey-continue'
+            >
               <Text style={[buttonText, { color: theme.colors.textInverse }]}>
                 {i18n.t('continue')}
               </Text>
             </ActionButton>
           ) : (
             <>
-              <ActionButton disabled={busy} onPress={() => void add()}>
+              <ActionButton
+                disabled={busy}
+                onPress={() => void add()}
+                testID='onboarding-passkey-add'
+              >
                 <View
                   style={{
                     flexDirection: 'row',
@@ -258,6 +272,7 @@ const SavePasskey = ({ goBack, goNext }: Props) => {
                   justifyContent: 'center',
                 }}
                 onPress={notNow}
+                testID='onboarding-passkey-skip'
               >
                 <Text style={[buttonText, { color: theme.colors.text }]}>
                   {i18n.t('notNow')}

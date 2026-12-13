@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { ShieldCheck as ShieldCheckIcon } from 'lucide-react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'
 import { styles } from '@/features/onboarding/components/Onboarding.styles'
 import OnboardingNav from '@/features/onboarding/components/OnboardingNav'
+import { prepareOnboardingCloudSyncAccount } from '@/features/onboarding/lib/onboardingCloudSyncAccount'
 import Text from '@/components/ui/MyText'
 import Card from '@/components/ui/Card'
 import Switch from '@/components/ui/Switch'
@@ -33,6 +34,7 @@ const CloudSync = ({ goBack, goNext }: Props) => {
     (state) => state.iCloudSyncSetByUser
   )
   const set = usePreferences((state) => state.set)
+  const [continuing, setContinuing] = useState(false)
 
   useEffect(() => {
     if (dataProtectionMode && !iCloudSyncSetByUser) {
@@ -46,6 +48,19 @@ const CloudSync = ({ goBack, goNext }: Props) => {
         ? { iCloudSyncSetByUser: false }
         : { iCloudSyncSetByUser: true, iCloudSyncEnabled: false }
     )
+
+  const handleContinue = async () => {
+    if (continuing) return
+    if (on) {
+      setContinuing(true)
+      try {
+        await prepareOnboardingCloudSyncAccount()
+      } finally {
+        setContinuing(false)
+      }
+    }
+    goNext()
+  }
 
   return (
     <Wrapper
@@ -148,7 +163,13 @@ const CloudSync = ({ goBack, goNext }: Props) => {
           </Card>
         </View>
       </KeyboardAwareScrollView>
-      <ActionButton onPress={goNext}>{i18n.t('continue')}</ActionButton>
+      <ActionButton
+        disabled={continuing}
+        loading={continuing}
+        onPress={() => void handleContinue()}
+      >
+        {i18n.t('continue')}
+      </ActionButton>
     </Wrapper>
   )
 }

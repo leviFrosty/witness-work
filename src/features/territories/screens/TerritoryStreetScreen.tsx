@@ -32,13 +32,15 @@ import Header from '@/components/ui/layout/Header'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 import useKeyboardControllerEnabled from '@/hooks/useKeyboardControllerEnabled'
+import { useOpenNoteEditor } from '@/hooks/useOpenNoteEditor'
 import { analytics } from '@/lib/analytics'
-import confirmDestructive from '@/lib/confirmDestructive'
 import { formatDate } from '@/lib/dates'
 import Haptics from '@/lib/haptics'
 import i18n from '@/lib/locales'
 import { formatNumber } from '@/lib/numbers'
+import { getNoteDoc, noteFields } from '@/lib/richText/notes'
 import { toastDuration } from '@/lib/toastDuration'
+import type { NoteFields } from '@/types/richText'
 import { useToastDock } from '@/stores/toastDock'
 import DoorLocationToggle from '@/features/territories/components/DoorLocationToggle'
 import DoorRecorder, {
@@ -117,6 +119,7 @@ export default function TerritoryStreetScreen(props: Props) {
 function StreetScreen({ route, navigation }: Props) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  const openNoteEditor = useOpenNoteEditor()
   const { territoryId, streetId } = route.params
   const territory = useTerritory(territoryId)
   const update = useTerritories((state) => state.update)
@@ -134,7 +137,10 @@ function StreetScreen({ route, navigation }: Props) {
     route.params.notHomeOnly ? 'notHome' : 'all'
   )
   const [dockHeight, setDockHeight] = useState(0)
-  const [description, setDescription] = useState<string | null>(null)
+  const [dncDraft, setDncDraft] = useState<{
+    description: string
+    note: NoteFields
+  } | null>(null)
   useKeyboardControllerEnabled()
   const keyboardHeight = useKeyboardState((state) =>
     state.isVisible ? state.height : 0
@@ -206,6 +212,7 @@ function StreetScreen({ route, navigation }: Props) {
     outcome: DoorOutcome,
     options?: {
       described?: string
+      note?: NoteFields
       contactId?: string
       label?: string
       onPinned?: (coordinate: Coordinate) => void
@@ -214,6 +221,10 @@ function StreetScreen({ route, navigation }: Props) {
     if (!street) return
     const logged = (options?.label ?? label).trim()
     if (!logged) return
+    const normalizedNote =
+      outcome === 'doNotCall' && options?.note
+        ? noteFields(getNoteDoc(options.note))
+        : undefined
     void Haptics.light()
     change((current) =>
       logDoor(current, {
@@ -222,13 +233,15 @@ function StreetScreen({ route, navigation }: Props) {
         outcome,
         at: Date.now(),
         description: options?.described?.trim() || undefined,
+        note: normalizedNote?.note,
+        noteDoc: normalizedNote?.noteDoc,
         contactId: options?.contactId,
         replaceId: openId ?? undefined,
       })
     )
     analytics.capture('territory_door_recorded', { access })
     show(null)
-    setDescription(null)
+    setDncDraft(null)
     const linked = Boolean(options?.contactId) && outcome !== 'doNotCall'
     undoable({
       icon: linked ? CONTACT_DOOR_ICON : OUTCOME_ICON[outcome],
@@ -272,18 +285,8 @@ function StreetScreen({ route, navigation }: Props) {
   const pick = (outcome: DoorOutcome) => {
     if (!label.trim()) return
     if (outcome !== 'doNotCall') return record(outcome)
-    if (unnumbered) {
-      setContactedOpen(false)
-      return setDescription('')
-    }
-    confirmDestructive({
-      title: i18n.t('territories.doNotCallConfirm_title', {
-        address: formatDoorAddress(street, { label: label.trim() }),
-      }),
-      description: i18n.t('territories.doNotCallConfirm_description'),
-      confirmLabel: i18n.t('territories.outcome.doNotCall'),
-      onConfirm: () => record(outcome),
-    })
+    setContactedOpen(false)
+    setDncDraft({ description: '', note: {} })
   }
 
   const step = (by: 1 | -1) => {
@@ -293,7 +296,7 @@ function StreetScreen({ route, navigation }: Props) {
 
   const stow = () => {
     Keyboard.dismiss()
-    if (description === null && !contactFlow.quickContact) setStowed(true)
+    if (dncDraft === null && !contactFlow.quickContact) setStowed(true)
   }
 
   const goNext = () =>
@@ -591,7 +594,7 @@ function StreetScreen({ route, navigation }: Props) {
                                 setOpenId(opening ? door.id : null)
                                 if (
                                   !recording ||
-                                  description !== null ||
+                                  dncDraft !== null ||
                                   contactFlow.quickContact
                                 )
                                   return
@@ -755,41 +758,79 @@ function StreetScreen({ route, navigation }: Props) {
                 : null
             }
             caption={
-              description !== null
-                ? i18n.t('territories.describeDoor_caption', {
-                    door: doorTitle(street, label),
+              blocked
+                ? i18n.t('territories.doNotCallSince', {
+                    date: doNotCallDate(blocked.at),
                   })
-                : blocked
-                  ? i18n.t('territories.doNotCallSince', {
-                      date: doNotCallDate(blocked.at),
+                : recorded
+                  ? i18n.t('territories.pins.changeCaption', {
+                      outcome: recordedContact
+                        ? i18n.t('territories.contactRowLabel', {
+                            name: recordedContact.name,
+                          })
+                        : i18n.t(OUTCOME_LABEL[recorded.outcome]),
                     })
-                  : recorded
-                    ? i18n.t('territories.pins.changeCaption', {
-                        outcome: recordedContact
-                          ? i18n.t('territories.contactRowLabel', {
-                              name: recordedContact.name,
-                            })
-                          : i18n.t(OUTCOME_LABEL[recorded.outcome]),
-                      })
-                    : i18n.t(
-                        unnumbered
-                          ? 'territories.nextDoorCaption'
-                          : side
-                            ? `territories.nextHouseCaption_${side}`
-                            : 'territories.nextHouseCaption'
-                      )
+                  : i18n.t(
+                      unnumbered
+                        ? 'territories.nextDoorCaption'
+                        : side
+                          ? `territories.nextHouseCaption_${side}`
+                          : 'territories.nextHouseCaption'
+                    )
             }
-            describing={
-              description === null
+            doNotCall={
+              dncDraft === null
                 ? null
                 : {
-                    value: description,
-                    onChange: setDescription,
-                    canSave: description.trim().length > 0 || pinning.pinsNow,
+                    title: unnumbered
+                      ? i18n.t('territories.describeDoor_caption', {
+                          door: doorTitle(street, label),
+                        })
+                      : i18n.t('territories.doNotCallConfirm_title', {
+                          address: formatDoorAddress(street, {
+                            label: label.trim(),
+                          }),
+                        }),
+                    needsDescription: unnumbered,
+                    description: dncDraft.description,
+                    onChangeDescription: (value) =>
+                      setDncDraft((current) =>
+                        current ? { ...current, description: value } : null
+                      ),
+                    note: dncDraft.note,
+                    onChangeNote: (value) =>
+                      setDncDraft((current) =>
+                        current ? { ...current, note: value } : null
+                      ),
+                    onEditNote: () =>
+                      openNoteEditor({
+                        surface: 'do_not_call',
+                        doc: getNoteDoc(dncDraft.note),
+                        title: i18n.t('territories.doNotCallNote'),
+                        placeholder: i18n.t(
+                          'territories.doNotCallNotePlaceholder'
+                        ),
+                        allowImages: true,
+                        onChange: (doc) =>
+                          setDncDraft((current) =>
+                            current
+                              ? { ...current, note: noteFields(doc) }
+                              : null
+                          ),
+                      }),
+                    canSave:
+                      !unnumbered ||
+                      dncDraft.description.trim().length > 0 ||
+                      pinning.pinsNow,
                     pinned: pinning.pinsNow,
                     onSave: () =>
-                      record('doNotCall', { described: description }),
-                    onBack: () => setDescription(null),
+                      record('doNotCall', {
+                        described: unnumbered
+                          ? dncDraft.description
+                          : undefined,
+                        note: dncDraft.note,
+                      }),
+                    onBack: () => setDncDraft(null),
                   }
             }
             quickContact={contactFlow.quickContact}
@@ -805,6 +846,7 @@ function StreetScreen({ route, navigation }: Props) {
             label={label}
             numbered={!unnumbered}
             blocked={!!blocked}
+            blockedNote={blocked}
             editing={!!recorded && !blocked}
             doorTitle={doorTitle(street, label)}
             onChangeLabel={(nextValue) => show(nextValue, openId !== null)}

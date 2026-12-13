@@ -234,11 +234,31 @@ describe('mergeDoor', () => {
   })
 
   it('lets a do-not-call win over a later visit to the same house', () => {
-    const blocked = door({ id: 'x', outcome: 'doNotCall', by: 'p-ben' })
+    const blocked = door({
+      id: 'x',
+      outcome: 'doNotCall',
+      by: 'p-ben',
+      note: 'Apt 2B only',
+    })
     const later = door({ id: 'y', outcome: 'spoke', at: blocked.at + 1000 })
     expect(mergeDoor(blocked, later)).toMatchObject({
       outcome: 'doNotCall',
       by: 'p-ben',
+      note: 'Apt 2B only',
+    })
+  })
+
+  it('keeps a do-not-call note from the other record when the winner has none', () => {
+    const newer = door({ id: 'y', outcome: 'doNotCall', at: 200 })
+    const olderWithNote = door({
+      id: 'x',
+      outcome: 'doNotCall',
+      at: 100,
+      note: 'Gate locked',
+    })
+    expect(mergeDoor(newer, olderWithNote)).toMatchObject({
+      outcome: 'doNotCall',
+      note: 'Gate locked',
     })
   })
 

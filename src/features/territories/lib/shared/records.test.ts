@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { noteFields } from '@/lib/richText/notes'
 import { scopeIdForStreet } from '@/lib/sharedSpaces/scopes'
+import type { RichTextDoc } from '@/types/richText'
 import { diffTerritory } from '@/features/territories/lib/shared/diff'
 import { migrateTerritories } from '@/features/territories/lib/shared/migration'
 import { projectSpace } from '@/features/territories/lib/shared/projection'
@@ -142,6 +144,75 @@ describe('seeding and projection', () => {
       byName: 'Me',
     })
     expect(space.records.h?.data?.houseRecords).toBe(true)
+  })
+
+  it('round-trips optional rich text notes and images on do-not-calls and do-not-call doors', () => {
+    const richDoor = noteFields({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Apt 2B only', marks: [{ type: 'bold' }] },
+          ],
+        },
+        {
+          type: 'image',
+          attrs: { id: 'a1b2c3d4-door', width: 400, height: 300 },
+        },
+      ],
+    } satisfies RichTextDoc)
+    const base = territory({
+      streets: [
+        {
+          id: OAK,
+          name: 'Oak Street',
+          numbering: 'both',
+          next: 3,
+          doors: [
+            door(1, '1', { outcome: 'doNotCall', ...richDoor }),
+            door(2, '2', { outcome: 'spoke' }),
+          ],
+          workedAt: T0,
+        },
+        { id: ELM, name: 'Elm Street', numbering: 'odd', next: 1, doors: [] },
+      ],
+      doNotCalls: [
+        {
+          id: uuid(9),
+          address: '9 Elm Street',
+          at: T0,
+          streetId: ELM,
+          note: 'Beware of dog',
+        },
+      ],
+    })
+    const space = seeded(base)
+    const view = project(space)
+    expect(view.streets[0]?.doors[0]?.note).toBe('Apt 2B only')
+    expect(view.streets[0]?.doors[0]?.noteDoc).toEqual(richDoor.noteDoc)
+    expect(view.doNotCalls[0]?.note).toBe('Beware of dog')
+    expect(project(space, true).streets[0]?.doors[0]?.note).toBe('Apt 2B only')
+    expect(project(space, true).streets[0]?.doors[0]?.noteDoc).toEqual(
+      richDoor.noteDoc
+    )
+
+    const edited = {
+      ...view,
+      doNotCalls: view.doNotCalls.map((entry) => ({
+        ...entry,
+        note: 'Back gate',
+      })),
+    }
+    const changes = diffTerritory(view, edited, space, {
+      me: ME,
+      myName: 'Me',
+      houseRecords: true,
+      stamp,
+    })
+    expect(changes.records[`s.${S_ELM}.d.${uuid(9)}`]?.data?.note).toBe(
+      'Back gate'
+    )
   })
 
   it('a re-diff of an unchanged view writes nothing', () => {

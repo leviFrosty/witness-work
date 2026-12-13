@@ -1,5 +1,7 @@
 import fc from 'fast-check'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { noteFields } from '@/lib/richText/notes'
+import type { RichTextDoc } from '@/types/richText'
 import {
   clearDoorRecords,
   finishTerritory,
@@ -186,6 +188,58 @@ describe('personal territory records', () => {
       })
     )
     expect(restampLedger(ledger, [copy], new Map(), stamp)).toBe(ledger)
+  })
+
+  it('round-trips optional rich notes with images on do-not-calls and do-not-call doors', () => {
+    const richPhoto = noteFields({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'Side entrance',
+              marks: [{ type: 'italic' }],
+            },
+          ],
+        },
+        {
+          type: 'image',
+          attrs: { id: 'a1b2c3d4-side', width: 500, height: 500 },
+        },
+      ],
+    } satisfies RichTextDoc)
+    const base = territory()
+    const original = territory({
+      streets: base.streets.map((s, index) =>
+        index === 0
+          ? {
+              ...s,
+              doors: [
+                ...s.doors,
+                door(3, '6', { outcome: 'doNotCall', note: 'Upstairs only' }),
+              ],
+            }
+          : s
+      ),
+      doNotCalls: [
+        {
+          id: uuid(9),
+          address: '9 Elm Street',
+          at: T0,
+          streetId: ELM,
+          ...richPhoto,
+        },
+      ],
+    })
+    const ledger = restampLedger({}, [original], new Map(), stamp)
+    const copy = territoryFromEntry(TERRITORY, ledger[TERRITORY])!
+    expect(copy.streets[0]?.doors.find((d) => d.label === '6')?.note).toBe(
+      'Upstairs only'
+    )
+    expect(copy.doNotCalls[0]?.note).toBe('Side entrance')
+    expect(copy.doNotCalls[0]?.noteDoc).toEqual(richPhoto.noteDoc)
   })
 
   it('round-trips a street house list', () => {

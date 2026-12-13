@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { noteFields } from '@/lib/richText/notes'
+import type { RichTextDoc } from '@/types/richText'
 import {
   AWAY_METRES,
   autoPinDoor,
@@ -322,6 +324,80 @@ describe('editing a do-not-call', () => {
     expect(doNotCallNumberTaken(recorded, entry, '10', format)).toBe(true)
     expect(doNotCallNumberTaken(recorded, entry, '4', format)).toBe(false)
     expect(doNotCallNumberTaken(recorded, entry, '6', format)).toBe(false)
+  })
+
+  it('adds, updates, and clears an optional note on typed and door do-not-calls', () => {
+    const listed = territory({
+      doNotCalls: [
+        {
+          id: 'n',
+          address: '4 Oak Street',
+          at: now,
+          streetId: 's1',
+          label: '4',
+        },
+      ],
+      streets: [
+        street({
+          doors: [
+            door({ id: 'd1', label: '8', outcome: 'doNotCall', at: now }),
+          ],
+        }),
+      ],
+    })
+    const [typedEntry, doorEntry] = territoryDoNotCalls(listed, format)
+    const withTypedNote = editDoNotCall(
+      listed,
+      typedEntry!,
+      { text: '4', at: now, coordinate: undefined, note: '  Rear unit  ' },
+      now,
+      format
+    )
+    expect(withTypedNote.doNotCalls[0]?.note).toBe('Rear unit')
+    const clearedTyped = editDoNotCall(
+      withTypedNote,
+      territoryDoNotCalls(withTypedNote, format)[0]!,
+      { text: '4', at: now, coordinate: undefined, note: '   ' },
+      now,
+      format
+    )
+    expect(clearedTyped.doNotCalls[0]?.note).toBeUndefined()
+
+    const withDoorNote = editDoNotCall(
+      listed,
+      doorEntry!,
+      { text: '8', at: now, coordinate: undefined, note: 'Beware of dog' },
+      now,
+      format
+    )
+    expect(withDoorNote.streets[0]?.doors[0]?.note).toBe('Beware of dog')
+    const clearedDoor = editDoNotCall(
+      withDoorNote,
+      territoryDoNotCalls(withDoorNote, format)[1]!,
+      { text: '8', at: now, coordinate: undefined, note: '' },
+      now,
+      format
+    )
+    expect(clearedDoor.streets[0]?.doors[0]?.note).toBeUndefined()
+
+    const photoOnly = noteFields({
+      type: 'doc',
+      content: [
+        {
+          type: 'image',
+          attrs: { id: 'a1b2c3d4-photo', width: 640, height: 480 },
+        },
+      ],
+    } satisfies RichTextDoc)
+    const withPhoto = editDoNotCall(
+      listed,
+      typedEntry!,
+      { text: '4', at: now, coordinate: undefined, ...photoOnly },
+      now,
+      format
+    )
+    expect(withPhoto.doNotCalls[0]?.note).toBeUndefined()
+    expect(withPhoto.doNotCalls[0]?.noteDoc).toEqual(photoOnly.noteDoc)
   })
 })
 

@@ -14,6 +14,7 @@ import {
   ChevronUp as ChevronUpIcon,
   Ellipsis as EllipsisIcon,
 } from 'lucide-react-native'
+import RichNote from '@/components/RichNote'
 import Button from '@/components/ui/Button'
 import type { ContextMenuEntries } from '@/components/ui/ContextMenu.types'
 import { UndoIcon } from '@/components/ui/DirectionalIcon'
@@ -22,10 +23,14 @@ import ContentColumn from '@/components/ui/layout/ContentColumn'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import PullDownMenu from '@/components/ui/PullDownMenu'
-import TextInput from '@/components/ui/TextInput'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
+import { hasNote } from '@/lib/richText/notes'
+import type { NoteFields } from '@/types/richText'
+import DoorDoNotCallForm, {
+  type DoorDoNotCallDraft,
+} from '@/features/territories/components/DoorDoNotCallForm'
 import DoorQuickContactForm, {
   type DoorQuickContact,
 } from '@/features/territories/components/DoorQuickContactForm'
@@ -33,16 +38,8 @@ import DoorRecorderActions from '@/features/territories/components/DoorRecorderA
 import DoorStepper from '@/features/territories/components/DoorStepper'
 import type { DoorOutcome } from '@/features/territories/types/territory'
 
+export type { DoorDoNotCallDraft } from '@/features/territories/components/DoorDoNotCallForm'
 export type { DoorQuickContact } from '@/features/territories/components/DoorQuickContactForm'
-
-export type DoorDescription = {
-  value: string
-  canSave: boolean
-  pinned: boolean
-  onChange: (value: string) => void
-  onSave: () => void
-  onBack: () => void
-}
 
 export type DoorUndo = {
   icon: AppIcon
@@ -66,10 +63,11 @@ export default function DoorRecorder({
   label,
   numbered,
   blocked,
+  blockedNote,
   editing,
   doorTitle,
   back,
-  describing,
+  doNotCall,
   quickContact,
   contactedOpen,
   onChangeContactedOpen,
@@ -92,10 +90,11 @@ export default function DoorRecorder({
   label: string
   numbered: boolean
   blocked: boolean
+  blockedNote?: NoteFields
   editing: boolean
   doorTitle: string
   back: { label: string; onPress: () => void } | null
-  describing: DoorDescription | null
+  doNotCall: DoorDoNotCallDraft | null
   quickContact?: DoorQuickContact | null
   contactedOpen: boolean
   onChangeContactedOpen: (open: boolean) => void
@@ -122,7 +121,7 @@ export default function DoorRecorder({
   const progress = useSharedValue(stowed ? 1 : 0)
   const travel = useSharedValue(0)
   const start = useSharedValue(0)
-  const subformOpen = Boolean(describing || quickContact)
+  const subformOpen = Boolean(doNotCall || quickContact)
 
   useEffect(() => {
     travel.value = Math.max(0, height - stowedHeight)
@@ -403,7 +402,7 @@ export default function DoorRecorder({
             gap: 12,
           }}
         >
-          {!quickContact && (stowed ? bar : top)}
+          {!subformOpen && (stowed ? bar : top)}
           <Animated.View
             pointerEvents={stowed ? 'none' : 'auto'}
             accessibilityElementsHidden={stowed}
@@ -413,71 +412,8 @@ export default function DoorRecorder({
             {!subformOpen && notice}
             {quickContact ? (
               <DoorQuickContactForm draft={quickContact} />
-            ) : describing ? (
-              <View style={{ gap: 12 }}>
-                <Text style={{ fontFamily: theme.fonts.semiBold }}>
-                  {i18n.t('territories.describeDoor')}
-                </Text>
-                <TextInput
-                  value={describing.value}
-                  onChangeText={describing.onChange}
-                  onSubmitEditing={() =>
-                    describing.canSave && describing.onSave()
-                  }
-                  placeholder={i18n.t('territories.describeDoor_placeholder')}
-                  accessibilityLabel={i18n.t('territories.describeDoor')}
-                  returnKeyType='done'
-                  textAlign='start'
-                  autoFocus
-                  maxLength={80}
-                  testID='door-description'
-                />
-                <Text
-                  style={{
-                    color: theme.colors.textAlt,
-                    fontSize: theme.fontSize('sm'),
-                  }}
-                >
-                  {i18n.t(
-                    describing.pinned
-                      ? 'territories.describeDoor_hintPinned'
-                      : 'territories.describeDoor_hint'
-                  )}
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <Button
-                    onPress={describing.onBack}
-                    testID='door-description-back'
-                    style={{
-                      ...wide,
-                      paddingHorizontal: 22,
-                      backgroundColor: theme.colors.backgroundLighter,
-                    }}
-                  >
-                    <Text style={{ fontFamily: theme.fonts.semiBold }}>
-                      {i18n.t('cancel')}
-                    </Text>
-                  </Button>
-                  <Button
-                    submitShortcut
-                    onPress={describing.onSave}
-                    disabled={!describing.canSave}
-                    testID='door-description-save'
-                    style={{
-                      ...wide,
-                      flex: 1,
-                      opacity: describing.canSave ? 1 : 0.5,
-                      borderWidth: 1.5,
-                      borderColor: theme.colors.error,
-                      backgroundColor: `${theme.colors.error}22`,
-                    }}
-                  >
-                    <Text style={{ fontFamily: theme.fonts.bold }}>
-                      {i18n.t('territories.describeDoor_save')}
-                    </Text>
-                  </Button>
-                </View>
-              </View>
+            ) : doNotCall ? (
+              <DoorDoNotCallForm draft={doNotCall} />
             ) : (
               <>
                 <DoorStepper
@@ -487,6 +423,29 @@ export default function DoorRecorder({
                   onStep={onStep}
                   back={blocked ? null : back}
                 />
+                {blocked && blockedNote && hasNote(blockedNote) && (
+                  <View
+                    testID='door-blocked-note'
+                    style={{
+                      paddingVertical: 10,
+                      paddingHorizontal: 14,
+                      borderRadius: 12,
+                      borderCurve: 'continuous',
+                      backgroundColor: theme.colors.backgroundLighter,
+                    }}
+                  >
+                    <RichNote
+                      note={blockedNote}
+                      numberOfLines={4}
+                      linkCards={false}
+                      thumbnails
+                      style={{
+                        fontSize: theme.fontSize('sm'),
+                        color: theme.colors.text,
+                      }}
+                    />
+                  </View>
+                )}
                 {blocked ? (
                   <Button
                     onPress={back ? back.onPress : onSkip}

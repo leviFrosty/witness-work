@@ -981,6 +981,10 @@ describe('key change engine across tabs', () => {
     await createKeyChangeEngine(deps).resume()
     await Promise.resolve()
     expect(deps.finished).toHaveBeenCalledTimes(1)
+    expect(deps.finished).toHaveBeenCalledWith({
+      accountId: committed().accountId,
+      keyEpoch: committed().oldKeyEpoch + 1,
+    })
     expect(recordWhenFinished).toBeNull()
   })
 

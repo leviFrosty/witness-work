@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, ScrollView } from 'react-native'
+import { Alert, Platform, ScrollView } from 'react-native'
 import {
   useNavigation,
   usePreventRemove,
@@ -14,17 +14,20 @@ import {
 import ContentColumn from '@/components/ui/layout/ContentColumn'
 import Wrapper from '@/components/ui/layout/Wrapper'
 import HandoffStatus from '@/features/settings/components/account/handoff/HandoffStatus'
-import KeyChangeDone from '@/features/settings/components/account/keyChange/KeyChangeDone'
+import KeyChangeDone, {
+  type KeyChangeDonePasskeyPrompt,
+} from '@/features/settings/components/account/keyChange/KeyChangeDone'
 import KeyChangeIntro from '@/features/settings/components/account/keyChange/KeyChangeIntro'
 import KeyChangeNewKey from '@/features/settings/components/account/keyChange/KeyChangeNewKey'
 import KeyChangeProgress from '@/features/settings/components/account/keyChange/KeyChangeProgress'
 import useDevicesTooOldForKeyChange from '@/features/settings/hooks/useDevicesTooOldForKeyChange'
 import useKeyChangeFlow from '@/features/settings/hooks/useKeyChangeFlow'
-import {
-  passkeyStepUpAfterChange,
-  passkeyUnlocksAfterChange,
-} from '@/app/account/keyChange'
-import { addPasskeyWithToasts } from '@/app/web-sign-in/addPasskeyWithToasts'
+import { passkeyStepUpAfterChange } from '@/app/account/keyChange'
+import { verifiedMatchesNotice } from '@/app/account/keyChange/passkeyNotice'
+import { checkKeyChangePasskeys } from '@/app/account/keyChange/passkeyNoticeRuntime'
+import { useKeyChangePasskeyNotice } from '@/app/account/keyChange/passkeyNoticeStore'
+import { addPasskeyWithToasts as addWebPasskeyWithToasts } from '@/app/web-sign-in/addPasskeyWithToasts'
+import { letAnyUnlockWithToasts } from '@/features/settings/components/account/passkeys/passkeyActions'
 import type { KeyChangeProblem } from '@/features/settings/lib/keyChangeFlow'
 import { analytics } from '@/lib/analytics'
 import { formatDateTime } from '@/lib/dates'
@@ -92,15 +95,77 @@ const ChangeAccountKeyScreen = () => {
       void flow.resume().catch(() => undefined)
   }, [flow, params])
 
-  const [passkeyUnlocks, setPasskeyUnlocks] = useState<boolean | null>(null)
-  const checkPasskeys = () =>
-    passkeyUnlocksAfterChange?.()
-      .then(setPasskeyUnlocks)
-      .catch(() => setPasskeyUnlocks(null))
+  const passkeyNotice = useKeyChangePasskeyNotice((s) => s.notice)
+  const verifiedPasskeyNotice = useKeyChangePasskeyNotice((s) => s.verified)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
+  const [passkeyNotFoundHere, setPasskeyNotFoundHere] = useState(false)
   const isDone = state.step === 'done'
   useEffect(() => {
-    if (isDone) void checkPasskeys()
+    if (!isDone) return
+    setPasskeyNotFoundHere(false)
+    void checkKeyChangePasskeys({ force: true })
   }, [isDone])
+
+  const needsPasskeyAction =
+    verifiedPasskeyNotice !== null &&
+    verifiedMatchesNotice(verifiedPasskeyNotice, passkeyNotice)
+
+  const passkeyPrompt: KeyChangeDonePasskeyPrompt | null = !needsPasskeyAction
+    ? null
+    : Platform.OS === 'web'
+      ? {
+          kind: 'addWeb',
+          busy: passkeyBusy,
+          onAdd: () => {
+            if (passkeyBusy) return
+            setPasskeyBusy(true)
+            void addWebPasskeyWithToasts({
+              source: 'key_change',
+              ...(passkeyStepUpAfterChange && {
+                stepUp: passkeyStepUpAfterChange(),
+              }),
+            })
+              .then(async (added) => {
+                if (!added) return
+                const result = await checkKeyChangePasskeys({ force: true })
+                if (!result || result.status !== 'needs_unlock')
+                  navigation.goBack()
+              })
+              .finally(() => setPasskeyBusy(false))
+          },
+        }
+      : verifiedPasskeyNotice.canUpdateHere && !passkeyNotFoundHere
+        ? {
+            kind: 'update',
+            busy: passkeyBusy,
+            onUpdate: () => {
+              if (passkeyBusy) return
+              setPasskeyBusy(true)
+              void letAnyUnlockWithToasts(
+                verifiedPasskeyNotice.credentialIds,
+                'key_change'
+              )
+                .then((result) => {
+                  if (result?.status === 'unlocks') {
+                    navigation.goBack()
+                    return
+                  }
+                  if (
+                    (result?.status === 'failed' &&
+                      result.reason === 'no_credentials') ||
+                    (result?.status === 'signInOnly' &&
+                      result.signInOnly === 'no_prf')
+                  )
+                    setPasskeyNotFoundHere(true)
+                  else void checkKeyChangePasskeys({ force: true })
+                })
+                .finally(() => setPasskeyBusy(false))
+            },
+          }
+        : {
+            kind: 'manage',
+            onManage: () => navigation.replace('Account Passkeys'),
+          }
 
   const done = {
     label: i18n.t('done'),
@@ -147,18 +212,7 @@ const ChangeAccountKeyScreen = () => {
         )
       case 'done':
         return (
-          <KeyChangeDone
-            passkeyUnlocks={passkeyUnlocks}
-            onDone={done.onPress}
-            onAddPasskey={() =>
-              void addPasskeyWithToasts({
-                source: 'key_change',
-                ...(passkeyStepUpAfterChange && {
-                  stepUp: passkeyStepUpAfterChange(),
-                }),
-              }).then((added) => added && void checkPasskeys())
-            }
-          />
+          <KeyChangeDone passkeyPrompt={passkeyPrompt} onDone={done.onPress} />
         )
       case 'finishing':
         return (

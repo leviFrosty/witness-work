@@ -42,6 +42,7 @@ import { useBuddiesDiagnostics } from '@/features/buddies/stores/buddiesDiagnost
 import { useUpdateRequired } from '@/lib/appUpdate'
 import { useNotificationsTray } from '@/features/notifications/stores/notificationsTray'
 import { useSignInNotices } from '@/app/account/signInNoticesStore'
+import { useKeyChangePasskeyNotice } from '@/app/account/keyChange/passkeyNoticeStore'
 import { useStreakCelebration } from '@/features/profile/stores/streakCelebration'
 import { useUpdateRevealStore } from '@/features/updates/stores/updateReveal'
 import { useReviewPromptStore } from '@/features/updates/stores/reviewPrompt'
@@ -525,6 +526,7 @@ export function installDevHarness() {
       notificationsTray: useNotificationsTray,
 
       signInNotices: useSignInNotices,
+      keyChangePasskeyNotice: useKeyChangePasskeyNotice,
 
       streakCelebration: useStreakCelebration,
       calendarSync: useCalendarSync,

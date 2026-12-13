@@ -166,13 +166,15 @@ const isConflict = (error: unknown) =>
 
 export function unlockRequest(
   deps: Pick<PasskeyFlowDeps, 'randomBytes'>,
-  credentialId: string,
+  credentialIds: string | readonly string[],
   rpId: string | undefined
 ): PublicKeyCredentialRequestOptionsJSON {
+  const ids =
+    typeof credentialIds === 'string' ? [credentialIds] : credentialIds
   return {
     ...(rpId && { rpId }),
     challenge: toB64u(deps.randomBytes(32)),
-    allowCredentials: [{ id: credentialId, type: 'public-key' }],
+    allowCredentials: ids.map((id) => ({ id, type: 'public-key' })),
     userVerification: 'required',
     timeout: 300_000,
   }
@@ -225,18 +227,21 @@ export async function savePasskeyWrapWith(
 
 async function unlockWith(
   deps: PasskeyFlowDeps,
-  credentialId: string,
+  credentialIds: string | readonly string[],
   rpId = deps.rpId
 ): Promise<
   | { status: 'saved' }
   | { status: 'signInOnly'; signInOnly: SignInOnlyReason }
   | { status: 'failed'; reason: PasskeyFlowFailure }
 > {
+  const allowed =
+    typeof credentialIds === 'string' ? [credentialIds] : credentialIds
+  if (allowed.length === 0)
+    return { status: 'failed', reason: 'no_credentials' }
+
   let assertion: PasskeyAssertion
   try {
-    assertion = await deps.ceremonies.get(
-      unlockRequest(deps, credentialId, rpId)
-    )
+    assertion = await deps.ceremonies.get(unlockRequest(deps, allowed, rpId))
   } catch (error) {
     deps.onError?.('get', error)
     const failure = passkeyFlowFailure(error)
@@ -245,11 +250,11 @@ async function unlockWith(
       : { status: 'failed', reason: failure }
   }
 
-  if (assertion.response.rawId !== credentialId)
-    return { status: 'failed', reason: 'failed' }
+  const matched = allowed.find((id) => id === assertion.response.rawId)
+  if (!matched) return { status: 'failed', reason: 'failed' }
   if (assertion.prf?.length !== PRF_OUTPUT_BYTES)
     return { status: 'signInOnly', signInOnly: 'no_prf' }
-  const saved = await savePasskeyWrapWith(deps, credentialId, assertion.prf)
+  const saved = await savePasskeyWrapWith(deps, matched, assertion.prf)
   return saved === 'saved'
     ? { status: 'saved' }
     : { status: 'signInOnly', signInOnly: saved }
@@ -359,17 +364,24 @@ function fail(
     : { status: 'failed', step, reason: failure }
 }
 
-export async function letPasskeyUnlockFlow(
+export async function letAnyPasskeyUnlockFlow(
   deps: PasskeyFlowDeps,
-  credentialId: string
+  credentialIds: readonly string[]
 ): Promise<PasskeyUnlockResult> {
-  const unlocked = await unlockWith(deps, credentialId)
+  const unlocked = await unlockWith(deps, credentialIds)
   if (unlocked.status === 'saved') return { status: 'unlocks' }
   if (unlocked.status === 'failed')
     return { status: 'failed', step: 'get', reason: unlocked.reason }
   if (unlocked.signInOnly === 'cancelled')
     return { status: 'cancelled', step: 'get' }
   return unlocked
+}
+
+export async function letPasskeyUnlockFlow(
+  deps: PasskeyFlowDeps,
+  credentialId: string
+): Promise<PasskeyUnlockResult> {
+  return letAnyPasskeyUnlockFlow(deps, [credentialId])
 }
 
 export async function removePasskeyFlow(

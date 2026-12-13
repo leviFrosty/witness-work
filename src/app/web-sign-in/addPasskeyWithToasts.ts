@@ -5,6 +5,7 @@ import {
   passkeyFailureMessage,
   signInOnlyMessage,
 } from '@/features/settings/components/account/passkeys/passkeyCopy'
+import { clearKeyChangePasskeyNotice } from '@/app/account/keyChange/passkeyNoticeStore'
 import { addPasskeyHere } from '@/app/web-sign-in/webSignInRuntime'
 import type { WebPasskeyStepUp } from '@/lib/serverAccount/webPasskeyAdd'
 import type { PasskeyAddSource } from '@/lib/serverAccount/passkeyServer'
@@ -20,11 +21,12 @@ export async function addPasskeyWithToasts(
       toast.error(title, { message: passkeyFailureMessage(result.reason) })
       return false
     }
-    if (result.canUnlock)
+    if (result.canUnlock) {
+      clearKeyChangePasskeyNotice()
       toast.success(i18n.t('passkeys_addedCanUnlock'), {
         message: i18n.t('passkeys_addedCanUnlockMessage'),
       })
-    else
+    } else
       toast.info(i18n.t('passkeys_addedSignInOnly'), {
         message: signInOnlyMessage(result.signInOnly),
       })

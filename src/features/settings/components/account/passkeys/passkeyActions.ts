@@ -1,9 +1,11 @@
 import { Alert } from 'react-native'
 import {
   addAccountPasskey,
+  letAnyPhonePasskeyUnlock,
   letPhonePasskeyUnlock,
   removeAccountPasskey,
 } from '@/app/account/passkeys'
+import { clearKeyChangePasskeyNotice } from '@/app/account/keyChange/passkeyNoticeStore'
 import { stopPasskeyPrompt } from '@/app/account/passkeyPrompt'
 import {
   passkeyFailureMessage,
@@ -13,7 +15,10 @@ import i18n from '@/lib/locales'
 import { logger } from '@/lib/logger'
 import type { PasskeySupport } from '@/lib/passkeys'
 import type { Passkey } from '@/lib/serverAccount/passkeyClient'
-import { isLastUnlocking } from '@/lib/serverAccount/passkeyFlow'
+import {
+  isLastUnlocking,
+  type PasskeyUnlockResult,
+} from '@/lib/serverAccount/passkeyFlow'
 import type { PasskeyAddSource } from '@/lib/serverAccount/passkeyServer'
 import { toast } from '@/stores/toasts'
 
@@ -35,11 +40,12 @@ export async function addPasskeyWithToasts(context: {
         toast.error(title, { message: passkeyFailureMessage(result.reason) })
         return false
       }
-      if (result.canUnlock)
+      if (result.canUnlock) {
         toast.success(i18n.t('passkeys_addedCanUnlock'), {
           message: i18n.t('passkeys_addedCanUnlockMessage'),
         })
-      else
+        clearKeyChangePasskeyNotice()
+      } else
         toast.info(i18n.t('passkeys_addedSignInOnly'), {
           message: signInOnlyMessage(result.signInOnly),
         })
@@ -52,26 +58,46 @@ export async function addPasskeyWithToasts(context: {
     })
 }
 
+function reportUnlockToast(result: PasskeyUnlockResult): void {
+  const title = i18n.t('passkeys_unlockFailed')
+  if (result.status === 'cancelled') return
+  if (result.status === 'unlocks') {
+    clearKeyChangePasskeyNotice()
+    toast.success(i18n.t('passkeys_unlocks'))
+    return
+  }
+  if (result.status === 'failed') {
+    toast.error(title, { message: passkeyFailureMessage(result.reason) })
+    return
+  }
+  if (result.signInOnly === 'no_prf')
+    toast.info(i18n.t('passkeys_stillSignInOnly'), {
+      message: signInOnlyMessage('no_prf'),
+    })
+  else toast.error(title, { message: i18n.t('passkeys_failed') })
+}
+
 export async function letUnlockWithToasts(passkey: Passkey): Promise<void> {
   const title = i18n.t('passkeys_unlockFailed')
   await letPhonePasskeyUnlock(passkey.credentialId)
-    .then((result) => {
-      if (result.status === 'cancelled') return
-      if (result.status === 'unlocks') {
-        toast.success(i18n.t('passkeys_unlocks'))
-        return
-      }
-      if (result.status === 'failed') {
-        toast.error(title, { message: passkeyFailureMessage(result.reason) })
-        return
-      }
-      if (result.signInOnly === 'no_prf')
-        toast.info(i18n.t('passkeys_stillSignInOnly'), {
-          message: signInOnlyMessage('no_prf'),
-        })
-      else toast.error(title, { message: i18n.t('passkeys_failed') })
-    })
+    .then(reportUnlockToast)
     .catch(unexpected(title))
+}
+
+export async function letAnyUnlockWithToasts(
+  credentialIds: readonly string[],
+  source: PasskeyAddSource = 'key_change'
+): Promise<PasskeyUnlockResult | null> {
+  const title = i18n.t('passkeys_unlockFailed')
+  return letAnyPhonePasskeyUnlock(credentialIds, source)
+    .then((result) => {
+      reportUnlockToast(result)
+      return result
+    })
+    .catch((error: unknown) => {
+      unexpected(title)(error)
+      return null
+    })
 }
 
 export function removeWithConfirm(

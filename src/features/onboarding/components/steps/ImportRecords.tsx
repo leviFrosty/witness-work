@@ -19,10 +19,12 @@ import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import MytimeImport from '@/features/onboarding/components/steps/MytimeImport'
 import { useScribeAvailability, useScribePaperCapture } from '@/features/scribe'
+import type { OnboardingSubView } from '@/features/onboarding/components/OnboardingFlowContext'
 
 interface StepProps {
   goBack: () => void
   goNext: () => void
+  openSubView?: (subView: OnboardingSubView) => void
 }
 
 const useHasImportedData = (): boolean => {
@@ -46,7 +48,7 @@ const useHasImportedData = (): boolean => {
   )
 }
 
-const ImportRecords = ({ goBack, goNext }: StepProps) => {
+const ImportRecords = ({ goBack, goNext, openSubView }: StepProps) => {
   const theme = useTheme()
   const isFocused = useIsFocused()
   const [mytime, setMytime] = useState(false)
@@ -117,7 +119,10 @@ const ImportRecords = ({ goBack, goNext }: StepProps) => {
             cloud={null}
             backupRestoring={false}
             onSelect={(importType) => {
-              if (importType === 'mytime') setMytime(true)
+              if (importType === 'mytime') {
+                if (openSubView) openSubView('mytime')
+                else setMytime(true)
+              }
             }}
             include={IMPORT_TYPES}
           />

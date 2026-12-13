@@ -65,6 +65,10 @@ const FeatureTour = ({ goBack, goNext, buddiesAvailable }: Props) => {
   const lastPage = useRef<string | null>(null)
   const closed = useRef(false)
 
+  useEffect(() => {
+    if (isFocused) closed.current = false
+  }, [isFocused])
+
   const close = (method: CloseMethod) => {
     if (closed.current) return
     closed.current = true
@@ -136,7 +140,7 @@ const FeatureTour = ({ goBack, goNext, buddiesAvailable }: Props) => {
             onPress: () => close('finished'),
           }}
           exit={{ label: i18n.t('skip'), onPress: () => close('skipped') }}
-          onBackFromStart={() => close('back')}
+          onBackFromStart={isFocused ? () => close('back') : undefined}
         />
       </Animated.View>
       <Animated.View

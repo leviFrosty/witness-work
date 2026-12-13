@@ -1,5 +1,12 @@
 import { PropsWithChildren } from 'react'
-import { StyleProp, Text, TextStyle, View, ViewStyle } from 'react-native'
+import {
+  StyleProp,
+  StyleSheet,
+  Text,
+  TextStyle,
+  View,
+  ViewStyle,
+} from 'react-native'
 import Animated, {
   SharedValue,
   useAnimatedStyle,
@@ -41,39 +48,39 @@ const SatelliteSurface = ({
   const glow = useAnimatedStyle(() => ({ opacity: focus.value }))
 
   return (
-    <View
-      style={[
-        {
-          backgroundColor: palette.card,
-          borderWidth: 1,
-          borderColor: palette.surfaceBorder,
-          borderRadius: RADIUS,
-          borderCurve: 'continuous',
-          padding: 14,
-          boxShadow: `0 10px 22px ${withAlpha(palette.surfaceShadow, Math.round(rest * 255))}`,
-        },
-        style,
-      ]}
-    >
+    <View>
+      <View
+        style={[
+          {
+            backgroundColor: palette.card,
+            borderWidth: 1,
+            borderColor: palette.surfaceBorder,
+            borderRadius: RADIUS,
+            borderCurve: 'continuous',
+            overflow: 'hidden',
+            padding: 14,
+            boxShadow: `0 10px 22px ${withAlpha(palette.surfaceShadow, Math.round(rest * 255))}`,
+          },
+          style,
+        ]}
+      >
+        {children}
+      </View>
       <Animated.View
         pointerEvents='none'
         style={[
+          StyleSheet.absoluteFill,
           {
-            position: 'absolute',
-            top: -1,
-            left: -1,
-            right: -1,
-            bottom: -1,
             borderWidth: 1.5,
             borderColor: withAlpha(accent, 0xcc),
             borderRadius: RADIUS,
             borderCurve: 'continuous',
+            overflow: 'hidden',
             boxShadow: `0 6px 22px ${withAlpha(accent, 0x66)}`,
           },
           glow,
         ]}
       />
-      {children}
     </View>
   )
 }

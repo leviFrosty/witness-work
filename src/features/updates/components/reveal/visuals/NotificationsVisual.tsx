@@ -363,6 +363,7 @@ const Notice = ({
   })
   return (
     <Animated.View
+      shouldRasterizeIOS
       style={[
         {
           position: 'absolute',
@@ -382,6 +383,7 @@ const Notice = ({
           gap: 10,
           paddingHorizontal: 10,
           borderRadius: 14,
+          overflow: 'hidden',
           backgroundColor: fill,
         }}
       >

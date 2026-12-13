@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "조교",
     "settingsA11y": "플랜 선호도",
-    "intro": {
-      "title": "추천 계획을 받아보세요",
-      "body": "조수에게 쉬는 날과 회의일을 알려주면, 목표를 달성할 수 있는 가장 강력한 계획을 제안할 것입니다.",
-      "cta": "설정 조수"
-    },
-    "headline": {
-      "concentrated": "목표를 달성하려면 **{{day}}**에 **{{hours}}**을(를) 계획하세요",
-      "distributed": "목표를 달성하기 위해 **{{hours}}** 계획을 세우세요 **{{days}}일**",
-      "recurring": "다음 **{{hours}}주 동안 **{{weekdayList}}** 매 **{{weeks}}** 계획을 세우세요**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "단일 집중 계획이 가장 빠른 방법입니다.",
       "spread_to_sustainable_pace": "어느 날도 너무 무리하지 않도록 흩어져 있어.",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "이번 달 목표를 완전히 달성하는 것은 무리입니다 — 가장 강력한 결말을 알려드릴게요."
     },
     "button": {
-      "preview": "미리보기",
       "dismiss": "해소",
-      "addToSchedule": "일정에 추가",
-      "undo": "되돌리기"
+      "addToSchedule": "일정에 추가"
     },
     "preview": {
-      "notifyMe": "각 계획 전에 알려줘",
-      "proposedTotal": "이렇게 하면 **{{projected}}**",
-      "goalReached": "목표 달성"
-    },
-    "snackbar": {
-      "addedPlans": "조수가 {{count}} 설계도를 추가했습니다"
+      "notifyMe": "각 계획 전에 알려줘"
     },
     "collapsedAfterAccept": "✓ 이미 충분히 계획했어요"
   },

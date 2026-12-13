@@ -3124,14 +3124,14 @@
   "availability": {
     "settingsRow": "Availability",
     "settingsValueAllAvailable": "All days available",
-    "settingsValueNOff": "{{count}} off days",
+    "settingsValueNOff": "{{count}} unavailable",
     "settingsValueNMeeting": "{{count}} meeting days",
-    "settingsValueNOffNMeeting": "{{off}} off · {{meeting}} meeting",
+    "settingsValueNOffNMeeting": "{{off}} unavailable · {{meeting}} meeting",
     "onboarding": {
-      "title": "Which days are your off days?",
-      "body": "Tap the days the Assistant should skip entirely. We won't propose service on these days.",
+      "title": "Days unavailable for service",
+      "body": "Tap the days you can't go out in the ministry so they're skipped when planning.",
       "meetingDaysTitle": "Kingdom Hall meeting days",
-      "meetingDaysBody": "Tap the days you have meetings. The Assistant will keep those days lighter so you have time to attend and prepare.",
+      "meetingDaysBody": "Tap your meeting days to keep service plans lighter on those days.",
       "save": "Save",
       "skip": "Skip"
     },
@@ -3148,15 +3148,22 @@
   "assistant": {
     "label": "Assistant",
     "settingsA11y": "Plan preferences",
-    "intro": {
-      "title": "Get a recommended plan",
-      "body": "Tell the Assistant your off days and meeting days, and it'll suggest the strongest plan to reach your goal.",
-      "cta": "Set up Assistant"
+    "planner": {
+      "title": "Plan {{month}}",
+      "serviceDaysLabel": "Days you usually go out",
+      "resetEdits": "Reset edits"
     },
-    "headline": {
-      "concentrated": "Plan **{{hours}}** on **{{day}}** to reach your goal",
-      "distributed": "Plan **{{hours}}** on **{{days}} days** to reach your goal",
-      "recurring": "Plan **{{hours}}** every **{{weekdayList}}** for the next **{{weeks}} weeks**"
+    "card": {
+      "setupBody": "Pick the days you usually go out to build a plan for your {{goal}} goal.",
+      "noOpenDaysTitle": "No open service days left in {{month}}",
+      "noOpenDaysBody": "You have **{{gap}}** left to plan. Pick another day to adjust your schedule.",
+      "gapContext": "{{gap}} left to reach your {{month}} goal.",
+      "singleDayGoal": "Plan **{{hours}}** on **{{day}}** to reach your goal",
+      "singleDayToward": "Plan **{{hours}}** on **{{day}}** toward your goal",
+      "uniformDaysGoal": "Plan **{{hours}}** on **{{days}} days** to reach your goal",
+      "uniformDaysToward": "Plan **{{hours}}** on **{{days}} days** toward your goal",
+      "spreadDaysGoal": "Plan **{{total}}** across **{{days}} days** to reach your goal",
+      "spreadDaysToward": "Plan **{{total}}** across **{{days}} days** toward your goal"
     },
     "rationale": {
       "small_gap_one_focused_plan": "A single focused plan is the fastest path.",
@@ -3168,18 +3175,22 @@
       "best_effort_unreachable_goal": "Closing your full goal is a stretch this month — here's the strongest finish."
     },
     "button": {
-      "preview": "Preview",
+      "reviewAndEdit": "Review & edit",
       "dismiss": "Dismiss",
-      "addToSchedule": "Add to Schedule",
-      "undo": "Undo"
+      "addToSchedule": "Add to schedule",
+      "addCountToSchedule": {
+        "one": "Add 1 plan to schedule",
+        "other": "Add {{count}} plans to schedule"
+      }
     },
     "preview": {
-      "notifyMe": "Notify me before each plan",
-      "proposedTotal": "This will put you at **{{projected}}**",
-      "goalReached": "Goal reached"
+      "notifyMe": "Notify me before each plan"
     },
     "snackbar": {
-      "addedPlans": "Assistant added {{count}} plans"
+      "addedPlans": {
+        "one": "Assistant added 1 plan",
+        "other": "Assistant added {{count}} plans"
+      }
     },
     "collapsedAfterAccept": "✓ You've planned enough"
   },
@@ -3187,9 +3198,13 @@
     "title": "Let's plan {{month}}",
     "subtitle": "Try the Assistant: pick the days you usually go out.",
     "infoTitle": "Your first plan",
-    "infoDescription": "This is a quick preview of the Assistant. It spreads your monthly goal across the days you pick, from the start of the month, and you can tap any day to change it. Your plans go on the Schedule tab, where you can change or delete them. Days you don't pick become off days, so the Assistant won't plan on them.",
+    "infoDescription": "This is a quick preview of the Assistant. It spreads your monthly goal across the days you pick, from the start of the month, and you can tap any day to change it. Your plans go on the Schedule tab, where you can change or delete them. Days you don't pick are marked unavailable for service, so the Assistant won't plan on them.",
     "add": "Add to my schedule",
     "later": "I'll plan later",
+    "legend": {
+      "new": "Suggested",
+      "scheduled": "Scheduled"
+    },
     "editor": {
       "none": "No plan",
       "a11y": "Plan for {{date}}"
@@ -5203,6 +5218,118 @@
       "timer": "Time your service as you go",
       "didYouKnow": "A tip about something WitnessWork can do",
       "routine": "Check off Bible reading, study and meeting prep each day."
+    }
+  },
+  "scheduleCards": {
+    "added": "On your Schedule overview",
+    "resetTitle": "Reset your cards?",
+    "resetDescription": "Your Schedule overview cards go back to how they started. Your plans and time don't change.",
+    "settingsFooter": "You can also hold any card in the month overview on Schedule to rearrange, resize, add, or remove cards.",
+    "group": {
+      "month": "This Month",
+      "planning": "Planning",
+      "more": "More"
+    },
+    "schedulePace": {
+      "title": "Schedule Pace",
+      "description": "Whether you're ahead of or behind your planned schedule"
+    },
+    "goalCoverage": {
+      "title": "Goal Coverage",
+      "description": "How much of your monthly goal is covered by logged and planned time"
+    },
+    "assistant": {
+      "description": "Suggested plans to help close the gap to your monthly goal"
+    },
+    "leftToPlan": {
+      "title": "Left to Plan",
+      "description": "Unplanned time left for your goal and pace per open day",
+      "covered": "Goal covered",
+      "pastShort": "Short of goal",
+      "noOpenDays": "No open days left",
+      "perOpenDay": "~{{value}} / open day",
+      "openDaysLeft": {
+        "one": "{{days}} open day left to plan",
+        "other": "{{days}} open days left to plan"
+      }
+    },
+    "followThrough": {
+      "title": "Follow-Through",
+      "description": "How many planned days this month you went out",
+      "plannedUnit": {
+        "one": "planned day",
+        "other": "planned days"
+      },
+      "none": "No days planned yet",
+      "upcomingOnly": "Coming up this month",
+      "allKept": "Every planned day kept",
+      "partialCount": "{{count}} partial",
+      "missedCount": "{{count}} missed"
+    },
+    "plannedTime": {
+      "title": "Planned Time",
+      "description": "Total hours scheduled this month",
+      "none": "Nothing planned yet",
+      "upcoming": "{{value}} upcoming"
+    },
+    "upcomingPlans": {
+      "title": "Next Up",
+      "description": "Your next planned ministry days this month",
+      "none": "No upcoming plans"
+    },
+    "recurringPlans": {
+      "title": "Recurring",
+      "description": "Active repeating plans and their monthly hours",
+      "activeUnit": {
+        "one": "plan",
+        "other": "plans"
+      },
+      "monthlyTotal": "{{value}} this month",
+      "none": "No recurring plans",
+      "frequency": {
+        "weekly": "Weekly",
+        "biweekly": "Every 2 weeks",
+        "monthly": "Monthly"
+      }
+    },
+    "availability": {
+      "title": "Availability",
+      "description": "Days available for service, meeting days, and unavailable days",
+      "openDaysUnit": {
+        "one": "available day",
+        "other": "available days"
+      },
+      "openDaysLeftUnit": {
+        "one": "available day left",
+        "other": "available days left"
+      },
+      "legendAvailable": "Available",
+      "legendMeeting": "Meeting",
+      "legendUnavailable": "Unavailable",
+      "tapToSet": "Tap to set availability"
+    },
+    "buddyPlans": {
+      "title": "Buddies Out",
+      "description": "Days your buddies have plans on your calendar",
+      "daysUnit": {
+        "one": "day",
+        "other": "days"
+      },
+      "none": "No buddy plans this month",
+      "togetherCount": {
+        "one": "{{days}} day together",
+        "other": "{{days}} days together"
+      },
+      "nextDate": "Next on {{date}}",
+      "sharingPlans": "Shared on your calendar"
+    },
+    "serviceYearPace": {
+      "title": "Service Year Pace",
+      "description": "Ahead or behind your planned schedule for the service year"
+    },
+    "calendarKey": {
+      "title": "Calendar Key",
+      "description": "Color legend for missed, partial, completed, and planned days"
     }
   },
   "progressCards": {

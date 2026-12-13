@@ -16,6 +16,7 @@ import {
   type AccountDataProtection,
 } from '@/lib/dataProtectionAccount'
 import { DEFAULT_SCHEDULE_SCREEN_ELEMENTS_ORDER } from '@/lib/scheduleScreenPreferences'
+import type { ScheduleCardLayoutItem } from '@/lib/scheduleCards'
 import { DEFAULT_TAB_ORDER } from '@/lib/tabOrderPreferences'
 import type {
   AllTimeCardId,
@@ -478,6 +479,7 @@ export const PREFERENCE_DEFAULTS = {
   showContactEmail: true,
   scheduleScreenElements: { assistant: true },
   scheduleScreenElementsOrder: DEFAULT_SCHEDULE_SCREEN_ELEMENTS_ORDER,
+  scheduleCards: null as ScheduleCardLayoutItem[] | null,
   homeScreenElements: {
     approachingConversations: true,
     territories: true,

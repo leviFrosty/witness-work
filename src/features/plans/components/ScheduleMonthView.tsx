@@ -143,6 +143,7 @@ export default function ScheduleMonthView({
           focusStore={focusStore}
           editableGoal={editableGoal}
           onEditGoal={onEditGoal}
+          onSelectDate={onPressDay}
         />
       </Animated.View>
       <Animated.View
@@ -298,10 +299,12 @@ function FocusedMonthMeter({
   focusStore,
   editableGoal,
   onEditGoal,
+  onSelectDate,
 }: {
   focusStore: ScheduleFocusStore
   editableGoal: (month: CalendarMonth) => boolean
   onEditGoal: (month: CalendarMonth) => void
+  onSelectDate: (date: Date) => void
 }) {
   const focusedMonth = useScheduleFocus(focusStore, (f) => f.month)
   const editGoal = editableGoal(focusedMonth)
@@ -311,6 +314,7 @@ function FocusedMonthMeter({
     <MonthOverviewPopover
       month={focusedMonth}
       onEditGoal={editGoal}
+      onSelectDate={onSelectDate}
       renderTrigger={({ onPress, anchorRef }) => (
         <View
           ref={anchorRef}

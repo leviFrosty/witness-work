@@ -1,11 +1,9 @@
 import { X as XIcon } from 'lucide-react-native'
-import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import { View } from 'react-native'
-
 import PopoverCard from '@/components/PopoverCard'
-import SchedulePaceInsight from '@/components/SchedulePaceInsight'
 import Button from '@/components/ui/Button'
 import CircularProgress from '@/components/ui/CircularProgress'
+import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import IconButton from '@/components/ui/IconButton'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
@@ -17,6 +15,7 @@ import { goalProgress } from '@/lib/goalProgress'
 import i18n from '@/lib/locales'
 import { useFormattedMinutes } from '@/lib/minutes'
 import { tracking } from '@/lib/tracking'
+import type { ScheduleCardProps } from '@/features/plans/components/cards/types'
 
 const GoalStat = ({ label, value }: { label: string; value: string }) => {
   const theme = useTheme()
@@ -60,7 +59,7 @@ const GoalInsightContent = ({
   projected,
   goal,
   leftToPlan,
-  goalProgress,
+  goalProgress: progressValue,
   onEditGoal,
 }: {
   onClose: () => void
@@ -91,7 +90,7 @@ const GoalInsightContent = ({
           }}
         >
           <CircularProgress
-            progress={goalProgress}
+            progress={progressValue}
             size={18}
             strokeWidth={3}
             color={theme.colors.accent}
@@ -181,7 +180,7 @@ const GoalInsightContent = ({
           </View>
         </Button>
         <SimpleProgressBar
-          percentage={goalProgress}
+          percentage={progressValue}
           color={theme.colors.accent}
           height={10}
           animated={false}
@@ -211,23 +210,21 @@ const GoalInsightContent = ({
   )
 }
 
-const ScheduleInsights = ({
+export default function GoalCoverageCard({
   month,
   year,
+  size,
+  editing,
   onEditGoal,
-}: {
-  month: number
-  year: number
-  onEditGoal?: () => void
-}) => {
+}: ScheduleCardProps) {
   const theme = useTheme()
   const { effectiveGoalHours } = useMonthlyGoal({ month, year })
-
   const goalMinutes = Math.round(effectiveGoalHours * 60)
   const { projection } = useProjectedTotal(
     { kind: 'month', month, year },
     goalMinutes
   )
+
   const coverageProgress =
     goalMinutes > 0
       ? goalProgress({
@@ -250,94 +247,153 @@ const ScheduleInsights = ({
     goal: goal.formatted,
   })
 
-  const hasGoal = goalMinutes > 0
+  if (goalMinutes <= 0) return null
+  const wide = size === 'wide'
 
   return (
-    <View style={{ flexDirection: 'row', gap: 10 }}>
-      <SchedulePaceInsight month={month} year={year} />
-      {hasGoal ? (
-        <PopoverCard
-          containerStyle={{ flex: 1 }}
-          cardStyle={{
-            minHeight: 84,
-            padding: 12,
-            gap: 10,
+    <PopoverCard
+      containerStyle={{ flex: 1 }}
+      cardStyle={{
+        minHeight: 84,
+        padding: wide ? 16 : 12,
+        gap: 10,
+        justifyContent: 'space-between',
+      }}
+      fill
+      disabled={editing}
+      accessibilityLabel={`${value}. ${label}`}
+      accessibilityHint={i18n.t('scheduleInsights.tapForDetails')}
+      popoverContent={({ close }) => (
+        <GoalInsightContent
+          onClose={close}
+          coveredPercent={coveredPercent}
+          projected={projected.formatted}
+          goal={goal.formatted}
+          leftToPlan={leftToPlan.formatted}
+          goalProgress={goalProgressFraction}
+          onEditGoal={onEditGoal}
+        />
+      )}
+    >
+      <View style={{ flex: 1, justifyContent: 'center', gap: wide ? 10 : 6 }}>
+        <View
+          style={{
+            flexDirection: wide ? 'row' : 'column',
+            alignItems: wide ? 'baseline' : 'stretch',
             justifyContent: 'space-between',
+            gap: wide ? 8 : 6,
           }}
-          fill
-          accessibilityLabel={`${value}. ${label}`}
-          accessibilityHint={i18n.t('scheduleInsights.tapForDetails')}
-          popoverContent={({ close }) => (
-            <GoalInsightContent
-              onClose={close}
-              coveredPercent={coveredPercent}
-              projected={projected.formatted}
-              goal={goal.formatted}
-              leftToPlan={leftToPlan.formatted}
-              goalProgress={goalProgressFraction}
-              onEditGoal={onEditGoal}
-            />
-          )}
         >
-          <View style={{ flex: 1, justifyContent: 'center', gap: 6 }}>
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={{
-                color: theme.colors.text,
-                fontFamily: theme.fonts.bold,
-                fontSize: theme.fontSize('2xl'),
-              }}
-            >
-              {value}
-            </Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={{
+              color: theme.colors.text,
+              fontFamily: theme.fonts.bold,
+              fontSize: theme.fontSize('2xl'),
+              flexShrink: 1,
+            }}
+          >
+            {value}
+          </Text>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+            }}
+          >
             <View
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                justifyContent: 'space-between',
                 gap: 6,
+                flexShrink: 1,
               }}
             >
-              <View
+              <CircularProgress
+                progress={goalProgressFraction}
+                size={16}
+                strokeWidth={3}
+                color={theme.colors.accent}
+                trackColor={theme.colors.border}
+              />
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
                 style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
                   flexShrink: 1,
+                  color: theme.colors.textAlt,
+                  fontFamily: theme.fonts.semiBold,
+                  fontSize: theme.fontSize('sm'),
                 }}
               >
-                <CircularProgress
-                  progress={goalProgressFraction}
-                  size={16}
-                  strokeWidth={3}
-                  color={theme.colors.accent}
-                  trackColor={theme.colors.border}
-                />
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  style={{
-                    flexShrink: 1,
-                    color: theme.colors.textAlt,
-                    fontFamily: theme.fonts.semiBold,
-                    fontSize: theme.fontSize('sm'),
-                  }}
-                >
-                  {label}
-                </Text>
-              </View>
+                {label}
+              </Text>
+            </View>
+            {!editing ? (
               <LucideIcon
                 icon={ChevronForwardIcon}
                 color={theme.colors.textAlt}
                 size={12}
               />
+            ) : null}
+          </View>
+        </View>
+        {wide ? (
+          <View style={{ gap: 8 }}>
+            <SimpleProgressBar
+              percentage={goalProgressFraction}
+              color={theme.colors.accent}
+              height={7}
+              animated={false}
+            />
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <Text
+                style={{
+                  color: theme.colors.textAlt,
+                  fontSize: theme.fontSize('xs'),
+                }}
+              >
+                {`${i18n.t('scheduleInsights.projected')}: `}
+                <Text
+                  style={{
+                    color: theme.colors.text,
+                    fontFamily: theme.fonts.semiBold,
+                    fontSize: theme.fontSize('xs'),
+                  }}
+                >
+                  {projected.formatted}
+                </Text>
+              </Text>
+              <Text
+                style={{
+                  color: theme.colors.textAlt,
+                  fontSize: theme.fontSize('xs'),
+                }}
+              >
+                {`${i18n.t('scheduleInsights.leftToPlan')}: `}
+                <Text
+                  style={{
+                    color: theme.colors.text,
+                    fontFamily: theme.fonts.semiBold,
+                    fontSize: theme.fontSize('xs'),
+                  }}
+                >
+                  {leftToPlan.formatted}
+                </Text>
+              </Text>
             </View>
           </View>
-        </PopoverCard>
-      ) : null}
-    </View>
+        ) : null}
+      </View>
+    </PopoverCard>
   )
 }
-
-export default ScheduleInsights

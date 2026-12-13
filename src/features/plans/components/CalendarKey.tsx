@@ -29,40 +29,30 @@ const CalendarKey = ({ showBuddiesOut }: { showBuddiesOut?: boolean }) => {
   const theme = useTheme()
 
   return (
-    <View
-      style={{
-        flexDirection: 'column',
-        width: '100%',
-        paddingBottom: 5,
-        borderBottomColor: theme.colors.border,
-        borderBottomWidth: 1,
-      }}
-    >
-      <XView style={{ gap: 8, flexWrap: 'wrap' }}>
-        <XView>
-          <KeyText text={i18n.t('missed')} />
-          <Box color={theme.colors.error} />
-        </XView>
-        <XView>
-          <KeyText text={i18n.t('partial')} />
-          <Box color={theme.colors.warn} />
-        </XView>
-        <XView>
-          <KeyText text={i18n.t('completed')} />
-          <Box color={theme.colors.accent} />
-        </XView>
-        <XView>
-          <KeyText text={i18n.t('planned')} />
-          <Box color={theme.colors.background} />
-        </XView>
-        {showBuddiesOut && (
-          <XView>
-            <KeyText text={i18n.t('buddies_calendarKey')} />
-            <BuddiesOutDot />
-          </XView>
-        )}
+    <XView style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
+      <XView>
+        <KeyText text={i18n.t('missed')} />
+        <Box color={theme.colors.error} />
       </XView>
-    </View>
+      <XView>
+        <KeyText text={i18n.t('partial')} />
+        <Box color={theme.colors.warn} />
+      </XView>
+      <XView>
+        <KeyText text={i18n.t('completed')} />
+        <Box color={theme.colors.accent} />
+      </XView>
+      <XView>
+        <KeyText text={i18n.t('planned')} />
+        <Box color={theme.colors.background} />
+      </XView>
+      {showBuddiesOut && (
+        <XView>
+          <KeyText text={i18n.t('buddies_calendarKey')} />
+          <BuddiesOutDot />
+        </XView>
+      )}
+    </XView>
   )
 }
 

@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "Assistent",
     "settingsA11y": "Planpräferenzen",
-    "intro": {
-      "title": "Holen Sie sich einen empfohlenen Plan",
-      "body": "Erzähle dem Assistenten deine freien Tage und Besprechungstage, und er schlägt den stärksten Plan vor, um dein Ziel zu erreichen.",
-      "cta": "Assistant einrichten"
-    },
-    "headline": {
-      "concentrated": "Plane **{{hours}}** auf **{{day}}**, um dein Ziel zu erreichen",
-      "distributed": "Plane **{{hours}}** an **{{days}} Tag**, um dein Ziel zu erreichen",
-      "recurring": "Plane **{{hours}}** alle **{{weekdayList}}** für die nächsten **{{weeks}} Wochen**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "Ein einziger, fokussierter Plan ist der schnellste Weg.",
       "spread_to_sustainable_pace": "Verteilt euch so, dass kein Tag zu stark drängt.",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "Das vollständige Ziel zu erreichen, ist diesen Monat eine Herausforderung – hier ist das stärkste Finish."
     },
     "button": {
-      "preview": "Vorschau",
       "dismiss": "Entlassung",
-      "addToSchedule": "Zum Zeitplan hinzufügen",
-      "undo": "Rückgängig machen"
+      "addToSchedule": "Zum Zeitplan hinzufügen"
     },
     "preview": {
-      "notifyMe": "Benachrichtigen Sie mich vor jedem Plan",
-      "proposedTotal": "Das bringt dich auf **{{projected}}**",
-      "goalReached": "Ziel erreicht"
-    },
-    "snackbar": {
-      "addedPlans": "Der Assistent fügte {{count}} Pläne hinzu"
+      "notifyMe": "Benachrichtigen Sie mich vor jedem Plan"
     },
     "collapsedAfterAccept": "✓ Du hast genug geplant"
   },

@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "Trợ lý",
     "settingsA11y": "Tùy chọn gói",
-    "intro": {
-      "title": "Nhận gói đề xuất",
-      "body": "Hãy cho Trợ lý biết ngày nghỉ và ngày họp của bạn, trợ lý sẽ đề xuất kế hoạch mạnh nhất để đạt được mục tiêu của bạn.",
-      "cta": "Thiết lập Trợ lý"
-    },
-    "headline": {
-      "concentrated": "Lập kế hoạch **{{hours}}** vào **{{day}}** để đạt được mục tiêu của bạn",
-      "distributed": "Lập kế hoạch **{{hours}}** vào **{{days}} ngày** để đạt được mục tiêu của bạn",
-      "recurring": "Lập kế hoạch **{{hours}}** mỗi **{{weekdayList}}** cho **{{weeks}} tuần tiếp theo**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "Một kế hoạch tập trung duy nhất là con đường nhanh nhất.",
       "spread_to_sustainable_pace": "Trải rộng ra để không có ngày nào đẩy quá mạnh.",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "Chốt mục tiêu đầy đủ của bạn là một sự kéo dài trong tháng này - đây là kết thúc mạnh nhất."
     },
     "button": {
-      "preview": "Xem trước",
       "dismiss": "Loại bỏ",
-      "addToSchedule": "Thêm vào lịch trình",
-      "undo": "Hoàn tác"
+      "addToSchedule": "Thêm vào lịch trình"
     },
     "preview": {
-      "notifyMe": "Thông báo cho tôi trước mỗi kế hoạch",
-      "proposedTotal": "Điều này sẽ đưa bạn vào **{{projected}}**",
-      "goalReached": "Mục tiêu đạt được"
-    },
-    "snackbar": {
-      "addedPlans": "Trợ lý đã thêm {{count}} gói"
+      "notifyMe": "Thông báo cho tôi trước mỗi kế hoạch"
     },
     "collapsedAfterAccept": "✓ Bạn đã lên kế hoạch đủ"
   },

@@ -1,6 +1,6 @@
 import { perf } from '@/lib/perf'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { BackHandler, Platform, ScrollView, View } from 'react-native'
+import { BackHandler, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   BottomTabScreenProps,
@@ -36,15 +36,10 @@ import useSyncBuddiesOnFocus from '@/features/buddies/hooks/useSyncBuddiesOnFocu
 import TodayRouteEntry from '@/features/route-planning/components/TodayRouteEntry'
 import MonthGoalEditor from '@/features/plans/components/MonthGoalEditor'
 import ScheduleCalendarStage from '@/features/plans/components/ScheduleCalendarStage'
-import ScheduleDayInspector from '@/features/plans/components/ScheduleDayInspector'
-import ScheduleInsights from '@/features/plans/components/ScheduleInsights'
-import ScheduleScreenSections from '@/features/plans/components/ScheduleScreenSections'
+import ScheduleTrailingPanel from '@/features/plans/components/ScheduleTrailingPanel'
 import ScheduleViewToggle from '@/features/plans/components/ScheduleViewToggle'
 import useEditableMonthGoal from '@/features/plans/hooks/useEditableMonthGoal'
-import useScheduleCalendar, {
-  type ScheduleFocusStore,
-  useScheduleFocus,
-} from '@/features/plans/hooks/useScheduleCalendar'
+import useScheduleCalendar from '@/features/plans/hooks/useScheduleCalendar'
 import useScheduleDayIndex from '@/features/plans/hooks/useScheduleDayIndex'
 import { useFoldColumn } from '@/components/ui/layout/FoldPane'
 import { pageFrame, pageLayout } from '@/components/ui/layout/pageLayout'
@@ -283,21 +278,15 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
         trailingStyle={isWide ? { paddingTop: insets.top + 8 } : undefined}
         trailing={
           isWide ? (
-            <ScrollView
-              style={{ flex: 1 }}
-              scrollsToTop={false}
-              contentContainerStyle={{ gap: 16, paddingBottom: bottomInset }}
-            >
-              <ScheduleDayInspector
-                date={selectedDate}
-                reports={selectedMonthReports}
-              />
-              <FocusedMonthPanel
-                focusStore={focusStore}
-                editableGoal={editableGoal}
-                onEditGoal={openGoalEditor}
-              />
-            </ScrollView>
+            <ScheduleTrailingPanel
+              selectedDate={selectedDate}
+              selectedMonthReports={selectedMonthReports}
+              focusStore={focusStore}
+              editableGoal={editableGoal}
+              onEditGoal={openGoalEditor}
+              onSelectDate={pressDay}
+              bottomInset={bottomInset}
+            />
           ) : undefined
         }
       />
@@ -338,30 +327,6 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
         />
       ) : null}
     </View>
-  )
-}
-
-function FocusedMonthPanel({
-  focusStore,
-  editableGoal,
-  onEditGoal,
-}: {
-  focusStore: ScheduleFocusStore
-  editableGoal: (month: CalendarMonth) => boolean
-  onEditGoal: (month: CalendarMonth) => void
-}) {
-  const focused = useScheduleFocus(focusStore, (f) => f.month)
-  return (
-    <>
-      <ScheduleInsights
-        month={focused.month}
-        year={focused.year}
-        onEditGoal={
-          editableGoal(focused) ? () => onEditGoal(focused) : undefined
-        }
-      />
-      <ScheduleScreenSections month={focused.month} year={focused.year} />
-    </>
   )
 }
 

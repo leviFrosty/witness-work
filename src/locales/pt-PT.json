@@ -3130,16 +3130,6 @@
   "assistant": {
     "label": "Assistente",
     "settingsA11y": "Preferências dos planos",
-    "intro": {
-      "title": "Receba um plano recomendado",
-      "body": "Indique ao Assistente os Dias de Folga e os dias de reunião, e ele recomendará o melhor plano para atingir o objetivo.",
-      "cta": "Configurar o Assistente"
-    },
-    "headline": {
-      "concentrated": "Planeie **{{hours}}** em **{{day}}** para atingir o objetivo",
-      "distributed": "Planeie **{{hours}}** em **{{days}} dias** para atingir o objetivo",
-      "recurring": "Planeie **{{hours}}** todas as **{{weekdayList}}** durante as próximas **{{weeks}} semanas**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "Um único plano concentrado é o caminho mais rápido.",
       "spread_to_sustainable_pace": "Distribuído para nenhum dia ficar demasiado pesado.",
@@ -3150,18 +3140,11 @@
       "best_effort_unreachable_goal": "Atingir todo o objetivo será difícil este mês — esta é a melhor forma de terminar."
     },
     "button": {
-      "preview": "Pré-visualizar",
       "dismiss": "Dispensar",
-      "addToSchedule": "Adicionar à Agenda",
-      "undo": "Anular"
+      "addToSchedule": "Adicionar à Agenda"
     },
     "preview": {
-      "notifyMe": "Notificar antes de cada plano",
-      "proposedTotal": "Isto deixará o total em **{{projected}}**",
-      "goalReached": "Objetivo atingido"
-    },
-    "snackbar": {
-      "addedPlans": "O Assistente adicionou {{count}} planos"
+      "notifyMe": "Notificar antes de cada plano"
     },
     "collapsedAfterAccept": "✓ Já planeou o suficiente"
   },

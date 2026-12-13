@@ -20,7 +20,6 @@ import DayHistoryView, {
   type PlanFormSlot,
 } from '@/features/service-reports/components/DayHistoryView'
 import TimeEntryForm from '@/features/service-reports/components/TimeEntryForm'
-import { SPLIT_SHEET_MAX_RATIO } from '@/stores/splitSheet'
 
 export type SelectedDateSheetState = {
   open: boolean
@@ -39,6 +38,8 @@ type DayForm =
 const HORIZONTAL_PADDING = 24
 
 const REVEAL_FORM_DELAY_MS = 300
+
+const INLINE_TIME_FORM_MIN_RATIO = 0.65
 
 interface Props {
   sheet: SelectedDateSheetState
@@ -238,7 +239,7 @@ const SelectedDateSheet: React.FC<Props> = ({
     <SplitSheet
       minRatio={
         timeFormUnfolded && !form && !planDetailsSlot
-          ? SPLIT_SHEET_MAX_RATIO
+          ? INLINE_TIME_FORM_MIN_RATIO
           : undefined
       }
       open={sheet.open}

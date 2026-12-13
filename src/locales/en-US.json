@@ -1291,6 +1291,14 @@
       "c2": "Download a readable copy of your data or permanently delete your account and all data in Account settings, alongside GDPR privacy disclosures and a shareable householder privacy notice.",
       "c3": "Kingdom Publishers with time logging off can now tap Add Time on any day to turn it on right away.",
       "c4": "On the web, previously visited tabs reopen without waiting, reward animations and sounds are back, Apple Maps appears on Apple browsers, and typing on mobile no longer zooms the page."
+    },
+    "1520": {
+      "c1": "Customize your Schedule month overview by rearranging, resizing, adding, or removing cards, and plan your month with the updated Assistant planner.",
+      "c2": "Try Live Shared Contacts in Settings → Labs to collaborate on contacts and upcoming follow-ups live with buddies, with private and shared notes.",
+      "c3": "Arrange images inside notes side by side into rows and grids by dragging them.",
+      "c4": "Add optional notes about the house (such as a gate, unit, or dog) to Do Not Call addresses.",
+      "c5": "Guided prompts help you save your recovery key and set up a passkey when turning on Cloud Sync, and update your passkey if your account key changes.",
+      "c6": "Check for Updates is now right in your profile menu."
     }
   },
   "installed": "Installed",

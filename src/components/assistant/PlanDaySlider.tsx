@@ -6,11 +6,8 @@ import { scheduleOnRN } from 'react-native-worklets'
 import useTheme from '@/contexts/theme'
 import Haptics from '@/lib/haptics'
 import { isRtlLayout } from '@/lib/direction'
-import {
-  PLAN_DAY_STEP_MINUTES,
-  planDayMaxMinutes,
-} from '@/features/onboarding/lib/planMonth'
-import PointerStyleView from '../../../../../modules/pointer-style'
+import { PLAN_DAY_STEP_MINUTES, planDayMaxMinutes } from '@/lib/monthPlanner'
+import PointerStyleView from '../../../modules/pointer-style'
 
 const THUMB_SIZE = 28
 const TRACK_HEIGHT = 6
@@ -19,7 +16,6 @@ type Props = {
   minutes: number
   onChange: (minutes: number) => void
   accessibilityLabel: string
-
   accessibilityValueText: string
 }
 
@@ -93,7 +89,6 @@ const PlanDaySlider = ({
         }}
         style={{ height: 44, justifyContent: 'center' }}
       >
-        {}
         <PointerStyleView
           accessories={['left', 'right']}
           style={StyleSheet.absoluteFill}

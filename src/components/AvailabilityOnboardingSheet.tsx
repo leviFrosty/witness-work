@@ -2,33 +2,31 @@ import { X as XIcon } from 'lucide-react-native'
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Sheet from '@/components/ui/Sheet'
-
 import Text from '@/components/ui/MyText'
 import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
+import PointerHover from '@/components/ui/PointerHover'
 import useTheme from '@/contexts/theme'
-
+import useStartOfWeek from '@/hooks/useStartOfWeek'
+import Haptics from '@/lib/haptics'
 import i18n, { TranslationKey } from '@/lib/locales'
+import { orderedWeekdays } from '@/lib/monthPlanner'
 import { usePreferences } from '@/stores/preferences'
 
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
-
   markSeenOnDismiss?: boolean
 }
 
-const WEEKDAY_KEYS: ReadonlyArray<{
-  index: number
-  i18nKey: TranslationKey
-}> = [
-  { index: 0, i18nKey: 'availability.weekday.sun' },
-  { index: 1, i18nKey: 'availability.weekday.mon' },
-  { index: 2, i18nKey: 'availability.weekday.tue' },
-  { index: 3, i18nKey: 'availability.weekday.wed' },
-  { index: 4, i18nKey: 'availability.weekday.thu' },
-  { index: 5, i18nKey: 'availability.weekday.fri' },
-  { index: 6, i18nKey: 'availability.weekday.sat' },
+const WEEKDAY_KEYS: readonly TranslationKey[] = [
+  'availability.weekday.sun',
+  'availability.weekday.mon',
+  'availability.weekday.tue',
+  'availability.weekday.wed',
+  'availability.weekday.thu',
+  'availability.weekday.fri',
+  'availability.weekday.sat',
 ]
 
 const AvailabilityOnboardingSheet = ({
@@ -37,6 +35,7 @@ const AvailabilityOnboardingSheet = ({
   markSeenOnDismiss = true,
 }: Props) => {
   const theme = useTheme()
+  const startOfWeek = useStartOfWeek()
   const {
     offDays,
     meetingDays,
@@ -56,12 +55,14 @@ const AvailabilityOnboardingSheet = ({
   }, [open, offDays, meetingDays])
 
   const toggle = useCallback((index: number) => {
+    Haptics.selection()
     setSelected((prev) =>
       prev.includes(index) ? prev.filter((d) => d !== index) : [...prev, index]
     )
   }, [])
 
   const toggleMeeting = useCallback((index: number) => {
+    Haptics.selection()
     setMeetings((prev) =>
       prev.includes(index) ? prev.filter((d) => d !== index) : [...prev, index]
     )
@@ -87,6 +88,8 @@ const AvailabilityOnboardingSheet = ({
     onOpenChange(false)
   }, [markSeenOnDismiss, setHasSeenAvailabilityOnboarding, onOpenChange])
 
+  const weekdays = orderedWeekdays(startOfWeek)
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <Sheet.ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
@@ -98,11 +101,12 @@ const AvailabilityOnboardingSheet = ({
           }}
         >
           <Text
+            accessibilityRole='header'
             style={{
               fontSize: theme.fontSize('xl'),
               fontFamily: theme.fonts.semiBold,
               flexShrink: 1,
-              paddingRight: 12,
+              paddingEnd: 12,
             }}
           >
             {i18n.t('availability.onboarding.title')}
@@ -112,7 +116,7 @@ const AvailabilityOnboardingSheet = ({
             noTransform
             icon={XIcon}
             onPress={handleSkip}
-            accessibilityLabel={i18n.t('skip')}
+            accessibilityLabel={i18n.t('close')}
           />
         </View>
         <Text
@@ -125,45 +129,45 @@ const AvailabilityOnboardingSheet = ({
           {i18n.t('availability.onboarding.body')}
         </Text>
 
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: 8,
-            paddingVertical: 4,
-          }}
-        >
-          {WEEKDAY_KEYS.map(({ index, i18nKey }) => {
+        <View style={{ flexDirection: 'row', gap: 6, paddingVertical: 4 }}>
+          {weekdays.map((index) => {
             const isSelected = selected.includes(index)
             return (
-              <Pressable
-                key={index}
-                onPress={() => toggle(index)}
-                style={{
-                  paddingVertical: 10,
-                  paddingHorizontal: 14,
-                  borderRadius: theme.numbers.borderRadiusSm,
-                  borderWidth: 1,
-                  borderColor: isSelected
-                    ? theme.colors.accent
-                    : theme.colors.border,
-                  backgroundColor: isSelected
-                    ? theme.colors.accentTranslucent
-                    : 'transparent',
-                }}
-                accessibilityRole='button'
-                accessibilityState={{ selected: isSelected }}
-              >
-                <Text
+              <PointerHover key={index} effect='highlight'>
+                <Pressable
+                  onPress={() => toggle(index)}
                   style={{
-                    fontFamily: theme.fonts.semiBold,
-                    color: isSelected ? theme.colors.accent : theme.colors.text,
-                    fontSize: theme.fontSize('sm'),
+                    flex: 1,
+                    height: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: theme.numbers.borderRadiusMd,
+                    borderWidth: 1,
+                    borderColor: isSelected
+                      ? theme.colors.text
+                      : theme.colors.border,
+                    backgroundColor: isSelected
+                      ? theme.colors.backgroundLighter
+                      : 'transparent',
                   }}
+                  accessibilityRole='checkbox'
+                  accessibilityState={{ checked: isSelected }}
                 >
-                  {i18n.t(i18nKey)}
-                </Text>
-              </Pressable>
+                  <Text
+                    adjustsFontSizeToFit
+                    numberOfLines={1}
+                    style={{
+                      fontFamily: theme.fonts.semiBold,
+                      color: isSelected
+                        ? theme.colors.text
+                        : theme.colors.textAlt,
+                      fontSize: theme.fontSize('sm'),
+                    }}
+                  >
+                    {i18n.t(WEEKDAY_KEYS[index])}
+                  </Text>
+                </Pressable>
+              </PointerHover>
             )
           })}
         </View>
@@ -188,45 +192,45 @@ const AvailabilityOnboardingSheet = ({
           </Text>
         </View>
 
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: 8,
-            paddingVertical: 4,
-          }}
-        >
-          {WEEKDAY_KEYS.map(({ index, i18nKey }) => {
+        <View style={{ flexDirection: 'row', gap: 6, paddingVertical: 4 }}>
+          {weekdays.map((index) => {
             const isMeeting = meetings.includes(index)
             return (
-              <Pressable
-                key={`meeting-${index}`}
-                onPress={() => toggleMeeting(index)}
-                style={{
-                  paddingVertical: 10,
-                  paddingHorizontal: 14,
-                  borderRadius: theme.numbers.borderRadiusSm,
-                  borderWidth: 1,
-                  borderColor: isMeeting
-                    ? theme.colors.warn
-                    : theme.colors.border,
-                  backgroundColor: isMeeting
-                    ? theme.colors.warnTranslucent
-                    : 'transparent',
-                }}
-                accessibilityRole='button'
-                accessibilityState={{ selected: isMeeting }}
-              >
-                <Text
+              <PointerHover key={`meeting-${index}`} effect='highlight'>
+                <Pressable
+                  onPress={() => toggleMeeting(index)}
                   style={{
-                    fontFamily: theme.fonts.semiBold,
-                    color: isMeeting ? theme.colors.warn : theme.colors.text,
-                    fontSize: theme.fontSize('sm'),
+                    flex: 1,
+                    height: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: theme.numbers.borderRadiusMd,
+                    borderWidth: 1,
+                    borderColor: isMeeting
+                      ? theme.colors.warn
+                      : theme.colors.border,
+                    backgroundColor: isMeeting
+                      ? theme.colors.warnTranslucent
+                      : 'transparent',
                   }}
+                  accessibilityRole='checkbox'
+                  accessibilityState={{ checked: isMeeting }}
                 >
-                  {i18n.t(i18nKey)}
-                </Text>
-              </Pressable>
+                  <Text
+                    adjustsFontSizeToFit
+                    numberOfLines={1}
+                    style={{
+                      fontFamily: theme.fonts.semiBold,
+                      color: isMeeting
+                        ? theme.colors.warnText
+                        : theme.colors.text,
+                      fontSize: theme.fontSize('sm'),
+                    }}
+                  >
+                    {i18n.t(WEEKDAY_KEYS[index])}
+                  </Text>
+                </Pressable>
+              </PointerHover>
             )
           })}
         </View>
@@ -237,10 +241,11 @@ const AvailabilityOnboardingSheet = ({
             style={{
               flex: 1,
               alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: 44,
               borderColor: theme.colors.border,
               borderWidth: 1,
-              paddingVertical: 12,
-              borderRadius: theme.numbers.borderRadiusSm,
+              borderRadius: 999,
             }}
             noTransform
           >
@@ -258,9 +263,10 @@ const AvailabilityOnboardingSheet = ({
             style={{
               flex: 1,
               alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: 44,
               backgroundColor: theme.colors.accent,
-              paddingVertical: 12,
-              borderRadius: theme.numbers.borderRadiusSm,
+              borderRadius: 999,
             }}
           >
             <Text

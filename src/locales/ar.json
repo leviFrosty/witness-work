@@ -3387,16 +3387,6 @@
   "assistant": {
     "label": "المساعد",
     "settingsA11y": "إعدادات الخطط",
-    "intro": {
-      "title": "احصل على خطة موصى بها",
-      "body": "أخبر المساعد بأيام إجازتك وأيام اجتماعاتك، وسيوصيك بأفضل خطة لبلوغ هدفك.",
-      "cta": "إعداد المساعد"
-    },
-    "headline": {
-      "concentrated": "خطّط لـ **{{hours}}** في **{{day}}** لتبلغ هدفك",
-      "distributed": "خطّط لـ **{{hours}}** في **{{days}} أيام** لتبلغ هدفك",
-      "recurring": "خطّط لـ **{{hours}}** كل **{{weekdayList}}** خلال **{{weeks}} أسابيع** القادمة"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "خطة واحدة مركّزة هي أسرع طريق.",
       "spread_to_sustainable_pace": "موزّعة حتى لا يكون أي يوم مرهقًا.",
@@ -3407,18 +3397,11 @@
       "best_effort_unreachable_goal": "بلوغ هدفك كاملًا صعب هذا الشهر، وهذه أفضل نهاية ممكنة."
     },
     "button": {
-      "preview": "معاينة",
       "dismiss": "تجاهل",
-      "addToSchedule": "إضافة إلى الجدول",
-      "undo": "تراجع"
+      "addToSchedule": "إضافة إلى الجدول"
     },
     "preview": {
-      "notifyMe": "نبّهني قبل كل خطة",
-      "proposedTotal": "سيوصلك هذا إلى **{{projected}}**",
-      "goalReached": "تحقّق الهدف"
-    },
-    "snackbar": {
-      "addedPlans": "عدد الخطط التي أضافها المساعد: {{count}}"
+      "notifyMe": "نبّهني قبل كل خطة"
     },
     "collapsedAfterAccept": "✓ خطّطت بما يكفي"
   },

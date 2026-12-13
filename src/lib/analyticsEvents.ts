@@ -255,6 +255,7 @@ export const analyticsEventNames = [
   'recovery_key_viewed',
   'saved_view_applied',
   'saved_view_created',
+  'schedule_cards_customized',
   'schedule_year_view_opened',
 
   'siri_action_completed',

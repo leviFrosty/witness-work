@@ -469,5 +469,44 @@ describe('generateRecommendation', () => {
         expect([2, 6]).not.toContain(momentStoredDate(p.date).day())
       }
     })
+
+    it('emits concentrated shape when a small gap fits in a single session', () => {
+      const rec = generateRecommendation({
+        ...baseInput,
+        today: normalizeDateForStorage('2026-05-14'),
+        standardGapMinutes: 3 * 60,
+        spreadEvenly: true,
+      })
+
+      expect(rec!.shape).toBe('concentrated')
+      expect(rec!.plans).toHaveLength(1)
+      expect(rec!.plans[0].minutes).toBe(3 * 60)
+      expect(rec!.rationale.code).toBe('small_gap_one_focused_plan')
+    })
+
+    it('prefers conversation days when fewer slots than open days are needed', () => {
+      const rec = generateRecommendation({
+        ...baseInput,
+        today: normalizeDateForStorage('2026-05-14'),
+        standardGapMinutes: 6 * 60,
+        conversations: [
+          {
+            id: 'c1',
+            contact: { id: 'cn1' },
+            date: normalizeDateForStorage('2026-05-18'),
+            isBibleStudy: true,
+          },
+        ],
+        spreadEvenly: true,
+      })
+
+      expect(rec!.plans).toHaveLength(3)
+      expect(rec!.rationale.code).toBe('layered_on_conversation_days')
+      expect(
+        rec!.plans.some(
+          (p) => momentStoredDate(p.date).format('YYYY-MM-DD') === '2026-05-18'
+        )
+      ).toBe(true)
+    })
   })
 })

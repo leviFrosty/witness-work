@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "Msaidizi",
     "settingsA11y": "Mapendeleo ya mpango",
-    "intro": {
-      "title": "Pata mpango uliopendekezwa",
-      "body": "Mwambie Msaidizi siku zako za kupumzika na siku za mkutano, na itapendekeza mpango thabiti zaidi wa kufikia lengo lako.",
-      "cta": "Sanidi Msaidizi"
-    },
-    "headline": {
-      "concentrated": "Panga **{{hours}}** kwenye **{{day}}** ili kufikia lengo lako",
-      "distributed": "Panga **{{hours}}** kwa **{{days}} siku** ili kufikia lengo lako",
-      "recurring": "Panga **{{hours}}** kila **{{weekdayList}}** kwa wiki zijazo za **{{weeks}}**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "Mpango mmoja unaolenga ndio njia ya haraka zaidi.",
       "spread_to_sustainable_pace": "Kueneza ili hakuna siku inayosukuma sana.",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "Kufunga lengo lako kamili ni kunyoosha mwezi huu - hapa kuna kumaliza kwa nguvu zaidi."
     },
     "button": {
-      "preview": "Onyesho la kukagua",
       "dismiss": "Kufukuza",
-      "addToSchedule": "Ongeza kwenye Ratiba",
-      "undo": "Tendua"
+      "addToSchedule": "Ongeza kwenye Ratiba"
     },
     "preview": {
-      "notifyMe": "Nijulishe kabla ya kila mpango",
-      "proposedTotal": "Hii itakuweka katika **{{projected}}**",
-      "goalReached": "Lengo limefikiwa"
-    },
-    "snackbar": {
-      "addedPlans": "Msaidizi aliongeza mipango ya {{count}}"
+      "notifyMe": "Nijulishe kabla ya kila mpango"
     },
     "collapsedAfterAccept": "✓ Umepanga vya kutosha"
   },

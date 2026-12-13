@@ -3130,16 +3130,6 @@
   "assistant": {
     "label": "umwafwilisha",
     "settingsA11y": "ubupange ifyo mwasala",
-    "intro": {
-      "title": "Pokeleleni ubupange ubwalangililwa",
-      "body": "Tell umwafwilisha yenu ukutupulula inshiku na ukulongana inshiku, na it'll suggest strongest ubupange uku fika ico mwapanga ukufikapo.",
-      "cta": "bika pamulu umwafwilisha"
-    },
-    "headline": {
-      "concentrated": "ubupange **{{hours}}** pa **{{day}}** uku fika ico mwapanga ukufikapo",
-      "distributed": "ubupange **{{hours}}** pa **{{days}} inshiku** uku fika ico mwapanga ukufikapo",
-      "recurring": "ubupange **{{hours}}** cila **{{weekdayList}}** pa lwa icakonkapo **{{weeks}} imilungu**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "single focused ubupange ni fastest path.",
       "spread_to_sustainable_pace": "Spread panse efyo no bushiku pushes na kabili cayuma.",
@@ -3150,18 +3140,11 @@
       "best_effort_unreachable_goal": "Closing yenu caisula ico mwapanga ukufikapo ni stretch mweshi uno — here's strongest pwisha."
     },
     "button": {
-      "preview": "ukumona kuntanshi",
       "dismiss": "Fisa",
-      "addToSchedule": "lundapo uku ubupange",
-      "undo": "Bweshapo"
+      "addToSchedule": "lundapo uku ubupange"
     },
     "preview": {
-      "notifyMe": "Njebeni pa ntanshi ya bupange bonse",
-      "proposedTotal": "ici cika bika imwe pa **{{projected}}**",
-      "goalReached": "ico mwapanga ukufikapo cafika"
-    },
-    "snackbar": {
-      "addedPlans": "umwafwilisha calundilwa {{count}} ubupange"
+      "notifyMe": "Njebeni pa ntanshi ya bupange bonse"
     },
     "collapsedAfterAccept": "✓ mwali fyapangilwe cakwana"
   },

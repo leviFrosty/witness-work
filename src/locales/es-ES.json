@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "Asistente",
     "settingsA11y": "Preferencias de planes",
-    "intro": {
-      "title": "Consigue un plan recomendado",
-      "body": "Dile al asistente tus días libres y días de reunión, y te sugerirá el plan más sólido para alcanzar tu objetivo.",
-      "cta": "Asistente de montaje"
-    },
-    "headline": {
-      "concentrated": "Planifica **{{hours}}** en **{{day}}** para alcanzar tu objetivo",
-      "distributed": "Planifica **{{hours}}** en **{{days}} días** para alcanzar tu objetivo",
-      "recurring": "Planifica **{{hours}}** cada **{{weekdayList}}** durante las próximas **{{weeks}} semanas**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "Un plan único y enfocado es el camino más rápido.",
       "spread_to_sustainable_pace": "Distribuídlos para que ningún día presione demasiado.",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "Cerrar tu objetivo completo es un esfuerzo este mes — aquí tienes el mejor final."
     },
     "button": {
-      "preview": "Avance",
       "dismiss": "Destitución",
-      "addToSchedule": "Añadir al calendario",
-      "undo": "Deshacer"
+      "addToSchedule": "Añadir al calendario"
     },
     "preview": {
-      "notifyMe": "Avísame antes de cada plan",
-      "proposedTotal": "Esto te pondrá en **{{projected}}**",
-      "goalReached": "Objetivo alcanzado"
-    },
-    "snackbar": {
-      "addedPlans": "Adjunto añadió planes {{count}}"
+      "notifyMe": "Avísame antes de cada plan"
     },
     "collapsedAfterAccept": "✓ Ya has planeado suficiente"
   },

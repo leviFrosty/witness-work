@@ -15,9 +15,13 @@ import i18n from '@/lib/locales'
 import { useFormattedMinutes } from '@/lib/minutes'
 import { tracking } from '@/lib/tracking'
 
+import type { ScheduleCardSize } from '@/lib/scheduleCards'
+
 type Props = {
   month: number
   year: number
+  size?: ScheduleCardSize
+  disabled?: boolean
 }
 
 const DetailStat = ({ label, value }: { label: string; value: string }) => {
@@ -58,9 +62,15 @@ const DetailStat = ({ label, value }: { label: string; value: string }) => {
   )
 }
 
-const SchedulePaceInsight = ({ month, year }: Props) => {
+const SchedulePaceInsight = ({
+  month,
+  year,
+  size = 'small',
+  disabled = false,
+}: Props) => {
   const theme = useTheme()
   const status = useScheduleStatus({ month, year })
+  const wide = size === 'wide'
 
   const {
     title: statusTitle,
@@ -82,6 +92,7 @@ const SchedulePaceInsight = ({ month, year }: Props) => {
         justifyContent: 'space-between',
       }}
       fill
+      disabled={disabled}
       accessibilityLabel={`${statusTitle}. ${statusMeta}`}
       accessibilityHint={i18n.t('scheduleInsights.tapForDetails')}
       popoverContent={({ close }) => (
@@ -172,54 +183,118 @@ const SchedulePaceInsight = ({ month, year }: Props) => {
         </>
       )}
     >
-      <View style={{ flex: 1, justifyContent: 'center', gap: 6 }}>
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          style={{
-            color: statusColor,
-            fontFamily: theme.fonts.bold,
-            fontSize: theme.fontSize('2xl'),
-          }}
-        >
-          {statusTitle}
-        </Text>
+      <View style={{ flex: 1, justifyContent: 'center', gap: wide ? 10 : 6 }}>
         <View
           style={{
-            flexDirection: 'row',
-            alignItems: 'center',
+            flexDirection: wide ? 'row' : 'column',
+            alignItems: wide ? 'baseline' : 'stretch',
             justifyContent: 'space-between',
-            gap: 6,
+            gap: wide ? 8 : 6,
           }}
         >
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={{
+              color: statusColor,
+              fontFamily: theme.fonts.bold,
+              fontSize: theme.fontSize('2xl'),
+              flexShrink: 1,
+            }}
+          >
+            {statusTitle}
+          </Text>
           <View
             style={{
               flexDirection: 'row',
               alignItems: 'center',
+              justifyContent: 'space-between',
               gap: 6,
-              flexShrink: 1,
             }}
           >
-            <LucideIcon icon={statusIcon} color={statusColor} size={14} />
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
+            <View
               style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
                 flexShrink: 1,
-                color: theme.colors.textAlt,
-                fontFamily: theme.fonts.semiBold,
-                fontSize: theme.fontSize('sm'),
               }}
             >
-              {statusMeta}
-            </Text>
+              <LucideIcon icon={statusIcon} color={statusColor} size={14} />
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={{
+                  flexShrink: 1,
+                  color: theme.colors.textAlt,
+                  fontFamily: theme.fonts.semiBold,
+                  fontSize: theme.fontSize('sm'),
+                }}
+              >
+                {statusMeta}
+              </Text>
+            </View>
+            {!disabled ? (
+              <LucideIcon
+                icon={ChevronForwardIcon}
+                color={theme.colors.textAlt}
+                size={12}
+              />
+            ) : null}
           </View>
-          <LucideIcon
-            icon={ChevronForwardIcon}
-            color={theme.colors.textAlt}
-            size={12}
-          />
         </View>
+        {wide ? (
+          <View style={{ gap: 8 }}>
+            <SimpleProgressBar
+              percentage={progress}
+              color={statusColor}
+              height={7}
+              animated={false}
+            />
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <Text
+                style={{
+                  color: theme.colors.textAlt,
+                  fontSize: theme.fontSize('xs'),
+                }}
+              >
+                {`${i18n.t('actual')}: `}
+                <Text
+                  style={{
+                    color: theme.colors.text,
+                    fontFamily: theme.fonts.semiBold,
+                    fontSize: theme.fontSize('xs'),
+                  }}
+                >
+                  {actual.formatted}
+                </Text>
+              </Text>
+              <Text
+                style={{
+                  color: theme.colors.textAlt,
+                  fontSize: theme.fontSize('xs'),
+                }}
+              >
+                {`${i18n.t('planned')}: `}
+                <Text
+                  style={{
+                    color: theme.colors.text,
+                    fontFamily: theme.fonts.semiBold,
+                    fontSize: theme.fontSize('xs'),
+                  }}
+                >
+                  {planned.formatted}
+                </Text>
+              </Text>
+            </View>
+          </View>
+        ) : null}
       </View>
     </PopoverCard>
   )

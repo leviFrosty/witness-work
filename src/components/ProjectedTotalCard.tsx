@@ -10,22 +10,18 @@ import useTheme from '@/contexts/theme'
 
 import i18n from '@/lib/locales'
 import { type ProjectedTotalScope } from '@/lib/projectedTotal'
-import { getPeriodTense } from '@/lib/projectedTotalCopy'
 import usePublisher from '@/hooks/usePublisher'
 import useProjectedTotal from '@/hooks/useProjectedTotal'
 import { formatMinutes } from '@/lib/minutes'
 import { usePreferences } from '@/stores/preferences'
-import AssistantSection from '@/components/AssistantSection'
 import useMonthlyGoal from '@/hooks/useMonthlyGoal'
 import { tracking } from '@/lib/tracking'
 
 type Props = {
   scope: ProjectedTotalScope
-
-  showAssistant?: boolean
 }
 
-const ProjectedTotalCard = ({ scope, showAssistant = false }: Props) => {
+const ProjectedTotalCard = ({ scope }: Props) => {
   const theme = useTheme()
   const { annualGoalHours } = usePublisher()
   const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
@@ -40,11 +36,9 @@ const ProjectedTotalCard = ({ scope, showAssistant = false }: Props) => {
   const { effectiveGoalHours: monthlyGoalHours } = useMonthlyGoal(monthTarget)
   const goalHours = scope.kind === 'month' ? monthlyGoalHours : annualGoalHours
 
-  const { projection: result, today } = useProjectedTotal(scope, goalHours * 60)
+  const { projection: result } = useProjectedTotal(scope, goalHours * 60)
 
   if (goalHours <= 0) return null
-
-  const tense = getPeriodTense(scope, today)
 
   const loggedDisplay = formatHours(result.loggedMinutes)
   const plannedDisplay = formatHours(result.plannedMinutes)
@@ -159,16 +153,6 @@ const ProjectedTotalCard = ({ scope, showAssistant = false }: Props) => {
           striped
         />
       </View>
-
-      {showAssistant && scope.kind === 'month' && tense !== 'past' && (
-        <AssistantSection
-          year={scope.year}
-          month={scope.month}
-          today={today}
-          monthlyGoalHours={monthlyGoalHours}
-          projection={result}
-        />
-      )}
     </Card>
   )
 }

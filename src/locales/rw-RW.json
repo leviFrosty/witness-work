@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "Umufasha",
     "settingsA11y": "Plan preferences",
-    "intro": {
-      "title": "Gira gahunda ijyanye n'imiterere y'umubiri",
-      "body": "Bwira umufasha iminsi yawe y'ikiruhuko n'iminsi y'amakoraniro, kandi azatanga gahunda ikomeye yo kugera ku ntego yawe.",
-      "cta": "Gushiraho umufasha"
-    },
-    "headline": {
-      "concentrated": "Teganya **{{hours}}** ku **{{day}}** kugira ngo ugere ku ntego yawe",
-      "distributed": "Plan **{{hours}}** on **{{days}} days** to reach your goal",
-      "recurring": "Plan **{{hours}}** every **{{weekdayList}}** for the next **{{weeks}} weeks**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "Inzira imwe rukumbi yihuta ni yo yihuta cyane.",
       "spread_to_sustainable_pace": "Spread out so no day pushes too hard.",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "Closing your full goal is a stretch this month — here is the strongest finish."
     },
     "button": {
-      "preview": "Preview",
       "dismiss": "Kwirukana",
-      "addToSchedule": "Ongeraho kuri gahunda",
-      "undo": "Undo"
+      "addToSchedule": "Ongeraho kuri gahunda"
     },
     "preview": {
-      "notifyMe": "Notify me before each plan",
-      "proposedTotal": "Ibi bizakugeza kuri **{{projected}}**",
-      "goalReached": "Intego yagezweho"
-    },
-    "snackbar": {
-      "addedPlans": "Assistant added {{count}} plans"
+      "notifyMe": "Notify me before each plan"
     },
     "collapsedAfterAccept": "✓ Ufite gahunda ihagije"
   },

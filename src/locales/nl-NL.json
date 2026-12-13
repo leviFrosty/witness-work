@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "Assistent",
     "settingsA11y": "Planvoorkeuren",
-    "intro": {
-      "title": "Krijg een aanbevolen plan",
-      "body": "Vertel de assistent je vrije dagen en vergaderdagen, en het zal het sterkste plan voorstellen om je doel te bereiken.",
-      "cta": "Assistent instellen"
-    },
-    "headline": {
-      "concentrated": "Plan **{{hours}}** op **{{day}}** om je doel te bereiken",
-      "distributed": "Plan **{{hours}}** op **{{days}} dagen** om je doel te bereiken",
-      "recurring": "Plan **{{hours}}** elke **{{weekdayList}}** voor de komende **{{weeks}} weken**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "Een enkel gericht plan is het snelste pad.",
       "spread_to_sustainable_pace": "Verspreid je zodat geen dag te hard pusht.",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "Je volledige doel bereiken is deze maand een overdreven stap — hier is de sterkste finish."
     },
     "button": {
-      "preview": "Vooruitblik",
       "dismiss": "Ontslag",
-      "addToSchedule": "Toevoegen aan schema",
-      "undo": "Ongedaan maken"
+      "addToSchedule": "Toevoegen aan schema"
     },
     "preview": {
-      "notifyMe": "Laat het me weten vóór elk plan",
-      "proposedTotal": "Dit brengt je op **{{projected}}**",
-      "goalReached": "Doel bereikt"
-    },
-    "snackbar": {
-      "addedPlans": "Assistent voegde {{count}} plannen toe"
+      "notifyMe": "Laat het me weten vóór elk plan"
     },
     "collapsedAfterAccept": "✓ Je hebt genoeg gepland"
   },

@@ -62,11 +62,18 @@ interface Props {
 
   contentStyle?: StyleProp<ViewStyle>
 
+  scrollable?: boolean
+
+  onBackdropPress?: () => void
+
+  onOpenChange?: (open: boolean) => void
+
   children:
     | ReactNode
     | ((props: {
         close: () => void
         closeThen: (action: () => void) => void
+        maxHeight?: number
       }) => ReactNode)
 }
 
@@ -98,6 +105,9 @@ const AnchoredPopover = ({
   contentStyle,
   presentation = 'modal',
   accessibilityFocusRef,
+  scrollable = true,
+  onBackdropPress,
+  onOpenChange,
   children,
 }: Props) => {
   const portal = presentation === 'portal'
@@ -127,6 +137,10 @@ const AnchoredPopover = ({
 
   const holdId = useId()
   useTakeoverHold(`popover:${holdId}`, mounted)
+
+  useEffect(() => {
+    onOpenChange?.(open)
+  }, [open, onOpenChange])
 
   useEffect(() => {
     if (open) {
@@ -357,7 +371,9 @@ const AnchoredPopover = ({
 
   const { maxHeight, ...placement } = positionStyle
   const content =
-    typeof children === 'function' ? children({ close, closeThen }) : children
+    typeof children === 'function'
+      ? children({ close, closeThen, maxHeight })
+      : children
 
   const backdropAnimatedStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
@@ -383,13 +399,17 @@ const AnchoredPopover = ({
           backdropAnimatedStyle,
         ]}
       >
-        <Pressable accessible={false} style={{ flex: 1 }} onPress={close} />
+        <Pressable
+          accessible={false}
+          style={{ flex: 1 }}
+          onPress={onBackdropPress ?? close}
+        />
       </Animated.View>
       <Animated.View
         ref={viewportRef}
         collapsable={false}
         accessibilityViewIsModal
-        onAccessibilityEscape={close}
+        onAccessibilityEscape={onBackdropPress ?? close}
         style={[
           {
             position: 'absolute',
@@ -406,14 +426,17 @@ const AnchoredPopover = ({
           },
 
           maxHeight != null
-            ? { overflow: 'hidden' }
+            ? [
+                { overflow: 'hidden' },
+                !scrollable && [{ maxHeight }, contentStyle],
+              ]
             : [{ padding: 12 }, contentStyle],
           placement,
           contentAnimatedStyle,
         ]}
       >
         <VisibilityViewportContext value={viewportRef}>
-          {maxHeight != null ? (
+          {maxHeight != null && scrollable ? (
             <ScrollView
               style={{ maxHeight }}
               contentContainerStyle={[{ padding: 12 }, contentStyle]}

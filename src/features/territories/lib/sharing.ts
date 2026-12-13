@@ -1,3 +1,4 @@
+import { hasNote } from '@/lib/richText/notes'
 import {
   doorVisits,
   isHandedOff,
@@ -214,6 +215,14 @@ export const mergeDoor = (
           ? incoming
           : local
   const other = winner === local ? incoming : local
+  const noteSource =
+    winner.outcome !== 'doNotCall'
+      ? undefined
+      : hasNote(winner)
+        ? winner
+        : other.outcome === 'doNotCall' && hasNote(other)
+          ? other
+          : undefined
   return {
     ...winner,
     id: local.id < incoming.id ? local.id : incoming.id,
@@ -224,6 +233,8 @@ export const mergeDoor = (
     coordinateSource: winner.coordinate
       ? winner.coordinateSource
       : other.coordinateSource,
+    note: noteSource?.note,
+    noteDoc: noteSource?.noteDoc,
     contactId:
       winner.outcome === 'doNotCall'
         ? undefined

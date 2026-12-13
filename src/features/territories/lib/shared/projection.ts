@@ -113,6 +113,8 @@ const stripDoNotCallDoor = (door: TerritoryDoor): TerritoryDoor => ({
   outcome: door.outcome,
   at: door.at,
   tries: 1,
+  ...(door.note && { note: door.note }),
+  ...(door.noteDoc && { noteDoc: door.noteDoc }),
 })
 
 export function doorGroupsOf(space: TerritorySpace): Map<string, DoorGroups> {

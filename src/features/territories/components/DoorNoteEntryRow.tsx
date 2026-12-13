@@ -9,6 +9,7 @@ import TextInput from '@/components/ui/TextInput'
 import useTheme from '@/contexts/theme'
 import { formatDate } from '@/lib/dates'
 import i18n from '@/lib/locales'
+import { getNoteText } from '@/lib/richText/notes'
 import { countsAsAnotherTry } from '@/features/territories/lib/doors'
 import type { NoteFlags } from '@/features/territories/lib/noteReview'
 import DoorOutcomeBadge from '@/features/territories/components/DoorOutcomeBadge'
@@ -53,9 +54,14 @@ export default function DoorNoteEntryRow({
   const notes = [
     flags.doNotCall && {
       key: 'dnc',
-      text: i18n.t('territories.notes.onDoNotCallList', {
-        date: formatDate(flags.doNotCall.at, { style: 'medium' }),
-      }),
+      text: [
+        i18n.t('territories.notes.onDoNotCallList', {
+          date: formatDate(flags.doNotCall.at, { style: 'medium' }),
+        }),
+        getNoteText(flags.doNotCall),
+      ]
+        .filter(Boolean)
+        .join(' · '),
       color: theme.colors.error,
     },
     flags.recorded && {

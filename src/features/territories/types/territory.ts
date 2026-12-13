@@ -1,4 +1,5 @@
 import type { Coordinate } from '@/types/contact'
+import type { RichText } from '@/types/richText'
 
 export type DoorOutcome = 'notHome' | 'tryLater' | 'spoke' | 'doNotCall'
 
@@ -43,6 +44,10 @@ export type TerritoryDoor = {
   coordinateSource?: CoordinateSource
 
   description?: string
+
+  note?: string
+
+  noteDoc?: RichText
 
   by?: string
 
@@ -118,6 +123,10 @@ export type TerritoryDoNotCall = {
   streetId?: string
 
   label?: string
+
+  note?: string
+
+  noteDoc?: RichText
 }
 
 export type Territory = {

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { noteFields } from '@/lib/richText/notes'
+import type { RichTextDoc } from '@/types/richText'
 import {
   checkOutAgain,
   clearDoorRecords,
@@ -594,6 +596,69 @@ describe('do-not-calls', () => {
     expect(doNotCallAt(cleared, cleared.streets[0]!, '4', described)).toBe(
       undefined
     )
+  })
+
+  it('keeps an optional note on do-not-call doors and preserves it when clearing records', () => {
+    const noted = logDoor(street(), {
+      id: 'dnc-1',
+      label: '14',
+      outcome: 'doNotCall',
+      at: 30,
+      note: '  Apt 2B only  ',
+    })
+    expect(noted.doors[0]?.note).toBe('Apt 2B only')
+    const withStreet = territory({ streets: [noted] })
+    expect(territoryDoNotCalls(withStreet, address)[0]?.note).toBe(
+      'Apt 2B only'
+    )
+    const cleared = clearDoorRecords(withStreet, address)
+    expect(cleared.doNotCalls[0]).toMatchObject({
+      id: 'dnc-1',
+      label: '14',
+      note: 'Apt 2B only',
+    })
+    const reverted = logDoor(noted, {
+      id: 'dnc-2',
+      label: '14',
+      outcome: 'spoke',
+      at: 40,
+    })
+    expect(reverted.doors[0]?.note).toBeUndefined()
+    expect(reverted.doors[0]?.noteDoc).toBeUndefined()
+  })
+
+  it('preserves rich text formatting and image-only notes on do-not-call doors', () => {
+    const doc: RichTextDoc = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Apt 2B', marks: [{ type: 'bold' }] },
+          ],
+        },
+        {
+          type: 'image',
+          attrs: { id: 'a1b2c3d4-gate', width: 800, height: 600 },
+        },
+      ],
+    }
+    const rich = noteFields(doc)
+    const noted = logDoor(street(), {
+      id: 'dnc-rich',
+      label: '16',
+      outcome: 'doNotCall',
+      at: 30,
+      ...rich,
+    })
+    expect(noted.doors[0]?.note).toBe('Apt 2B')
+    expect(noted.doors[0]?.noteDoc).toEqual(rich.noteDoc)
+    const cleared = clearDoorRecords(territory({ streets: [noted] }), address)
+    expect(cleared.doNotCalls[0]).toMatchObject({
+      id: 'dnc-rich',
+      note: 'Apt 2B',
+      noteDoc: rich.noteDoc,
+    })
   })
 })
 

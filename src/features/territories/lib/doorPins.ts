@@ -1,5 +1,7 @@
 import { distanceToArea } from '@/features/territories/lib/territoryArea'
+import { getNoteDoc, noteFields } from '@/lib/richText/notes'
 import type { Coordinate } from '@/types/contact'
+import type { RichText } from '@/types/richText'
 import {
   updateStreet,
   type DoNotCallEntry,
@@ -166,6 +168,8 @@ export type DoNotCallEdit = {
   text: string
   at: number
   coordinate: Coordinate | undefined
+  note?: string
+  noteDoc?: RichText
 }
 
 const sameCoordinate = (
@@ -182,6 +186,10 @@ export const editDoNotCall = (
 ): Territory => {
   const at = Math.min(edit.at, now)
   const text = edit.text.trim()
+  const hasNote = 'note' in edit || 'noteDoc' in edit
+  const normalizedNote = hasNote
+    ? noteFields(getNoteDoc({ note: edit.note, noteDoc: edit.noteDoc }))
+    : undefined
   const { field } = doNotCallField(territory, entry)
   const street = territory.streets.find((had) => had.id === entry.streetId)
   if (entry.fromDoor && street)
@@ -196,6 +204,9 @@ export const editDoNotCall = (
               label: field === 'number' && text ? text : door.label,
               description:
                 field === 'description' ? text || undefined : door.description,
+              ...(normalizedNote
+                ? { note: normalizedNote.note, noteDoc: normalizedNote.noteDoc }
+                : {}),
               coordinate: edit.coordinate,
               coordinateSource: !edit.coordinate
                 ? undefined
@@ -214,6 +225,9 @@ export const editDoNotCall = (
             ...had,
             at,
             coordinate: edit.coordinate,
+            ...(normalizedNote
+              ? { note: normalizedNote.note, noteDoc: normalizedNote.noteDoc }
+              : {}),
             ...(field === 'number' && street && text
               ? { label: text, address: formatAddress(street, { label: text }) }
               : field === 'address' && text

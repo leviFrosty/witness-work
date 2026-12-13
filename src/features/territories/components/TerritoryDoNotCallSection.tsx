@@ -12,6 +12,7 @@ import Button from '@/components/ui/Button'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import InputRowButton from '@/components/ui/inputs/InputRowButton'
 import InputRowSelect from '@/components/ui/inputs/InputRowSelect'
+import NoteInputRow from '@/components/ui/inputs/NoteInputRow'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Section from '@/components/ui/inputs/Section'
 import TextInputRow from '@/components/ui/inputs/TextInputRow'
@@ -19,12 +20,15 @@ import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 import { formatDate } from '@/lib/dates'
 import i18n from '@/lib/locales'
+import { getNoteDoc, getNoteText, noteFields } from '@/lib/richText/notes'
+import type { NoteFields } from '@/types/richText'
 import { toast } from '@/stores/toasts'
 import DoNotCallDateRow from '@/features/territories/components/DoNotCallDateRow'
 import DoNotCallRow from '@/features/territories/components/DoNotCallRow'
 import TerritoryPill from '@/features/territories/components/TerritoryPill'
 import TerritorySectionTitle from '@/features/territories/components/TerritorySectionTitle'
 import type { DoNotCallEntry } from '@/features/territories/lib/doors'
+import { TERRITORY_LIMITS } from '@/features/territories/lib/shared/territoryRecords'
 import { mapLinkFor } from '@/features/territories/lib/territoryLink'
 import { formatDoorAddress } from '@/features/territories/lib/territoryTitle'
 import type {
@@ -36,7 +40,7 @@ type StreetChoice = Pick<TerritoryStreet, 'id' | 'name' | 'numbering'>
 
 export type NewDoNotCall = Pick<
   TerritoryDoNotCall,
-  'address' | 'streetId' | 'label' | 'at'
+  'address' | 'streetId' | 'label' | 'at' | 'note' | 'noteDoc'
 >
 
 const ELSEWHERE = 'elsewhere'
@@ -51,6 +55,7 @@ export default function TerritoryDoNotCallSection({
   pickStreet = true,
   elsewhere = true,
   copyable = false,
+  richNote = true,
   summary,
   onAdd,
   onEdit,
@@ -73,12 +78,15 @@ export default function TerritoryDoNotCallSection({
   elsewhere?: boolean
 
   copyable?: boolean
+
+  richNote?: boolean
   onAdd: (entry: NewDoNotCall) => void
   onEdit?: (entry: DoNotCallEntry) => void
 }) {
   const theme = useTheme()
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
+  const [entryNote, setEntryNote] = useState<NoteFields>({})
   const [choice, setChoice] = useState(streets[0]?.id ?? ELSEWHERE)
   const [date, setDate] = useState<Date | null>(null)
   const [open, setOpen] = useState(false)
@@ -87,6 +95,7 @@ export default function TerritoryDoNotCallSection({
 
   const close = () => {
     setText('')
+    setEntryNote({})
     setDate(null)
     setAdding(false)
   }
@@ -94,10 +103,17 @@ export default function TerritoryDoNotCallSection({
   const add = () => {
     if (!ready) return
     const typed = text.trim()
+    const { note: savedNote, noteDoc: savedNoteDoc } = noteFields(
+      getNoteDoc(entryNote)
+    )
+    const savedNotes = {
+      ...(savedNote && { note: savedNote }),
+      ...(savedNoteDoc && { noteDoc: savedNoteDoc }),
+    }
     const at = Math.min(date?.getTime() ?? Date.now(), Date.now())
     onAdd(
       !street
-        ? { address: typed, at }
+        ? { address: typed, at, ...savedNotes }
         : street.numbering === 'none'
           ? {
               address: formatDoorAddress(street, {
@@ -106,12 +122,14 @@ export default function TerritoryDoNotCallSection({
               }),
               streetId: street.id,
               at,
+              ...savedNotes,
             }
           : {
               address: formatDoorAddress(street, { label: typed }),
               streetId: street.id,
               label: typed,
               at,
+              ...savedNotes,
             }
     )
     close()
@@ -120,17 +138,19 @@ export default function TerritoryDoNotCallSection({
   const copy = async () => {
     await Clipboard.setStringAsync(
       entries
-        .map((entry) =>
-          [
+        .map((entry) => {
+          const noteText = getNoteText(entry)
+          return [
             i18n.t('territories.doNotCallLine', {
               address: entry.address,
               date: formatDate(entry.at, { style: 'medium' }),
             }),
+            noteText && `— ${noteText}`,
             entry.coordinate && mapLinkFor(entry.coordinate),
           ]
             .filter(Boolean)
             .join(' ')
-        )
+        })
         .join('\n')
     )
     toast.success(i18n.t('copied'))
@@ -285,6 +305,37 @@ export default function TerritoryDoNotCallSection({
             onChange={setDate}
           />
         )}
+        {listed &&
+          !readOnly &&
+          adding &&
+          (richNote ? (
+            <NoteInputRow
+              key='note'
+              label={i18n.t('territories.doNotCallNote')}
+              note={entryNote}
+              onChange={setEntryNote}
+              surface='do_not_call'
+              placeholder={i18n.t('territories.doNotCallNotePlaceholder')}
+              allowImages
+              testID='territory-dnc-note'
+            />
+          ) : (
+            <TextInputRow
+              key='note'
+              label={i18n.t('territories.doNotCallNote')}
+              textInputProps={{
+                value: entryNote.note ?? '',
+                onChangeText: (value) =>
+                  setEntryNote({ note: value || undefined }),
+                placeholder: i18n.t('territories.doNotCallNotePlaceholder'),
+                multiline: true,
+                enterKeyHint: 'enter',
+                textAlign: 'start',
+                maxLength: TERRITORY_LIMITS.note,
+                testID: 'territory-dnc-note',
+              }}
+            />
+          ))}
         {listed && !readOnly && adding && (
           <View
             key='save'

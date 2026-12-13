@@ -1,4 +1,5 @@
 import type { Coordinate } from '@/types/contact'
+import type { RichText } from '@/types/richText'
 import {
   territoryDoNotCalls,
   type FormatDoorAddress,
@@ -32,6 +33,8 @@ export type DoNotCallMarker = {
   coordinate: Coordinate
   address: string
   at: number
+  note?: string
+  noteDoc?: RichText
 }
 
 export type TerritoryMarker = DoorMarker | DoNotCallMarker
@@ -80,6 +83,8 @@ export const territoryMapMarkers = (
             coordinate: entry.coordinate,
             address: entry.address,
             at: entry.at,
+            ...(entry.note && { note: entry.note }),
+            ...(entry.noteDoc && { noteDoc: entry.noteDoc }),
           },
         ]
       : []

@@ -9,7 +9,6 @@ import ContentColumn from '@/components/ui/layout/ContentColumn'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 import useKeyboardControllerEnabled from '@/hooks/useKeyboardControllerEnabled'
-import confirmDestructive from '@/lib/confirmDestructive'
 import { formatDate } from '@/lib/dates'
 import Haptics from '@/lib/haptics'
 import i18n from '@/lib/locales'
@@ -39,6 +38,7 @@ import {
   formatDoorAddress,
   streetDoNotCallSummary,
 } from '@/features/territories/lib/territoryTitle'
+import type { NoteFields } from '@/types/richText'
 import type {
   DoorOutcome,
   Territory,
@@ -70,6 +70,11 @@ export default function GuestStreetRecorder({
   const [typed, setTyped] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [contactedOpen, setContactedOpen] = useState(false)
+  const [dncDraft, setDncDraft] = useState<{
+    label: string
+    description: string
+    note: NoteFields
+  } | null>(null)
   const [dockHeight, setDockHeight] = useState(0)
   useKeyboardControllerEnabled()
   const fresh = useFreshDoors(street.doors, guestId)
@@ -84,7 +89,11 @@ export default function GuestStreetRecorder({
   const blocked = doNotCallAt(territory, street, label, formatDoorAddress)
   const away = typed !== null && typed.trim() !== String(street.next)
 
-  const record = (outcome: DoorOutcome, logged = label.trim()) => {
+  const record = (
+    outcome: DoorOutcome,
+    logged = label.trim(),
+    options?: { described?: string; note?: NoteFields }
+  ) => {
     void Haptics.light()
     change((current) =>
       logDoor(current, {
@@ -92,14 +101,21 @@ export default function GuestStreetRecorder({
         label: logged,
         outcome,
         at: Date.now(),
+        description: options?.described?.trim() || undefined,
+        note: options?.note?.note?.trim() || undefined,
+        noteDoc: options?.note?.noteDoc,
         by: guestId,
       })
     )
     setTyped(null)
     setOpenId(null)
     setContactedOpen(false)
+    setDncDraft(null)
     const toastTitle = i18n.t('territories.doorRecorded', {
-      door: formatDoorAddress(street, { label: logged }),
+      door: formatDoorAddress(street, {
+        label: logged,
+        description: options?.described?.trim() || undefined,
+      }),
       outcome: i18n.t(OUTCOME_LABEL[outcome]),
     })
     const canUndo =
@@ -121,14 +137,9 @@ export default function GuestStreetRecorder({
   const pick = (outcome: DoorOutcome, logged = label.trim()) => {
     if (!logged) return
     if (outcome !== 'doNotCall') return record(outcome, logged)
-    confirmDestructive({
-      title: i18n.t('territories.doNotCallConfirm_title', {
-        address: formatDoorAddress(street, { label: logged }),
-      }),
-      description: i18n.t('territories.doNotCallConfirm_description'),
-      confirmLabel: i18n.t('territories.outcome.doNotCall'),
-      onConfirm: () => record(outcome, logged),
-    })
+    setOpenId(null)
+    setContactedOpen(false)
+    setDncDraft({ label: logged, description: '', note: {} })
   }
 
   const step = (by: 1 | -1) => {
@@ -263,13 +274,48 @@ export default function GuestStreetRecorder({
                       : 'territories.nextHouseCaption'
                   )
           }
-          describing={null}
+          doNotCall={
+            dncDraft === null
+              ? null
+              : {
+                  title: unnumbered
+                    ? i18n.t('territories.describeDoor_caption', {
+                        door: doorTitle(street, dncDraft.label),
+                      })
+                    : i18n.t('territories.doNotCallConfirm_title', {
+                        address: formatDoorAddress(street, {
+                          label: dncDraft.label,
+                        }),
+                      }),
+                  needsDescription: unnumbered,
+                  description: dncDraft.description,
+                  onChangeDescription: (value) =>
+                    setDncDraft((current) =>
+                      current ? { ...current, description: value } : null
+                    ),
+                  note: dncDraft.note,
+                  onChangeNote: (value) =>
+                    setDncDraft((current) =>
+                      current ? { ...current, note: value } : null
+                    ),
+                  canSave:
+                    !unnumbered || dncDraft.description.trim().length > 0,
+                  pinned: false,
+                  onSave: () =>
+                    record('doNotCall', dncDraft.label, {
+                      described: unnumbered ? dncDraft.description : undefined,
+                      note: dncDraft.note,
+                    }),
+                  onBack: () => setDncDraft(null),
+                }
+          }
           contactedOpen={contactedOpen}
           onChangeContactedOpen={setContactedOpen}
           onFinishStreet={street.workedAt === undefined ? finishStreet : null}
           label={label}
           numbered={!unnumbered}
           blocked={!!blocked}
+          blockedNote={blocked}
           editing={!!recorded && !blocked}
           doorTitle={doorTitle(street, label)}
           onChangeLabel={setTyped}

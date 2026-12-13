@@ -1,8 +1,10 @@
 import { recordActionForPut } from '@/lib/sharedSpaces/permissions'
 import {
+  encodePlaintext,
   HEADER_RECORD_ID,
   inScopeRecordId,
   mayPerformRecordAction,
+  RECORD_PLAINTEXT_MAX_BYTES,
   streetDoNotCallRecordId,
   streetRecordId,
   territoryWideRecordId,
@@ -90,11 +92,18 @@ export function diffTerritory(
     data: Record<string, unknown>
   ) => {
     const previous = space.records[recordId]
-    const full = withUnknownFields(
+    let full = withUnknownFields(
       kind,
       previous && !previous.deleted ? previous.data : undefined,
       data
     )
+    if (
+      'noteDoc' in full &&
+      encodePlaintext(kind, full, false).length > RECORD_PLAINTEXT_MAX_BYTES
+    ) {
+      const { noteDoc: _dropped, ...plain } = full
+      full = plain
+    }
     if (previous && !previous.deleted && sameData(previous.data, full)) return
     records[recordId] = {
       kind,
@@ -290,6 +299,8 @@ const sameDoor = (left: TerritoryDoor, right: TerritoryDoor) =>
   left.at === right.at &&
   left.tries === right.tries &&
   left.description === right.description &&
+  left.note === right.note &&
+  sameData(left.noteDoc, right.noteDoc) &&
   left.by === right.by &&
   left.coordinateSource === right.coordinateSource &&
   sameData(left.coordinate, right.coordinate)

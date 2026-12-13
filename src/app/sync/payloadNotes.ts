@@ -26,6 +26,15 @@ export function sanitizeNoteDocs(d: Record<string, unknown>): void {
   const trips = (d.mileageStore as { trips?: unknown } | null | undefined)
     ?.trips
   forEachRecord(trips, sanitize)
+
+  const territoryRecords = (
+    d.territoryStore as { territoryRecords?: unknown } | null | undefined
+  )?.territoryRecords
+  forEachRecord(territoryRecords, (record) => {
+    if (record.data && typeof record.data === 'object') {
+      sanitize(record.data as Record<string, unknown>)
+    }
+  })
 }
 
 function forEachRecord(

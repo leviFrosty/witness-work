@@ -446,6 +446,7 @@ export default function GuestPageBody({
         }
         streets={streets}
         elsewhere={false}
+        richNote={false}
         onAdd={(added) =>
           onChange((current) => ({
             ...current,

@@ -173,7 +173,14 @@ describe('guestChange permissions', () => {
       ...view.territory,
       doNotCalls: [
         ...view.territory.doNotCalls,
-        { id: N3, address: '9 Oak Street', at: 30, streetId: OAK, label: '9' },
+        {
+          id: N3,
+          address: '9 Oak Street',
+          at: 30,
+          streetId: OAK,
+          label: '9',
+          note: 'Side unit',
+        },
       ],
     }
     const change = guestChange(view.territory, after, view, guest)
@@ -182,7 +189,12 @@ describe('guestChange permissions', () => {
       {
         recordId: streetDoNotCallRecordId(S1, N3),
         kind: 'doNotCall',
-        data: { address: '9 Oak Street', at: 30, label: '9' },
+        data: {
+          address: '9 Oak Street',
+          at: 30,
+          label: '9',
+          note: 'Side unit',
+        },
       },
     ])
   })

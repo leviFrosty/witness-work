@@ -30,12 +30,17 @@ export type GuestChange = {
   recorded: boolean
 }
 
+const sameNoteDoc = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b)
+
 const sameDoor = (a: TerritoryDoor, b: TerritoryDoor) =>
   a.label === b.label &&
   a.outcome === b.outcome &&
   a.at === b.at &&
   a.tries === b.tries &&
   a.description === b.description &&
+  a.note === b.note &&
+  sameNoteDoc(a.noteDoc, b.noteDoc) &&
   a.by === b.by &&
   a.untimed === b.untimed &&
   a.history?.length === b.history?.length &&
@@ -48,6 +53,8 @@ const sameDoNotCall = (a: TerritoryDoNotCall, b: TerritoryDoNotCall) =>
   a.address === b.address &&
   a.at === b.at &&
   a.label === b.label &&
+  a.note === b.note &&
+  sameNoteDoc(a.noteDoc, b.noteDoc) &&
   a.coordinate?.latitude === b.coordinate?.latitude &&
   a.coordinate?.longitude === b.coordinate?.longitude
 
@@ -110,6 +117,8 @@ function streetWrites(
             coordinate: door.coordinate,
             coordinateSource: door.coordinateSource,
             description: door.description,
+            note: door.note,
+            noteDoc: door.noteDoc,
             untimed: door.untimed,
             history: door.history,
             by,
@@ -200,6 +209,8 @@ function doNotCallWrites(
           at: entry.at,
           coordinate: entry.coordinate,
           label: entry.label,
+          note: entry.note,
+          noteDoc: entry.noteDoc,
         },
         view.raw.get(recordId)
       ),

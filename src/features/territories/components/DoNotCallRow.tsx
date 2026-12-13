@@ -1,4 +1,5 @@
 import { View } from 'react-native'
+import RichNote from '@/components/RichNote'
 import Button from '@/components/ui/Button'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import { inputLayout, RowSeparator } from '@/components/ui/inputs/InputLayout'
@@ -6,6 +7,8 @@ import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
+import { richTextImages } from '@/lib/richText/inspect'
+import { getNoteText, hasNote } from '@/lib/richText/notes'
 import { doNotCallDate } from '@/features/territories/lib/doNotCallDate'
 import type { DoNotCallEntry } from '@/features/territories/lib/doors'
 
@@ -28,6 +31,15 @@ export default function DoNotCallRow({
     .filter(Boolean)
     .join(' · ')
 
+  const notePresent = hasNote(entry)
+  const photoCount = entry.noteDoc
+    ? richTextImages(entry.noteDoc.doc).length
+    : 0
+  const noteLabel =
+    getNoteText(entry) ||
+    (photoCount > 0 && i18n.t('richText_photoCount', { count: photoCount })) ||
+    undefined
+
   const content = (
     <View style={{ flex: 1, gap: inputLayout.descriptionGap, minWidth: 0 }}>
       <Text
@@ -38,6 +50,18 @@ export default function DoNotCallRow({
       >
         {entry.address}
       </Text>
+      {notePresent && (
+        <View testID={`dnc-note-${entry.id}`}>
+          <RichNote
+            note={entry}
+            numberOfLines={3}
+            interactive={false}
+            linkCards={false}
+            thumbnails
+            style={{ fontSize: theme.fontSize('sm'), color: theme.colors.text }}
+          />
+        </View>
+      )}
       <Text
         style={{ fontSize: theme.fontSize('sm'), color: theme.colors.textAlt }}
       >
@@ -65,7 +89,9 @@ export default function DoNotCallRow({
         <Button
           noTransform
           onPress={onEdit}
-          accessibilityLabel={`${entry.address}, ${detail}`}
+          accessibilityLabel={[entry.address, noteLabel, detail]
+            .filter(Boolean)
+            .join(', ')}
           accessibilityHint={i18n.t('territories.pins.editDoNotCall_hint')}
           testID={`dnc-edit-${entry.id}`}
           style={style}

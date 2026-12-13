@@ -13,6 +13,7 @@ import useMileage from '@/stores/mileage'
 import { referencedNoteImageIds } from '@/stores/noteImages'
 import { useProfile } from '@/stores/profile'
 import useServiceReport from '@/stores/serviceReport'
+import { useTerritories } from '@/features/territories/stores/territories'
 import {
   categorizePhotoFiles,
   withoutNotePhotos,
@@ -116,6 +117,29 @@ export function removePhotosFromRecords(): void {
   for (const trip of mileage.trips) {
     const stripped = withoutNotePhotos(trip)
     if (stripped) mileage.saveTrip({ ...trip, ...stripped })
+  }
+
+  const territories = useTerritories.getState()
+  for (const territory of territories.territories) {
+    let changed = false
+    const doNotCalls = territory.doNotCalls.map((entry) => {
+      const stripped = withoutNotePhotos(entry)
+      if (!stripped) return entry
+      changed = true
+      return { ...entry, ...stripped }
+    })
+    const streets = territory.streets.map((street) => {
+      let streetChanged = false
+      const doors = street.doors.map((door) => {
+        const stripped = withoutNotePhotos(door)
+        if (!stripped) return door
+        streetChanged = true
+        changed = true
+        return { ...door, ...stripped }
+      })
+      return streetChanged ? { ...street, doors } : street
+    })
+    if (changed) territories.save({ ...territory, doNotCalls, streets })
   }
 }
 

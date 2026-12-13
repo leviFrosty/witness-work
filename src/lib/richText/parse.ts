@@ -10,6 +10,7 @@ import type {
   RichTextTaskItem,
   RichTextText,
 } from '@/types/richText'
+import { MAX_IMAGES_PER_ROW } from '@/lib/richText/imageLayout'
 import { normalizeImageScale } from '@/lib/richText/imageScale'
 
 const MAX_LIST_DEPTH = 6
@@ -235,15 +236,18 @@ function parseBlocks(
   depth: number
 ): RichTextBlock[] {
   const blocks: RichTextBlock[] = []
+  let rowRun = 0
   for (const node of value) {
     if (budget.nodes <= 0 || budget.chars <= 0) break
     if (!isRecord(node)) continue
     budget.nodes--
     switch (node.type) {
       case 'paragraph':
+        rowRun = 0
         blocks.push(paragraph(parseInline(node.content, budget)))
         break
       case 'heading': {
+        rowRun = 0
         const raw = isRecord(node.attrs) ? Number(node.attrs.level) : 1
         const level: RichTextHeadingLevel = raw >= 2 ? 2 : 1
         const content = parseInline(node.content, budget)
@@ -257,14 +261,48 @@ function parseBlocks(
       case 'bulletList':
       case 'orderedList':
       case 'taskList':
+        rowRun = 0
         blocks.push(...parseList(node, budget, depth))
         break
       case 'image': {
         const attrs = parseImage(node.attrs, budget.remoteImages)
-        if (attrs) blocks.push({ type: 'image', attrs })
+        if (attrs) {
+          const sameRow =
+            isRecord(node.attrs) &&
+            node.attrs.sameRow === true &&
+            rowRun > 0 &&
+            rowRun < MAX_IMAGES_PER_ROW
+          if (sameRow) {
+            attrs.sameRow = true
+            rowRun++
+          } else {
+            rowRun = 1
+          }
+          blocks.push({ type: 'image', attrs })
+        }
+        break
+      }
+      case 'imageRow': {
+        let inRow = 0
+        for (const child of children(node)) {
+          if (budget.nodes <= 0) break
+          if (!isRecord(child) || child.type !== 'image') continue
+          budget.nodes--
+          const attrs = parseImage(child.attrs, budget.remoteImages)
+          if (!attrs) continue
+          if (inRow > 0 && inRow < MAX_IMAGES_PER_ROW) {
+            attrs.sameRow = true
+            inRow++
+          } else {
+            inRow = 1
+          }
+          blocks.push({ type: 'image', attrs })
+        }
+        rowRun = 0
         break
       }
       default: {
+        rowRun = 0
         const text = flattenText(node, budget).slice(0, budget.chars)
         budget.chars -= text.length
         for (const line of text.split('\n')) {

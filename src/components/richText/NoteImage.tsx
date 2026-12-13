@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
+import { DEFAULT_IMAGE_MAX_HEIGHT } from '@/lib/richText/imageLayout'
 import {
   useNoteImagePending,
   useNoteImageUri,
@@ -14,10 +15,9 @@ import { filenameForNoteImage } from '@/lib/syncTransport/imageNames'
 import PhotoNotSyncedBadge from '@/components/PhotoNotSyncedBadge'
 import type { RichTextImageAttrs } from '@/types/richText'
 
-const MAX_HEIGHT = 360
-
 const NoteImage = (props: {
   image: RichTextImageAttrs
+  inRow?: boolean
   onPress?: () => void
 }) => {
   const theme = useTheme()
@@ -26,19 +26,27 @@ const NoteImage = (props: {
   const [failedUri, setFailedUri] = useState<string | null>(null)
   const ratio = props.image.width / props.image.height
   const { scale } = props.image
-  const frame = {
-    aspectRatio: ratio,
-    maxWidth: '100%' as const,
-    alignSelf: 'center' as const,
-    borderRadius: theme.numbers.borderRadiusMd,
-    overflow: 'hidden' as const,
-    backgroundColor: theme.colors.backgroundLighter,
-    ...(scale
-      ? { width: `${scale * 100}%` as const }
-      : ratio < 1
-        ? { height: MAX_HEIGHT }
-        : { width: '100%' as const }),
-  }
+  const frame = props.inRow
+    ? {
+        aspectRatio: ratio,
+        width: '100%' as const,
+        borderRadius: theme.numbers.borderRadiusMd,
+        overflow: 'hidden' as const,
+        backgroundColor: theme.colors.backgroundLighter,
+      }
+    : {
+        aspectRatio: ratio,
+        maxWidth: '100%' as const,
+        alignSelf: 'center' as const,
+        borderRadius: theme.numbers.borderRadiusMd,
+        overflow: 'hidden' as const,
+        backgroundColor: theme.colors.backgroundLighter,
+        ...(scale
+          ? { width: `${scale * 100}%` as const }
+          : ratio < 1
+            ? { height: DEFAULT_IMAGE_MAX_HEIGHT }
+            : { width: '100%' as const }),
+      }
 
   if (!uri && pending) return <View style={frame} />
 

@@ -22,6 +22,7 @@ export type RichTextImageAttrs = {
   width: number
   height: number
   scale?: number
+  sameRow?: true
   src?: string
   alt?: string
 }

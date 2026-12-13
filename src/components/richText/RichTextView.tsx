@@ -19,6 +19,11 @@ import type {
   RichTextTaskItem,
 } from '@/types/richText'
 import { alignText, isRtlLayout } from '@/lib/direction'
+import {
+  IMAGE_ROW_GAP,
+  computeImageRowLayout,
+  groupImageRows,
+} from '@/lib/richText/imageLayout'
 import { textDirection } from '@/lib/textDirection'
 
 const BLOCK_GAP = 6
@@ -86,7 +91,50 @@ function renderBlocks(
   ctx: Context,
   depth: number
 ): ReactNode[] {
-  return blocks.map((block, index) => {
+  return groupImageRows(blocks).map((group) => {
+    if (group.type === 'imageRow') {
+      if (!ctx.showImages && !ctx.renderImage) return null
+      const layout = computeImageRowLayout(
+        group.images.map((image) => image.attrs)
+      )
+      return (
+        <View
+          key={group.index}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'flex-start',
+            alignSelf: 'center',
+            gap: IMAGE_ROW_GAP,
+            width:
+              layout.widthPercent !== null ? `${layout.widthPercent}%` : '100%',
+            ...(layout.maxWidthPx !== null && { maxWidth: layout.maxWidthPx }),
+          }}
+        >
+          {group.images.map((image, itemIndex) => (
+            <View
+              key={`${group.index}.${itemIndex}`}
+              style={{ flex: layout.weights[itemIndex] ?? 1, minWidth: 0 }}
+            >
+              {ctx.renderImage ? (
+                ctx.renderImage(image.attrs)
+              ) : (
+                <NoteImage
+                  image={image.attrs}
+                  inRow
+                  onPress={
+                    ctx.onImagePress
+                      ? () => ctx.onImagePress?.(image.attrs)
+                      : undefined
+                  }
+                />
+              )}
+            </View>
+          ))}
+        </View>
+      )
+    }
+
+    const { block, index } = group
     switch (block.type) {
       case 'paragraph':
         return (

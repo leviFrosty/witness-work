@@ -168,15 +168,54 @@ export function richTextPreviewLines(blocks: RichTextBlock[]): number {
   }, 0)
 }
 
+function normalizeSameRow(blocks: RichTextBlock[]): RichTextBlock[] {
+  let prevWasImage = false
+  return blocks.map((block): RichTextBlock => {
+    if (block.type === 'image') {
+      if (block.attrs.sameRow && !prevWasImage) {
+        const { sameRow: _sameRow, ...attrs } = block.attrs
+        prevWasImage = true
+        return { type: 'image', attrs }
+      }
+      prevWasImage = true
+      return block
+    }
+    prevWasImage = false
+    switch (block.type) {
+      case 'bulletList':
+      case 'orderedList':
+        return {
+          ...block,
+          content: block.content.map((item) => ({
+            ...item,
+            content: normalizeSameRow(item.content),
+          })),
+        }
+      case 'taskList':
+        return {
+          ...block,
+          content: block.content.map((item) => ({
+            ...item,
+            content: normalizeSameRow(item.content),
+          })),
+        }
+      default:
+        return block
+    }
+  })
+}
+
 export function mapRichTextImages(
   doc: RichTextDoc,
   map: (attrs: RichTextImageAttrs) => RichTextImageAttrs | null
 ): RichTextDoc {
-  const content = mapBlocks(doc.content, (block) => {
-    if (block.type !== 'image') return block
-    const attrs = map(block.attrs)
-    return attrs ? { type: 'image', attrs } : null
-  })
+  const content = normalizeSameRow(
+    mapBlocks(doc.content, (block) => {
+      if (block.type !== 'image') return block
+      const attrs = map(block.attrs)
+      return attrs ? { type: 'image', attrs } : null
+    })
+  )
   return {
     type: 'doc',
     content: content.length ? content : [{ type: 'paragraph' }],

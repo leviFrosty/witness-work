@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "助理",
     "settingsA11y": "计划偏好",
-    "intro": {
-      "title": "获取推荐的计划",
-      "body": "告诉助理你的休息日和会议日，它会建议最强有力的计划来实现目标。",
-      "cta": "设置助理"
-    },
-    "headline": {
-      "concentrated": "在**{{hours}}**上规划**{{day}}**以实现你的目标",
-      "distributed": "在**{{hours}}天**计划**{{days}}**以实现目标",
-      "recurring": "计划 **{{hours}}** 每 **{{weekdayList}}** 未来 **{{weeks}} 周**"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "一个聚焦的计划是最快的路径。",
       "spread_to_sustainable_pace": "分散时间，这样每天都不会太紧张。",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "本月完成完整目标是个挑战——这里是最强的结局。"
     },
     "button": {
-      "preview": "预览",
       "dismiss": "解雇",
-      "addToSchedule": "添加到日程表",
-      "undo": "撤销"
+      "addToSchedule": "添加到日程表"
     },
     "preview": {
-      "notifyMe": "每次计划前请通知我",
-      "proposedTotal": "这会让你达到**{{projected}}**",
-      "goalReached": "达成目标"
-    },
-    "snackbar": {
-      "addedPlans": "助理添加了{{count}}计划"
+      "notifyMe": "每次计划前请通知我"
     },
     "collapsedAfterAccept": "✓ 你已经计划够多了"
   },

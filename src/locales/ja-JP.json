@@ -3122,16 +3122,6 @@
   "assistant": {
     "label": "助手",
     "settingsA11y": "プランの好み",
-    "intro": {
-      "title": "推奨されるプランを入手しましょう",
-      "body": "アシスタントに休みの日や会議日を伝えれば、目標達成のための最も強力な計画を提案してもらえます。",
-      "cta": "セットアップアシスタント"
-    },
-    "headline": {
-      "concentrated": "目標達成のために**{{hours}}**を**{{day}}**に計画してください",
-      "distributed": "目標達成のために**{{hours}}**を**{{days}}日**に計画しましょう",
-      "recurring": "今後**{{weeks}}週間**、毎週**{{weekdayList}}**に**{{hours}}**を計画"
-    },
     "rationale": {
       "small_gap_one_focused_plan": "一つの集中した計画が最も速い道です。",
       "spread_to_sustainable_pace": "一日が無理に進まないように分散して考えましょう。",
@@ -3142,18 +3132,11 @@
       "best_effort_unreachable_goal": "今月、目標を達成するのは無理があります。これが最も強いフィニッシュです。"
     },
     "button": {
-      "preview": "プレビュー",
       "dismiss": "解雇",
-      "addToSchedule": "スケジュールに追加",
-      "undo": "元に戻す"
+      "addToSchedule": "スケジュールに追加"
     },
     "preview": {
-      "notifyMe": "各プランの前に通知してください",
-      "proposedTotal": "これで**{{projected}}**になります。",
-      "goalReached": "ゴール到達"
-    },
-    "snackbar": {
-      "addedPlans": "アシスタントが{{count}}プランを追加しました"
+      "notifyMe": "各プランの前に通知してください"
     },
     "collapsedAfterAccept": "✓ もう十分計画しています"
   },

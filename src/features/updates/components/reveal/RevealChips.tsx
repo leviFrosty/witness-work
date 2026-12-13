@@ -86,17 +86,14 @@ const Chip = ({
       }}
     >
       <Animated.View
+        shouldRasterizeIOS
         style={[
           {
             width: size,
             height: size,
             borderRadius: size * 0.3,
             borderCurve: 'continuous',
-            borderWidth: 1,
-            borderColor: palette.surfaceBorder,
             backgroundColor: palette.surface,
-            alignItems: 'center',
-            justifyContent: 'center',
             shadowColor: chip.color,
             shadowOpacity: palette.surfaceShadowOpacity.focus,
             shadowRadius: 14,
@@ -111,16 +108,22 @@ const Chip = ({
             {
               borderRadius: size * 0.3,
               borderCurve: 'continuous',
+              borderWidth: 1,
+              borderColor: palette.surfaceBorder,
               backgroundColor: withAlpha(chip.color, 0x26),
+              overflow: 'hidden',
+              alignItems: 'center',
+              justifyContent: 'center',
             },
           ]}
-        />
-        <LucideIcon
-          icon={chip.icon}
-          size={size * 0.46}
-          color={chip.color}
-          strokeWidth={2.2}
-        />
+        >
+          <LucideIcon
+            icon={chip.icon}
+            size={size * 0.46}
+            color={chip.color}
+            strokeWidth={2.2}
+          />
+        </View>
       </Animated.View>
     </View>
   )

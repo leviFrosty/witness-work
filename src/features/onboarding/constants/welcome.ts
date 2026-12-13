@@ -52,8 +52,6 @@ export const INTRO = {
   collapseAt: 60,
   collapseFor: 820,
   revealFor: 1200,
-  orbitsAt: 660,
-  orbitsFor: 1100,
   burstAt: 700,
   burstStagger: 80,
   headlineAt: 800,
@@ -79,8 +77,6 @@ export const WELCOME_HOLD_MS = 2200
 export const PILLAR_HOLD_MS = 3200
 
 export const STORY_CYCLES = 2
-
-export const RING_START = 0.08
 
 export const DISPLAY_FONT_SCALE_CAP = 1.4
 

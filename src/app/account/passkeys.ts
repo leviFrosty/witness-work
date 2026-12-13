@@ -33,6 +33,7 @@ import {
 } from '@/lib/serverAccount/passkeyClient'
 import {
   addPasskeyFlow,
+  letAnyPasskeyUnlockFlow,
   letPasskeyUnlockFlow,
   type PasskeyAddResult,
   type PasskeyCeremonies,
@@ -104,6 +105,7 @@ const ceremonies: PasskeyCeremonies = {
     return createPasskey(options)
   },
   get: async (options) => {
+    if (__DEV__ && simulatedGet) return simulatedGet(options)
     await untilActive()
     return getPasskey(options)
   },
@@ -242,6 +244,22 @@ export async function letPhonePasskeyUnlock(
     credentialId
   )
   reportPasskeyAdd('upgrade', 'settings', result)
+  return result
+}
+
+export async function letAnyPhonePasskeyUnlock(
+  credentialIds: readonly string[],
+  source: PasskeyAddSource = 'key_change'
+): Promise<PasskeyUnlockResult> {
+  analytics.capture('passkey_add_started', {
+    kind: 'upgrade',
+    source,
+  })
+  const result = await letAnyPasskeyUnlockFlow(
+    deps(await requireKey(), 'add_passkey'),
+    credentialIds
+  )
+  reportPasskeyAdd('upgrade', source, result)
   return result
 }
 

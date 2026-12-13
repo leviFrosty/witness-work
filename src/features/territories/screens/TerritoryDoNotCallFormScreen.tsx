@@ -6,6 +6,7 @@ import { MapPinPlus as MapPinPlusIcon } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import InputRowButton from '@/components/ui/inputs/InputRowButton'
+import NoteInputRow from '@/components/ui/inputs/NoteInputRow'
 import Section from '@/components/ui/inputs/Section'
 import TextInputRow from '@/components/ui/inputs/TextInputRow'
 import ContentColumn from '@/components/ui/layout/ContentColumn'
@@ -16,6 +17,8 @@ import useTheme from '@/contexts/theme'
 import useFormValidation from '@/hooks/useFormValidation'
 import confirmDestructive from '@/lib/confirmDestructive'
 import i18n from '@/lib/locales'
+import { getNoteDoc, noteFields } from '@/lib/richText/notes'
+import type { NoteFields } from '@/types/richText'
 import DoNotCallDateRow from '@/features/territories/components/DoNotCallDateRow'
 import TerritoryHeaderSave from '@/features/territories/components/TerritoryHeaderSave'
 import TerritoryLocationField from '@/features/territories/components/TerritoryLocationField'
@@ -71,6 +74,10 @@ export default function TerritoryDoNotCallFormScreen({
     : undefined
   const initial = territory && entry && doNotCallField(territory, entry)
   const [text, setText] = useReloadState('text', initial?.text ?? '')
+  const [note, setNote] = useReloadState<NoteFields>('note', {
+    note: entry?.note,
+    noteDoc: entry?.noteDoc,
+  })
   const [date, setDate] = useReloadState(
     'date',
     new Date(entry?.at ?? Date.now())
@@ -106,11 +113,18 @@ export default function TerritoryDoNotCallFormScreen({
 
   const save = () => {
     if (!validation.validate()) return
+    const normalizedNote = noteFields(getNoteDoc(note))
     update(territoryId, (current) =>
       editDoNotCall(
         current,
         entry,
-        { text, at: date.getTime(), coordinate },
+        {
+          text,
+          at: date.getTime(),
+          coordinate,
+          note: normalizedNote.note,
+          noteDoc: normalizedNote.noteDoc,
+        },
         Date.now(),
         formatDoorAddress
       )
@@ -179,6 +193,15 @@ export default function TerritoryDoNotCallFormScreen({
                 }}
               />
               <DoNotCallDateRow value={date} onChange={setDate} />
+              <NoteInputRow
+                label={i18n.t('territories.doNotCallNote')}
+                note={note}
+                onChange={setNote}
+                surface='do_not_call'
+                placeholder={i18n.t('territories.doNotCallNotePlaceholder')}
+                allowImages
+                testID='dnc-edit-note'
+              />
               {coordinate || placing ? (
                 <TerritoryLocationField
                   coordinate={coordinate}

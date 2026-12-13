@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import { richTextImages } from '@/lib/richText/inspect'
+import { noteFields } from '@/lib/richText/notes'
+import type { RichTextDoc } from '@/types/richText'
 import {
   inScopeRecordId,
   streetDoNotCallRecordId,
@@ -191,6 +194,38 @@ describe('projectGuestView', () => {
     expect(
       projectGuestView('space', keys(), removed, {}).streets.map((s) => s.name)
     ).toEqual(['Elm Street'])
+  })
+
+  it('keeps formatted do-not-call notes for guests while stripping local-only images', () => {
+    const rich = noteFields({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Side gate', marks: [{ type: 'bold' }] },
+          ],
+        },
+        {
+          type: 'image',
+          attrs: { id: 'a1b2c3d4-gate', width: 400, height: 300 },
+        },
+      ],
+    } satisfies RichTextDoc)
+    const withRich = new Map(records)
+    withRich.set(
+      ...rec(streetDoNotCallRecordId(S2, N2), 'doNotCall', {
+        address: '9 Elm Street',
+        at: 5,
+        label: '9',
+        ...rich,
+      })
+    )
+    const view = projectGuestView('space', keys(), withRich, {})
+    const entry = view.territory.doNotCalls.find((d) => d.id === N2)!
+    expect(entry.note).toBe('Side gate')
+    expect(entry.noteDoc).toBeDefined()
+    expect(richTextImages(entry.noteDoc!.doc)).toEqual([])
   })
 })
 

@@ -1,4 +1,7 @@
+import { withoutRichTextImages } from '@/lib/richText/inspect'
+import { getNoteDoc, noteFields } from '@/lib/richText/notes'
 import { parseScopedRecordId } from '@/lib/sharedSpaces/records'
+import type { NoteFields } from '@/types/richText'
 import { sortedScopeIds, streetIdForScope } from '@/lib/sharedSpaces/scopes'
 import {
   type GuestKeysData,
@@ -42,6 +45,18 @@ type StreetParts = {
     { recordId: string; id: string; door: TerritoryDoor; protected: boolean }
   >
   doNotCalls: Map<string, { entry: TerritoryDoNotCall; protected: boolean }>
+}
+
+const guestNote = (fields: NoteFields): NoteFields => {
+  if (!fields.noteDoc)
+    return fields.note !== undefined ? { note: fields.note } : {}
+  const { note, noteDoc } = noteFields(
+    withoutRichTextImages(getNoteDoc(fields))
+  )
+  return {
+    ...(note !== undefined && { note }),
+    ...(noteDoc !== undefined && { noteDoc }),
+  }
 }
 
 export function foldDoors(
@@ -130,6 +145,7 @@ export function projectGuestView(
               coordinate: door.coordinate,
               coordinateSource: door.coordinateSource,
               description: door.description,
+              ...(door.outcome === 'doNotCall' ? guestNote(door) : {}),
               by: door.by,
             },
             protected: isProtected,
@@ -147,6 +163,7 @@ export function projectGuestView(
               at: entry.at,
               coordinate: entry.coordinate,
               label: entry.label,
+              ...guestNote(entry),
             },
             protected: isProtected,
           })

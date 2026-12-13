@@ -1,6 +1,12 @@
 import type { RichTextDoc } from '@/types/richText'
 
-export type NoteSurface = 'visit' | 'time_entry' | 'plan' | 'trip' | 'route'
+export type NoteSurface =
+  | 'visit'
+  | 'time_entry'
+  | 'plan'
+  | 'trip'
+  | 'route'
+  | 'do_not_call'
 
 export type NoteEditorOptions = {
   surface: NoteSurface

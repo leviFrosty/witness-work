@@ -1,8 +1,12 @@
+import { contentHash } from '@/lib/contentHash'
+import { getNoteDoc, noteFields } from '@/lib/richText/notes'
+import { parseRichText } from '@/lib/richText/parse'
 import { clip } from '@/lib/sharedSpaces/records'
 import { cleanHouses } from '@/features/territories/lib/houseList'
 import { MAX_DOOR_HISTORY } from '@/features/territories/lib/doors'
 import { isUuid } from '@/lib/sharedSpaces/scopes'
 import type { Coordinate } from '@/types/contact'
+import type { NoteFields } from '@/types/richText'
 import type {
   CoordinateSource,
   DoorOutcome,
@@ -22,6 +26,7 @@ export const TERRITORY_LIMITS = {
   streetName: 80,
   doorLabel: 40,
   description: 200,
+  note: 2000,
   address: 200,
   personName: 40,
   title: 100,
@@ -61,12 +66,23 @@ const KNOWN: Record<string, readonly string[]> = {
     'coordinate',
     'coordinateSource',
     'description',
+    'note',
+    'noteDoc',
     'by',
     'byName',
     'untimed',
     'hist',
   ],
-  doNotCall: ['address', 'at', 'coordinate', 'label', 'name', 'reason'],
+  doNotCall: [
+    'address',
+    'at',
+    'coordinate',
+    'label',
+    'note',
+    'noteDoc',
+    'name',
+    'reason',
+  ],
   guest: ['name', 'linkId', 'joinedAt'],
 }
 
@@ -109,6 +125,28 @@ const coordinateData = (point: Coordinate | undefined) =>
 
 const optional = <T>(field: string, value: T | undefined) =>
   value === undefined ? {} : { [field]: value }
+
+function noteDataFields(fields: NoteFields): Data {
+  const { note, noteDoc } = noteFields(getNoteDoc(fields))
+  const clipped = note ? clip(note, TERRITORY_LIMITS.note) : undefined
+  const rich = noteDoc && clipped === note ? noteDoc : undefined
+  return {
+    ...optional('note', clipped),
+    ...optional('noteDoc', rich),
+  }
+}
+
+function readNoteDataFields(data: Data): NoteFields {
+  const rawNote = isText(data.note) ? data.note.trim() : ''
+  const note = rawNote ? clip(rawNote, TERRITORY_LIMITS.note) : undefined
+  const parsed = data.noteDoc === undefined ? null : parseRichText(data.noteDoc)
+  const noteDoc =
+    parsed && parsed.textHash === contentHash(note ?? '') ? parsed : undefined
+  return {
+    ...optional('note', note),
+    ...optional('noteDoc', noteDoc),
+  }
+}
 
 const NUMBERINGS: readonly StreetNumbering[] = ['both', 'odd', 'even', 'none']
 const OUTCOMES: readonly DoorOutcome[] = [
@@ -304,6 +342,7 @@ export function doorData(
       'description',
       door.description && clip(door.description, TERRITORY_LIMITS.description)
     ),
+    ...(door.outcome === 'doNotCall' ? noteDataFields(door) : {}),
     by,
     ...optional('byName', byName && clip(byName, TERRITORY_LIMITS.personName)),
     ...optional('untimed', door.untimed ? true : undefined),
@@ -375,6 +414,7 @@ export function readDoorData(data: Data): DoorFields | null {
         ? clip(description, TERRITORY_LIMITS.description)
         : undefined
     ),
+    ...(outcome === 'doNotCall' ? readNoteDataFields(data) : {}),
     ...optional('by', isText(by) ? by : undefined),
     ...optional(
       'byName',
@@ -396,6 +436,7 @@ export function doNotCallData(entry: TerritoryDoNotCall): Data {
       'label',
       entry.label && clip(entry.label, TERRITORY_LIMITS.doorLabel)
     ),
+    ...noteDataFields(entry),
   }
 }
 
@@ -414,6 +455,7 @@ export function readDoNotCallData(
         ? clip(label, TERRITORY_LIMITS.doorLabel)
         : undefined
     ),
+    ...readNoteDataFields(data),
   }
 }
 

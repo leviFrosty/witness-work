@@ -1,5 +1,6 @@
 import { View } from 'react-native'
 import { UserCheck as UserCheckIcon, X as XIcon } from 'lucide-react-native'
+import RichNote from '@/components/RichNote'
 import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
@@ -8,6 +9,7 @@ import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 import { formatDate } from '@/lib/dates'
 import i18n from '@/lib/locales'
+import { hasNote } from '@/lib/richText/notes'
 import DoorOutcomeBadge from '@/features/territories/components/DoorOutcomeBadge'
 import {
   contactDoorColor,
@@ -99,6 +101,17 @@ export default function TerritoryMarkerCard({
               {line}
             </Text>
           ))}
+          {marker.kind === 'doNotCall' && hasNote(marker) && (
+            <View testID='territory-marker-card-note' style={{ marginTop: 2 }}>
+              <RichNote
+                note={marker}
+                numberOfLines={4}
+                linkCards={false}
+                thumbnails
+                style={{ color: theme.colors.text }}
+              />
+            </View>
+          )}
         </View>
         <IconButton
           frame

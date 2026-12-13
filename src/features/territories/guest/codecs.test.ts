@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { toB64u } from '@/lib/bytes'
+import { noteFields } from '@/lib/richText/notes'
+import type { RichTextDoc } from '@/types/richText'
 import {
   doNotCallData,
   doorData,
@@ -170,13 +172,26 @@ describe('guest and app codecs agree', () => {
     coordinate: { latitude: 40.1, longitude: -75.2 },
     coordinateSource: 'gps' as const,
     description: 'Blue door',
+    note: 'Apt 2B only',
   }
+  const richDncNote = noteFields({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'Rear unit', marks: [{ type: 'bold' }] },
+        ],
+      },
+    ],
+  } satisfies RichTextDoc)
   const dnc = {
     id: '33333333-3333-4333-8333-333333333333',
     address: '8 Oak Street',
     at: 1_700_000_000_000,
     coordinate: { latitude: 40.1, longitude: -75.2 },
     label: '8',
+    ...richDncNote,
   }
 
   it('reads what the app writes, for every kind a guest reads', () => {
@@ -246,8 +261,17 @@ describe('guest and app codecs agree', () => {
     expect((written.description as string).length).toBe(200)
     expect((written.byName as string).length).toBe(40)
     expect(
-      (doNotCallData({ address: long(200), at: 1 }).address as string).length
+      (
+        doNotCallData({ address: long(200), at: 1, note: long(2000) })
+          .address as string
+      ).length
     ).toBe(200)
+    expect(
+      (
+        doNotCallData({ address: '8 Oak', at: 1, note: long(2000) })
+          .note as string
+      ).length
+    ).toBe(2000)
     expect(
       (guestData({ name: long(40), linkId: 'L', joinedAt: 1 }).name as string)
         .length

@@ -1,3 +1,5 @@
+import { getNoteDoc, noteFields } from '@/lib/richText/notes'
+import type { RichText } from '@/types/richText'
 import type {
   DoorOutcome,
   StreetNumbering,
@@ -116,6 +118,8 @@ export const logDoor = (
     outcome: DoorOutcome
     at: number
     description?: string
+    note?: string
+    noteDoc?: RichText
     by?: string
     untimed?: boolean
     contactId?: string
@@ -134,6 +138,10 @@ export const logDoor = (
     entry.outcome === 'doNotCall'
       ? undefined
       : (entry.contactId ?? existing?.contactId ?? replaced?.contactId)
+  const nextNotes =
+    entry.outcome === 'doNotCall'
+      ? noteFields(getNoteDoc({ note: entry.note, noteDoc: entry.noteDoc }))
+      : { note: undefined, noteDoc: undefined }
   const doors = existing
     ? street.doors
         .filter(
@@ -150,6 +158,8 @@ export const logDoor = (
                   ? door.tries + 1
                   : door.tries,
                 description: entry.description,
+                note: nextNotes.note,
+                noteDoc: nextNotes.noteDoc,
                 by: entry.by,
                 untimed: entry.untimed || undefined,
                 history: historyAfter(door, entry.at),
@@ -168,6 +178,10 @@ export const logDoor = (
           at: entry.at,
           tries: 1,
           description: entry.description,
+          ...(nextNotes.note !== undefined && { note: nextNotes.note }),
+          ...(nextNotes.noteDoc !== undefined && {
+            noteDoc: nextNotes.noteDoc,
+          }),
           by: entry.by,
           ...(entry.untimed && { untimed: true }),
           ...(nextContactId !== undefined && { contactId: nextContactId }),
@@ -311,6 +325,8 @@ const doorDoNotCalls = (
         coordinate: door.coordinate,
         streetId: street.id,
         label: street.numbering === 'none' ? undefined : door.label,
+        ...(door.note ? { note: door.note } : {}),
+        ...(door.noteDoc ? { noteDoc: door.noteDoc } : {}),
         fromDoor: true,
       }))
   )
@@ -345,13 +361,15 @@ export const clearDoorRecords = (
 ): Territory => ({
   ...territory,
   doNotCalls: territoryDoNotCalls(territory, formatAddress).map(
-    ({ id, address, at, coordinate, streetId, label }) => ({
+    ({ id, address, at, coordinate, streetId, label, note, noteDoc }) => ({
       id,
       address,
       at,
       coordinate,
       streetId,
       label,
+      ...(note ? { note } : {}),
+      ...(noteDoc ? { noteDoc } : {}),
     })
   ),
   streets: territory.streets.map((street) => ({ ...street, doors: [] })),

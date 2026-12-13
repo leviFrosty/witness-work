@@ -15,6 +15,7 @@ import { deviceSpaceKeyring } from '@/lib/sharedSpaces/deviceKeyring'
 import { refreshSyncClock, syncNow, syncTimestamp } from '@/lib/syncClock'
 import { territoryPrivacyOn } from '@/lib/territoryPrivacy'
 import { usePreferences } from '@/stores/preferences'
+import { addNoteImageReferences, noteImageIdsOf } from '@/stores/noteImages'
 import { toast } from '@/stores/toasts'
 import { useTerritoriesSession } from '@/stores/territoriesSession'
 import i18n from '@/lib/locales'
@@ -185,4 +186,16 @@ configureTerritoryViews({
       ? { inboxId: buddy.inboxId, name: buddyDisplayName(buddy) }
       : undefined
   },
+})
+
+addNoteImageReferences(() => {
+  const { territories } = useTerritories.getState()
+  return noteImageIdsOf(
+    territories.flatMap((territory) => [
+      ...territory.doNotCalls,
+      ...territory.streets.flatMap((street) =>
+        street.doors.filter((door) => door.outcome === 'doNotCall')
+      ),
+    ])
+  )
 })

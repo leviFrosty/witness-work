@@ -104,12 +104,29 @@ describe('territoryMapMarkers', () => {
     expect(second).toMatchObject({ tries: 2, by: undefined })
   })
 
-  it('keeps door do-not-calls on their street', () => {
-    const markers = territoryMapMarkers(worked, plain)
+  it('keeps door do-not-calls on their street and carries notes', () => {
+    const withNotes = {
+      ...worked,
+      doNotCalls: [
+        {
+          id: 'n1',
+          address: '9 Elm Street',
+          at: 5,
+          coordinate: here(9),
+          note: 'Side door',
+        },
+      ],
+    }
+    const markers = territoryMapMarkers(withNotes, plain)
     expect(markers.find((marker) => marker.id === 'd3')).toMatchObject({
       kind: 'doNotCall',
       streetId: 's1',
       address: '6 Oak Street',
+    })
+    expect(markers.find((marker) => marker.id === 'n1')).toMatchObject({
+      kind: 'doNotCall',
+      address: '9 Elm Street',
+      note: 'Side door',
     })
   })
 

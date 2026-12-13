@@ -19,6 +19,7 @@ import {
   workedData as territoryWorkedData,
 } from '@/features/territories/lib/shared/territoryRecords'
 import type { Coordinate } from '@/types/contact'
+import type { RichText } from '@/types/richText'
 
 export const GUEST_FIELD_LIMITS = {
   title: TERRITORY_LIMITS.title,
@@ -26,6 +27,7 @@ export const GUEST_FIELD_LIMITS = {
   streetName: TERRITORY_LIMITS.streetName,
   doorLabel: TERRITORY_LIMITS.doorLabel,
   description: TERRITORY_LIMITS.description,
+  note: TERRITORY_LIMITS.note,
   address: TERRITORY_LIMITS.address,
   name: TERRITORY_LIMITS.personName,
 } as const
@@ -48,6 +50,8 @@ export type DoNotCallData = {
   at: number
   coordinate?: Coordinate
   label?: string
+  note?: string
+  noteDoc?: RichText
 }
 export type GuestData = GuestFields
 

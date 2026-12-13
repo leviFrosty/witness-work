@@ -226,41 +226,100 @@ const HubRing = ({
   )
 }
 
+export interface WelcomeBackdropRings {
+  scale: number
+  orbits: SharedValue<number>
+  ringStart: SharedValue<number>
+  ringEnd: SharedValue<number>
+  chrome?: SharedValue<number>
+}
+
+interface BackdropRingsProps {
+  hub: { x: number; y: number }
+  palette: WelcomePalette
+  time: SharedValue<number>
+  tilt: Tilt
+  reveal: SharedValue<number>
+  rings: WelcomeBackdropRings
+}
+
+const BackdropRings = ({
+  hub,
+  palette,
+  time,
+  tilt,
+  reveal,
+  rings,
+}: BackdropRingsProps) => {
+  const hubShift = useDerivedValue(() => [
+    { translateX: tilt.value.x * PARALLAX.hub },
+    { translateY: tilt.value.y * PARALLAX.hub },
+  ])
+
+  return (
+    <Group transform={hubShift} opacity={rings.chrome ?? 1}>
+      <Orbit
+        cx={hub.x}
+        cy={hub.y}
+        r={ORBIT_RADII[0] * rings.scale}
+        from={-90}
+        speed={0.32}
+        palette={palette}
+        time={time}
+        drawn={rings.orbits}
+        reveal={reveal}
+      />
+      <Orbit
+        cx={hub.x}
+        cy={hub.y}
+        r={ORBIT_RADII[1] * rings.scale}
+        from={90}
+        speed={-0.2}
+        palette={palette}
+        time={time}
+        drawn={rings.orbits}
+        reveal={reveal}
+      />
+      <HubRing
+        cx={hub.x}
+        cy={hub.y}
+        r={HUB_RING_RADIUS * rings.scale}
+        width={HUB_RING_WIDTH * rings.scale}
+        start={rings.ringStart}
+        end={rings.ringEnd}
+        reveal={reveal}
+        palette={palette}
+      />
+    </Group>
+  )
+}
+
 interface Props {
   width: number
   height: number
   hub: { x: number; y: number }
 
-  scale: number
   palette: WelcomePalette
   time: SharedValue<number>
   tilt: Tilt
 
   reveal: SharedValue<number>
 
-  orbits: SharedValue<number>
-  ringStart: SharedValue<number>
-  ringEnd: SharedValue<number>
+  pulse?: SharedValue<number>
 
-  pulse: SharedValue<number>
-
-  chrome?: SharedValue<number>
+  rings?: WelcomeBackdropRings
 }
 
 const WelcomeBackdrop = ({
   width,
   height,
   hub,
-  scale,
   palette,
   time,
   tilt,
   reveal,
-  orbits,
-  ringStart,
-  ringEnd,
   pulse,
-  chrome,
+  rings,
 }: Props) => {
   const { aurora } = palette
   const uniforms = useDerivedValue(() => ({
@@ -271,7 +330,7 @@ const WelcomeBackdrop = ({
       hub.x + tilt.value.x * PARALLAX.hub,
       hub.y + tilt.value.y * PARALLAX.hub,
     ],
-    uPulse: pulse.value,
+    uPulse: pulse ? pulse.value : 0,
     uShift: [-tilt.value.x * PARALLAX.aurora, -tilt.value.y * PARALLAX.aurora],
     uDark: aurora.dark,
     uBase: aurora.base,
@@ -281,10 +340,6 @@ const WelcomeBackdrop = ({
     uFloor: aurora.floor,
     uMotes: aurora.motes * reveal.value,
   }))
-  const hubShift = useDerivedValue(() => [
-    { translateX: tilt.value.x * PARALLAX.hub },
-    { translateY: tilt.value.y * PARALLAX.hub },
-  ])
 
   return (
     <Canvas style={StyleSheet.absoluteFill} pointerEvents='none'>
@@ -295,40 +350,16 @@ const WelcomeBackdrop = ({
       ) : (
         <Fill color={palette.base} />
       )}
-      <Group transform={hubShift} opacity={chrome ?? 1}>
-        <Orbit
-          cx={hub.x}
-          cy={hub.y}
-          r={ORBIT_RADII[0] * scale}
-          from={-90}
-          speed={0.32}
+      {rings && (
+        <BackdropRings
+          hub={hub}
           palette={palette}
           time={time}
-          drawn={orbits}
+          tilt={tilt}
           reveal={reveal}
+          rings={rings}
         />
-        <Orbit
-          cx={hub.x}
-          cy={hub.y}
-          r={ORBIT_RADII[1] * scale}
-          from={90}
-          speed={-0.2}
-          palette={palette}
-          time={time}
-          drawn={orbits}
-          reveal={reveal}
-        />
-        <HubRing
-          cx={hub.x}
-          cy={hub.y}
-          r={HUB_RING_RADIUS * scale}
-          width={HUB_RING_WIDTH * scale}
-          start={ringStart}
-          end={ringEnd}
-          reveal={reveal}
-          palette={palette}
-        />
-      </Group>
+      )}
     </Canvas>
   )
 }

@@ -185,16 +185,18 @@ const UpdateRevealOverlay = ({ source, onClosed }: Props) => {
           width={size.width}
           height={size.height}
           hub={hub}
-          scale={scale}
           palette={palette}
           time={time}
           tilt={tilt}
           reveal={values.reveal}
-          orbits={values.orbits}
-          ringStart={values.ringStart}
-          ringEnd={values.ringEnd}
           pulse={values.pulse}
-          chrome={values.chrome}
+          rings={{
+            scale,
+            orbits: values.orbits,
+            ringStart: values.ringStart,
+            ringEnd: values.ringEnd,
+            chrome: values.chrome,
+          }}
         />
       )}
       {phase === 'intro' ? (

@@ -25,7 +25,6 @@ import {
   PILLARS,
   PILLAR_HOLD_MS,
   RETURN_MS,
-  RING_START,
   SPLASH_FADE_MS,
   STORY_CYCLES,
   WELCOME_HOLD_MS,
@@ -45,24 +44,11 @@ const schedule = (timers: Timers, ms: number, run: () => void) => {
   timers.current.push(setTimeout(run, ms))
 }
 
-const bloom = (
-  ripple: SharedValue<number>,
-  pulse: SharedValue<number>,
-  delay = 0
-) => {
-  ripple.value = withSequence(
-    withTiming(0, { duration: 0 }),
-    withDelay(delay, withTiming(1, { duration: 1100, easing: EASE_OUT }))
-  )
+const pulseGlow = (pulse: SharedValue<number>, delay = 0) => {
   pulse.value = withSequence(
     withDelay(delay, withTiming(1, { duration: 240 })),
     withTiming(0.3, { duration: 1400, easing: EASE_OUT })
   )
-}
-
-const ringFill = (headline: Headline) => {
-  const index = PILLARS.findIndex((pillar) => pillar.id === headline)
-  return index < 0 ? null : (index + 1) / PILLARS.length
 }
 
 interface Options {
@@ -94,14 +80,10 @@ const useWelcomeChoreography = ({
   const splash = useSharedValue(1)
 
   const reveal = useSharedValue(0)
-  const orbits = useSharedValue(0)
 
   const burst = useSharedValue(0)
-  const ripple = useSharedValue(0)
   const tileScale = useSharedValue(1)
   const pulse = useSharedValue(0)
-  const ringStart = useSharedValue(0)
-  const ringEnd = useSharedValue(0)
   const subtitle = useSharedValue(0)
   const cta = useSharedValue(0)
   const link = useSharedValue(0)
@@ -136,9 +118,6 @@ const useWelcomeChoreography = ({
     if (gateFrames.value <= SWEEP.length) {
       const at = SWEEP[gateFrames.value - 1]
       reveal.value = at
-      orbits.value = at
-      ringEnd.value = at
-      ripple.value = at
       ghost.value = at
       return
     }
@@ -153,9 +132,6 @@ const useWelcomeChoreography = ({
     gateStage.value = 2
     rehearsing.value = 0
     reveal.value = 0
-    orbits.value = 0
-    ringEnd.value = 0
-    ripple.value = 0
     pulse.value = 0
     burst.value = 0
     subtitle.value = 0
@@ -180,10 +156,9 @@ const useWelcomeChoreography = ({
       return
     }
     started.current = true
-    for (const value of [reveal, orbits, burst, subtitle, cta, link]) {
+    for (const value of [reveal, burst, subtitle, cta, link]) {
       value.value = 1
     }
-    ringEnd.value = RING_START
     if (entrance === 'calm') {
       splash.value = withTiming(0, { duration: SPLASH_FADE_MS })
     } else {
@@ -201,8 +176,6 @@ const useWelcomeChoreography = ({
     settleGate,
     splash,
     reveal,
-    orbits,
-    ringEnd,
     burst,
     subtitle,
     cta,
@@ -234,15 +207,7 @@ const useWelcomeChoreography = ({
         withSpring(1, { damping: 9, stiffness: 240 })
       )
     )
-    bloom(ripple, pulse, landAt)
-    orbits.value = withDelay(
-      t.orbitsAt,
-      withTiming(1, { duration: t.orbitsFor, easing: EASE_OUT })
-    )
-    ringEnd.value = withDelay(
-      t.orbitsAt,
-      withTiming(RING_START, { duration: t.orbitsFor, easing: EASE_OUT })
-    )
+    pulseGlow(pulse, landAt)
     burst.value = withDelay(
       t.burstAt,
       withTiming(1, { duration: BURST_TOTAL_MS, easing: Easing.linear })
@@ -270,13 +235,10 @@ const useWelcomeChoreography = ({
     splash,
     collapse,
     reveal,
-    orbits,
-    ringEnd,
     burst,
     subtitle,
     cta,
     link,
-    ripple,
     tileScale,
     pulse,
   ])
@@ -303,35 +265,6 @@ const useWelcomeChoreography = ({
     return () => clearTimeout(id)
   }, [introDone, leaving, isFocused, headline, storyDone, reduceMotion])
 
-  useEffect(() => {
-    const fill = ringFill(headline)
-    if (fill === null) return
-    if (fill < ringEnd.value) {
-      ringStart.value = withTiming(
-        1,
-        { duration: 600, easing: Easing.inOut(Easing.cubic) },
-        (finished) => {
-          if (!finished) return
-          ringStart.value = 0
-          ringEnd.value = 0
-          ringEnd.value = withTiming(fill, { duration: 800, easing: EASE_OUT })
-        }
-      )
-      return
-    }
-    ringEnd.value = withTiming(fill, { duration: 900, easing: EASE_OUT })
-    if (fill < 1) return
-
-    tileScale.value = withDelay(
-      700,
-      withSequence(
-        withTiming(1.06, { duration: 200, easing: EASE_OUT }),
-        withSpring(1, { damping: 10, stiffness: 200 })
-      )
-    )
-    bloom(ripple, pulse, 700)
-  }, [headline, ringStart, ringEnd, ripple, pulse, tileScale])
-
   const skipIntro = () => {
     if (!started.current || introDone) return
 
@@ -339,11 +272,10 @@ const useWelcomeChoreography = ({
     const quick = { duration: 240, easing: EASE_OUT }
     splash.value = 0
     collapse.value = withTiming(1, quick)
-    for (const value of [reveal, orbits, subtitle, cta, link]) {
+    for (const value of [reveal, subtitle, cta, link]) {
       value.value = withTiming(1, quick)
     }
     burst.value = withTiming(1, { duration: 360, easing: Easing.linear })
-    ringEnd.value = withTiming(RING_START, quick)
     perf.mark('welcome:done')
     setSkipped(true)
     setSplashVisible(false)
@@ -370,13 +302,9 @@ const useWelcomeChoreography = ({
       collapse,
       splash,
       reveal,
-      orbits,
       burst,
-      ripple,
       tileScale,
       pulse,
-      ringStart,
-      ringEnd,
       subtitle,
       cta,
       link,

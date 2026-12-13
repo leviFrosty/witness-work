@@ -251,7 +251,7 @@ interface Props {
 
   tileScale: SharedValue<number>
 
-  ripple: SharedValue<number>
+  ripple?: SharedValue<number>
 
   rehearsal?: { collapse: SharedValue<number>; on: SharedValue<number> }
   tilt: Tilt
@@ -316,26 +316,30 @@ const WelcomeCurtain = ({
             opacity={rehearsal.on}
           />
         )}
-        <RippleRing
-          cx={hubX}
-          cy={hubY}
-          from={tile * 0.55}
-          spread={96 * scale}
-          lag={0}
-          strokeWidth={2}
-          color={palette.ripple}
-          ripple={ripple}
-        />
-        <RippleRing
-          cx={hubX}
-          cy={hubY}
-          from={tile * 0.55}
-          spread={96 * scale}
-          lag={0.2}
-          strokeWidth={1.2}
-          color={palette.ripple}
-          ripple={ripple}
-        />
+        {ripple && (
+          <>
+            <RippleRing
+              cx={hubX}
+              cy={hubY}
+              from={tile * 0.55}
+              spread={96 * scale}
+              lag={0}
+              strokeWidth={2}
+              color={palette.ripple}
+              ripple={ripple}
+            />
+            <RippleRing
+              cx={hubX}
+              cy={hubY}
+              from={tile * 0.55}
+              spread={96 * scale}
+              lag={0.2}
+              strokeWidth={1.2}
+              color={palette.ripple}
+              ripple={ripple}
+            />
+          </>
+        )}
         <Tile {...shared} collapse={collapse} />
       </Canvas>
     </Animated.View>

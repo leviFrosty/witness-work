@@ -200,6 +200,8 @@ export default function AccountMenu({
               systemImage: 'questionmark.circle',
               onPress: () => navigation.navigate('FAQ'),
             },
+          ],
+          [
             {
               id: 'check_update',
               title: i18n.t(updateMenu.titleKey),

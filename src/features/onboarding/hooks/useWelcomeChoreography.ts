@@ -282,31 +282,6 @@ const useWelcomeChoreography = ({
     setIntroDone(true)
   }
 
-  const blurredWhileLeaving = useRef(false)
-  useEffect(() => {
-    if (!leaving) {
-      blurredWhileLeaving.current = false
-      return
-    }
-    if (!isFocused) {
-      blurredWhileLeaving.current = true
-      const timer = setTimeout(() => {
-        setLeaving(false)
-        veil.value = 0
-        exit.value = 0
-        pulse.value = 0.3
-      }, 380)
-      return () => clearTimeout(timer)
-    }
-    if (blurredWhileLeaving.current) {
-      blurredWhileLeaving.current = false
-      setLeaving(false)
-      veil.value = withTiming(0, { duration: RETURN_MS, easing: EASE_OUT })
-      exit.value = withTiming(0, { duration: RETURN_MS, easing: EASE_OUT })
-      pulse.value = withTiming(0.3, { duration: RETURN_MS, easing: EASE_OUT })
-    }
-  }, [isFocused, leaving, veil, exit, pulse])
-
   const leave = (next: () => void, into: 'tour' | 'screen' = 'screen') => {
     if (!started.current) return
     if (cta.value < 0.5) {

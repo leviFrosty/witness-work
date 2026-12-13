@@ -1,43 +1,62 @@
+import { useIsFocused } from '@react-navigation/native'
 import {
-  type NavigationAction,
-  type Router,
-  type StackNavigationState,
-  useIsFocused,
-} from '@react-navigation/native'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+  ComponentType,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Platform, View } from 'react-native'
 import { calendarBridgeAvailable } from '../../../../modules/calendar-bridge'
 import { accountKeyAvailable } from '@/app/account/accountKey'
-import createSystemBackStackNavigator from '@/app/navigation/createSystemBackStackNavigator'
-import { cloudSyncOptedOut } from '@/features/onboarding/components/steps/CloudSync'
-import { forgetRememberedPasskeys } from '@/features/onboarding/components/steps/SavePasskey'
-import { forgetOnboardingAccountState } from '@/features/onboarding/lib/onboardingCloudSyncAccount'
+import StepOne from '@/features/onboarding/components/steps/One'
+import StepTwo from '@/features/onboarding/components/steps/Two'
+import StepHoursLogging from '@/features/onboarding/components/steps/HoursLogging'
+import StepThree from '@/features/onboarding/components/steps/Three'
+import CalendarSync from '@/features/onboarding/components/steps/CalendarSync'
+import StepDefaultNav from '@/features/onboarding/components/steps/DefaultNav'
+import DataProtection from '@/features/onboarding/components/steps/DataProtection'
+import CloudSync, {
+  cloudSyncOptedOut,
+} from '@/features/onboarding/components/steps/CloudSync'
+import ProfileSetup from '@/features/onboarding/components/steps/ProfileSetup'
 import { OnboardingKeyboardProvider } from '@/features/onboarding/components/OnboardingFooter'
-import {
-  OnboardingFlowContext,
-  type OnboardingFlowContextValue,
-  type OnboardingStackParamList,
-} from '@/features/onboarding/components/OnboardingFlowContext'
-import OnboardingStepScreen from '@/features/onboarding/components/OnboardingStepScreen'
+import ProfileSetupPioneerDate from '@/features/onboarding/components/steps/ProfileSetupPioneerDate'
+import WelcomeBack from '@/features/onboarding/components/steps/WelcomeBack'
+import ImportRecords from '@/features/onboarding/components/steps/ImportRecords'
+import FounderNote from '@/features/onboarding/components/steps/FounderNote'
+import FeatureTour from '@/features/onboarding/components/steps/FeatureTour'
+import PlanMonth from '@/features/onboarding/components/steps/PlanMonth'
+import Buddies from '@/features/onboarding/components/steps/Buddies'
+import SavePasskey, {
+  forgetRememberedPasskeys,
+} from '@/features/onboarding/components/steps/SavePasskey'
+import SaveRecoveryKey from '@/features/onboarding/components/steps/SaveRecoveryKey'
+import { forgetOnboardingAccountState } from '@/features/onboarding/lib/onboardingCloudSyncAccount'
 import useOnboardingBuddiesAvailable from '@/features/onboarding/hooks/useOnboardingBuddiesAvailable'
 import useOnboardingPasskeysAvailable from '@/features/onboarding/hooks/useOnboardingPasskeysAvailable'
 import useOnboardingCloudSyncAvailable from '@/features/onboarding/hooks/useOnboardingCloudSyncAvailable'
-import useImportAvailable from '@/features/onboarding/hooks/useImportAvailable'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
+import OnboardingBackfill from '@/features/onboarding/components/steps/OnboardingBackfill'
 import { hasReportsInCatchUpWindow } from '@/features/service-reports/components/OnboardingBackfillForm'
 import { usePreferences } from '@/stores/preferences'
 import useServiceReport from '@/stores/serviceReport'
-import { useProfile } from '@/stores/profile'
 import {
-  initialOnboardingStepIds,
   nextLinearStep,
-  onboardingSteps,
+  previousLinearStep,
   reachedStep,
+  resumeStepIndex,
   type StepId,
   type StepShowIfContext,
   visibleOnboardingSteps,
 } from '@/features/onboarding/lib/onboardingSteps'
+import {
+  OnboardingProgress,
+  OnboardingProgressContext,
+} from '@/features/onboarding/components/OnboardingProgressContext'
 import { completeGuidedOnboarding } from '@/features/onboarding/lib/completeGuidedOnboarding'
+import { useProfile } from '@/stores/profile'
 import { getLocales } from 'expo-localization'
 import { isDataProtectionRegion } from '@/lib/dataProtection'
 import { analytics } from '@/lib/analytics'
@@ -47,22 +66,40 @@ import {
   cloudSyncRestoreWaiting,
   prefetchCloudSyncRestore,
 } from '@/app/sync/cloudSyncRestore'
-import useTheme from '@/contexts/theme'
+import useImportAvailable from '@/features/onboarding/hooks/useImportAvailable'
 
-const OnboardingStack =
-  createSystemBackStackNavigator<OnboardingStackParamList>()
+interface StepProps {
+  goBack: () => void
+  goNext: () => void
 
-const awaitingGdprChoice = () => {
-  const prefs = usePreferences.getState()
-  return (
-    !prefs.dataProtectionModeSetByUser &&
-    isDataProtectionRegion(getLocales()[0]?.regionCode)
-  )
+  buddiesAvailable: boolean
+
+  resumed: boolean
+}
+
+const STEP_COMPONENTS: Record<StepId, ComponentType<StepProps>> = {
+  hero: StepOne,
+  featureTour: FeatureTour,
+  pickUpWhereLeftOff: WelcomeBack,
+  publisherType: StepTwo,
+  hoursLogging: StepHoursLogging,
+  pioneerDate: ProfileSetupPioneerDate,
+  planMonth: PlanMonth,
+  dataProtection: DataProtection,
+  importRecords: ImportRecords,
+  cloudSync: CloudSync,
+  passkeys: SavePasskey,
+  recoveryKey: SaveRecoveryKey,
+  buddies: Buddies,
+  notifications: StepThree,
+  calendarSync: CalendarSync,
+  defaultNav: StepDefaultNav,
+  onboardingBackfill: OnboardingBackfill,
+  profileSetup: ProfileSetup,
+  founderNote: FounderNote,
 }
 
 const OnBoarding = () => {
-  const theme = useTheme()
-  const isOuterFocused = useIsFocused()
   const {
     set,
     role,
@@ -141,225 +178,177 @@ const OnBoarding = () => {
     [showIfCtx]
   )
 
-  const [initialStepIds] = useState<StepId[]>(() =>
-    initialOnboardingStepIds(
+  const [stepIndex, setStepIndex] = useState(() =>
+    resumeStepIndex(
       onboardingStepId,
       visibleOnboardingSteps(showIfCtx),
       hasCompletedProfileSetup
     )
   )
 
-  const [activeStepId, setActiveStepId] = useState<StepId>(
-    () => initialStepIds[initialStepIds.length - 1] ?? 'hero'
-  )
+  useEffect(() => {
+    setStepIndex((idx) => Math.min(idx, Math.max(0, visibleSteps.length - 1)))
+  }, [visibleSteps.length])
 
-  const initialStepIdRef = useRef(onboardingStepId)
   const skipFirstPersist = useRef(true)
+  useEffect(() => {
+    if (skipFirstPersist.current) {
+      skipFirstPersist.current = false
+      return
+    }
+    const id = visibleSteps[stepIndex]?.id
+    if (id && id !== onboardingStepId) {
+      set({ onboardingStepId: id })
+    }
+  }, [stepIndex, visibleSteps, onboardingStepId, set])
+
+  const isFocused = useIsFocused()
   const onboardingStartedAt = useRef(Date.now())
   const stepViewedAt = useRef(Date.now())
   const lastViewedStep = useRef<StepId | null>(null)
+  const initialStepId = useRef(onboardingStepId)
+  const awaitingGdprChoice = () => {
+    const prefs = usePreferences.getState()
+    return (
+      !prefs.dataProtectionModeSetByUser &&
+      isDataProtectionRegion(getLocales()[0]?.regionCode)
+    )
+  }
 
+  useEffect(() => {
+    const step = visibleSteps[stepIndex]
+    if (!isFocused || !step || lastViewedStep.current === step.id) return
+    if (lastViewedStep.current === null && !awaitingGdprChoice()) {
+      analytics.capture(
+        initialStepId.current ? 'onboarding_resumed' : 'onboarding_started',
+        {
+          step_id: step.id,
+        }
+      )
+    }
+    lastViewedStep.current = step.id
+    stepViewedAt.current = Date.now()
+  }, [stepIndex, visibleSteps, isFocused])
+
+  const branchOrigin = useRef<number | null>(null)
   const cloudSyncConfigEnabled = usePreferences(
     (s) => s.cloudSyncConfig?.enabled === true
   )
-  const welcoming = activeStepId === 'hero' || activeStepId === 'featureTour'
+  const currentId = visibleSteps[stepIndex]?.id
+  const welcoming = currentId === 'hero' || currentId === 'featureTour'
   useEffect(() => {
     if (welcoming) prefetchCloudSyncRestore()
   }, [welcoming, cloudSyncConfigEnabled])
 
-  const onStepFocused = useCallback(
-    (stepId: StepId) => {
-      setActiveStepId(stepId)
-
-      if (skipFirstPersist.current) {
-        skipFirstPersist.current = false
-      } else if (stepId !== usePreferences.getState().onboardingStepId) {
-        set({ onboardingStepId: stepId })
-      }
-
-      if (!isOuterFocused || lastViewedStep.current === stepId) return
-      if (lastViewedStep.current === null && !awaitingGdprChoice()) {
-        analytics.capture(
-          initialStepIdRef.current
-            ? 'onboarding_resumed'
-            : 'onboarding_started',
-          {
-            step_id: stepId,
-          }
+  const goNext = useCallback(() => {
+    const preferences = usePreferences.getState()
+    const step = visibleSteps[stepIndex]
+    const welcomeBack = visibleSteps.findIndex(
+      (s) => s.id === 'pickUpWhereLeftOff'
+    )
+    const redirect =
+      (step?.id === 'hero' || step?.id === 'featureTour') &&
+      welcomeBack >= 0 &&
+      cloudSyncRestoreWaiting()
+    const target = redirect
+      ? welcomeBack
+      : nextLinearStep(
+          visibleSteps,
+          step?.branch ? (branchOrigin.current ?? 0) : stepIndex
         )
+    if (!awaitingGdprChoice()) {
+      analytics.capture('onboarding_step_completed', {
+        step_id: step?.id,
+        elapsed_ms: Date.now() - stepViewedAt.current,
+        next_step_id: visibleSteps[target]?.id ?? 'complete',
+        ...(preferences.dataProtectionMode
+          ? {}
+          : { publisher_role: preferences.role }),
+        ...(visibleSteps[stepIndex]?.id === 'hoursLogging'
+          ? { selected_option: preferences.logsHours ? 'yes' : 'no' }
+          : {}),
+        ...(visibleSteps[stepIndex]?.id === 'defaultNav'
+          ? { selected_option: preferences.defaultNavigationMapProvider }
+          : {}),
+        ...(visibleSteps[stepIndex]?.id === 'cloudSync'
+          ? { selected_option: cloudSyncOptedOut(preferences) ? 'off' : 'on' }
+          : {}),
+        ...(visibleSteps[stepIndex]?.id === 'buddies'
+          ? {
+              selected_option: useBuddies
+                .getState()
+                .outgoingInvites.some(
+                  (invite) => invite.createdAt >= onboardingStartedAt.current
+                )
+                ? 'invited'
+                : 'skipped',
+            }
+          : {}),
+      })
+    }
+    if (redirect) {
+      branchOrigin.current = stepIndex
+      setStepIndex(welcomeBack)
+      return
+    }
+    if (target < 0) {
+      completeGuidedOnboarding()
+      return
+    }
+    if (step?.id === 'featureTour')
+      usePreferences.getState().set(freshSetupPreferences(preferences))
+    setStepIndex(target)
+  }, [stepIndex, visibleSteps])
+
+  const goBack = useCallback(() => {
+    setStepIndex((idx) => {
+      if (visibleSteps[idx]?.branch) return branchOrigin.current ?? 0
+      return previousLinearStep(visibleSteps, idx)
+    })
+  }, [visibleSteps])
+
+  const goToStep = useCallback(
+    (id: StepId) => {
+      const target = visibleSteps.findIndex((s) => s.id === id)
+      if (target >= 0) {
+        if (visibleSteps[target].branch) branchOrigin.current = stepIndex
+        setStepIndex(target)
       }
-      lastViewedStep.current = stepId
-      stepViewedAt.current = Date.now()
     },
-    [isOuterFocused, set]
+    [visibleSteps, stepIndex]
   )
 
-  const advanceStep = useCallback<OnboardingFlowContextValue['advanceStep']>(
-    (fromStepId, branchOriginId, pushNext) => {
-      const preferences = usePreferences.getState()
-      let stepIndex = visibleSteps.findIndex((s) => s.id === fromStepId)
-      const step = stepIndex >= 0 ? visibleSteps[stepIndex] : undefined
+  const current = visibleSteps[stepIndex]
 
-      const welcomeBack = visibleSteps.findIndex(
-        (s) => s.id === 'pickUpWhereLeftOff'
-      )
-      const redirect =
-        (fromStepId === 'hero' || fromStepId === 'featureTour') &&
-        welcomeBack >= 0 &&
-        cloudSyncRestoreWaiting()
+  const progress = useMemo<OnboardingProgress>(() => {
+    if (!current?.countsTowardProgress) return {}
+    const totalSteps = visibleSteps.filter((s) => s.countsTowardProgress).length
+    const currentStep = visibleSteps
+      .slice(0, stepIndex + 1)
+      .filter((s) => s.countsTowardProgress).length
+    return { currentStep, totalSteps }
+  }, [visibleSteps, stepIndex, current])
 
-      let originIndex = stepIndex
-      if (step?.branch) {
-        const foundOrigin = branchOriginId
-          ? visibleSteps.findIndex((s) => s.id === branchOriginId)
-          : -1
-        originIndex = foundOrigin >= 0 ? foundOrigin : 0
-      } else if (stepIndex < 0) {
-        const canonicalOrder = onboardingSteps.findIndex(
-          (s) => s.id === fromStepId
-        )
-        const nextIdx = visibleSteps.findIndex(
-          (s) => onboardingSteps.indexOf(s) > canonicalOrder
-        )
-        stepIndex = nextIdx >= 0 ? nextIdx - 1 : visibleSteps.length - 1
-        originIndex = stepIndex
-      }
-
-      const target = redirect
-        ? welcomeBack
-        : nextLinearStep(visibleSteps, originIndex)
-
-      if (!awaitingGdprChoice()) {
-        analytics.capture('onboarding_step_completed', {
-          step_id: fromStepId,
-          elapsed_ms: Date.now() - stepViewedAt.current,
-          next_step_id: visibleSteps[target]?.id ?? 'complete',
-          ...(preferences.dataProtectionMode
-            ? {}
-            : { publisher_role: preferences.role }),
-          ...(fromStepId === 'hoursLogging'
-            ? { selected_option: preferences.logsHours ? 'yes' : 'no' }
-            : {}),
-          ...(fromStepId === 'defaultNav'
-            ? { selected_option: preferences.defaultNavigationMapProvider }
-            : {}),
-          ...(fromStepId === 'cloudSync'
-            ? { selected_option: cloudSyncOptedOut(preferences) ? 'off' : 'on' }
-            : {}),
-          ...(fromStepId === 'buddies'
-            ? {
-                selected_option: useBuddies
-                  .getState()
-                  .outgoingInvites.some(
-                    (invite) => invite.createdAt >= onboardingStartedAt.current
-                  )
-                  ? 'invited'
-                  : 'skipped',
-              }
-            : {}),
-        })
-      }
-
-      if (redirect) {
-        pushNext({ stepId: 'pickUpWhereLeftOff', branchOriginId: fromStepId })
-        return
-      }
-      if (target < 0) {
-        completeGuidedOnboarding()
-        return
-      }
-      if (fromStepId === 'featureTour') {
-        usePreferences.getState().set(freshSetupPreferences(preferences))
-      }
-      const nextStep = visibleSteps[target]
-      if (nextStep) pushNext({ stepId: nextStep.id })
-    },
-    [visibleSteps]
-  )
-
-  const goToBranchStep = useCallback<
-    OnboardingFlowContextValue['goToBranchStep']
-  >((fromStepId, targetStepId, pushNext) => {
-    pushNext({ stepId: targetStepId, branchOriginId: fromStepId })
-  }, [])
-
-  const initialStackRouter = useCallback(
-    <Action extends NavigationAction>(
-      original: Router<StackNavigationState<OnboardingStackParamList>, Action>
-    ) => ({
-      getInitialState(options: Parameters<typeof original.getInitialState>[0]) {
-        const base = original.getInitialState(options)
-        if (initialStepIds.length <= 1) {
-          return {
-            ...base,
-            routes: base.routes.map((route) => ({
-              ...route,
-              params: { stepId: initialStepIds[0] ?? 'hero' },
-            })),
-          }
-        }
-        const baseKey = base.routes[0]?.key ?? 'Onboarding'
-        const routes = initialStepIds.map((stepId, index) => ({
-          key: `${baseKey}-${index}-${stepId}`,
-          name: 'Onboarding' as const,
-          params: { stepId },
-        }))
-        return {
-          ...base,
-          index: routes.length - 1,
-          routes,
-        }
-      },
-    }),
-    [initialStepIds]
-  )
-
-  const flowValue = useMemo<OnboardingFlowContextValue>(
-    () => ({
-      visibleSteps,
-      buddiesAvailable,
-      initialStepId: initialStepIdRef.current,
-      advanceStep,
-      goToBranchStep,
-      onStepFocused,
-    }),
-    [visibleSteps, buddiesAvailable, advanceStep, goToBranchStep, onStepFocused]
-  )
+  if (!current) return null
+  const StepComponent = STEP_COMPONENTS[current.id]
 
   return (
-    <OnboardingFlowContext.Provider value={flowValue}>
+    <OnboardingProgressContext.Provider value={progress}>
       <OnboardingKeyboardProvider>
-        <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-          <OnboardingStack.Navigator
-            initialRouteName='Onboarding'
-            UNSTABLE_router={initialStackRouter}
-            screenOptions={({ route }) => {
-              const stepId = route.params?.stepId ?? 'hero'
-              const subView = route.params?.subView
-              const isFade = stepId === 'featureTour' && !subView
-              const pushAnimation = Platform.select({
-                ios: 'default' as const,
-                android: 'slide_from_right' as const,
-                web: 'default' as const,
-                default: 'default' as const,
-              })
-              return {
-                headerShown: false,
-                contentStyle: { backgroundColor: theme.colors.background },
-                gestureEnabled: stepId !== 'hero' || Boolean(subView),
-                animation: isFade ? 'fade' : pushAnimation,
-              }
-            }}
-          >
-            <OnboardingStack.Screen
-              name='Onboarding'
-              component={OnboardingStepScreen}
-              initialParams={{ stepId: initialStepIds[0] ?? 'hero' }}
+        <View style={{ flexGrow: 1 }}>
+          {current.id === 'hero' ? (
+            <StepOne goBack={goBack} goNext={goNext} goToStep={goToStep} />
+          ) : (
+            <StepComponent
+              goBack={goBack}
+              goNext={goNext}
+              buddiesAvailable={buddiesAvailable}
+              resumed={initialStepId.current === current.id}
             />
-          </OnboardingStack.Navigator>
+          )}
         </View>
       </OnboardingKeyboardProvider>
-    </OnboardingFlowContext.Provider>
+    </OnboardingProgressContext.Provider>
   )
 }
 

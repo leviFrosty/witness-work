@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { useIsFocused } from '@react-navigation/native'
 import { Platform, type TextStyle, View, type ViewStyle } from 'react-native'
 import { openAppSettings } from '@/lib/openAppSettings'
 import { styles } from '@/features/onboarding/components/Onboarding.styles'
@@ -33,7 +32,6 @@ interface Props {
 
 const CalendarSync = ({ goBack, goNext }: Props) => {
   const theme = useTheme()
-  const isFocused = useIsFocused()
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -72,10 +70,9 @@ const CalendarSync = ({ goBack, goNext }: Props) => {
 
   const resume = useEffectEvent(() => void connect('open_settings'))
   useEffect(() => {
-    if (!isFocused) return
     const subscription = resumeWhenCalendarAllowed(resume)
     return () => subscription.remove()
-  }, [isFocused])
+  }, [])
   const recovery = calendarRecovery(error)
 
   const pillStyle: ViewStyle = {

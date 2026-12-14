@@ -121,7 +121,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: APP_NAME,
     developmentClient: {},
     slug: 'jw-time',
-    version: '1.52.0',
+    version: '1.52.1',
     owner: 'levi_frosty',
     scheme: 'witnesswork',
     orientation: 'portrait',

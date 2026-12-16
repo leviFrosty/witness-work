@@ -1,18 +1,20 @@
 import type { Category } from '@/types/category'
 import type { DayPlan, RecurringPlan } from '@/types/timeEntry'
-import {
-  localDayFromUtcCursor,
-  momentStoredDate,
-  normalizeDateForStorage,
-} from '@/lib/normalizeDate'
+import { dayPlansByDayKey } from '@/lib/dayPlansByDay'
 import {
   applyMonthCreditCap,
   type MonthlyLoggedBreakdown,
 } from '@/lib/serviceReport'
-import { resolvePlannedContributionsForDay } from '@/lib/recurrence'
-import { periodBounds } from '@/lib/serviceYear'
+import {
+  daysInCalendarMonth,
+  forEachMatchingRecurringPlan,
+  weekdayFromEpochDay,
+} from '@/lib/recurrence'
 import { isPlanCreditTime } from '@/lib/serviceReportCategory'
 import type { CalendarMonth } from '@/lib/monthlyGoals'
+
+const MS_PER_DAY = 86_400_000
+const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n))
 
 export type ProjectedTotalScope =
   | { kind: 'month'; year: number; month: number }
@@ -91,61 +93,140 @@ const monthKey = (year: number, month: number) => `${year}-${month}`
 
 type PlannedMonthBuckets = { standard: number; credit: number }
 
+type ScopeDayBounds = {
+  startYear: number
+  startMonth: number
+  startDay: number
+  startEpoch: number
+  endYear: number
+  endMonth: number
+  endDay: number
+  endEpoch: number
+}
+
+const scopeBounds = (scope: ProjectedTotalScope): ScopeDayBounds => {
+  if (scope.kind === 'month') {
+    const endDay = daysInCalendarMonth(scope.year, scope.month)
+    return {
+      startYear: scope.year,
+      startMonth: scope.month,
+      startDay: 1,
+      startEpoch: Date.UTC(scope.year, scope.month, 1) / MS_PER_DAY,
+      endYear: scope.year,
+      endMonth: scope.month,
+      endDay,
+      endEpoch: Date.UTC(scope.year, scope.month, endDay) / MS_PER_DAY,
+    }
+  }
+  return {
+    startYear: scope.serviceYear,
+    startMonth: 8,
+    startDay: 1,
+    startEpoch: Date.UTC(scope.serviceYear, 8, 1) / MS_PER_DAY,
+    endYear: scope.serviceYear + 1,
+    endMonth: 7,
+    endDay: 31,
+    endEpoch: Date.UTC(scope.serviceYear + 1, 7, 31) / MS_PER_DAY,
+  }
+}
+
 const futurePlannedMinutesByMonth = (
-  scope: ProjectedTotalScope,
+  bounds: ScopeDayBounds,
   today: Date,
   dayPlans: DayPlan[],
   recurringPlans: RecurringPlan[],
   categories: Category[],
   loggedDayKeys: Set<string>
 ): Map<string, PlannedMonthBuckets> => {
-  const { start, end } = periodBounds(scope)
-  const todayDay = momentStoredDate(normalizeDateForStorage(today))
-  const cursor = (todayDay.isAfter(start, 'day') ? todayDay : start).clone()
+  const todayYear = today.getFullYear()
+  const todayMonth = today.getMonth()
+  const todayDay = today.getDate()
+  const todayEpoch = Date.UTC(todayYear, todayMonth, todayDay) / MS_PER_DAY
 
-  const dayPlansByKey = new Map<string, DayPlan[]>()
-  dayPlans.forEach((p) => {
-    const key = momentStoredDate(p.date).format('YYYY-MM-DD')
-    const existing = dayPlansByKey.get(key)
-    if (existing) existing.push(p)
-    else dayPlansByKey.set(key, [p])
-  })
-
-  const recurringIsCredit = new Map(
-    recurringPlans.map((p) => [p.id, isPlanCreditTime(p, categories)])
-  )
+  let year: number
+  let month: number
+  let day: number
+  let epochDay: number
+  if (todayEpoch > bounds.startEpoch) {
+    year = todayYear
+    month = todayMonth
+    day = todayDay
+    epochDay = todayEpoch
+  } else {
+    year = bounds.startYear
+    month = bounds.startMonth
+    day = bounds.startDay
+    epochDay = bounds.startEpoch
+  }
 
   const plannedByMonth = new Map<string, PlannedMonthBuckets>()
-  while (cursor.isSameOrBefore(end, 'day')) {
-    const key = cursor.format('YYYY-MM-DD')
+  if (epochDay > bounds.endEpoch) return plannedByMonth
 
-    if (loggedDayKeys.has(key)) {
-      cursor.add(1, 'day')
-      continue
-    }
-    const dayDate = localDayFromUtcCursor(cursor)
+  const byDay = dayPlansByDayKey(dayPlans)
+  const recurringCreditSet = new Set<RecurringPlan>()
+  for (let i = 0; i < recurringPlans.length; i++) {
+    const plan = recurringPlans[i]
+    if (isPlanCreditTime(plan, categories)) recurringCreditSet.add(plan)
+  }
 
-    const contributions = resolvePlannedContributionsForDay(
-      dayDate,
-      dayPlansByKey.get(key) ?? [],
-      recurringPlans,
-      {
-        dayPlanIsCredit: (plan) => isPlanCreditTime(plan, categories),
-        recurringIsCredit: (plan) => recurringIsCredit.get(plan.id) ?? false,
-      }
-    )
-    for (const contribution of contributions) {
-      if (contribution.minutes <= 0) continue
-      const bucketKey = monthKey(cursor.year(), cursor.month())
-      const bucket = plannedByMonth.get(bucketKey) ?? {
-        standard: 0,
-        credit: 0,
-      }
-      if (contribution.isCredit) bucket.credit += contribution.minutes
-      else bucket.standard += contribution.minutes
-      plannedByMonth.set(bucketKey, bucket)
+  let monthDays = daysInCalendarMonth(year, month)
+  let weekday = weekdayFromEpochDay(epochDay)
+  let currentMonthKey = monthKey(year, month)
+  let currentBucket = plannedByMonth.get(currentMonthKey)
+  let monthPrefix = `${year}-${pad2(month + 1)}-`
+
+  const addMinutes = (minutes: number, isCredit: boolean) => {
+    if (minutes <= 0) return
+    if (!currentBucket) {
+      currentBucket = { standard: 0, credit: 0 }
+      plannedByMonth.set(currentMonthKey, currentBucket)
     }
-    cursor.add(1, 'day')
+    if (isCredit) currentBucket.credit += minutes
+    else currentBucket.standard += minutes
+  }
+
+  while (epochDay <= bounds.endEpoch) {
+    const key = `${monthPrefix}${pad2(day)}`
+    if (!loggedDayKeys.has(key)) {
+      const plansForDay = byDay.get(key)
+      if (plansForDay) {
+        for (let i = 0; i < plansForDay.length; i++) {
+          const plan = plansForDay[i]
+          if (plan.minutes > 0) {
+            addMinutes(plan.minutes, isPlanCreditTime(plan, categories))
+          }
+        }
+      }
+      if (recurringPlans.length > 0) {
+        forEachMatchingRecurringPlan(
+          year,
+          month,
+          day,
+          epochDay,
+          weekday,
+          recurringPlans,
+          (plan, effectiveMinutes) => {
+            addMinutes(effectiveMinutes, recurringCreditSet.has(plan))
+          }
+        )
+      }
+    }
+
+    day++
+    epochDay++
+    weekday = weekday === 6 ? 0 : weekday + 1
+    if (day > monthDays) {
+      day = 1
+      month++
+      if (month === 12) {
+        month = 0
+        year++
+      }
+      monthDays = daysInCalendarMonth(year, month)
+      currentMonthKey = monthKey(year, month)
+      currentBucket = plannedByMonth.get(currentMonthKey)
+      monthPrefix = `${year}-${pad2(month + 1)}-`
+    }
   }
   return plannedByMonth
 }
@@ -153,18 +234,36 @@ const futurePlannedMinutesByMonth = (
 const DEFAULT_STRETCH_MAX_HOURS_PER_DAY = 6
 
 const eligibleRemainingDays = (
-  scope: ProjectedTotalScope,
+  bounds: ScopeDayBounds,
   today: Date,
   offDays: number[] = []
 ): number => {
-  const { start, end } = periodBounds(scope)
-  const todayDay = momentStoredDate(normalizeDateForStorage(today))
-  const cursor = (todayDay.isAfter(start, 'day') ? todayDay : start).clone()
+  const todayEpoch =
+    Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) /
+    MS_PER_DAY
+  const fromEpoch = Math.max(bounds.startEpoch, todayEpoch)
+  if (fromEpoch > bounds.endEpoch) return 0
 
-  let count = 0
-  while (cursor.isSameOrBefore(end, 'day')) {
-    if (!offDays.includes(cursor.day())) count++
-    cursor.add(1, 'day')
+  const totalDays = bounds.endEpoch - fromEpoch + 1
+  if (offDays.length === 0) return totalDays
+
+  let offMask = 0
+  let uniqueOffCount = 0
+  for (let i = 0; i < offDays.length; i++) {
+    const d = offDays[i]
+    if (d >= 0 && d <= 6 && (offMask & (1 << d)) === 0) {
+      offMask |= 1 << d
+      uniqueOffCount++
+    }
+  }
+
+  const fullWeeks = Math.floor(totalDays / 7)
+  const remainder = totalDays % 7
+  let count = fullWeeks * (7 - uniqueOffCount)
+  const startWeekday = weekdayFromEpochDay(fromEpoch)
+  for (let i = 0; i < remainder; i++) {
+    const wd = (startWeekday + i) % 7
+    if ((offMask & (1 << wd)) === 0) count++
   }
   return count
 }
@@ -172,8 +271,9 @@ const eligibleRemainingDays = (
 export const computeProjectedTotal = (
   input: ProjectedTotalInput
 ): ProjectedTotalResult => {
+  const bounds = scopeBounds(input.scope)
   const plannedByMonth = futurePlannedMinutesByMonth(
-    input.scope,
+    bounds,
     input.today,
     input.dayPlans,
     input.recurringPlans,
@@ -188,15 +288,18 @@ export const computeProjectedTotal = (
       ? input.creditCapMinutes(target)
       : input.creditCapMinutes
 
-  const { start, end } = periodBounds(input.scope)
   let logged = 0
   let projected = 0
   let combinedStandard = 0
   let combinedCredit = 0
   const months: ProjectedTotalMonth[] = []
-  const cursor = start.clone()
-  while (cursor.isSameOrBefore(end, 'month')) {
-    const target = { year: cursor.year(), month: cursor.month() }
+  let cursorYear = bounds.startYear
+  let cursorMonth = bounds.startMonth
+  while (
+    cursorYear < bounds.endYear ||
+    (cursorYear === bounds.endYear && cursorMonth <= bounds.endMonth)
+  ) {
+    const target = { year: cursorYear, month: cursorMonth }
     const cap = capFor(target)
     const key = monthKey(target.year, target.month)
     const loggedMonth = loggedByMonth.get(key)
@@ -221,7 +324,11 @@ export const computeProjectedTotal = (
       loggedMinutes: monthLogged,
       projectedMinutes: monthProjected,
     })
-    cursor.add(1, 'month')
+    cursorMonth++
+    if (cursorMonth === 12) {
+      cursorMonth = 0
+      cursorYear++
+    }
   }
 
   const planned = projected - logged
@@ -258,7 +365,7 @@ export const computeProjectedTotal = (
       (input.params?.stretchMaxHoursPerDay ??
         DEFAULT_STRETCH_MAX_HOURS_PER_DAY) * 60
     const daysRemaining = eligibleRemainingDays(
-      input.scope,
+      bounds,
       input.today,
       input.offDays
     )

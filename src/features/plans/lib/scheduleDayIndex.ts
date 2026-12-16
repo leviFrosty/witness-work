@@ -2,7 +2,7 @@ import { dayPlansByDayKey } from '@/lib/dayPlansByDay'
 import { storedDayKey } from '@/lib/normalizeDate'
 import {
   getPlansIntersectingDay,
-  plannedMinutesForDay,
+  plannedMinutesForIntersectingPlans,
   type RecurringPlan,
 } from '@/lib/recurrence'
 import { serviceYearMonths } from '@/lib/roleHistory'
@@ -89,7 +89,11 @@ export function serviceYearDayStatuses({
       const reports = (index.reportsByDay.get(key) ?? []).filter(
         isCountableEntry
       )
-      const plannedMinutes = plannedMinutesForDay(date, dayPlans, recurring)
+      const plannedMinutes = plannedMinutesForIntersectingPlans(
+        date,
+        dayPlans,
+        recurring
+      )
       statuses.set(
         key,
         dayStatus({

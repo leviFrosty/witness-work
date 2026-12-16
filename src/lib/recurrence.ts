@@ -6,7 +6,7 @@ import {
   RecurringPlanFrequencies,
   RecurringPlanOverride,
 } from '@/types/timeEntry'
-import { dayPlansByDayKey, dayPlansOnLocalDay } from '@/lib/dayPlansByDay'
+import { dayPlansByDayKey } from '@/lib/dayPlansByDay'
 import { logger } from '@/lib/logger'
 import { hasNote } from '@/lib/richText/notes'
 import type { NoteFields } from '@/types/richText'
@@ -15,6 +15,7 @@ import {
   isStoredDateAnchored,
   momentStoredDate,
   normalizeDateForStorage,
+  storedDateParts,
   storedDayKey,
 } from '@/lib/normalizeDate'
 
@@ -22,9 +23,22 @@ export { RecurringPlanFrequencies }
 export type { MonthlyByWeekdayConfig, RecurringPlan, RecurringPlanOverride }
 
 const MS_PER_DAY = 86_400_000
+const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
-const storedEpochDay = (date: Date | string): number =>
-  Math.floor(momentStoredDate(date).valueOf() / MS_PER_DAY)
+export const daysInCalendarMonth = (year: number, month: number): number => {
+  if (month === 1 && ((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0))
+    return 29
+  return MONTH_LENGTHS[month]
+}
+
+export const weekdayFromEpochDay = (epochDay: number): number =>
+  (((epochDay + 4) % 7) + 7) % 7
+
+const storedEpochDay = (date: Date | string): number => {
+  const parts = storedDateParts(date)
+  if (parts) return Date.UTC(parts.year, parts.month, parts.day) / MS_PER_DAY
+  return Math.floor(momentStoredDate(date).valueOf() / MS_PER_DAY)
+}
 
 type CompiledRecurringPlan = {
   start: number
@@ -45,10 +59,15 @@ const compileRecurringPlan = (plan: RecurringPlan): CompiledRecurringPlan => {
   const { endDate } = recurrence
   const deletedDates = plan.deletedDates ?? []
   const overrides = plan.overrides ?? []
+  const startParts = storedDateParts(startDate)
   const compiled: CompiledRecurringPlan = {
-    start: storedEpochDay(startDate),
+    start: startParts
+      ? Date.UTC(startParts.year, startParts.month, startParts.day) / MS_PER_DAY
+      : storedEpochDay(startDate),
     end: endDate ? storedEpochDay(endDate) : null,
-    startDayOfMonth: momentStoredDate(startDate).date(),
+    startDayOfMonth: startParts
+      ? startParts.day
+      : momentStoredDate(startDate).date(),
 
     skipped: new Set(
       deletedDates.map(storedEpochDay).filter((day) => !Number.isNaN(day))
@@ -56,23 +75,25 @@ const compileRecurringPlan = (plan: RecurringPlan): CompiledRecurringPlan => {
     overrides: new Map(),
   }
 
-  for (const override of [...overrides].reverse()) {
+  for (let i = overrides.length - 1; i >= 0; i--) {
+    const override = overrides[i]
     const day = storedEpochDay(override.date)
     if (!Number.isNaN(day)) compiled.overrides.set(day, override)
   }
 
-  const anchored = [
-    startDate,
-    ...(endDate ? [endDate] : []),
-    ...deletedDates,
-    ...overrides.map((o) => o.date),
-  ].every(isStoredDateAnchored)
+  const anchored =
+    isStoredDateAnchored(startDate) &&
+    (!endDate || isStoredDateAnchored(endDate)) &&
+    deletedDates.every(isStoredDateAnchored) &&
+    overrides.every((o) => isStoredDateAnchored(o.date))
   if (anchored) compiledPlans.set(plan, compiled)
   return compiled
 }
 
-const epochDayOf = (day: Date): number =>
-  Math.floor(normalizeDateForStorage(day).getTime() / MS_PER_DAY)
+const epochDayOf = (day: Date): number => {
+  if (Number.isNaN(day.getTime())) return NaN
+  return Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / MS_PER_DAY
+}
 
 const findOverrideForDay = (
   plan: RecurringPlan,
@@ -80,33 +101,58 @@ const findOverrideForDay = (
 ): RecurringPlanOverride | undefined =>
   compileRecurringPlan(plan).overrides.get(epochDayOf(date))
 
-const doesDayMatchMonthlyByWeekday = (
-  day: Date,
+const doesDayMatchMonthlyByWeekdayParts = (
+  year: number,
+  month: number,
+  dayOfMonth: number,
+  weekday: number,
   config: MonthlyByWeekdayConfig
 ): boolean => {
-  const momentDay = momentStoredDate(day)
-  const dayWeekday = momentDay.day()
-
-  if (dayWeekday !== config.weekday) {
-    return false
-  }
-
-  const firstDayOfMonth = momentDay.clone().startOf('month')
-
+  if (weekday !== config.weekday) return false
   if (config.weekOfMonth === -1) {
-    const lastDayOfMonth = momentDay.clone().endOf('month')
-    const daysFromEnd = lastDayOfMonth.date() - momentDay.date()
-    return daysFromEnd < 7 && dayWeekday === config.weekday
-  } else {
-    const firstWeekdayOfMonth = firstDayOfMonth.clone()
-    while (firstWeekdayOfMonth.day() !== config.weekday) {
-      firstWeekdayOfMonth.add(1, 'day')
-    }
+    return daysInCalendarMonth(year, month) - dayOfMonth < 7
+  }
+  const occurrence = Math.floor((dayOfMonth - 1) / 7) + 1
+  return occurrence === config.weekOfMonth
+}
 
-    const weeksBetween = momentDay.diff(firstWeekdayOfMonth, 'weeks')
-    const occurrence = weeksBetween + 1
+const planMatchesDayParts = (
+  plan: RecurringPlan,
+  compiled: CompiledRecurringPlan,
+  dayNumber: number,
+  year: number,
+  month: number,
+  dayOfMonth: number,
+  weekday: number
+): boolean => {
+  const { start, end, startDayOfMonth, skipped } = compiled
+  if (dayNumber < start || (end !== null && dayNumber > end)) return false
+  if (skipped.has(dayNumber)) return false
 
-    return occurrence === config.weekOfMonth
+  const { recurrence } = plan
+  const { frequency, interval } = recurrence
+  const daysDiff = dayNumber - start
+
+  switch (frequency) {
+    case RecurringPlanFrequencies.WEEKLY:
+      return daysDiff % (interval * 7) === 0
+    case RecurringPlanFrequencies.BI_WEEKLY:
+      return daysDiff % (interval * 14) === 0
+    case RecurringPlanFrequencies.MONTHLY:
+      return dayOfMonth === startDayOfMonth
+    case RecurringPlanFrequencies.MONTHLY_BY_WEEKDAY:
+      return (
+        !!recurrence.monthlyByWeekdayConfig &&
+        doesDayMatchMonthlyByWeekdayParts(
+          year,
+          month,
+          dayOfMonth,
+          weekday,
+          recurrence.monthlyByWeekdayConfig
+        )
+      )
+    default:
+      return false
   }
 }
 
@@ -114,39 +160,130 @@ export const getPlansIntersectingDay = (
   day: Date,
   plans: RecurringPlan[]
 ): RecurringPlan[] => {
-  const normalizedDay = normalizeDateForStorage(day)
-  const dayNumber = Math.floor(normalizedDay.getTime() / MS_PER_DAY)
+  if (plans.length === 0 || Number.isNaN(day.getTime())) return []
+  const year = day.getFullYear()
+  const month = day.getMonth()
+  const dayOfMonth = day.getDate()
+  const dayNumber = Date.UTC(year, month, dayOfMonth) / MS_PER_DAY
+  const weekday = weekdayFromEpochDay(dayNumber)
 
-  return plans.filter((plan) => {
-    const { recurrence } = plan
-    const { frequency, interval } = recurrence
-    const { start, end, startDayOfMonth, skipped } = compileRecurringPlan(plan)
+  return plans.filter((plan) =>
+    planMatchesDayParts(
+      plan,
+      compileRecurringPlan(plan),
+      dayNumber,
+      year,
+      month,
+      dayOfMonth,
+      weekday
+    )
+  )
+}
 
-    if (skipped.has(dayNumber)) return false
-
-    const daysDiff = dayNumber - start
-    const inRange = dayNumber >= start && (end === null || dayNumber <= end)
-
-    switch (frequency) {
-      case RecurringPlanFrequencies.WEEKLY:
-        return daysDiff % (interval * 7) === 0 && inRange
-      case RecurringPlanFrequencies.BI_WEEKLY:
-        return daysDiff % (interval * 14) === 0 && inRange
-      case RecurringPlanFrequencies.MONTHLY:
-        return normalizedDay.getUTCDate() === startDayOfMonth && inRange
-      case RecurringPlanFrequencies.MONTHLY_BY_WEEKDAY:
-        return (
-          !!recurrence.monthlyByWeekdayConfig &&
-          inRange &&
-          doesDayMatchMonthlyByWeekday(
-            normalizedDay,
-            recurrence.monthlyByWeekdayConfig
-          )
-        )
-      default:
-        return false
+export const forEachMatchingRecurringPlan = (
+  year: number,
+  month: number,
+  dayOfMonth: number,
+  epochDay: number,
+  weekday: number,
+  plans: readonly RecurringPlan[],
+  visitor: (plan: RecurringPlan, effectiveMinutes: number) => void
+): void => {
+  for (let i = 0; i < plans.length; i++) {
+    const plan = plans[i]
+    const compiled = compileRecurringPlan(plan)
+    if (
+      !planMatchesDayParts(
+        plan,
+        compiled,
+        epochDay,
+        year,
+        month,
+        dayOfMonth,
+        weekday
+      )
+    ) {
+      continue
     }
-  })
+    const override = compiled.overrides.get(epochDay)
+    const minutes = override ? override.minutes : plan.minutes
+    if (minutes >= 0) visitor(plan, minutes)
+  }
+}
+
+export const hasPositivePlannedMinutesForDayParts = (
+  year: number,
+  month: number,
+  dayOfMonth: number,
+  epochDay: number,
+  weekday: number,
+  dayPlansForDay: readonly DayPlan[] | undefined,
+  recurringPlans: readonly RecurringPlan[]
+): boolean => {
+  if (dayPlansForDay) {
+    for (let i = 0; i < dayPlansForDay.length; i++) {
+      if (dayPlansForDay[i].minutes > 0) return true
+    }
+  }
+  for (let i = 0; i < recurringPlans.length; i++) {
+    const plan = recurringPlans[i]
+    const compiled = compileRecurringPlan(plan)
+    if (
+      !planMatchesDayParts(
+        plan,
+        compiled,
+        epochDay,
+        year,
+        month,
+        dayOfMonth,
+        weekday
+      )
+    ) {
+      continue
+    }
+    const override = compiled.overrides.get(epochDay)
+    const minutes = override ? override.minutes : plan.minutes
+    if (minutes > 0) return true
+  }
+  return false
+}
+
+export const plannedMinutesForDayParts = (
+  year: number,
+  month: number,
+  dayOfMonth: number,
+  epochDay: number,
+  weekday: number,
+  dayPlansForDay: readonly DayPlan[] | undefined,
+  recurringPlans: readonly RecurringPlan[]
+): number => {
+  let total = 0
+  if (dayPlansForDay) {
+    for (let i = 0; i < dayPlansForDay.length; i++) {
+      total += dayPlansForDay[i].minutes
+    }
+  }
+  for (let i = 0; i < recurringPlans.length; i++) {
+    const plan = recurringPlans[i]
+    const compiled = compileRecurringPlan(plan)
+    if (
+      !planMatchesDayParts(
+        plan,
+        compiled,
+        epochDay,
+        year,
+        month,
+        dayOfMonth,
+        weekday
+      )
+    ) {
+      continue
+    }
+    const override = compiled.overrides.get(epochDay)
+    const minutes = override ? override.minutes : plan.minutes
+    if (minutes >= 0) total += minutes
+  }
+  return total
 }
 
 export const recurringPlansOverlapping = (
@@ -229,50 +366,103 @@ export const resolvePlannedContributionsForDay = (
   dayPlansForDay: DayPlan[],
   recurringPlans: RecurringPlan[],
   opts?: PlannedDayResolutionOptions
-): PlannedDayContribution[] => [
-  ...dayPlansForDay.map(
-    (plan): PlannedDayContribution => ({
+): PlannedDayContribution[] => {
+  const contributions: PlannedDayContribution[] = []
+  for (let i = 0; i < dayPlansForDay.length; i++) {
+    const plan = dayPlansForDay[i]
+    contributions.push({
       source: 'day',
       plan,
       minutes: plan.minutes,
       isCredit: opts?.dayPlanIsCredit?.(plan) ?? false,
     })
-  ),
-  ...getPlansIntersectingDay(day, recurringPlans)
-    .map(
-      (plan): PlannedDayContribution => ({
-        source: 'recurring',
-        plan,
-        minutes: getEffectiveMinutesForRecurringPlan(plan, day),
-        isCredit: opts?.recurringIsCredit?.(plan) ?? false,
-      })
-    )
-    .filter((contribution) => contribution.minutes >= 0),
-]
+  }
+  if (recurringPlans.length > 0 && !Number.isNaN(day.getTime())) {
+    const year = day.getFullYear()
+    const month = day.getMonth()
+    const dayOfMonth = day.getDate()
+    const dayNumber = Date.UTC(year, month, dayOfMonth) / MS_PER_DAY
+    const weekday = weekdayFromEpochDay(dayNumber)
+    for (let i = 0; i < recurringPlans.length; i++) {
+      const plan = recurringPlans[i]
+      const compiled = compileRecurringPlan(plan)
+      if (
+        !planMatchesDayParts(
+          plan,
+          compiled,
+          dayNumber,
+          year,
+          month,
+          dayOfMonth,
+          weekday
+        )
+      ) {
+        continue
+      }
+      const override = compiled.overrides.get(dayNumber)
+      const minutes = override ? override.minutes : plan.minutes
+      if (minutes >= 0) {
+        contributions.push({
+          source: 'recurring',
+          plan,
+          minutes,
+          isCredit: opts?.recurringIsCredit?.(plan) ?? false,
+        })
+      }
+    }
+  }
+  return contributions
+}
 
 export const plannedMinutesForDay = (
   day: Date,
   dayPlansForDay: DayPlan[],
   recurringPlans: RecurringPlan[]
-): number =>
-  resolvePlannedContributionsForDay(day, dayPlansForDay, recurringPlans).reduce(
-    (acc, c) => acc + c.minutes,
-    0
-  )
-
-const plannedMinutesOnMonthDay = (
-  selectedMonth: moment.Moment,
-  date: number,
-  dayPlans: DayPlan[],
-  recurringPlans: RecurringPlan[]
 ): number => {
-  const dayDate = selectedMonth.clone().date(date).toDate()
-  return plannedMinutesForDay(
-    dayDate,
-    dayPlansOnLocalDay(dayPlans, dayDate),
+  if (Number.isNaN(day.getTime())) {
+    let total = 0
+    for (let i = 0; i < dayPlansForDay.length; i++) {
+      total += dayPlansForDay[i].minutes
+    }
+    return total
+  }
+  const year = day.getFullYear()
+  const month = day.getMonth()
+  const dayOfMonth = day.getDate()
+  const dayNumber = Date.UTC(year, month, dayOfMonth) / MS_PER_DAY
+  return plannedMinutesForDayParts(
+    year,
+    month,
+    dayOfMonth,
+    dayNumber,
+    weekdayFromEpochDay(dayNumber),
+    dayPlansForDay,
     recurringPlans
   )
 }
+
+export const plannedMinutesForIntersectingPlans = (
+  day: Date,
+  dayPlansForDay: readonly DayPlan[],
+  intersectingRecurringPlans: readonly RecurringPlan[]
+): number => {
+  let total = 0
+  for (let i = 0; i < dayPlansForDay.length; i++) {
+    total += dayPlansForDay[i].minutes
+  }
+  if (intersectingRecurringPlans.length > 0 && !Number.isNaN(day.getTime())) {
+    const dayNumber = epochDayOf(day)
+    for (let i = 0; i < intersectingRecurringPlans.length; i++) {
+      const plan = intersectingRecurringPlans[i]
+      const override = compileRecurringPlan(plan).overrides.get(dayNumber)
+      const minutes = override ? override.minutes : plan.minutes
+      if (minutes >= 0) total += minutes
+    }
+  }
+  return total
+}
+
+const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n))
 
 export const plannedMinutesThroughEachDayOfMonth = (
   month: number,
@@ -280,17 +470,26 @@ export const plannedMinutesThroughEachDayOfMonth = (
   dayPlans: DayPlan[],
   recurringPlans: RecurringPlan[]
 ): number[] => {
-  const selectedMonth = moment({ year, month, date: 1 }).startOf('month')
+  const days = daysInCalendarMonth(year, month)
+  const byDay = dayPlansByDayKey(dayPlans)
+  const prefix = `${year}-${pad2(month + 1)}-`
+  const firstEpochDay = Date.UTC(year, month, 1) / MS_PER_DAY
+  const totals: number[] = []
   let count = 0
-  return Array.from({ length: selectedMonth.daysInMonth() }, (_, i) => {
-    count += plannedMinutesOnMonthDay(
-      selectedMonth,
-      i + 1,
-      dayPlans,
+  for (let day = 1; day <= days; day++) {
+    const epochDay = firstEpochDay + day - 1
+    count += plannedMinutesForDayParts(
+      year,
+      month,
+      day,
+      epochDay,
+      weekdayFromEpochDay(epochDay),
+      byDay.get(`${prefix}${pad2(day)}`),
       recurringPlans
     )
-    return count
-  })
+    totals.push(count)
+  }
+  return totals
 }
 
 const monthTotals = new WeakMap<
@@ -321,20 +520,26 @@ export const plannedMinutesThroughDayForMonth = (
   const cached = totals.get(key)
   if (cached !== undefined) return cached
 
-  const selectedMonth = moment({ year, month, date: 1 }).startOf('month')
   const dayOfMonth = Math.max(
     0,
-    Math.min(throughDay, selectedMonth.daysInMonth())
+    Math.min(throughDay, daysInCalendarMonth(year, month))
   )
+  const prefix = `${year}-${pad2(month + 1)}-`
+  const firstEpochDay = Date.UTC(year, month, 1) / MS_PER_DAY
 
   let count = 0
-  for (let i = 0; i < dayOfMonth; i++)
-    count += plannedMinutesOnMonthDay(
-      selectedMonth,
-      i + 1,
-      dayPlans,
+  for (let day = 1; day <= dayOfMonth; day++) {
+    const epochDay = firstEpochDay + day - 1
+    count += plannedMinutesForDayParts(
+      year,
+      month,
+      day,
+      epochDay,
+      weekdayFromEpochDay(epochDay),
+      byDay.get(`${prefix}${pad2(day)}`),
       recurringPlans
     )
+  }
 
   totals.set(key, count)
   return count

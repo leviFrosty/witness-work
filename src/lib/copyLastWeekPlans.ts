@@ -1,4 +1,5 @@
 import moment from 'moment'
+import { dayNumber } from '@/lib/dayKeys'
 import {
   combineDateAndStartTime,
   DEFAULT_START_TIME_IN_MINUTES,
@@ -9,6 +10,7 @@ import {
   getEffectiveStartTimeInMinutesForRecurringPlan,
   getPlansIntersectingDay,
   isRecurringPlanAnytimeOnDate,
+  weekdayFromEpochDay,
   type RecurringPlan,
 } from '@/lib/recurrence'
 import {
@@ -18,7 +20,11 @@ import {
 } from '@/lib/reminderSchedule'
 import type { DayPlan } from '@/types/timeEntry'
 
+const MS_PER_DAY = 86_400_000
 const DAY_KEY = 'YYYY-MM-DD'
+
+const localEpochDay = (day: Date): number =>
+  Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / MS_PER_DAY
 
 const weekStartOf = (day: Date, startOfWeek: number) => {
   const cursor = moment.utc(moment(day).format(DAY_KEY), DAY_KEY)
@@ -28,10 +34,15 @@ const weekStartOf = (day: Date, startOfWeek: number) => {
 export const weekHasDaysAhead = (
   day: Date,
   startOfWeek: number,
-  today: Date
-): boolean =>
-  weekStartOf(day, startOfWeek).add(6, 'days').format(DAY_KEY) >=
-  moment(today).format(DAY_KEY)
+  today: Date | string
+): boolean => {
+  const dayEpoch = localEpochDay(day)
+  const weekday = weekdayFromEpochDay(dayEpoch)
+  const weekEndEpoch = dayEpoch - ((weekday - startOfWeek + 7) % 7) + 6
+  const todayEpoch =
+    typeof today === 'string' ? dayNumber(today) : localEpochDay(today)
+  return weekEndEpoch >= todayEpoch
+}
 
 const slotOf = (plan: Pick<DayPlan, 'anytime' | 'startTimeInMinutes'>) =>
   plan.anytime

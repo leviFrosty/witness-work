@@ -1,8 +1,8 @@
 import { useNavigation } from '@react-navigation/native'
 import * as Crypto from 'expo-crypto'
-import moment from 'moment'
 
 import type { ContextMenuEntries } from '@/components/ui/ContextMenu'
+import useLocalDay from '@/hooks/useLocalDay'
 import useOpenRouteBuilder from '@/hooks/useOpenRouteBuilder'
 import usePublisher from '@/hooks/usePublisher'
 import useStartOfWeek from '@/hooks/useStartOfWeek'
@@ -13,6 +13,7 @@ import {
   weekHasDaysAhead,
 } from '@/lib/copyLastWeekPlans'
 import i18n, { type TranslationKey } from '@/lib/locales'
+import { localDayKey } from '@/lib/normalizeDate'
 import { noteUserAction } from '@/lib/userAction'
 import { usePreferences } from '@/stores/preferences'
 import useServiceReport from '@/stores/serviceReport'
@@ -59,6 +60,7 @@ export default function useDayMenuActions(
   const openRouteBuilder = useOpenRouteBuilder('day_menu')
   const { showsTimeEntry } = usePublisher()
   const startOfWeek = useStartOfWeek()
+  const today = useLocalDay()
   if (!date) return []
 
   const routeDate = date.toISOString()
@@ -75,14 +77,14 @@ export default function useDayMenuActions(
       systemImage: 'calendar.badge.plus',
       onPress: () => navigation.navigate('PlanDay', { date: routeDate }),
     },
-    !moment(date).isBefore(moment(), 'day') && {
+    localDayKey(date) >= today && {
       id: 'plan_route',
       title: i18n.t('routePlan_homeAction'),
       systemImage: 'point.topleft.down.to.point.bottomright.curvepath',
       onPress: () => openRouteBuilder(date),
     },
     [
-      weekHasDaysAhead(date, startOfWeek, new Date()) && {
+      weekHasDaysAhead(date, startOfWeek, today) && {
         id: 'copy_last_week',
         title: i18n.t('copyLastWeekPlans'),
         systemImage: 'doc.on.doc',

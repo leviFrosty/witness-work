@@ -1,11 +1,16 @@
-import moment from 'moment'
-
 import {
   adjustedMinutesForSpecificMonth,
+  applyMonthCreditCap,
   getMonthsReports,
+  monthCreditCapMinutes,
 } from '@/lib/serviceReport'
-import { plannedMinutesThroughDayForMonth } from '@/lib/recurrence'
-import { momentStoredDate, normalizeDateForStorage } from '@/lib/normalizeDate'
+import {
+  daysInCalendarMonth,
+  plannedMinutesThroughDayForMonth,
+} from '@/lib/recurrence'
+import { storedDateParts } from '@/lib/normalizeDate'
+import { entryMinutes } from '@/lib/entryMinutes'
+import { hasCategory, isLdcEntry } from '@/lib/serviceReportCategory'
 import type { CalendarMonth } from '@/lib/monthlyGoals'
 import { serviceYearMonths } from '@/lib/roleHistory'
 import type { Publisher } from '@/types/publisher'
@@ -54,14 +59,14 @@ export const getScheduleStatusForMonth = ({
   publisher,
   creditLimit,
 }: ScheduleStatusInput): ScheduleStatus => {
-  const todayMoment = moment(today)
-  const selectedMonth = moment({ year, month, date: 1 }).startOf('month')
-
-  const isFutureMonth = selectedMonth.isAfter(todayMoment, 'month')
-  const isCurrentMonth = selectedMonth.isSame(todayMoment, 'month')
+  const todayYear = today.getFullYear()
+  const todayMonth = today.getMonth()
+  const isFutureMonth =
+    year > todayYear || (year === todayYear && month > todayMonth)
+  const isCurrentMonth = year === todayYear && month === todayMonth
   const throughDay = isCurrentMonth
-    ? todayMoment.date()
-    : selectedMonth.daysInMonth()
+    ? today.getDate()
+    : daysInCalendarMonth(year, month)
 
   const plannedMinutes = plannedMinutesThroughDayForMonth(
     month,
@@ -71,18 +76,18 @@ export const getScheduleStatusForMonth = ({
     recurringPlans
   )
 
-  const throughDate = momentStoredDate(
-    normalizeDateForStorage(
-      selectedMonth.clone().date(Math.max(throughDay, 1)).toDate()
-    )
-  )
-  const reportsThroughDay = getMonthsReports(
-    serviceReports,
-    month,
-    year
-  ).filter((report) =>
-    momentStoredDate(report.date).isSameOrBefore(throughDate, 'day')
-  )
+  const reportsThroughDay = isFutureMonth
+    ? []
+    : getMonthsReports(serviceReports, month, year).filter((report) => {
+        const parts = storedDateParts(report.date)
+        return (
+          parts !== null &&
+          (parts.year < year ||
+            (parts.year === year &&
+              (parts.month < month ||
+                (parts.month === month && parts.day <= throughDay))))
+        )
+      })
 
   const actualMinutes = isFutureMonth
     ? 0
@@ -126,21 +131,37 @@ export const loggedMinutesThroughEachDayOfMonth = ({
   ScheduleStatusInput,
   'today' | 'dayPlans' | 'recurringPlans'
 >): number[] => {
-  const entries = getMonthsReports(serviceReports, month, year).map(
-    (report) => ({ report, day: momentStoredDate(report.date).date() })
-  )
-  const daysInMonth = moment({ year, month, date: 1 }).daysInMonth()
+  const daysInMonth = daysInCalendarMonth(year, month)
+  const creditCap = monthCreditCapMinutes(publisher, creditLimit)
+  const dailyStandard = new Float64Array(daysInMonth + 1)
+  const dailyCredit = new Float64Array(daysInMonth + 1)
+  const hasEntry = new Uint8Array(daysInMonth + 1)
+
+  const reports = getMonthsReports(serviceReports, month, year)
+  for (let i = 0; i < reports.length; i++) {
+    const report = reports[i]
+    const parts = storedDateParts(report.date)
+    if (!parts || parts.month !== month || parts.year !== year) continue
+    const day = parts.day
+    if (day < 1 || day > daysInMonth) continue
+    hasEntry[day] = 1
+    const mins = entryMinutes(report)
+    if (isLdcEntry(report) || (hasCategory(report) && report.credit)) {
+      dailyCredit[day] += mins
+    } else {
+      dailyStandard[day] += mins
+    }
+  }
+
   const logged: number[] = []
+  let cumStandard = 0
+  let cumCredit = 0
   let minutes = 0
   for (let day = 1; day <= daysInMonth; day++) {
-    if (entries.some((entry) => entry.day === day)) {
-      minutes = adjustedMinutesForSpecificMonth(
-        entries.filter((entry) => entry.day <= day).map(({ report }) => report),
-        month,
-        year,
-        publisher,
-        creditLimit
-      ).value
+    cumStandard += dailyStandard[day]
+    cumCredit += dailyCredit[day]
+    if (hasEntry[day]) {
+      minutes = applyMonthCreditCap(cumStandard, cumCredit, creditCap)
     }
     logged.push(minutes)
   }

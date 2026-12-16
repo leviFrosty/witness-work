@@ -20,7 +20,7 @@ import i18n from '@/lib/locales'
 import { getMonthsReports, isCountableEntry } from '@/lib/serviceReport'
 import {
   getPlansIntersectingDay,
-  plannedMinutesForDay,
+  plannedMinutesForIntersectingPlans,
   type RecurringPlan,
 } from '@/lib/recurrence'
 import { getCategoryLabel, isLdcEntry } from '@/lib/serviceReportCategory'
@@ -311,7 +311,7 @@ const AllDaysList = ({
         dayDate,
         recurringPlans
       )
-      const goalMinutes = plannedMinutesForDay(
+      const goalMinutes = plannedMinutesForIntersectingPlans(
         dayDate,
         dayPlansForDay,
         recurringPlansForDay

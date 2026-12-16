@@ -7,6 +7,7 @@ import {
   ShieldCheck as ShieldCheckIcon,
   Smartphone as SmartphoneIcon,
 } from 'lucide-react-native'
+import { accountKeyAvailable } from '@/app/account/accountKey'
 import { checkSignInNotices } from '@/app/account/signInNoticesRuntime'
 import { currentSyncOption } from '@/app/sync/syncOption'
 import Wrapper from '@/components/ui/layout/Wrapper'
@@ -25,6 +26,7 @@ import KeyChangeSection from '@/features/settings/components/account/keyChange/K
 import useAccountOverview from '@/features/settings/hooks/useAccountOverview'
 import useDeviceSyncAvailable from '@/features/settings/hooks/useDeviceSyncAvailable'
 import { useKeyChangedElsewhere } from '@/lib/accountKey/keyChangedElsewhere'
+import { showAlert } from '@/lib/alert'
 import i18n from '@/lib/locales'
 import { useBackupState } from '@/lib/serverAccount/backupStore'
 import { platformSyncKey } from '@/lib/syncCopy'
@@ -35,12 +37,24 @@ const isWeb = Platform.OS === 'web'
 
 const AccountScreen = () => {
   const navigation = useNavigation<RootStackNavigation>()
-  const { overview, refresh } = useAccountOverview()
+  const { overview, refresh, setUp, settingUp } = useAccountOverview()
   const syncAvailable = useDeviceSyncAvailable()
+  const signedOut = useKeyChangedElsewhere((state) => state.signedOut !== null)
+  const canSetUp = !isWeb && !signedOut && accountKeyAvailable()
 
   useEffect(() => {
     void checkSignInNotices({ force: true })
   }, [])
+
+  const handleSetUp = async () => {
+    const ok = await setUp()
+    if (!ok) {
+      showAlert(
+        i18n.t('account_keyFailedTitle'),
+        i18n.t('account_keyFailedBody')
+      )
+    }
+  }
 
   return (
     <SettingsInputLayout>
@@ -52,6 +66,8 @@ const AccountScreen = () => {
           <AccountHeader
             overview={overview}
             onRetry={() => void refresh({ retry: true })}
+            onSetUp={canSetUp ? () => void handleSetUp() : undefined}
+            settingUp={settingUp}
           />
           <View style={{ gap: 5 }}>
             <Section>

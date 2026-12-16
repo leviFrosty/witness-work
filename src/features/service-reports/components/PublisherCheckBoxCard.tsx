@@ -43,7 +43,13 @@ export default function PublisherCheckBoxCard() {
   const navigation = useNavigation<RootStackNavigation>()
   const [undoReport, setUndoReport] = useState<TimeEntry>()
   const { serviceReports, addServiceReport, deleteServiceReport } =
-    useServiceReport()
+    useServiceReport(
+      useShallow((s) => ({
+        serviceReports: s.serviceReports,
+        addServiceReport: s.addServiceReport,
+        deleteServiceReport: s.deleteServiceReport,
+      }))
+    )
   const { playConfetti } = useAnimation()
   const { type: publisher, showsTimeEntry } = usePublisher()
   const { overrideCreditLimit, customCreditLimitHours } = usePreferences(

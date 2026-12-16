@@ -14,10 +14,17 @@ import {
   WeekendMeetingRow,
 } from '@/features/routine/components/MeetingDaysFields'
 import SettingsSearchTarget from '@/features/settings/components/search/SettingsSearchTarget'
+import { useShallow } from 'zustand/react/shallow'
 
 const PlansPreferencesSection = () => {
   const theme = useTheme()
-  const { offDays, meetingDays, setMeetingDays } = usePreferences()
+  const { offDays, meetingDays, setMeetingDays } = usePreferences(
+    useShallow((s) => ({
+      offDays: s.offDays,
+      meetingDays: s.meetingDays,
+      setMeetingDays: s.setMeetingDays,
+    }))
+  )
   const [availabilityOpen, setAvailabilityOpen] = useState(false)
   const availabilitySummary =
     offDays.length === 0 && meetingDays.length === 0

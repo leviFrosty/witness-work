@@ -43,6 +43,7 @@ import TimeEntryForm, {
 import DayFormCard from '@/features/service-reports/components/DayFormCard'
 import EnableHoursLoggingSheet from '@/features/service-reports/components/EnableHoursLoggingSheet'
 import { setHoursLogging } from '@/lib/hoursLogging'
+import { useShallow } from 'zustand/react/shallow'
 
 export type PlanFormDraft = { params: () => RootStackParamList['PlanDay'] }
 
@@ -173,7 +174,12 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
   })
 
   const onAddTime = onAddTimeProp
-  const { dayPlans, recurringPlans } = useServiceReport()
+  const { dayPlans, recurringPlans } = useServiceReport(
+    useShallow((s) => ({
+      dayPlans: s.dayPlans,
+      recurringPlans: s.recurringPlans,
+    }))
+  )
 
   const thisDaysReports = useMemo(
     () => serviceReports?.filter((r) => isStoredDateOnLocalDay(r.date, date)),

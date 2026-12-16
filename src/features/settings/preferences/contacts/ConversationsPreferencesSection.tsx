@@ -10,9 +10,16 @@ import {
 } from '@/stores/preferences'
 import SettingsSearchTarget from '@/features/settings/components/search/SettingsSearchTarget'
 import AutoRescheduleSettingsRows from '@/features/settings/preferences/contacts/AutoRescheduleSettingsRows'
+import { useShallow } from 'zustand/react/shallow'
 
 const ConversationsPreferencesSection = () => {
-  const { returnVisitTimeOffset, prefillAddress, set } = usePreferences()
+  const { returnVisitTimeOffset, prefillAddress, set } = usePreferences(
+    useShallow((s) => ({
+      returnVisitTimeOffset: s.returnVisitTimeOffset,
+      prefillAddress: s.prefillAddress,
+      set: s.set,
+    }))
+  )
 
   const currentTimeAmount =
     returnVisitTimeOffset?.amount ?? DEFAULT_RETURN_VISIT_TIME_OFFSET.amount

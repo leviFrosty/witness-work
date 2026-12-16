@@ -54,6 +54,7 @@ import type { NoteFields } from '@/types/richText'
 import type { RootStackParamList } from '@/types/rootStack'
 import type { MileageEntryMode, Trip } from '@/types/mileage'
 import { useReloadState } from '@/lib/reloadRestore'
+import { useShallow } from 'zustand/react/shallow'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MileageTripForm'>
 
@@ -61,7 +62,9 @@ export default function MileageTripFormScreen({ route, navigation }: Props) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const { trips, vehicles } = useMileageView()
-  const { mileageEntryMode, set: setPreferences } = usePreferences()
+  const { mileageEntryMode, set: setPreferences } = usePreferences(
+    useShallow((s) => ({ mileageEntryMode: s.mileageEntryMode, set: s.set }))
+  )
   const format = useMileageFormatter()
   const { requestDelete } = useTripActions()
   const people = useMileagePeople()

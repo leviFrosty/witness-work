@@ -20,6 +20,7 @@ import {
   setHomeSectionShown,
 } from '@/lib/homeSections'
 import { moveVisible } from '@/lib/reorder'
+import { useShallow } from 'zustand/react/shallow'
 
 const HomeElements = () => {
   const {
@@ -30,7 +31,17 @@ const HomeElements = () => {
     petPromptDismissed,
     routineEnabled,
     set,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      homeChecklistDismissed: s.homeChecklistDismissed,
+      homeScreenElements: s.homeScreenElements,
+      homeScreenElementsOrder: s.homeScreenElementsOrder,
+      mileageTrackingEnabled: s.mileageTrackingEnabled,
+      petPromptDismissed: s.petPromptDismissed,
+      routineEnabled: s.routineEnabled,
+      set: s.set,
+    }))
+  )
   const { showsTimer, hasAnnualGoal } = usePublisher()
   const buddiesAvailable = useBuddiesEnabled()
   const hasPet = usePet((s) => s.pet !== null)
@@ -81,7 +92,13 @@ const HomeElements = () => {
 }
 
 const HomeExtras = () => {
-  const { hideDonateHeart, hideSupporterNudge, set } = usePreferences()
+  const { hideDonateHeart, hideSupporterNudge, set } = usePreferences(
+    useShallow((s) => ({
+      hideDonateHeart: s.hideDonateHeart,
+      hideSupporterNudge: s.hideSupporterNudge,
+      set: s.set,
+    }))
+  )
 
   return (
     <GroupedListSection>

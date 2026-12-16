@@ -75,7 +75,7 @@ export default function PersonalContactSection({
   const placeholder = useRef(contact.phone || '')
   const locales = Localization.getLocales()
   const colorScheme = useColorScheme()
-  const { colorScheme: preferredColorScheme } = usePreferences()
+  const preferredColorScheme = usePreferences((s) => s.colorScheme)
   const theme = useTheme()
 
   const inputs = useRef<Record<string, TextInput | null>>({})

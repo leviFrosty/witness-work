@@ -735,6 +735,53 @@ function omitKey<T>(record: Record<string, T>, key: string) {
   )
 }
 
+type BatchingStore = Store & {
+  batchAsync: <T>(
+    run: (pause: <R>(work: () => Promise<R>) => Promise<R>) => Promise<T>
+  ) => Promise<T>
+}
+
+function batchingStore(base: Store): BatchingStore {
+  let depth = 0
+  let staged: BuddiesState | null = null
+  const flush = () => {
+    if (staged === null) return
+    const next = staged
+    staged = null
+    base.setState(next)
+  }
+  return {
+    getState: () => staged ?? base.getState(),
+    setState: (partial) => {
+      if (depth === 0) {
+        base.setState(partial)
+        return
+      }
+      const current = staged ?? base.getState()
+      const patch = typeof partial === 'function' ? partial(current) : partial
+      staged = { ...current, ...patch }
+    },
+    batchAsync: async (run) => {
+      depth++
+      const pause = async <R>(work: () => Promise<R>): Promise<R> => {
+        flush()
+        depth--
+        try {
+          return await work()
+        } finally {
+          depth++
+        }
+      }
+      try {
+        return await run(pause)
+      } finally {
+        depth--
+        if (depth === 0) flush()
+      }
+    },
+  }
+}
+
 function releasingInviteSecrets(
   store: Store,
   secrets: InviteSecretStore
@@ -825,7 +872,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
   const { relay } = deps
   const inviteSecrets =
     deps.inviteSecrets ?? createInviteSecretStore(memoryInviteSecretStorage())
-  const store = releasingInviteSecrets(deps.store, inviteSecrets)
+  const store = batchingStore(releasingInviteSecrets(deps.store, inviteSecrets))
   const limits = deps.limits ?? (() => DEFAULT_BUDDY_LIMITS)
 
   inviteSecrets.retain(() => neededInviteSecrets(store.getState()))
@@ -5622,59 +5669,61 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     }
 
     let rosterChanged = staleRoster
-    for (const event of [...response.events].sort((a, b) => a.seq - b.seq)) {
-      if (event.kind === 'invite.claimed' && event.slotId === '') {
-        applyClaim(me, event)
-      } else if (event.kind === 'pair.confirmed') {
-        rosterChanged = applyConfirmation(me, event) || rosterChanged
-      } else if (CUSTOM_RELAY_EVENT_KINDS.includes(event.kind)) {
-        applyCustomRelayEvent(me, event)
-      } else if (
-        event.kind === 'share.reply' ||
-        shareTypeOfKind(event.kind) !== null
-      ) {
-        applyShareEvent(me, event)
-      } else if (
-        event.kind === JOIN_CANCEL_KIND ||
-        event.kind.startsWith(JOIN_REQUEST_KIND_PREFIX)
-      ) {
-        applyJoinEvent(me, event)
-      } else if (event.kind === BADGE_PUSH_KIND) {
-        applyBadgeEvent(me, event, firstSync)
-      } else if (event.kind === BADGE_REACTION_PUSH_KIND) {
-        applyBadgeReactionEvent(me, event, firstSync)
-      } else if (SPACE_EVENT_KINDS.includes(event.kind)) {
-        applyCarEvent(me, event, firstSync)
-      } else if (event.kind === RECONNECT_KIND) {
-        await applyReconnectEvent(me, event)
+    await store.batchAsync(async (pause) => {
+      for (const event of [...response.events].sort((a, b) => a.seq - b.seq)) {
+        if (event.kind === 'invite.claimed' && event.slotId === '') {
+          applyClaim(me, event)
+        } else if (event.kind === 'pair.confirmed') {
+          rosterChanged = applyConfirmation(me, event) || rosterChanged
+        } else if (CUSTOM_RELAY_EVENT_KINDS.includes(event.kind)) {
+          applyCustomRelayEvent(me, event)
+        } else if (
+          event.kind === 'share.reply' ||
+          shareTypeOfKind(event.kind) !== null
+        ) {
+          applyShareEvent(me, event)
+        } else if (
+          event.kind === JOIN_CANCEL_KIND ||
+          event.kind.startsWith(JOIN_REQUEST_KIND_PREFIX)
+        ) {
+          applyJoinEvent(me, event)
+        } else if (event.kind === BADGE_PUSH_KIND) {
+          applyBadgeEvent(me, event, firstSync)
+        } else if (event.kind === BADGE_REACTION_PUSH_KIND) {
+          applyBadgeReactionEvent(me, event, firstSync)
+        } else if (SPACE_EVENT_KINDS.includes(event.kind)) {
+          applyCarEvent(me, event, firstSync)
+        } else if (event.kind === RECONNECT_KIND) {
+          await pause(() => applyReconnectEvent(me, event))
+        }
       }
-    }
-    for (const card of response.cards) applyCard(me, card)
+      for (const card of response.cards) applyCard(me, card)
 
-    applyMarks()
+      applyMarks()
 
-    if (
-      Object.values(store.getState().carInvites).some(
-        (invite) => invite.status === 'pending'
-      ) &&
-      (await inviteSecrets.ready())
-    )
-      dropUnjoinableCarInvites()
+      if (
+        Object.values(store.getState().carInvites).some(
+          (invite) => invite.status === 'pending'
+        ) &&
+        (await pause(() => inviteSecrets.ready()))
+      )
+        dropUnjoinableCarInvites()
 
-    const liveSlots = new Set(response.slots.map((slot) => slot.slotId))
-    for (const buddy of store.getState().buddies) {
-      const { slotId } = pairKeys(me, buddy).incoming
-      if (!liveSlots.has(slotId) && !slotsAddedDuringSync.has(slotId)) {
-        forgetBuddy(buddy.inboxId)
-        rosterChanged = true
+      const liveSlots = new Set(response.slots.map((slot) => slot.slotId))
+      for (const buddy of store.getState().buddies) {
+        const { slotId } = pairKeys(me, buddy).incoming
+        if (!liveSlots.has(slotId) && !slotsAddedDuringSync.has(slotId)) {
+          forgetBuddy(buddy.inboxId)
+          rosterChanged = true
+        }
       }
-    }
 
-    rosterChanged = expireStale() || rosterChanged
+      rosterChanged = expireStale() || rosterChanged
 
-    if (firstSync) adoptShares()
+      if (firstSync) adoptShares()
 
-    store.setState({ syncSeq: response.seq, lastSyncAt: deps.now() })
+      store.setState({ syncSeq: response.seq, lastSyncAt: deps.now() })
+    })
     onRead()
 
     coolDownUntil = 0

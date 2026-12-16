@@ -11,6 +11,7 @@ import {
   DefaultNavigationMapProvider,
   usePreferences,
 } from '@/stores/preferences'
+import { useShallow } from 'zustand/react/shallow'
 
 export const getNavigationSelectionOptions = (
   platform: string = Platform.OS,
@@ -36,7 +37,12 @@ export const getNavigationSelectionOptions = (
   )
 
 const DefaultNavigationSelector = () => {
-  const { defaultNavigationMapProvider, set } = usePreferences()
+  const { defaultNavigationMapProvider, set } = usePreferences(
+    useShallow((s) => ({
+      defaultNavigationMapProvider: s.defaultNavigationMapProvider,
+      set: s.set,
+    }))
+  )
   const options = getNavigationSelectionOptions()
 
   return (

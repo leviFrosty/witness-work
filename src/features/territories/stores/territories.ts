@@ -417,8 +417,67 @@ export const territoriesState: StateCreator<TerritoriesState> = (set) => {
   }
 }
 
+const withStampedLedger: StateCreator<TerritoriesState> = (set, get, api) => {
+  type StateInput =
+    | TerritoriesState
+    | Partial<TerritoriesState>
+    | ((
+        state: TerritoriesState
+      ) => TerritoriesState | Partial<TerritoriesState>)
+
+  const stampUpdate = (
+    apply: (next: StateInput, replace?: boolean) => void,
+    partial: StateInput,
+    replace?: boolean
+  ) => {
+    if (replace) {
+      apply(partial, true)
+      return
+    }
+    const previous = get()
+    const nextPatch =
+      typeof partial === 'function' ? partial(previous) : partial
+    if (nextPatch === previous) return
+    const candidate = { ...previous, ...nextPatch }
+    if (
+      Array.isArray(candidate.territories) &&
+      Array.isArray(previous.territories) &&
+      typeof candidate.ledger === 'object' &&
+      candidate.ledger !== null &&
+      (candidate.territories !== previous.territories ||
+        candidate.spaces !== previous.spaces ||
+        candidate.memberships !== previous.memberships)
+    ) {
+      const only = changedTerritories(candidate, previous)
+      if (only.size > 0) {
+        const ledger = stampedLedger(candidate, only)
+        if (ledger !== candidate.ledger) {
+          apply({ ...nextPatch, ledger })
+          return
+        }
+      }
+    }
+    apply(nextPatch)
+  }
+
+  const baseSetState = api.setState as (
+    next: StateInput,
+    replace?: boolean
+  ) => void
+  api.setState = ((partial: StateInput, replace?: boolean) =>
+    stampUpdate(baseSetState, partial, replace)) as typeof api.setState
+
+  const baseSet = set as (next: StateInput, replace?: boolean) => void
+  return territoriesState(
+    ((partial: StateInput, replace?: boolean) =>
+      stampUpdate(baseSet, partial, replace)) as typeof set,
+    get,
+    api
+  )
+}
+
 export const useTerritories = create<TerritoriesState>()(
-  persist((...args) => territoriesState(...args), {
+  persist(withStampedLedger, {
     name: 'territories',
     version: 2,
     migrate: (persisted, version) =>
@@ -464,26 +523,6 @@ export const useTerritories = create<TerritoriesState>()(
     },
   })
 )
-
-useTerritories.subscribe((state, previous) => {
-  if (
-    !Array.isArray(state.territories) ||
-    !Array.isArray(previous.territories) ||
-    typeof state.ledger !== 'object' ||
-    state.ledger === null
-  )
-    return
-  if (
-    state.territories === previous.territories &&
-    state.spaces === previous.spaces &&
-    state.memberships === previous.memberships
-  )
-    return
-  const only = changedTerritories(state, previous)
-  if (only.size === 0) return
-  const ledger = stampedLedger(state, only)
-  if (ledger !== state.ledger) useTerritories.setState({ ledger })
-})
 
 export function configureTerritoryViews(options: {
   privacy: () => boolean

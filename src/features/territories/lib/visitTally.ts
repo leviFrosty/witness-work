@@ -148,26 +148,41 @@ export type TallyOptions = {
   now: number
   title: (territory: Territory) => string
   keepGone: boolean
+  unchangedTerritoryIds?: ReadonlySet<string>
+}
+
+const sameCountedVisits = (
+  a: readonly CountedVisit[],
+  b: readonly CountedVisit[]
+): boolean => {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i][0] !== b[i][0] || a[i][1] !== b[i][1]) return false
+  }
+  return true
 }
 
 export function tallyDoors(
   tally: VisitTally,
   territories: readonly Territory[],
-  { now, title, keepGone }: TallyOptions
+  { now, title, keepGone, unchangedTerritoryIds }: TallyOptions
 ): VisitTally {
   const draft = new Draft(tally)
   const present = new Set<string>()
   for (const territory of territories) {
+    if (unchangedTerritoryIds?.has(territory.id)) continue
     let counted = false
     for (const street of territory.streets)
       for (const door of street.doors) {
         present.add(door.id)
         counted = true
-        const want = doorVisits(door).flatMap((visit) => {
+        const want: CountedVisit[] = []
+        for (const visit of doorVisits(door)) {
           const countedVisit = countable(visit)
-          return countedVisit ? [countedVisit] : []
-        })
+          if (countedVisit) want.push(countedVisit)
+        }
         const had = draft.doors[door.id]
+        if (had && !had.goneAt && sameCountedVisits(had.visits, want)) continue
         const owner = had?.territory ?? territory.id
         const wanted = new Set(want.map(visitKey))
         const haveKeys = new Set((had?.visits ?? []).map(visitKey))
@@ -185,6 +200,8 @@ export function tallyDoors(
   }
   for (const [id, door] of Object.entries(draft.doors)) {
     if (present.has(id)) continue
+    if (door.goneAt === undefined && unchangedTerritoryIds?.has(door.territory))
+      continue
     if (!keepGone) draft.setDoor(id, undefined)
     else if (door.goneAt === undefined)
       draft.setDoor(id, { ...door, goneAt: now })

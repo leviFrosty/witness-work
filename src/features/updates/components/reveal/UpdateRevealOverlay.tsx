@@ -53,7 +53,7 @@ const UpdateRevealOverlay = ({ source, onClosed }: Props) => {
   const palette = getWelcomePalette(theme)
   const window = useWindowDimensions()
   const reduceMotion = useReducedMotion()
-  const { set } = usePreferences()
+  const set = usePreferences((s) => s.set)
   const { pages: livePages, chips } = useRevealPages()
 
   const [entrance] = useState<RevealEntrance>(() =>

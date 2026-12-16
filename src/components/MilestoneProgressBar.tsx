@@ -282,7 +282,7 @@ const MilestoneProgressBar = ({ year }: MilestoneProgressBarProps) => {
         customCreditLimitHours: s.customCreditLimitHours,
       }))
     )
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
 
   const totalMinutesForServiceYear = useMemo(() => {
     const serviceYearsReports = getServiceYearReports(

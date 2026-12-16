@@ -13,9 +13,9 @@ import type { Contact } from '@/types/contact'
 
 const hardDeleteContacts = (contactIds: string[]) => {
   const targets = new Set(contactIds)
-  const { conversations, deleteConversation } = useConversations.getState()
+  const { conversations, deleteConversations } = useConversations.getState()
   const visits = conversations.filter((v) => targets.has(v.contact.id))
-  for (const visit of visits) deleteConversation(visit.id)
+  if (visits.length > 0) deleteConversations(visits.map((v) => v.id))
   contactIds.forEach((id) => void deleteAvatarFiles(id))
   void deleteUnreferencedNoteImages(noteImageIdsOf(visits))
 
@@ -45,12 +45,12 @@ export type DeleteAllHouseholderDataResult = {
 
 export const deleteAllHouseholderData = (): DeleteAllHouseholderDataResult => {
   usePreferences.getState().clearPrefillAddress()
-  const { deleteConversation } = useConversations.getState()
-  const visits = useConversations.getState().conversations
+  const { conversations: visits, deleteConversations } =
+    useConversations.getState()
   const { contacts, deletedContacts } = useContacts.getState()
 
-  for (const visit of visits) {
-    deleteConversation(visit.id)
+  if (visits.length > 0) {
+    deleteConversations(visits.map((v) => v.id))
   }
   void deleteUnreferencedNoteImages(noteImageIdsOf(visits))
 

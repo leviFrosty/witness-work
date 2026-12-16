@@ -91,17 +91,21 @@ function syncLinkedPlans(
   )
   reconcilingLinkedPlans = true
   try {
-    for (const plan of updatesOnly ? [] : add)
-      report.addDayPlan(plan, {
-        automatic: !(
-          plan.buddyShare &&
-          answered?.has(
-            incomingShareKey(plan.buddyShare.from, plan.buddyShare.shareId)
-          )
-        ),
-      })
-    for (const plan of update) report.updateDayPlan(plan, { automatic: true })
-    for (const id of updatesOnly ? [] : remove) report.deleteDayPlan(id)
+    report.applyDayPlanChanges({
+      add: (updatesOnly ? [] : add).map((plan) => ({
+        plan,
+        options: {
+          automatic: !(
+            plan.buddyShare &&
+            answered?.has(
+              incomingShareKey(plan.buddyShare.from, plan.buddyShare.shareId)
+            )
+          ),
+        },
+      })),
+      update: update.map((plan) => ({ plan, options: { automatic: true } })),
+      remove: updatesOnly ? [] : remove,
+    })
   } finally {
     reconcilingLinkedPlans = false
   }
@@ -144,9 +148,15 @@ function forgetRemovedBuddies(previous: Buddy[], current: Buddy[]) {
     visits.conversations,
     removed
   )
-  for (const plan of changes.dayPlans)
-    report.updateDayPlan(plan, { automatic: true })
-  for (const visit of changes.visits) visits.updateConversation(visit)
+  if (changes.dayPlans.length > 0) {
+    report.applyDayPlanChanges({
+      update: changes.dayPlans.map((plan) => ({
+        plan,
+        options: { automatic: true },
+      })),
+    })
+  }
+  if (changes.visits.length > 0) visits.updateConversations(changes.visits)
 }
 
 function syncAfterPush(seq: number | undefined) {

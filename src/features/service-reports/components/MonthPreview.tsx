@@ -17,19 +17,28 @@ import {
 import { usePreferences } from '@/stores/preferences'
 import useServiceReport from '@/stores/serviceReport'
 import type { TimeEntry } from '@/types/timeEntry'
+import { useShallow } from 'zustand/react/shallow'
 
 const MonthPreview = (props: { entry: TimeEntry }) => {
   const theme = useTheme()
   const isLight = theme.colors.background === lightModeColors.background
   const trackFill = isLight ? 'rgba(118,118,128,0.16)' : theme.colors.card
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   const {
     role: currentRole,
     roleHistory,
     overrideCreditLimit,
     customCreditLimitHours,
     timeDisplayFormat,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      role: s.role,
+      roleHistory: s.roleHistory,
+      overrideCreditLimit: s.overrideCreditLimit,
+      customCreditLimitHours: s.customCreditLimitHours,
+      timeDisplayFormat: s.timeDisplayFormat,
+    }))
+  )
   const target = calendarMonthOf(props.entry.date)
   const { effectiveGoalHours } = useMonthlyGoal(target)
   const role = roleForMonth(roleHistory, currentRole, target)

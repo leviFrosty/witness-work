@@ -35,7 +35,7 @@ const MonthStatusSheet = ({
   onSave,
 }: MonthStatusSheetProps) => {
   const theme = useTheme()
-  const { publisherHours } = usePreferences()
+  const publisherHours = usePreferences((s) => s.publisherHours)
   const [draftStatus, setDraftStatus] = useState<MonthStatus>(status)
   const [scope, setScope] = useState<MonthStatusScope>('month')
 

@@ -90,7 +90,7 @@ const ICloudRestore = ({ goBack, goNext, provider = 'platform' }: Props) => {
   const theme = useTheme()
   const importType = () => importTypeFor(provider)
   const syncKey = (key: TranslationKey) => optionSyncKey(key, provider)
-  const { set } = usePreferences()
+  const set = usePreferences((s) => s.set)
   const [probe, setProbe] = useState<Probe>({ state: 'probing' })
 
   const [search, setSearch] = useState(0)

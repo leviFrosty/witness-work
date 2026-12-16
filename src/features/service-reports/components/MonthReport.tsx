@@ -135,7 +135,7 @@ const MonthReport = ({
   const [editing, setEditing] = useState<MonthEditTarget | null>(null)
   const { reportMenuItems } = useMonthReportExport()
   const { label: sentLabel } = useReportSentState(month, year)
-  const { categories } = useCategories()
+  const categories = useCategories((s) => s.categories)
   const navigation = useNavigation<RootStackNavigation>()
   const tabNavigation = useNavigation<HomeTabStackNavigation>()
   const rollover = useRollover()
@@ -161,7 +161,7 @@ const MonthReport = ({
   const hoursCompleted = adjustedMinutes.value / 60
   const hasMetGoal = hoursCompleted >= goalHours && goalHours > 0
 
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   const prevMonth = month === 0 ? 11 : month - 1
   const prevMonthYear = month === 0 ? year - 1 : year
   const { effectiveGoalHours: previousMonthGoalHours } = useMonthlyGoal({

@@ -40,6 +40,7 @@ import type {
   FuelEconomyUnit,
   MileageVehicle,
 } from '@/types/mileage'
+import { useShallow } from 'zustand/react/shallow'
 
 const AUTO = 'auto'
 
@@ -66,7 +67,13 @@ export default function MileageSettingsScreen() {
   const people = useMileagePeople()
   const sharing = useMileageSharing()
   const hasSharedCars = useSharedCars(hasSharedCarsToLeave)
-  const { distanceUnit, fuelEconomyUnit, set } = usePreferences()
+  const { distanceUnit, fuelEconomyUnit, set } = usePreferences(
+    useShallow((s) => ({
+      distanceUnit: s.distanceUnit,
+      fuelEconomyUnit: s.fuelEconomyUnit,
+      set: s.set,
+    }))
+  )
   const format = useMileageFormatter()
   const index = useMileageIndex()
   const auto = resolveMileageUnits({})

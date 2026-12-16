@@ -101,7 +101,19 @@ const ProfileCard = ({
   )
   const badges = showBadges && !hideBadges ? profileBadges(earnedBadges) : []
 
-  const { name, avatar, customAvatarBackground, set: setProfile } = useProfile()
+  const {
+    name,
+    avatar,
+    customAvatarBackground,
+    set: setProfile,
+  } = useProfile(
+    useShallow((s) => ({
+      name: s.name,
+      avatar: s.avatar,
+      customAvatarBackground: s.customAvatarBackground,
+      set: s.set,
+    }))
+  )
 
   const photoProblem = usePhotoSyncProblem(profilePhotoFilename(avatar))
   const { name: trimmedName } = useUser()

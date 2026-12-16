@@ -9,9 +9,12 @@ import { analytics } from '@/lib/analytics'
 import i18n from '@/lib/locales'
 import { getEffectiveTabOrder, isTabAvailable } from '@/lib/tabOrderPreferences'
 import { usePreferences } from '@/stores/preferences'
+import { useShallow } from 'zustand/react/shallow'
 
 const TabOrderPreferencesSection = () => {
-  const { tabOrder, set } = usePreferences()
+  const { tabOrder, set } = usePreferences(
+    useShallow((s) => ({ tabOrder: s.tabOrder, set: s.set }))
+  )
   const { showsYearTabs } = usePublisher()
   const order = getEffectiveTabOrder(tabOrder)
 

@@ -33,12 +33,18 @@ import {
   SelectionTextButton,
 } from '@/features/contacts/components/ListSelection'
 import useListSelection from '@/features/contacts/hooks/useListSelection'
+import { useShallow } from 'zustand/react/shallow'
 
 const RecoverContactsScreen = () => {
   const theme = useTheme()
-  const { deleteConversation } = useConversations()
-  const { deletedContacts, recoverContact, removeDeletedContact } =
-    useContacts()
+  const deleteConversation = useConversations((s) => s.deleteConversation)
+  const { deletedContacts, recoverContact, removeDeletedContact } = useContacts(
+    useShallow((s) => ({
+      deletedContacts: s.deletedContacts,
+      recoverContact: s.recoverContact,
+      removeDeletedContact: s.removeDeletedContact,
+    }))
+  )
   const insets = useSafeAreaInsets()
   const [hoveredId, setHoveredId] = useState<string | null>(null)
 

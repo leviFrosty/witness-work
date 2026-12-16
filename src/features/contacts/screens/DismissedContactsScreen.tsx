@@ -23,7 +23,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Dismissed Contacts'>
 const DismissedContactsScreen = ({ navigation }: Props) => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { contacts } = useContacts()
+  const contacts = useContacts((s) => s.contacts)
 
   const dismissedContacts = getDismissedContacts(contacts).sort((a, b) => {
     if (!a.dismissedUntil) return 1

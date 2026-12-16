@@ -26,6 +26,7 @@ import { TimeEntriesByYear } from '@/types/timeEntry'
 import { LDC_BUILTIN_CATEGORY_ID } from '@/constants/categories'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import { formatDisplay } from '@/lib/dates'
+import { useShallow } from 'zustand/react/shallow'
 
 interface MonthRow {
   monthIndex: number
@@ -193,8 +194,10 @@ const OnboardingBackfillForm = ({
   setSkippedStatusOnSkip = true,
 }: Props) => {
   const theme = useTheme()
-  const { installedOn, set } = usePreferences()
-  const { addServiceReport } = useServiceReport()
+  const { installedOn, set } = usePreferences(
+    useShallow((s) => ({ installedOn: s.installedOn, set: s.set }))
+  )
+  const addServiceReport = useServiceReport((s) => s.addServiceReport)
 
   const initialRows = useMemo(
     () => buildCatchUpRows(installedOn),

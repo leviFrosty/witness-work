@@ -5,9 +5,16 @@ import Section from '@/components/ui/inputs/Section'
 import InputRowSwitch from '@/components/ui/inputs/InputRowSwitch'
 import { usePreferences } from '@/stores/preferences'
 import SettingsSearchTarget from '@/features/settings/components/search/SettingsSearchTarget'
+import { useShallow } from 'zustand/react/shallow'
 
 const AudioAndHapticsPreferencesSection = () => {
-  const { audioEnabled, hapticsEnabled, set } = usePreferences()
+  const { audioEnabled, hapticsEnabled, set } = usePreferences(
+    useShallow((s) => ({
+      audioEnabled: s.audioEnabled,
+      hapticsEnabled: s.hapticsEnabled,
+      set: s.set,
+    }))
+  )
 
   return (
     <View style={{ gap: 3 }}>

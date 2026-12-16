@@ -53,7 +53,7 @@ const WeekStripTeaser = ({
 }: Props) => {
   const theme = useTheme()
   const startOfWeek = useStartOfWeek()
-  const { serviceReports: storeServiceReports } = useServiceReport()
+  const storeServiceReports = useServiceReport((s) => s.serviceReports)
   const serviceReports = serviceReportsOverride ?? storeServiceReports
   const navigation = useNavigation<HomeTabStackNavigation>()
 

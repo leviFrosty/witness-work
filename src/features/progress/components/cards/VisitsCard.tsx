@@ -9,8 +9,8 @@ import StatCard from '@/features/progress/components/cards/StatCard'
 import type { ProgressCardProps } from '@/features/progress/components/cards/types'
 
 export default function VisitsCard({ month, year, size }: ProgressCardProps) {
-  const { contacts } = useContacts()
-  const { conversations } = useConversations()
+  const contacts = useContacts((s) => s.contacts)
+  const conversations = useConversations((s) => s.conversations)
   const shown = moment({ year, month, day: 1 })
   const { talked, notAtHome, newContacts } = visitStats({
     contacts,

@@ -18,6 +18,7 @@ import { formatStartTime, formatWeekdayMonthDayCompact } from '@/lib/dates'
 import i18n from '@/lib/locales'
 import { formatMinutes } from '@/lib/minutes'
 import { formatPlanLocation } from '@/lib/placeSearch'
+import { useShallow } from 'zustand/react/shallow'
 import { usePreferences } from '@/stores/preferences'
 import type { MinuteDisplayFormat } from '@/types/timeEntry'
 import type { ShareDetails } from '@/features/buddies/lib/schemas'
@@ -65,7 +66,12 @@ export default function SharedEventSummary({
   nested?: boolean
 }) {
   const theme = useTheme()
-  const preferences = usePreferences()
+  const preferences = usePreferences(
+    useShallow((s) => ({
+      timeDisplayFormat: s.timeDisplayFormat,
+      dataProtectionMode: s.dataProtectionMode,
+    }))
+  )
   const { title, when, hideHouseholder } = sharedEventText(
     details,
     isFollowUp,

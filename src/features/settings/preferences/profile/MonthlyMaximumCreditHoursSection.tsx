@@ -9,11 +9,17 @@ import i18n from '@/lib/locales'
 import { isDigitsOnlyInput, parseIntegerInput } from '@/lib/digits'
 import { formatPlainNumber } from '@/lib/numbers'
 import { usePreferences } from '@/stores/preferences'
+import { useShallow } from 'zustand/react/shallow'
 
 const MonthlyMaximumCreditHoursSection = () => {
   const theme = useTheme()
   const { creditCapMinutes } = usePublisher('standing')
-  const { overrideCreditLimit, set } = usePreferences()
+  const { overrideCreditLimit, set } = usePreferences(
+    useShallow((s) => ({
+      overrideCreditLimit: s.overrideCreditLimit,
+      set: s.set,
+    }))
+  )
 
   const limitHours = creditCapMinutes === null ? 0 : creditCapMinutes / 60
   const [draft, setDraft] = useState<string | null>(null)

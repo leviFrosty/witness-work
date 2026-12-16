@@ -24,6 +24,7 @@ import {
 import { replayCountry } from '@/lib/sessionReplay/replayCountry'
 import confirmDataProtectionOn from '@/lib/confirmDataProtectionOn'
 import { usePreferences } from '@/stores/preferences'
+import { useShallow } from 'zustand/react/shallow'
 
 interface Props {
   goBack: () => void
@@ -52,7 +53,16 @@ const DataProtection = ({ goBack, goNext }: Props) => {
     crashReportsEnabled,
     chooseDataProtectionMode,
     set,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      dataProtectionMode: s.dataProtectionMode,
+      dataProtectionModeSetByUser: s.dataProtectionModeSetByUser,
+      analyticsEnabled: s.analyticsEnabled,
+      crashReportsEnabled: s.crashReportsEnabled,
+      chooseDataProtectionMode: s.chooseDataProtectionMode,
+      set: s.set,
+    }))
+  )
 
   useEffect(() => {
     if (dataProtectionModeSetByUser) return

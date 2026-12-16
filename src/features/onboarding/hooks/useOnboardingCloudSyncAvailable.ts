@@ -4,6 +4,7 @@ import { usePreferences } from '@/stores/preferences'
 import { cloudSyncDefaultMayApply } from '@/app/sync/syncDefaults'
 import { hasSyncTransport } from '@/lib/syncTransport'
 import { cloudSyncOffered } from '@/lib/syncTransport/provider'
+import { useShallow } from 'zustand/react/shallow'
 
 export default function useOnboardingCloudSyncAvailable(
   reached: boolean
@@ -15,7 +16,15 @@ export default function useOnboardingCloudSyncAvailable(
     cloudSyncConfig,
     cloudSyncEntitled,
     installedBeforeFreeSync,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      iCloudSyncEnabled: s.iCloudSyncEnabled,
+      syncProvider: s.syncProvider,
+      cloudSyncConfig: s.cloudSyncConfig,
+      cloudSyncEntitled: s.cloudSyncEntitled,
+      installedBeforeFreeSync: s.installedBeforeFreeSync,
+    }))
+  )
   const live =
     hasSyncTransport() &&
     !iCloudSyncEnabled &&

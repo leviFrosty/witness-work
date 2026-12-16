@@ -30,6 +30,7 @@ import {
   confirmDataProtectionOff,
 } from '@/app/data-protection/dataProtectionFlows'
 import GdprPrivacyDisclosuresSheet from '@/features/settings/preferences/general/GdprPrivacyDisclosuresSheet'
+import { useShallow } from 'zustand/react/shallow'
 
 const PrivacyPreferencesSection = () => {
   const theme = useTheme()
@@ -43,7 +44,18 @@ const PrivacyPreferencesSection = () => {
     crashReportsEnabled,
     chooseDataProtectionMode,
     set,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      dataProtectionMode: s.dataProtectionMode,
+      dataProtectionAccount: s.dataProtectionAccount,
+      territoryPrivacyMode: s.territoryPrivacyMode,
+      analyticsEnabled: s.analyticsEnabled,
+      sessionReplayOptIn: s.sessionReplayOptIn,
+      crashReportsEnabled: s.crashReportsEnabled,
+      chooseDataProtectionMode: s.chooseDataProtectionMode,
+      set: s.set,
+    }))
+  )
 
   const account = readAccountDataProtection(dataProtectionAccount)
   const otherDevices =

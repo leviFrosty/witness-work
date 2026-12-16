@@ -10,6 +10,7 @@ import useTheme from '@/contexts/theme'
 import DateTimePicker from '@/components/ui/DateTimePicker'
 import { usePreferences } from '@/stores/preferences'
 import { getStartDateLabels } from '@/constants/publisher'
+import { useShallow } from 'zustand/react/shallow'
 
 interface Props {
   goBack: () => void
@@ -18,7 +19,13 @@ interface Props {
 
 const ProfileSetupPioneerDate = ({ goBack, goNext }: Props) => {
   const theme = useTheme()
-  const { role, tenureStartDate, set } = usePreferences()
+  const { role, tenureStartDate, set } = usePreferences(
+    useShallow((s) => ({
+      role: s.role,
+      tenureStartDate: s.tenureStartDate,
+      set: s.set,
+    }))
+  )
   const labels = getStartDateLabels(role)
 
   const handleContinue = () => {

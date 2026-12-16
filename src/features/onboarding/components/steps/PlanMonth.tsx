@@ -26,6 +26,7 @@ import Haptics from '@/lib/haptics'
 import i18n from '@/lib/locales'
 import { usePreferences } from '@/stores/preferences'
 import useServiceReport from '@/stores/serviceReport'
+import { useShallow } from 'zustand/react/shallow'
 
 interface Props {
   goBack: () => void
@@ -44,7 +45,17 @@ const PlanMonth = ({ goBack, goNext }: Props) => {
     setHasSeenAvailabilityOnboarding,
     recordAssistantEvent,
     setHasDismissedRecommendationHash,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      offDays: s.offDays,
+      hasSeenAvailabilityOnboarding: s.hasSeenAvailabilityOnboarding,
+      planAlwaysNotify: s.planAlwaysNotify,
+      setOffDays: s.setOffDays,
+      setHasSeenAvailabilityOnboarding: s.setHasSeenAvailabilityOnboarding,
+      recordAssistantEvent: s.recordAssistantEvent,
+      setHasDismissedRecommendationHash: s.setHasDismissedRecommendationHash,
+    }))
+  )
 
   const [target] = useState(() => planTargetMonth(new Date()))
 

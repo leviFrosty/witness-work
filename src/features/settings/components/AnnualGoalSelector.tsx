@@ -3,10 +3,16 @@ import i18n from '@/lib/locales'
 import { usePreferences } from '@/stores/preferences'
 import Select, { SelectData } from '@/components/ui/Select'
 import usePublisher from '@/hooks/usePublisher'
+import { useShallow } from 'zustand/react/shallow'
 
 const AnnualGoalSelector = () => {
   const { hasAnnualGoal: hasAnnualGoalByDefault } = usePublisher('standing')
-  const { set, userSpecifiedHasAnnualGoal } = usePreferences()
+  const { set, userSpecifiedHasAnnualGoal } = usePreferences(
+    useShallow((s) => ({
+      set: s.set,
+      userSpecifiedHasAnnualGoal: s.userSpecifiedHasAnnualGoal,
+    }))
+  )
 
   const items: SelectData<boolean | 'default'> = [
     {

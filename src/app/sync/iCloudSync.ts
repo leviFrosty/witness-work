@@ -2429,7 +2429,7 @@ async function pullAndMergeInner(
     return { changed: false, complete, ownFile, claimsRead }
   }
 
-  applyMergedState(acc)
+  applyMergedState(acc, local)
   setPrefsIfChanged({
     lastiCloudSyncAt: Date.now(),
     lastiCloudPulledAt: Date.now(),

@@ -1,3 +1,4 @@
+import { canonicalEquals } from '@/lib/canonicalJson'
 import { mergePayload, type MergeResult } from '@/app/sync/merge'
 import type { SyncPayload } from '@/app/sync/payload'
 import {
@@ -89,50 +90,129 @@ export function mergePayloadsInto(
   return { changed, merged: acc }
 }
 
-export function applyMergedState(acc: LocalMergeState): void {
-  useContacts.getState().set({
-    contacts: acc.contacts,
-    deletedContacts: acc.deletedContacts,
-    customFieldDefs: acc.customFieldDefs,
-    deletedCustomFieldDefs: acc.deletedCustomFieldDefs,
-  })
-  useConversations.getState().set({
-    conversations: acc.conversations,
-    deletedConversations: acc.deletedConversations,
-    conversationFieldDefs: acc.conversationFieldDefs,
-    deletedConversationFieldDefs: acc.deletedConversationFieldDefs,
-  })
-  const normalizedAcc = migrateNormalizeDates({
-    serviceReports: acc.serviceReports,
-    dayPlans: acc.dayPlans,
-    recurringPlans: acc.recurringPlans,
-  })
-  withRemoteDataMutation(() =>
-    useServiceReport.getState().set({
-      serviceReports: normalizedAcc.serviceReports,
-      dayPlans: normalizedAcc.dayPlans,
-      recurringPlans: normalizedAcc.recurringPlans,
-      deletedServiceReports: acc.deletedServiceReports,
-      deletedDayPlans: acc.deletedDayPlans,
-      deletedRecurringPlans: acc.deletedRecurringPlans,
-    })
-  )
-  useCategories.getState().set({
-    categories: acc.categories,
-    deletedCategories: acc.deletedCategories,
-  })
-  applyMileageSnapshot(acc)
-  applyPetSnapshot(acc)
-  applyRoutineSnapshot(acc)
-  applyTerritorySnapshot(acc)
-  usePreferences.setState({
-    ...(acc.preferencesValues as any),
-    preferenceUpdatedAt: acc.preferenceUpdatedAt,
-  })
-  useProfile.setState({
-    ...(acc.profileValues as any),
-    profileUpdatedAt: acc.profileUpdatedAt,
-  })
+export function applyMergedState(
+  acc: LocalMergeState,
+  previous?: LocalMergeState
+): void {
+  const sliceChanged = <K extends keyof LocalMergeState>(keys: readonly K[]) =>
+    !previous || keys.some((key) => !canonicalEquals(acc[key], previous[key]))
 
-  rebasePublishedPhotos()
+  const contactsChanged = sliceChanged([
+    'contacts',
+    'deletedContacts',
+    'customFieldDefs',
+    'deletedCustomFieldDefs',
+  ])
+  if (contactsChanged) {
+    useContacts.getState().set({
+      contacts: acc.contacts,
+      deletedContacts: acc.deletedContacts,
+      customFieldDefs: acc.customFieldDefs,
+      deletedCustomFieldDefs: acc.deletedCustomFieldDefs,
+    })
+  }
+
+  const conversationsChanged = sliceChanged([
+    'conversations',
+    'deletedConversations',
+    'conversationFieldDefs',
+    'deletedConversationFieldDefs',
+  ])
+  if (conversationsChanged) {
+    useConversations.getState().set({
+      conversations: acc.conversations,
+      deletedConversations: acc.deletedConversations,
+      conversationFieldDefs: acc.conversationFieldDefs,
+      deletedConversationFieldDefs: acc.deletedConversationFieldDefs,
+    })
+  }
+
+  const serviceReportChanged = sliceChanged([
+    'serviceReports',
+    'dayPlans',
+    'recurringPlans',
+    'deletedServiceReports',
+    'deletedDayPlans',
+    'deletedRecurringPlans',
+  ])
+  if (serviceReportChanged) {
+    const normalizedAcc = migrateNormalizeDates({
+      serviceReports: acc.serviceReports,
+      dayPlans: acc.dayPlans,
+      recurringPlans: acc.recurringPlans,
+    })
+    withRemoteDataMutation(() =>
+      useServiceReport.getState().set({
+        serviceReports: normalizedAcc.serviceReports,
+        dayPlans: normalizedAcc.dayPlans,
+        recurringPlans: normalizedAcc.recurringPlans,
+        deletedServiceReports: acc.deletedServiceReports,
+        deletedDayPlans: acc.deletedDayPlans,
+        deletedRecurringPlans: acc.deletedRecurringPlans,
+      })
+    )
+  }
+
+  if (sliceChanged(['categories', 'deletedCategories'])) {
+    useCategories.getState().set({
+      categories: acc.categories,
+      deletedCategories: acc.deletedCategories,
+    })
+  }
+
+  if (
+    sliceChanged([
+      'vehicles',
+      'fuels',
+      'fuelPrices',
+      'vehicleSetups',
+      'trips',
+      'deletedMileageRecords',
+    ])
+  ) {
+    applyMileageSnapshot(acc)
+  }
+
+  if (sliceChanged(['pets', 'petRooms', 'deletedPetRecords'])) {
+    applyPetSnapshot(acc)
+  }
+
+  if (
+    sliceChanged(['routineEntries', 'readingPlans', 'deletedRoutineRecords'])
+  ) {
+    applyRoutineSnapshot(acc)
+  }
+
+  const territoriesChanged = sliceChanged([
+    'territoryRecords',
+    'deletedTerritoryRecords',
+  ])
+  if (territoriesChanged) {
+    applyTerritorySnapshot(acc)
+  }
+
+  if (sliceChanged(['preferencesValues', 'preferenceUpdatedAt'])) {
+    usePreferences.setState({
+      ...(acc.preferencesValues as any),
+      preferenceUpdatedAt: acc.preferenceUpdatedAt,
+    })
+  }
+
+  const profileChanged = sliceChanged(['profileValues', 'profileUpdatedAt'])
+  if (profileChanged) {
+    useProfile.setState({
+      ...(acc.profileValues as any),
+      profileUpdatedAt: acc.profileUpdatedAt,
+    })
+  }
+
+  if (
+    contactsChanged ||
+    conversationsChanged ||
+    serviceReportChanged ||
+    territoriesChanged ||
+    profileChanged
+  ) {
+    rebasePublishedPhotos()
+  }
 }

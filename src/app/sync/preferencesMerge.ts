@@ -1,4 +1,4 @@
-import { canonicalJson } from '@/lib/canonicalJson'
+import { canonicalEquals, canonicalJson } from '@/lib/canonicalJson'
 import { keepsLocalAvatar } from '@/lib/avatarFilePolicy'
 import {
   SYNC_MAP_KEYS,
@@ -37,7 +37,9 @@ function mergeMap(
     const rt = remoteTs[stamp] ?? (entry in remote ? (remoteTs[key] ?? 0) : -1)
     if (
       rt > lt ||
-      (rt === lt && canonicalJson(remote[entry]) > canonicalJson(local[entry]))
+      (rt === lt &&
+        !canonicalEquals(remote[entry], local[entry]) &&
+        canonicalJson(remote[entry]) > canonicalJson(local[entry]))
     ) {
       if (entry in remote) result[entry] = remote[entry]
       else delete result[entry]
@@ -103,6 +105,7 @@ export function mergePreferences(
     } else if (
       rt > lt ||
       (rt === lt &&
+        !canonicalEquals(remoteValues[key], localValues[key]) &&
         canonicalJson(remoteValues[key]) > canonicalJson(localValues[key]))
     ) {
       const before = localValues[key] as
@@ -145,6 +148,10 @@ export function mergePreferences(
   } else if (
     rt > lt ||
     (rt === lt &&
+      !(
+        canonicalEquals(remoteValues.role, localValues.role) &&
+        canonicalEquals(remoteHistory, localHistory)
+      ) &&
       canonicalJson([remoteValues.role, remoteHistory]) >
         canonicalJson([localValues.role, localHistory]))
   ) {
@@ -158,8 +165,11 @@ export function mergePreferences(
         if (stamp.startsWith(prefix)) updatedAt[stamp] = at
     }
   }
-  const changed =
-    canonicalJson(values) !== canonicalJson(localValues) ||
-    canonicalJson(updatedAt) !== canonicalJson(localUpdatedAt)
-  return { values, updatedAt, changed }
+  const valuesChanged = !canonicalEquals(values, localValues)
+  const updatedAtChanged = !canonicalEquals(updatedAt, localUpdatedAt)
+  return {
+    values: valuesChanged ? values : localValues,
+    updatedAt: updatedAtChanged ? updatedAt : localUpdatedAt,
+    changed: valuesChanged || updatedAtChanged,
+  }
 }

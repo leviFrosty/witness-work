@@ -140,8 +140,14 @@ export function reconcileSyncDefinitions<
           ).size <= 1
       )
   )
+  const sameRefs = <R>(a: R[], b: R[]) =>
+    a.length === b.length && a.every((item, i) => item === b[i])
+
+  const hasFieldAliases = fields.aliases.size > 0
+  const hasCategoryAliases = categories.aliases.size > 0
+
   const patchContact = (contact: Contact): Contact => {
-    if (!contact.customFields || fields.aliases.size === 0) return contact
+    if (!contact.customFields) return contact
     const customFields: Record<string, string> = {}
     for (const [id, value] of Object.entries(contact.customFields))
       customFields[fields.aliases.get(id) ?? id] = value
@@ -153,22 +159,36 @@ export function reconcileSyncDefinitions<
   }
   return {
     ...state,
-    categories: categories.records,
-    customFieldDefs: fields.records,
-    contacts: state.contacts.map(patchContact),
-    deletedContacts: state.deletedContacts.map(patchContact),
-    serviceReports: Object.fromEntries(
-      Object.entries(state.serviceReports).map(([year, months]) => [
-        year,
-        Object.fromEntries(
-          Object.entries(months).map(([month, entries]) => [
-            month,
-            entries.map(patchCategory),
+    categories: sameRefs(categories.records, state.categories)
+      ? state.categories
+      : categories.records,
+    customFieldDefs: sameRefs(fields.records, state.customFieldDefs)
+      ? state.customFieldDefs
+      : fields.records,
+    contacts: hasFieldAliases
+      ? state.contacts.map(patchContact)
+      : state.contacts,
+    deletedContacts: hasFieldAliases
+      ? state.deletedContacts.map(patchContact)
+      : state.deletedContacts,
+    serviceReports: hasCategoryAliases
+      ? Object.fromEntries(
+          Object.entries(state.serviceReports).map(([year, months]) => [
+            year,
+            Object.fromEntries(
+              Object.entries(months).map(([month, entries]) => [
+                month,
+                entries.map(patchCategory),
+              ])
+            ),
           ])
-        ),
-      ])
-    ),
-    dayPlans: state.dayPlans.map(patchCategory),
-    recurringPlans: state.recurringPlans.map(patchCategory),
+        )
+      : state.serviceReports,
+    dayPlans: hasCategoryAliases
+      ? state.dayPlans.map(patchCategory)
+      : state.dayPlans,
+    recurringPlans: hasCategoryAliases
+      ? state.recurringPlans.map(patchCategory)
+      : state.recurringPlans,
   }
 }

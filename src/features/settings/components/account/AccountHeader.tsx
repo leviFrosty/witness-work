@@ -3,6 +3,7 @@ import {
   KeyRound as KeyRoundIcon,
   RefreshCw as RefreshCwIcon,
 } from 'lucide-react-native'
+import ActionButton from '@/components/ui/ActionButton'
 import Section from '@/components/ui/inputs/Section'
 import InputRowButton from '@/components/ui/inputs/InputRowButton'
 import InfoPopover from '@/components/ui/InfoPopover'
@@ -47,9 +48,13 @@ const FOOTER: Partial<Record<AccountOverview['state'], TranslationKey>> = {
 export default function AccountHeader({
   overview,
   onRetry,
+  onSetUp,
+  settingUp = false,
 }: {
   overview: AccountOverview
   onRetry?: () => void
+  onSetUp?: () => void
+  settingUp?: boolean
 }) {
   const theme = useTheme()
   const accountId =
@@ -65,9 +70,12 @@ export default function AccountHeader({
   const status = temporary
     ? 'account_statusVerifyLater'
     : STATUS[overview.state]
+  const setUp = overview.state === 'notSetUp' ? onSetUp : undefined
   const footer = temporary
     ? 'account_footerVerifyLater'
-    : FOOTER[overview.state]
+    : overview.state === 'notSetUp' && !onSetUp
+      ? undefined
+      : FOOTER[overview.state]
   const retry =
     overview.state === 'unverified' || overview.state === 'unreachable'
       ? onRetry
@@ -146,6 +154,22 @@ export default function AccountHeader({
               {i18n.t(status)}
             </Text>
           </View>
+          {setUp && (
+            <ActionButton
+              size='md'
+              onPress={setUp}
+              loading={settingUp}
+              submitShortcut={false}
+              testID='account-set-up'
+              style={{
+                marginTop: 12,
+                width: '100%',
+                maxWidth: 320,
+              }}
+            >
+              {i18n.t('account_setUp')}
+            </ActionButton>
+          )}
         </View>
         {retry && (
           <InputRowButton

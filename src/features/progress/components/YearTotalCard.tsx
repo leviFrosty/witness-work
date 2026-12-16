@@ -26,6 +26,7 @@ import Card from '@/components/ui/Card'
 import InfoPopover from '@/components/ui/InfoPopover'
 import Text from '@/components/ui/MyText'
 import { tracking } from '@/lib/tracking'
+import { useShallow } from 'zustand/react/shallow'
 
 interface YearTotalCardProps {
   year: number
@@ -44,7 +45,13 @@ const YearTotalCard = ({
   const largeText = useAccessibilityTextSize()
   const roleFor = useRoleForMonth()
   const { timeDisplayFormat, overrideCreditLimit, customCreditLimitHours } =
-    usePreferences()
+    usePreferences(
+      useShallow((s) => ({
+        timeDisplayFormat: s.timeDisplayFormat,
+        overrideCreditLimit: s.overrideCreditLimit,
+        customCreditLimitHours: s.customCreditLimitHours,
+      }))
+    )
   const serviceReports = useServiceReport((s) => s.serviceReports)
 
   const serviceYear = year - 1

@@ -67,6 +67,7 @@ import {
   prefetchCloudSyncRestore,
 } from '@/app/sync/cloudSyncRestore'
 import useImportAvailable from '@/features/onboarding/hooks/useImportAvailable'
+import { useShallow } from 'zustand/react/shallow'
 
 interface StepProps {
   goBack: () => void
@@ -110,8 +111,20 @@ const OnBoarding = () => {
     userSpecifiedHasAnnualGoal,
     iCloudSyncSetByUser,
     iCloudSyncEnabled,
-  } = usePreferences()
-  const { serviceReports } = useServiceReport()
+  } = usePreferences(
+    useShallow((s) => ({
+      set: s.set,
+      role: s.role,
+      publisherHours: s.publisherHours,
+      logsHours: s.logsHours,
+      onboardingStepId: s.onboardingStepId,
+      installedOn: s.installedOn,
+      userSpecifiedHasAnnualGoal: s.userSpecifiedHasAnnualGoal,
+      iCloudSyncSetByUser: s.iCloudSyncSetByUser,
+      iCloudSyncEnabled: s.iCloudSyncEnabled,
+    }))
+  )
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   const hasCompletedProfileSetup = useProfile((s) => s.hasCompletedProfileSetup)
 
   useEffect(

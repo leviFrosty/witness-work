@@ -61,7 +61,7 @@ const GoalProgressStats = ({
 }: GoalProgressStatsProps) => {
   const theme = useTheme()
   const largeText = useAccessibilityTextSize()
-  const { timeDisplayFormat } = usePreferences()
+  const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
   const completedMinutes = Math.round(hoursCompleted * 60)
   const goalMinutes = Math.round(goalHours * 60)
   const { remaining: remainingMinutes, over: beyondMinutes } = goalProgress({

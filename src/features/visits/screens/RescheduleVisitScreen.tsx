@@ -43,6 +43,7 @@ import {
 import { offsetToMinutes, reminderFireDate } from '@/lib/notificationOffset'
 import { clearAutoRescheduleMetadata } from '@/lib/autoRescheduleFollowUps'
 import { tracking } from '@/lib/tracking'
+import { useShallow } from 'zustand/react/shallow'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RescheduleVisit'>
 
@@ -256,9 +257,16 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const { visitId, contactId } = route.params
-  const { contacts } = useContacts()
-  const { conversations, updateConversation } = useConversations()
-  const { returnVisitNotificationOffset } = usePreferences()
+  const contacts = useContacts((s) => s.contacts)
+  const { conversations, updateConversation } = useConversations(
+    useShallow((s) => ({
+      conversations: s.conversations,
+      updateConversation: s.updateConversation,
+    }))
+  )
+  const returnVisitNotificationOffset = usePreferences(
+    (s) => s.returnVisitNotificationOffset
+  )
 
   const contact = useMemo(
     () => contacts.find((c) => c.id === contactId),

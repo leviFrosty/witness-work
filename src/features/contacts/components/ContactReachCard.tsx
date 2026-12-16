@@ -30,6 +30,7 @@ import { usePreferences } from '@/stores/preferences'
 import { Contact } from '@/types/contact'
 import { contactAddressLines } from '@/features/contacts/lib/contactChannels'
 import { ltrIsolate } from '@/lib/direction'
+import { useShallow } from 'zustand/react/shallow'
 
 const SUMMARY_PAD = 12
 
@@ -63,7 +64,12 @@ const ContactReachCard = ({
 
   const largeText = useAccessibilityTextSize()
   const fitActionLabel = largeText ? FIT_ONE_LINE : undefined
-  const { showContactPhone, showContactEmail } = usePreferences()
+  const { showContactPhone, showContactEmail } = usePreferences(
+    useShallow((s) => ({
+      showContactPhone: s.showContactPhone,
+      showContactEmail: s.showContactEmail,
+    }))
+  )
   const [expanded, setExpanded] = useState(false)
   const [summaryHovered, setSummaryHovered] = useState(false)
   const copyAction = useCopyAction()

@@ -31,7 +31,7 @@ const CategoriesSection = ({
   trigger = 'header',
 }: Props) => {
   const theme = useTheme()
-  const { timeDisplayFormat } = usePreferences()
+  const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
   const [open, setOpen] = useState(false)
   const visible = segments.filter((s) => s.minutes > 0)
   if (visible.length === 0) return null

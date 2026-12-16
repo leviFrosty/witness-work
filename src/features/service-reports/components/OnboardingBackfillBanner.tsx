@@ -13,6 +13,7 @@ import useServiceReport from '@/stores/serviceReport'
 import { effectiveHasAnnualGoal } from '@/lib/publisherCapabilities'
 import { RootStackNavigation } from '@/types/rootStack'
 import { hasReportsInCatchUpWindow } from '@/features/service-reports/components/OnboardingBackfillForm'
+import { useShallow } from 'zustand/react/shallow'
 
 const OnboardingBackfillBanner = () => {
   const theme = useTheme()
@@ -23,9 +24,17 @@ const OnboardingBackfillBanner = () => {
     role,
     userSpecifiedHasAnnualGoal,
     set,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      serviceYearCatchUpStatus: s.serviceYearCatchUpStatus,
+      installedOn: s.installedOn,
+      role: s.role,
+      userSpecifiedHasAnnualGoal: s.userSpecifiedHasAnnualGoal,
+      set: s.set,
+    }))
+  )
 
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
 
   const eligible =
     effectiveHasAnnualGoal(role, userSpecifiedHasAnnualGoal) &&

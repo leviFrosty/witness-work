@@ -85,6 +85,7 @@ import type { Category } from '@/types/category'
 import usePublisher from '@/hooks/usePublisher'
 import { timeSavedProgress } from '@/features/service-reports/lib/timeSavedProgress'
 import { useReloadState } from '@/lib/reloadRestore'
+import { useShallow } from 'zustand/react/shallow'
 
 export type TimeEntryPrefill = {
   date?: Date
@@ -187,9 +188,19 @@ const TimeEntryForm = (props: Props) => {
     overrideCreditLimit,
     customCreditLimitHours,
     timeDisplayFormat,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      role: s.role,
+      roleHistory: s.roleHistory,
+      publisherHours: s.publisherHours,
+      monthlyGoalOverrides: s.monthlyGoalOverrides,
+      overrideCreditLimit: s.overrideCreditLimit,
+      customCreditLimitHours: s.customCreditLimitHours,
+      timeDisplayFormat: s.timeDisplayFormat,
+    }))
+  )
   const { playConfetti } = useAnimation()
-  const { categories } = useCategories()
+  const categories = useCategories((s) => s.categories)
 
   useEffect(() => {
     prepareSound('successChime')
@@ -204,7 +215,16 @@ const TimeEntryForm = (props: Props) => {
     deleteServiceReport,
     dayPlans,
     recurringPlans,
-  } = useServiceReport()
+  } = useServiceReport(
+    useShallow((s) => ({
+      addServiceReport: s.addServiceReport,
+      serviceReports: s.serviceReports,
+      updateServiceReport: s.updateServiceReport,
+      deleteServiceReport: s.deleteServiceReport,
+      dayPlans: s.dayPlans,
+      recurringPlans: s.recurringPlans,
+    }))
+  )
   const [editing, setEditing] = useReloadState(
     restoreOnReload ? 'editing' : null,
     props.existingReport

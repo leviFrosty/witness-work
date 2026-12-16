@@ -125,7 +125,7 @@ export const HoursWatch = ({
 }: RevealVisualProps) => {
   const theme = useTheme()
   const accent = theme.colors.accent
-  const { timeDisplayFormat } = usePreferences()
+  const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
   const { intro, loop } = useVisualClock({
     active,
     reduceMotion,

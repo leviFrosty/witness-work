@@ -81,6 +81,7 @@ import {
   sortVisitsNewestFirst,
 } from '@/features/contacts/lib/visitTimeline'
 import { useFoldColumn } from '@/components/ui/layout/FoldPane'
+import { useShallow } from 'zustand/react/shallow'
 
 const CONTENT_MAX_WIDTH = 760
 
@@ -129,10 +130,21 @@ const ContactDetailsContent = ({
 
   const [controls, setControls] = useState(NO_WINDOW_CONTROLS)
   const { developerTools, defaultNavigationMapProvider, dataProtectionMode } =
-    usePreferences()
+    usePreferences(
+      useShallow((s) => ({
+        developerTools: s.developerTools,
+        defaultNavigationMapProvider: s.defaultNavigationMapProvider,
+        dataProtectionMode: s.dataProtectionMode,
+      }))
+    )
   const sharedContactsLab = useLab('sharedContacts')
-  const { contacts, customFieldDefs } = useContacts()
-  const { conversations } = useConversations()
+  const { contacts, customFieldDefs } = useContacts(
+    useShallow((s) => ({
+      contacts: s.contacts,
+      customFieldDefs: s.customFieldDefs,
+    }))
+  )
+  const conversations = useConversations((s) => s.conversations)
   const {
     buddies: sharedBuddies,
     answerFollowUpProposal,

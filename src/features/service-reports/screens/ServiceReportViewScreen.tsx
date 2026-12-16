@@ -61,6 +61,7 @@ import useUser from '@/hooks/useUser'
 import { RootStackParamList } from '@/types/rootStack'
 import { tracking } from '@/lib/tracking'
 import { formatDisplay } from '@/lib/dates'
+import { useShallow } from 'zustand/react/shallow'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ServiceReportView'>
 
@@ -156,7 +157,14 @@ const ServiceReportViewScreen = ({ route, navigation }: Props) => {
     markReportSubmitted,
     setReportCommentOverride,
     clearReportCommentOverride,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      defaultExportMethod: s.defaultExportMethod,
+      markReportSubmitted: s.markReportSubmitted,
+      setReportCommentOverride: s.setReportCommentOverride,
+      clearReportCommentOverride: s.clearReportCommentOverride,
+    }))
+  )
 
   const reportMonthKey = useMemo(
     () => moment().month(month).year(year).format('YYYY-MM'),

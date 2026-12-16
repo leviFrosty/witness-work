@@ -10,6 +10,7 @@ import {
 } from '@/stores/preferences'
 import SectionTitle from '@/features/settings/components/shared/SectionTitle'
 import { hasCapability } from '@/lib/platformCapabilities'
+import { useShallow } from 'zustand/react/shallow'
 
 const contactSortData: { label: string; value: WidgetContactSort }[] = [
   { label: i18n.t('longestContacted'), value: 'longestContacted' },
@@ -41,7 +42,14 @@ const WidgetsPreferencesSection = () => {
     widgetContactAction,
     widgetAppointmentWindow,
     set,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      widgetContactSort: s.widgetContactSort,
+      widgetContactAction: s.widgetContactAction,
+      widgetAppointmentWindow: s.widgetAppointmentWindow,
+      set: s.set,
+    }))
+  )
 
   if (!hasCapability('homeScreenWidgets')) return null
 

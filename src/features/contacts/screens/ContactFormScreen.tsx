@@ -48,6 +48,7 @@ import useOpenContact from '@/hooks/useOpenContact'
 import { useReloadState } from '@/lib/reloadRestore'
 import { contactDraftForChanges } from '@/features/contacts/lib/contactDraft'
 import { useFoldColumn } from '@/components/ui/layout/FoldPane'
+import { useShallow } from 'zustand/react/shallow'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Contact Form'>
 
@@ -57,7 +58,14 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
   const foldColumn = useFoldColumn(680)
   const theme = useTheme()
   const openContact = useOpenContact()
-  const { addContact, contacts, updateContact, customFieldDefs } = useContacts()
+  const { addContact, contacts, updateContact, customFieldDefs } = useContacts(
+    useShallow((s) => ({
+      addContact: s.addContact,
+      contacts: s.contacts,
+      updateContact: s.updateContact,
+      customFieldDefs: s.customFieldDefs,
+    }))
+  )
   const {
     incrementGeocodeApiCallCount,
     prefillAddress,
@@ -70,7 +78,21 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
     contactInformationOrder,
     showContactPhone,
     showContactEmail,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      incrementGeocodeApiCallCount: s.incrementGeocodeApiCallCount,
+      prefillAddress: s.prefillAddress,
+      updatePrefillAddress: s.updatePrefillAddress,
+      clearPrefillAddress: s.clearPrefillAddress,
+      defaultPhoneRegionCode: s.defaultPhoneRegionCode,
+      setDefaultPhoneRegionCode: s.setDefaultPhoneRegionCode,
+      dataProtectionMode: s.dataProtectionMode,
+      autoLookupPinAddress: s.autoLookupPinAddress,
+      contactInformationOrder: s.contactInformationOrder,
+      showContactPhone: s.showContactPhone,
+      showContactEmail: s.showContactEmail,
+    }))
+  )
   const editMode = route.params.edit
   const [errors, setErrors] = useState<Errors>({
     name: '',

@@ -47,7 +47,7 @@ export default function BuddiesFeedbackScreen({ route }: Props) {
   const largeText = useAccessibilityTextSize()
   const navigation = useNavigation<RootStackNavigation>()
   const source = route.params?.source ?? 'unknown'
-  const { locale } = usePreferences()
+  const locale = usePreferences((s) => s.locale)
   const language = handleLangFallback(
     locale ?? getLocales()[0].languageTag.toLowerCase()
   ).locale

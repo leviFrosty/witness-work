@@ -86,7 +86,7 @@ const MilestoneAdjustSheet = ({ visible, onClose }: Props) => {
       customCreditLimitHours: s.customCreditLimitHours,
     }))
   )
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
 
   const { type: role, annualGoalHours } = usePublisher()
   const roleFor = useRoleForMonth()

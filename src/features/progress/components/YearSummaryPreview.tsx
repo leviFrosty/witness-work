@@ -15,6 +15,7 @@ import { getServiceYearReports } from '@/lib/serviceYear'
 import { usePreferences } from '@/stores/preferences'
 import useServiceReport from '@/stores/serviceReport'
 import { tracking } from '@/lib/tracking'
+import { useShallow } from 'zustand/react/shallow'
 
 const YearSummaryPreview = ({ endYear }: { endYear: number }) => {
   const theme = useTheme()
@@ -26,7 +27,13 @@ const YearSummaryPreview = ({ endYear }: { endYear: number }) => {
   } = usePublisher(serviceYearFocusMonth(serviceYear))
   const roleFor = useRoleForMonth()
   const { milestoneOverrides, overrideCreditLimit, customCreditLimitHours } =
-    usePreferences()
+    usePreferences(
+      useShallow((s) => ({
+        milestoneOverrides: s.milestoneOverrides,
+        overrideCreditLimit: s.overrideCreditLimit,
+        customCreditLimitHours: s.customCreditLimitHours,
+      }))
+    )
   const serviceReports = useServiceReport((s) => s.serviceReports)
 
   const totalMinutes = getTotalMinutesForServiceYear(

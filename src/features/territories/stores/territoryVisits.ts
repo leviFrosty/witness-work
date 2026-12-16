@@ -38,12 +38,13 @@ const apply = (next: (tally: VisitTally) => VisitTally) => {
     })
 }
 
-const tallyNow = () =>
+const tallyNow = (unchangedTerritoryIds?: ReadonlySet<string>) =>
   apply((tally) =>
     tallyDoors(tally, useTerritories.getState().territories, {
       now: Date.now(),
       title: territoryListTitle,
       keepGone: !privacyOn(),
+      unchangedTerritoryIds,
     })
   )
 
@@ -64,7 +65,15 @@ export function startVisitTally(options: {
   start()
   const unsubscribe = useTerritories.subscribe((state, previous) => {
     if (!started || state.territories === previous.territories) return
-    tallyNow()
+    const previousById = new Map(
+      previous.territories.map((territory) => [territory.id, territory])
+    )
+    const unchanged = new Set<string>()
+    for (const territory of state.territories) {
+      if (previousById.get(territory.id) === territory)
+        unchanged.add(territory.id)
+    }
+    tallyNow(unchanged.size > 0 ? unchanged : undefined)
   })
   return () => {
     unhydrated.forEach((stop) => stop())

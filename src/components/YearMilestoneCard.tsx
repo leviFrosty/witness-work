@@ -94,7 +94,7 @@ const YearMilestoneCard = ({
       customCreditLimitHours: s.customCreditLimitHours,
     }))
   )
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   const fireworks = useFireworks()
   const isFocused = useIsFocused()
 

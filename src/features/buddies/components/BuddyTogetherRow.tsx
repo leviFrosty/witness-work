@@ -24,6 +24,7 @@ import useReplyDelivery from '@/features/buddies/hooks/useReplyDelivery'
 import type { ShareReply } from '@/features/buddies/lib/schemas'
 import { shareRefFromKey } from '@/features/buddies/lib/state'
 import type { TogetherItem } from '@/features/buddies/lib/together'
+import { useShallow } from 'zustand/react/shallow'
 
 export default function BuddyTogetherRow({
   item,
@@ -43,7 +44,12 @@ export default function BuddyTogetherRow({
 }) {
   const theme = useTheme()
   const navigation = useNavigation<RootStackNavigation>()
-  const { timeDisplayFormat, dataProtectionMode } = usePreferences()
+  const { timeDisplayFormat, dataProtectionMode } = usePreferences(
+    useShallow((s) => ({
+      timeDisplayFormat: s.timeDisplayFormat,
+      dataProtectionMode: s.dataProtectionMode,
+    }))
+  )
   const { details } = item
   const isFollowUp = item.type === 'followUp'
 

@@ -13,6 +13,7 @@ import OnboardingNav from '@/features/onboarding/components/OnboardingNav'
 import useTheme from '@/contexts/theme'
 import { getNavigationSelectionOptions } from '@/components/DefaultNavigationSelector'
 import NavMapPreview from '@/features/onboarding/components/NavMapPreview'
+import { useShallow } from 'zustand/react/shallow'
 
 interface Props {
   goBack: () => void
@@ -24,7 +25,12 @@ const TILE_PADDING = 14
 const TILE_RADIUS = 26
 
 const StepDefaultNav = ({ goNext, goBack }: Props) => {
-  const { defaultNavigationMapProvider: savedProvider, set } = usePreferences()
+  const { defaultNavigationMapProvider: savedProvider, set } = usePreferences(
+    useShallow((s) => ({
+      defaultNavigationMapProvider: s.defaultNavigationMapProvider,
+      set: s.set,
+    }))
+  )
   const defaultNavigationMapProvider = resolveNavigationMapProvider(
     savedProvider,
     Platform.OS

@@ -20,7 +20,7 @@ export function useThisMonthMinutes() {
       customCreditLimitHours: s.customCreditLimitHours,
     }))
   )
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
 
   const today = moment(useLocalDay(), 'YYYY-MM-DD')
   const month = today.month()

@@ -53,21 +53,29 @@ export const useCategories = create(
           }),
         })),
       deleteCategory: (id: string) =>
+        useCategories.getState().deleteCategories([id]),
+      deleteCategories: (ids: string[]) =>
         set(({ categories, deletedCategories }) => {
-          const found = categories.find((c) => c.id === id)
-          if (!found) return {}
-
-          if (found.builtin) return {}
-          const now = syncTimestamp(found.updatedAt)
+          if (!ids.length) return {}
+          const targets = new Set(ids)
+          const removed: Category[] = []
+          const kept: Category[] = []
+          for (const category of categories) {
+            if (targets.has(category.id) && !category.builtin)
+              removed.push(category)
+            else kept.push(category)
+          }
+          if (!removed.length) return {}
+          const removedIds = new Set(removed.map((c) => c.id))
           return {
-            categories: categories.filter((c) => c.id !== id),
+            categories: kept,
             deletedCategories: [
-              ...deletedCategories.filter((t) => t.id !== id),
-              {
-                id,
-                deletedAt: now,
+              ...deletedCategories.filter((t) => !removedIds.has(t.id)),
+              ...removed.map((found) => ({
+                id: found.id,
+                deletedAt: syncTimestamp(found.updatedAt),
                 ...(found.legacyIds ? { legacyIds: found.legacyIds } : {}),
-              },
+              })),
             ],
           }
         }),

@@ -80,6 +80,73 @@ const withAddedConversations = (
   }
 }
 
+const withDeletedConversations = (
+  {
+    conversations,
+    deletedConversations,
+  }: Pick<typeof initialState, 'conversations' | 'deletedConversations'>,
+  ids: readonly string[]
+): Partial<typeof initialState> => {
+  if (!ids.length) return {}
+  const targets = new Set(ids)
+  const removed: Visit[] = []
+  const kept: Visit[] = []
+  for (const conversation of conversations) {
+    if (targets.has(conversation.id)) removed.push(conversation)
+    else kept.push(conversation)
+  }
+  if (!removed.length) return {}
+  const removedIds = new Set(removed.map((conversation) => conversation.id))
+  const tombstones: VisitTombstone[] = removed.map((conversation) => ({
+    id: conversation.id,
+    deletedAt: syncTimestamp(conversation.updatedAt),
+  }))
+  return {
+    conversations: kept,
+    deletedConversations: [
+      ...deletedConversations.filter((t) => !removedIds.has(t.id)),
+      ...tombstones,
+    ],
+  }
+}
+
+const withUpdatedConversations = (
+  {
+    conversations,
+    deletedConversationFieldDefs,
+  }: Pick<
+    typeof initialState,
+    'conversations' | 'deletedConversationFieldDefs'
+  >,
+  updates: readonly Partial<Visit>[]
+): Partial<typeof initialState> => {
+  if (!updates.length) return {}
+  const byId = new Map<string, Partial<Visit>>()
+  for (const update of updates) {
+    if (update.id !== undefined) byId.set(update.id, update)
+  }
+  if (!byId.size) return {}
+  let changed = false
+  const next = conversations.map((c) => {
+    const update = byId.get(c.id)
+    if (!update) return c
+    changed = true
+    const updatedCustomFields = update.customFields
+      ? stripTombstonedCustomFieldValues(
+          update.customFields,
+          deletedConversationFieldDefs
+        )
+      : undefined
+    return {
+      ...c,
+      ...update,
+      ...(update.customFields ? { customFields: updatedCustomFields } : {}),
+      updatedAt: syncTimestamp(c.updatedAt),
+    }
+  })
+  return changed ? { conversations: next } : {}
+}
+
 export const useConversations = create(
   persist(
     combine(initialState, (set) => ({
@@ -90,51 +157,13 @@ export const useConversations = create(
       addConversations: (conversations: Visit[]) =>
         set((state) => withAddedConversations(state, conversations)),
       deleteConversation: (id: string) =>
-        set(({ conversations, deletedConversations }) => {
-          const foundConversation = conversations.find(
-            (conversation) => conversation.id === id
-          )
-          if (!foundConversation) {
-            return {}
-          }
-
-          const now = syncTimestamp(
-            conversations.find((conversation) => conversation.id === id)
-              ?.updatedAt
-          )
-          return {
-            conversations: conversations.filter(
-              (conversation) => conversation.id !== id
-            ),
-            deletedConversations: [
-              ...deletedConversations.filter((t) => t.id !== id),
-              { id, deletedAt: now },
-            ],
-          }
-        }),
-      updateConversation: (conversation: Partial<Visit>) => {
-        set(({ conversations, deletedConversationFieldDefs }) => {
-          const updatedCustomFields = stripTombstonedCustomFieldValues(
-            conversation.customFields,
-            deletedConversationFieldDefs
-          )
-          return {
-            conversations: conversations.map((c) => {
-              if (c.id !== conversation.id) {
-                return c
-              }
-              return {
-                ...c,
-                ...conversation,
-                ...(conversation.customFields
-                  ? { customFields: updatedCustomFields }
-                  : {}),
-                updatedAt: syncTimestamp(c.updatedAt),
-              }
-            }),
-          }
-        })
-      },
+        set((state) => withDeletedConversations(state, [id])),
+      deleteConversations: (ids: string[]) =>
+        set((state) => withDeletedConversations(state, ids)),
+      updateConversation: (conversation: Partial<Visit>) =>
+        set((state) => withUpdatedConversations(state, [conversation])),
+      updateConversations: (updates: Partial<Visit>[]) =>
+        set((state) => withUpdatedConversations(state, updates)),
 
       addConversationFieldDef: (
         label: string

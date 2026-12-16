@@ -52,6 +52,7 @@ import useDayMenuActions from '@/hooks/useDayMenuActions'
 import { formatDisplay, formatMonthDayCompact } from '@/lib/dates'
 import { alignText } from '@/lib/direction'
 import { tracking } from '@/lib/tracking'
+import { useShallow } from 'zustand/react/shallow'
 
 interface AllDaysListProps {
   month: number
@@ -261,8 +262,14 @@ const AllDaysList = ({
   const theme = useTheme()
   const { fontScale } = useWindowDimensions()
   const stacked = useAccessibilityTextSize()
-  const { serviceReports, dayPlans, recurringPlans } = useServiceReport()
-  const { categories } = useCategories()
+  const { serviceReports, dayPlans, recurringPlans } = useServiceReport(
+    useShallow((s) => ({
+      serviceReports: s.serviceReports,
+      dayPlans: s.dayPlans,
+      recurringPlans: s.recurringPlans,
+    }))
+  )
+  const categories = useCategories((s) => s.categories)
   const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
 
   const [sheet, setSheet] = useState<SelectedDateSheetState>({

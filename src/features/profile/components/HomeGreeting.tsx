@@ -36,7 +36,7 @@ const HomeGreeting = ({
         showStreaks: s.showStreaks,
       }))
     )
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   const serviceStreak = useServiceStreak()
 
   const goalReached =

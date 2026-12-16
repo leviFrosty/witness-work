@@ -63,6 +63,7 @@ import {
 import { noteUserAction } from '@/lib/userAction'
 import { tracking } from '@/lib/tracking'
 import { formatDisplay } from '@/lib/dates'
+import { useShallow } from 'zustand/react/shallow'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ServiceHistory'>
 
@@ -106,8 +107,22 @@ const ServiceHistoryScreen = ({ navigation, route }: Props) => {
     publisherHours,
     timeDisplayFormat,
     setMonthStatus,
-  } = usePreferences()
-  const { serviceReports, addServiceReport } = useServiceReport()
+  } = usePreferences(
+    useShallow((s) => ({
+      role: s.role,
+      roleHistory: s.roleHistory,
+      monthlyGoalOverrides: s.monthlyGoalOverrides,
+      publisherHours: s.publisherHours,
+      timeDisplayFormat: s.timeDisplayFormat,
+      setMonthStatus: s.setMonthStatus,
+    }))
+  )
+  const { serviceReports, addServiceReport } = useServiceReport(
+    useShallow((s) => ({
+      serviceReports: s.serviceReports,
+      addServiceReport: s.addServiceReport,
+    }))
+  )
   const confirmDeleteYear = useConfirmDeleteServiceYear()
 
   const buildRows = (sy: number): Row[] =>

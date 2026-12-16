@@ -16,6 +16,7 @@ import { resolvePlannedContributionsForDay } from '@/lib/recurrence'
 import { isCountableEntry } from '@/lib/serviceReport'
 import useServiceReport from '@/stores/serviceReport'
 import { TimeEntry } from '@/types/timeEntry'
+import { useShallow } from 'zustand/react/shallow'
 
 const DayHistoryHeader = ({
   date,
@@ -26,7 +27,12 @@ const DayHistoryHeader = ({
   serviceReports: TimeEntry[]
 }) => {
   const theme = useTheme()
-  const { dayPlans, recurringPlans } = useServiceReport()
+  const { dayPlans, recurringPlans } = useServiceReport(
+    useShallow((s) => ({
+      dayPlans: s.dayPlans,
+      recurringPlans: s.recurringPlans,
+    }))
+  )
 
   const thisDaysReports = useMemo(
     () => serviceReports.filter((r) => isStoredDateOnLocalDay(r.date, date)),

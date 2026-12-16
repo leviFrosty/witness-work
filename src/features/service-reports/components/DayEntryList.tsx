@@ -35,7 +35,7 @@ const DayEntryList = (props: {
   const theme = useTheme()
   const serviceReports = useServiceReport((s) => s.serviceReports)
   const deleteServiceReport = useServiceReport((s) => s.deleteServiceReport)
-  const { categories } = useCategories()
+  const categories = useCategories((s) => s.categories)
   const format = usePreferences((s) => s.timeDisplayFormat)
   const durationColor = useReadableAccent()
   const [expandedDay, setExpandedDay] = useState<string>()

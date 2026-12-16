@@ -33,7 +33,7 @@ export default function PinPickerMap({
   style?: StyleProp<ViewStyle>
 }) {
   const theme = useTheme()
-  const { colorScheme } = usePreferences()
+  const colorScheme = usePreferences((s) => s.colorScheme)
   const location = useLocationAccess()
   const [noticeHidden, setNoticeHidden] = useState(false)
 

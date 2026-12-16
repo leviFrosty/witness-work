@@ -28,7 +28,7 @@ export type CancelSurvey = {
 }
 
 const useCancelSurvey = (sheetOpen: boolean): CancelSurvey => {
-  const { locale } = usePreferences()
+  const locale = usePreferences((s) => s.locale)
   const [survey, setSurvey] = useState<Survey | null>(null)
   const [opened, setOpened] = useState<SurveyInvite | null>(null)
   const [sent, setSent] = useState(false)

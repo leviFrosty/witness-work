@@ -1,6 +1,6 @@
 import moment from 'moment'
 
-const dayKey = (d: moment.Moment) => d.format('YYYY-MM-DD')
+const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n))
 
 export type ContributionCell = {
   date: Date
@@ -26,33 +26,40 @@ export const contributionGrid = (
   weeks: number,
   now: Date = new Date()
 ): ContributionCell[][] => {
-  const todayStart = moment(now).startOf('day')
-  const end = moment(now).startOf('isoWeek').add(6, 'days')
-  const start = end
-    .clone()
-    .subtract(weeks * 7 - 1, 'days')
-    .startOf('isoWeek')
+  const nowYear = now.getFullYear()
+  const nowMonth = now.getMonth()
+  const nowDate = now.getDate()
+  const isoDow = (now.getDay() + 6) % 7
+  const startDayOffset = nowDate + (6 - isoDow) - (weeks * 7 - 1)
+  const todayIdx = (weeks - 1) * 7 + isoDow
 
-  type Raw = { date: Date; minutes: number; future: boolean }
-  const rawCols: Raw[][] = []
-  const cursor = start.clone()
+  const cols: ContributionCell[][] = new Array(weeks)
   let max = 0
   for (let w = 0; w < weeks; w++) {
-    const col: Raw[] = []
+    const col: ContributionCell[] = new Array(7)
     for (let d = 0; d < 7; d++) {
-      const day = cursor.clone()
-      const minutes = daily.get(dayKey(day)) || 0
-      const future = day.isAfter(todayStart, 'day')
+      const idx = w * 7 + d
+      const date = new Date(nowYear, nowMonth, startDayOffset + idx, 0, 0, 0, 0)
+      const key = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+      const minutes = daily.get(key) || 0
+      const future = idx > todayIdx
       if (!future && minutes > max) max = minutes
-      col.push({ date: day.toDate(), minutes, future })
-      cursor.add(1, 'day')
+      col[d] = { date, minutes, level: 0, future }
     }
-    rawCols.push(col)
+    cols[w] = col
   }
 
-  return rawCols.map((col) =>
-    col.map((c) => ({ ...c, level: levelFor(c.minutes, max) }))
-  )
+  if (max > 0) {
+    for (let w = 0; w < weeks; w++) {
+      const col = cols[w]
+      for (let d = 0; d < 7; d++) {
+        const cell = col[d]
+        if (cell.minutes > 0) cell.level = levelFor(cell.minutes, max)
+      }
+    }
+  }
+
+  return cols
 }
 
 export type MonthLabel = {

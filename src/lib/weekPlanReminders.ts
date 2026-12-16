@@ -1,9 +1,15 @@
 import moment from 'moment'
-import { storedDayKey } from '@/lib/normalizeDate'
-import { resolvePlannedContributionsForDay } from '@/lib/recurrence'
+import { isDayKey } from '@/lib/dayKeys'
+import { dayPlansByDayKey } from '@/lib/dayPlansByDay'
+import {
+  daysInCalendarMonth,
+  hasPositivePlannedMinutesForDayParts,
+  weekdayFromEpochDay,
+} from '@/lib/recurrence'
 import type { DayPlan, RecurringPlan } from '@/types/timeEntry'
 
 const DAY_MS = 24 * 60 * 60_000
+const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n))
 
 export const WEEK_PLAN_HORIZON_MS = 14 * DAY_MS
 
@@ -63,17 +69,41 @@ function weekHasPlans(
   dayPlans: DayPlan[],
   recurringPlans: RecurringPlan[]
 ): boolean {
-  const day = moment(week, 'YYYY-MM-DD')
-  for (let i = 0; i < 7; i++, day.add(1, 'day')) {
-    const key = day.format('YYYY-MM-DD')
-    const noon = new Date(day.year(), day.month(), day.date(), 12)
-    const planned = resolvePlannedContributionsForDay(
-      noon,
-      dayPlans.filter((plan) => storedDayKey(plan.date) === key),
-      recurringPlans
-    )
+  const byDay = dayPlansByDayKey(dayPlans)
+  let year = Number(week.slice(0, 4))
+  let month = Number(week.slice(5, 7)) - 1
+  let day = Number(week.slice(8, 10))
+  let monthDays = daysInCalendarMonth(year, month)
+  let epochDay = Date.UTC(year, month, day) / DAY_MS
+  let weekday = weekdayFromEpochDay(epochDay)
 
-    if (planned.some((contribution) => contribution.minutes > 0)) return true
+  for (let i = 0; i < 7; i++) {
+    const key = `${year}-${pad2(month + 1)}-${pad2(day)}`
+    if (
+      hasPositivePlannedMinutesForDayParts(
+        year,
+        month,
+        day,
+        epochDay,
+        weekday,
+        byDay.get(key),
+        recurringPlans
+      )
+    ) {
+      return true
+    }
+    day++
+    epochDay++
+    weekday = weekday === 6 ? 0 : weekday + 1
+    if (day > monthDays) {
+      day = 1
+      month++
+      if (month === 12) {
+        month = 0
+        year++
+      }
+      monthDays = daysInCalendarMonth(year, month)
+    }
   }
   return false
 }
@@ -82,7 +112,7 @@ export function weekNeedsPlan(
   week: string,
   sources: Pick<WeekPlanSources, 'dayPlans' | 'recurringPlans' | 'offDays'>
 ): boolean {
-  if (!moment(week, 'YYYY-MM-DD', true).isValid()) return false
+  if (!isDayKey(week)) return false
 
   if (new Set(sources.offDays).size >= 7) return false
   return !weekHasPlans(week, sources.dayPlans, sources.recurringPlans)

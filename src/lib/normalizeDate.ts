@@ -6,7 +6,39 @@ import {
   TimeEntriesByYear,
 } from '@/types/timeEntry'
 
+const MS_PER_DAY = 86_400_000
+const DAY_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n))
+
+export type StoredDateParts = {
+  year: number
+  month: number
+  day: number
+}
+
 export const normalizeDateForStorage = (date: Date | string): Date => {
+  if (date instanceof Date) {
+    if (Number.isNaN(date.getTime())) return new Date(NaN)
+    return new Date(
+      Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0, 0, 0)
+    )
+  }
+  if (typeof date === 'string' && date.length === 10) {
+    const match = DAY_KEY_RE.exec(date)
+    if (match) {
+      const year = Number(match[1])
+      const month = Number(match[2]) - 1
+      const day = Number(match[3])
+      const normalized = new Date(Date.UTC(year, month, day, 12, 0, 0, 0))
+      if (
+        normalized.getUTCFullYear() === year &&
+        normalized.getUTCMonth() === month &&
+        normalized.getUTCDate() === day
+      ) {
+        return normalized
+      }
+    }
+  }
   const m = moment(date)
   return new Date(Date.UTC(m.year(), m.month(), m.date(), 12, 0, 0, 0))
 }
@@ -70,23 +102,98 @@ export const isAnchoredIsoString = (date: Date | string): date is string =>
   date.length === 24 &&
   date.endsWith('T12:00:00.000Z')
 
+export const storedDateParts = (
+  date: Date | string
+): StoredDateParts | null => {
+  if (isAnchoredIsoString(date)) {
+    const year = Number(date.slice(0, 4))
+    const month = Number(date.slice(5, 7)) - 1
+    const day = Number(date.slice(8, 10))
+    if (
+      Number.isInteger(year) &&
+      Number.isInteger(month) &&
+      Number.isInteger(day) &&
+      date.charCodeAt(4) === 45 &&
+      date.charCodeAt(7) === 45
+    ) {
+      return { year, month, day }
+    }
+  }
+  if (date instanceof Date) {
+    if (Number.isNaN(date.getTime())) return null
+    if (isAnchoredNoonUtc(date)) {
+      return {
+        year: date.getUTCFullYear(),
+        month: date.getUTCMonth(),
+        day: date.getUTCDate(),
+      }
+    }
+    return {
+      year: date.getFullYear(),
+      month: date.getMonth(),
+      day: date.getDate(),
+    }
+  }
+  const m = momentStoredDate(date)
+  if (!m.isValid()) return null
+  return { year: m.year(), month: m.month(), day: m.date() }
+}
+
 export const storedDayKey = (date: Date | string): string => {
   if (isAnchoredIsoString(date)) return date.slice(0, 10)
+  if (date instanceof Date) {
+    if (!Number.isNaN(date.getTime())) {
+      const anchored = isAnchoredNoonUtc(date)
+      const year = anchored ? date.getUTCFullYear() : date.getFullYear()
+      if (year >= 1000 && year <= 9999) {
+        const month = anchored ? date.getUTCMonth() : date.getMonth()
+        const day = anchored ? date.getUTCDate() : date.getDate()
+        return `${year}-${pad2(month + 1)}-${pad2(day)}`
+      }
+    }
+  }
   return momentStoredDate(date).format('YYYY-MM-DD')
 }
 
-export const localDayKey = (localDay: Date | string | moment.Moment): string =>
-  moment(localDay).format('YYYY-MM-DD')
+export const localDayKey = (
+  localDay: Date | string | moment.Moment
+): string => {
+  if (localDay instanceof Date) {
+    const year = localDay.getFullYear()
+    if (year >= 1000 && year <= 9999) {
+      return `${year}-${pad2(localDay.getMonth() + 1)}-${pad2(localDay.getDate())}`
+    }
+  } else if (typeof localDay === 'string' && localDay.length === 10) {
+    const match = DAY_KEY_RE.exec(localDay)
+    if (match) {
+      const year = Number(match[1])
+      const month = Number(match[2]) - 1
+      const day = Number(match[3])
+      const check = new Date(Date.UTC(year, month, day))
+      if (
+        check.getUTCFullYear() === year &&
+        check.getUTCMonth() === month &&
+        check.getUTCDate() === day
+      ) {
+        return localDay
+      }
+    }
+  }
+  return moment(localDay).format('YYYY-MM-DD')
+}
 
 export const calendarDaysBetween = (
   from: moment.MomentInput,
   to: moment.MomentInput
 ): number => {
   const day = (input: moment.MomentInput) => {
+    if (input instanceof Date && !Number.isNaN(input.getTime())) {
+      return Date.UTC(input.getFullYear(), input.getMonth(), input.getDate())
+    }
     const date = moment(input)
     return Date.UTC(date.year(), date.month(), date.date())
   }
-  return Math.round((day(to) - day(from)) / 86_400_000)
+  return Math.round((day(to) - day(from)) / MS_PER_DAY)
 }
 
 export const isStoredDateOnLocalDay = (
@@ -94,8 +201,11 @@ export const isStoredDateOnLocalDay = (
   localDay: Date | string | moment.Moment
 ): boolean => storedDayKey(stored) === localDayKey(localDay)
 
-export const storedDateToLocalDate = (date: Date | string): Date =>
-  localDayFromUtcCursor(momentStoredDate(date))
+export const storedDateToLocalDate = (date: Date | string): Date => {
+  const parts = storedDateParts(date)
+  if (parts) return new Date(parts.year, parts.month, parts.day, 12)
+  return localDayFromUtcCursor(momentStoredDate(date))
+}
 
 export const normalizeRecurringPlan = (plan: RecurringPlan): RecurringPlan => ({
   ...plan,
@@ -217,6 +327,12 @@ export const combineDateAndStartTime = (
   startTimeInMinutes?: number
 ): Date => {
   const minutes = startTimeInMinutes ?? DEFAULT_START_TIME_IN_MINUTES
+  const parts = storedDateParts(date)
+  if (parts) {
+    const d = new Date(parts.year, parts.month, parts.day, 0, 0, 0, 0)
+    d.setMinutes(minutes)
+    return d
+  }
   const m = momentStoredDate(date)
   const d = new Date(m.year(), m.month(), m.date(), 0, 0, 0, 0)
   d.setMinutes(minutes)

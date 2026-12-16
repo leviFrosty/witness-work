@@ -2,7 +2,7 @@ import moment from 'moment'
 import i18n from '@/lib/locales'
 import {
   AdjustedMinutes,
-  adjustedMinutesWithCreditCap,
+  adjustedMinutesFromDetailed,
   getTotalMinutesDetailedForSpecificMonth,
   getMonthsReports,
   isCountableEntry,
@@ -78,11 +78,13 @@ export const buildMonthReportData = ({
   const hasMonth = month !== undefined && year !== undefined
   const monthReports = getMonthsReports(serviceReports, month, year)
 
-  const adjusted: AdjustedMinutes = hasMonth
-    ? adjustedMinutesWithCreditCap(
-        monthReports,
-        month,
-        year,
+  const detailed = hasMonth
+    ? getTotalMinutesDetailedForSpecificMonth(monthReports, month, year)
+    : null
+
+  const adjusted: AdjustedMinutes = detailed
+    ? adjustedMinutesFromDetailed(
+        detailed,
         reportCreditCapMinutesFor(
           publisher,
           {
@@ -116,13 +118,8 @@ export const buildMonthReportData = ({
     entryMode === 'checkbox' ? (sharedInMinistry ? 1 : 0) : adjusted.standard
 
   const buildDefaultNotes = () => {
-    if (!hasMonth) return ''
+    if (!detailed) return ''
 
-    const detailed = getTotalMinutesDetailedForSpecificMonth(
-      monthReports,
-      month,
-      year
-    )
     const creditLines: string[] = []
 
     if (detailed.ldc > 0) {

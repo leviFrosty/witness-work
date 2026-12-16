@@ -20,7 +20,7 @@ interface Props {
 
 const ProfileSetup = ({ goBack, goNext }: Props) => {
   const theme = useTheme()
-  const { set } = useProfile()
+  const set = useProfile((s) => s.set)
 
   const handleContinue = () => {
     set({ hasCompletedProfileSetup: true })

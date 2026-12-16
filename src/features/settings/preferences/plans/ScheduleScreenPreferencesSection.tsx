@@ -19,13 +19,21 @@ import {
 import { usePreferences } from '@/stores/preferences'
 import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
 import { scheduleCardTitle } from '@/features/plans/components/cards/scheduleCardRegistry'
+import { useShallow } from 'zustand/react/shallow'
 
 const ScheduleScreenPreferencesSection = () => {
   const now = new Date()
   const month = now.getMonth()
   const year = now.getFullYear()
   const { scheduleCards, scheduleScreenElements, showStreaks, set } =
-    usePreferences()
+    usePreferences(
+      useShallow((s) => ({
+        scheduleCards: s.scheduleCards,
+        scheduleScreenElements: s.scheduleScreenElements,
+        showStreaks: s.showStreaks,
+        set: s.set,
+      }))
+    )
   const { effectiveGoalHours } = useMonthlyGoal({ month, year })
   const { hasAnnualGoal } = usePublisher({ month, year })
   const buddiesAvailable = useBuddiesEnabled()

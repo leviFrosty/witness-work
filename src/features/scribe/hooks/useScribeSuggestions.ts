@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import usePublisher from '@/hooks/usePublisher'
 import { useFormattedMinutes } from '@/lib/minutes'
@@ -44,8 +45,32 @@ export function useScribeSuggestions(): ScribeSuggestionsResult {
   const categories = useCategories((s) => s.categories)
   const buddies = useBuddies((s) => s.buddies)
   const buddyCards = useBuddies((s) => s.cards)
-  const prefs = usePreferences()
-  const memory = useScribeMemory()
+  const prefs = usePreferences(
+    useShallow((s) => ({
+      role: s.role,
+      roleHistory: s.roleHistory,
+      publisherHours: s.publisherHours,
+      userSpecifiedHasAnnualGoal: s.userSpecifiedHasAnnualGoal,
+      milestoneOverrides: s.milestoneOverrides,
+      overrideCreditLimit: s.overrideCreditLimit,
+      customCreditLimitHours: s.customCreditLimitHours,
+      logsHours: s.logsHours,
+      monthlyGoalOverrides: s.monthlyGoalOverrides,
+      dataProtectionMode: s.dataProtectionMode,
+      startOfWeek: s.startOfWeek,
+      timeFormat: s.timeFormat,
+      formatRegion: s.formatRegion,
+      planAlwaysNotify: s.planAlwaysNotify,
+      planNotificationOffset: s.planNotificationOffset,
+      returnVisitAlwaysNotify: s.returnVisitAlwaysNotify,
+      returnVisitNotificationOffset: s.returnVisitNotificationOffset,
+      onboardingComplete: s.onboardingComplete,
+      timeDisplayFormat: s.timeDisplayFormat,
+    }))
+  )
+  const memory = useScribeMemory(
+    useShallow((s) => ({ enabled: s.enabled, text: s.text }))
+  )
   const locale = appLocale()
   const twoHours = useFormattedMinutes(120)
 

@@ -80,6 +80,7 @@ import { switchFailureMessage } from '@/app/sync/switchFailureMessage'
 import SyncOptionSection, {
   useOtherDevicesSignedIn,
 } from '@/features/settings/components/sync/SyncOptionSection'
+import { useShallow } from 'zustand/react/shallow'
 
 const formatOrDash = (ts: number | null): string =>
   ts ? formatDateTime(ts, { style: 'medium', withSeconds: true }) : '—'
@@ -131,7 +132,32 @@ const PreferencesiCloudScreenInner = () => {
     cloudSyncEntitled,
     syncProvider,
     set,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      iCloudSyncEnabled: s.iCloudSyncEnabled,
+      iCloudSyncIncludeImages: s.iCloudSyncIncludeImages,
+      lastiCloudPushedAt: s.lastiCloudPushedAt,
+      lastiCloudPulledAt: s.lastiCloudPulledAt,
+      lastiCloudUploadedAt: s.lastiCloudUploadedAt,
+      iCloudUploadPendingSince: s.iCloudUploadPendingSince,
+      iCloudUploadIssue: s.iCloudUploadIssue,
+      lastiCloudRemoteWrittenAt: s.lastiCloudRemoteWrittenAt,
+      lastiCloudRemoteDeviceId: s.lastiCloudRemoteDeviceId,
+      lastiCloudRemoteDeviceName: s.lastiCloudRemoteDeviceName,
+      iCloudDeviceId: s.iCloudDeviceId,
+      iCloudSyncIssue: s.iCloudSyncIssue,
+      iCloudSyncErrorCode: s.iCloudSyncErrorCode,
+      iCloudSyncPendingPush: s.iCloudSyncPendingPush,
+      iCloudSyncNeedsResolution: s.iCloudSyncNeedsResolution,
+      iCloudAccountChangedAt: s.iCloudAccountChangedAt,
+      googleDriveNeedsReconnect: s.googleDriveNeedsReconnect,
+      developerTools: s.developerTools,
+      cloudSyncConfig: s.cloudSyncConfig,
+      cloudSyncEntitled: s.cloudSyncEntitled,
+      syncProvider: s.syncProvider,
+      set: s.set,
+    }))
+  )
 
   const web = cloudSyncOnly()
   const option = web ? 'cloud' : currentSyncOption()

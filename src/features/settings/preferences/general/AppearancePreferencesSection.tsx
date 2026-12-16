@@ -19,6 +19,7 @@ import {
   resolveTimeFormat,
   localizeDisplayDate,
 } from '@/lib/dates'
+import { useShallow } from 'zustand/react/shallow'
 
 const DATE_ORDER_PATTERNS: Record<DateOrder, string> = {
   mdy: 'MM/DD/YYYY',
@@ -46,7 +47,16 @@ const AppearancePreferencesSection = () => {
     formatRegion,
     timeFormat,
     dateOrder,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      set: s.set,
+      timeDisplayFormat: s.timeDisplayFormat,
+      startOfWeek: s.startOfWeek,
+      formatRegion: s.formatRegion,
+      timeFormat: s.timeFormat,
+      dateOrder: s.dateOrder,
+    }))
+  )
 
   const autoStartOfWeek = resolveStartOfWeek({ region: formatRegion })
   const autoTimeFormat = resolveTimeFormat({ region: formatRegion })

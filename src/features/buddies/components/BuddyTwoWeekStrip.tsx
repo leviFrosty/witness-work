@@ -61,7 +61,7 @@ export default function BuddyTwoWeekStrip({
 }) {
   const theme = useTheme()
   const navigation = useNavigation<RootStackNavigation>()
-  const { timeDisplayFormat } = usePreferences()
+  const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
   const dayPlans = useServiceReport((state) => state.dayPlans)
   const recurringPlans = useServiceReport((state) => state.recurringPlans)
   const planSameTime = usePlanSameTime('buddy_detail')

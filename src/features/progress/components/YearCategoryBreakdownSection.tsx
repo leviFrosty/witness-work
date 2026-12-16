@@ -17,7 +17,7 @@ interface Props {
 const YearCategoryBreakdownSection = ({ year }: Props) => {
   const theme = useTheme()
   const serviceReports = useServiceReport((s) => s.serviceReports)
-  const { categories } = useCategories()
+  const categories = useCategories((s) => s.categories)
 
   const breakdown = useMemo(
     () =>

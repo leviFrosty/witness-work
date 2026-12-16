@@ -26,7 +26,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Saved Contact Views'>
 
 const SavedViewsScreen = ({ navigation, route }: Props) => {
   const theme = useTheme()
-  const { customFieldDefs } = useContacts()
+  const customFieldDefs = useContacts((s) => s.customFieldDefs)
   const { views, rename, reorder, confirmRemove } = useSavedContactViews()
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const note = useCustomFieldPrivacyNote(Object.values(drafts))

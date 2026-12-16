@@ -104,8 +104,15 @@ const HomeChecklist = () => {
     transform: [{ scale: sealScale.value }],
   }))
   const { serviceReports, dayPlans, recurringPlans, addServiceReport } =
-    useServiceReport()
-  const { contacts } = useContacts()
+    useServiceReport(
+      useShallow((s) => ({
+        serviceReports: s.serviceReports,
+        dayPlans: s.dayPlans,
+        recurringPlans: s.recurringPlans,
+        addServiceReport: s.addServiceReport,
+      }))
+    )
+  const contacts = useContacts((s) => s.contacts)
   const { showsTimeEntry } = usePublisher()
   const { playConfetti } = useAnimation()
   const homeNavigation = useNavigation<HomeTabStackNavigation>()

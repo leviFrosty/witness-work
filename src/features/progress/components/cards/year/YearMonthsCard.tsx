@@ -51,6 +51,7 @@ import type { YearCardProps } from '@/features/progress/components/cards/types'
 import { alignText } from '@/lib/direction'
 import { tracking } from '@/lib/tracking'
 import { formatDisplay } from '@/lib/dates'
+import { useShallow } from 'zustand/react/shallow'
 
 export const COMPACT_MONTH_ROWS = 3
 
@@ -140,7 +141,12 @@ const MonthRow = ({
   const numericColumn = stacked ? styles.stackedColumn : styles.numericColumn
   const navigation = useNavigation<RootStackNavigation>()
   const { reportMenuItems } = useMonthReportExport()
-  const { overrideCreditLimit, customCreditLimitHours } = usePreferences()
+  const { overrideCreditLimit, customCreditLimitHours } = usePreferences(
+    useShallow((s) => ({
+      overrideCreditLimit: s.overrideCreditLimit,
+      customCreditLimitHours: s.customCreditLimitHours,
+    }))
+  )
   const { type: role, showsTimeEntry } = usePublisher({ month, year })
   const monthStatus = useMonthStatus({ month, year })
   const serviceReports = useServiceReport((s) => s.serviceReports)

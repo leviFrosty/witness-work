@@ -34,7 +34,7 @@ const MonthServiceReportProgressBar = ({
   style,
 }: ProgressBarProps) => {
   const theme = useTheme()
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   const { overrideCreditLimit, customCreditLimitHours } = usePreferences(
     useShallow((s) => ({
       overrideCreditLimit: s.overrideCreditLimit,

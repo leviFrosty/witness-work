@@ -214,46 +214,64 @@ export const undoImport = (commit: ImportCommitResult): void => {
     }
   }
 
-  for (const id of commit.insertedContactIds) {
-    if (externallyReferencedContactIds.has(id)) continue
-    contacts.deleteContact(id)
-
-    contacts.removeDeletedContact(id)
-    void deleteAvatarFiles(id)
+  const contactIdsToUndo = commit.insertedContactIds.filter(
+    (id) => !externallyReferencedContactIds.has(id)
+  )
+  if (contactIdsToUndo.length > 0) {
+    const liveContactIds = new Set(contacts.contacts.map((c) => c.id))
+    const liveToUndo = contactIdsToUndo.filter((id) => liveContactIds.has(id))
+    const archivedToRedact = contactIdsToUndo.filter(
+      (id) => !liveContactIds.has(id)
+    )
+    if (liveToUndo.length > 0) {
+      contacts.deleteContacts(liveToUndo, { redact: true })
+    }
+    for (const id of archivedToRedact) {
+      contacts.removeDeletedContact(id)
+    }
+    for (const id of contactIdsToUndo) {
+      void deleteAvatarFiles(id)
+    }
   }
 
   const liveVisitIds = new Set(conversations.conversations.map((v) => v.id))
   const undoneVisitIds = new Set(
     commit.insertedVisitIds.filter((id) => liveVisitIds.has(id))
   )
-  for (const id of undoneVisitIds) conversations.deleteConversation(id)
-  useConversations.setState(({ deletedConversations }) => ({
-    deletedConversations: markImportUndone(
-      deletedConversations,
-      undoneVisitIds
-    ),
-  }))
+  if (undoneVisitIds.size > 0) {
+    conversations.deleteConversations([...undoneVisitIds])
+    useConversations.setState(({ deletedConversations }) => ({
+      deletedConversations: markImportUndone(
+        deletedConversations,
+        undoneVisitIds
+      ),
+    }))
+  }
   const liveEntryIds = existingServiceReportIds(serviceReport.serviceReports)
   const undoneEntryIds = new Set(
     commit.insertedTimeEntries
       .map((entry) => entry.id)
       .filter((id) => liveEntryIds.has(id))
   )
-  for (const entry of commit.insertedTimeEntries) {
-    if (undoneEntryIds.has(entry.id)) serviceReport.deleteServiceReport(entry)
+  if (undoneEntryIds.size > 0) {
+    serviceReport.deleteServiceReports(
+      commit.insertedTimeEntries.filter((entry) => undoneEntryIds.has(entry.id))
+    )
+    useServiceReport.setState(({ deletedServiceReports }) => ({
+      deletedServiceReports: markImportUndone(
+        deletedServiceReports,
+        undoneEntryIds
+      ),
+    }))
   }
-  useServiceReport.setState(({ deletedServiceReports }) => ({
-    deletedServiceReports: markImportUndone(
-      deletedServiceReports,
-      undoneEntryIds
-    ),
-  }))
-  for (const id of commit.insertedCategoryIds) {
-    if (externallyReferencedCategoryIds.has(id)) continue
-    categories.deleteCategory(id)
+  const categoryIdsToUndo = commit.insertedCategoryIds.filter(
+    (id) => !externallyReferencedCategoryIds.has(id)
+  )
+  if (categoryIdsToUndo.length > 0) {
+    categories.deleteCategories(categoryIdsToUndo)
   }
-  for (const id of commit.insertedCustomFieldDefIds) {
-    contacts.removeCustomFieldDefForUndo(id)
+  if (commit.insertedCustomFieldDefIds.length > 0) {
+    contacts.removeCustomFieldDefsForUndo(commit.insertedCustomFieldDefIds)
   }
 
   if (commit.publisherChange) {

@@ -43,6 +43,7 @@ import type { Category } from '@/types/category'
 import RichNote from '@/components/RichNote'
 import { getNoteText, hasNote } from '@/lib/richText/notes'
 import useReadableAccent from '@/features/service-reports/hooks/useReadableAccent'
+import { useShallow } from 'zustand/react/shallow'
 
 const TimeKindIcon = ({ rollover }: { rollover: boolean }) => {
   const theme = useTheme()
@@ -83,9 +84,15 @@ const TimeReportRow = ({ report, onPress, onNavigate }: TimeReportRowProps) => {
   const cardStyle = useCardStyle()
   const largeText = useAccessibilityTextSize()
   const { deleteServiceReport, deleteRolloverPair, updateServiceReport } =
-    useServiceReport()
+    useServiceReport(
+      useShallow((s) => ({
+        deleteServiceReport: s.deleteServiceReport,
+        deleteRolloverPair: s.deleteRolloverPair,
+        updateServiceReport: s.updateServiceReport,
+      }))
+    )
   const showsNote = hasNote(report)
-  const { categories } = useCategories()
+  const categories = useCategories((s) => s.categories)
   const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
   const navigation = useNavigation<RootStackNavigation>()
   const categoryLabel = getCategoryLabel(report, categories)

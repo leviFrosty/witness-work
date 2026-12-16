@@ -25,11 +25,12 @@ import useConversations from '@/stores/conversationStore'
 import { toast } from '@/stores/toasts'
 import { logger } from '@/lib/logger'
 import AppPreferencesSection from '@/features/settings/preferences/general/AppPreferencesSection'
+import { useShallow } from 'zustand/react/shallow'
 
 const MoreScreen = () => {
   const navigation = useNavigation<RootStackNavigation>()
   const openContact = useOpenContact()
-  const { set } = usePreferences()
+  const set = usePreferences((s) => s.set)
   const {
     contacts,
     deletedContacts,
@@ -37,8 +38,22 @@ const MoreScreen = () => {
     updateContact,
     recoverContact,
     mergeIncomingCustomFieldDefs,
-  } = useContacts()
-  const { addConversation, updateConversation } = useConversations()
+  } = useContacts(
+    useShallow((s) => ({
+      contacts: s.contacts,
+      deletedContacts: s.deletedContacts,
+      addContact: s.addContact,
+      updateContact: s.updateContact,
+      recoverContact: s.recoverContact,
+      mergeIncomingCustomFieldDefs: s.mergeIncomingCustomFieldDefs,
+    }))
+  )
+  const { addConversation, updateConversation } = useConversations(
+    useShallow((s) => ({
+      addConversation: s.addConversation,
+      updateConversation: s.updateConversation,
+    }))
+  )
 
   const pushScreen = (screen: keyof RootStackParamList) => {
     navigation.dispatch(StackActions.push(screen))

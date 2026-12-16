@@ -75,6 +75,7 @@ import {
 import { useFoldColumn } from '@/components/ui/layout/FoldPane'
 import { hasCapability } from '@/lib/platformCapabilities'
 import { useReloadState } from '@/lib/reloadRestore'
+import { useShallow } from 'zustand/react/shallow'
 
 export type FollowUpBuddiesSlot = (props: {
   visitId: string
@@ -186,14 +187,30 @@ const VisitFormScreen = ({
     autoRescheduleMissedFollowUps,
     autoRescheduleOffset,
     dataProtectionMode,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      returnVisitTimeOffset: s.returnVisitTimeOffset,
+      returnVisitNotificationOffset: s.returnVisitNotificationOffset,
+      returnVisitAlwaysNotify: s.returnVisitAlwaysNotify,
+      autoRescheduleMissedFollowUps: s.autoRescheduleMissedFollowUps,
+      autoRescheduleOffset: s.autoRescheduleOffset,
+      dataProtectionMode: s.dataProtectionMode,
+    }))
+  )
   const { params } = route
   const {
     conversations,
     addConversation,
     updateConversation,
     deleteConversation,
-  } = useConversations()
+  } = useConversations(
+    useShallow((s) => ({
+      conversations: s.conversations,
+      addConversation: s.addConversation,
+      updateConversation: s.updateConversation,
+      deleteConversation: s.deleteConversation,
+    }))
+  )
 
   const conversationToEditViaProps = params.visitToEditId
   const conversationToUpdate = conversationToEditViaProps

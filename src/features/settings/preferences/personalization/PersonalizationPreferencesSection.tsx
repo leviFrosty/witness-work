@@ -16,11 +16,18 @@ import i18n, { type TranslationKey } from '@/lib/locales'
 import { RootStackNavigation } from '@/types/rootStack'
 import SettingsSearchTarget from '@/features/settings/components/search/SettingsSearchTarget'
 import { hasCapability } from '@/lib/platformCapabilities'
+import { useShallow } from 'zustand/react/shallow'
 
 const PersonalizationPreferencesSection = () => {
   const navigation = useNavigation<RootStackNavigation>()
 
-  const { colorScheme, fontSizeOffset, set } = usePreferences()
+  const { colorScheme, fontSizeOffset, set } = usePreferences(
+    useShallow((s) => ({
+      colorScheme: s.colorScheme,
+      fontSizeOffset: s.fontSizeOffset,
+      set: s.set,
+    }))
+  )
   const fontSizeOffsetOptions = [
     { label: '-1', value: -1 },
     { label: '0', value: 0 },

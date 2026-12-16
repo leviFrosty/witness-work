@@ -22,7 +22,7 @@ interface Props {
 
 const StepTwo = ({ goBack, goNext }: Props) => {
   const theme = useTheme()
-  const { role } = usePreferences()
+  const role = usePreferences((s) => s.role)
 
   const ctaLabel =
     role && role !== 'custom'

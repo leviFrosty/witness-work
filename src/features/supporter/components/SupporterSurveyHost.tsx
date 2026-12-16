@@ -39,7 +39,7 @@ function Host() {
   const { customer, ready, revalidate } = useCustomer()
   const theme = useTheme()
   const focused = useIsFocused()
-  const { locale } = usePreferences()
+  const locale = usePreferences((s) => s.locale)
   const language = handleLangFallback(
     locale ?? getLocales()[0].languageTag.toLowerCase()
   ).locale

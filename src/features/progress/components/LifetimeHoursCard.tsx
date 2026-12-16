@@ -26,7 +26,7 @@ import { tracking } from '@/lib/tracking'
 import { formatDisplay } from '@/lib/dates'
 
 const useFlatServiceReports = (): TimeEntry[] => {
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   return useMemo(() => {
     const flat: TimeEntry[] = []
     for (const year in serviceReports) {
@@ -44,7 +44,7 @@ const LifetimeHoursCard = () => {
   const theme = useTheme()
   const largeText = useAccessibilityTextSize()
   const reports = useFlatServiceReports()
-  const { timeDisplayFormat } = usePreferences()
+  const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
 
   const lifetimeMinutes = useMemo(() => getLifetimeMinutes(reports), [reports])
   const lifetimeHours = useMemo(() => getLifetimeHours(reports), [reports])

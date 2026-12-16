@@ -17,7 +17,9 @@ const WIDE_VALUE = 36
 const ContactCustomFieldsCard = ({ contact }: { contact: Contact }) => {
   const theme = useTheme()
   const customFieldDefs = useContacts((state) => state.customFieldDefs)
-  const { contactInformationOrder } = usePreferences()
+  const contactInformationOrder = usePreferences(
+    (s) => s.contactInformationOrder
+  )
   const definitions = getContactInformationFields(
     customFieldDefs,
     contactInformationOrder,

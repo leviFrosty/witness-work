@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
+import { useShallow } from 'zustand/react/shallow'
 import { usePreferences } from '@/stores/preferences'
 import { iCloudSync } from '@/app/sync/iCloudSync'
 import { analytics } from '@/lib/analytics'
@@ -22,7 +23,15 @@ export default function PlatformSyncDefault() {
     syncProvider,
     cloudSyncConfig,
     installedBeforeFreeSync,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      iCloudSyncEnabled: s.iCloudSyncEnabled,
+      iCloudSyncSetByUser: s.iCloudSyncSetByUser,
+      syncProvider: s.syncProvider,
+      cloudSyncConfig: s.cloudSyncConfig,
+      installedBeforeFreeSync: s.installedBeforeFreeSync,
+    }))
+  )
   const cloudDecides = cloudSyncDecidesDefault({
     syncProvider,
     cloudSyncConfig,

@@ -30,6 +30,7 @@ import Divider from '@/components/ui/Divider'
 import ColorPickerSheet from '@/components/ColorPickerSheet'
 import { readStalenessDaysInput } from '@/features/settings/lib/stalenessDaysInput'
 import SettingsSearchTarget from '@/features/settings/components/search/SettingsSearchTarget'
+import { useShallow } from 'zustand/react/shallow'
 
 const SectionHeading = ({
   title,
@@ -84,7 +85,13 @@ const ResetLink = ({ onPress }: { onPress: () => void }) => {
 const ColorKeyPreferencesSection = () => {
   const theme = useTheme()
   const colors = useMarkerColors()
-  const { set, mapKeyColors, stalenessBreakpoints } = usePreferences()
+  const { set, mapKeyColors, stalenessBreakpoints } = usePreferences(
+    useShallow((s) => ({
+      set: s.set,
+      mapKeyColors: s.mapKeyColors,
+      stalenessBreakpoints: s.stalenessBreakpoints,
+    }))
+  )
   const [activeBucket, setActiveBucket] = useState<ContactStaleness | null>(
     null
   )

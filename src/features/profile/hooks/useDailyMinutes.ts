@@ -7,7 +7,7 @@ import {
 } from '@/stores/timeCache'
 
 const useDailyMinutes = (): Map<string, number> => {
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   const setDailyMinutesCache = useTimeCache((s) => s.setDailyMinutesCache)
 
   const { daily, fingerprint, cacheHit } = useMemo(() => {

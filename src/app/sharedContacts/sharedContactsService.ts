@@ -1514,19 +1514,28 @@ async function runSyncSpace(spaceId: string): Promise<boolean> {
     const existingVisitIds = new Set(
       useConversations.getState().conversations.map((v) => v.id)
     )
+    const visitsToUpdate: typeof projected.visits = []
+    const visitsToAdd: typeof projected.visits = []
     for (const visit of projected.visits) {
       if (existingVisitIds.has(visit.id)) {
-        useConversations.getState().updateConversation(visit)
+        visitsToUpdate.push(visit)
       } else {
-        useConversations.getState().addConversation(visit)
+        visitsToAdd.push(visit)
         existingVisitIds.add(visit.id)
       }
     }
+    if (visitsToUpdate.length > 0) {
+      useConversations.getState().updateConversations(visitsToUpdate)
+    }
+    if (visitsToAdd.length > 0) {
+      useConversations.getState().addConversations(visitsToAdd)
+    }
 
-    for (const deletedVisitId of projected.deletedVisitIds) {
-      if (existingVisitIds.has(deletedVisitId)) {
-        useConversations.getState().deleteConversation(deletedVisitId)
-      }
+    const visitIdsToDelete = projected.deletedVisitIds.filter((id) =>
+      existingVisitIds.has(id)
+    )
+    if (visitIdsToDelete.length > 0) {
+      useConversations.getState().deleteConversations(visitIdsToDelete)
     }
   })
 

@@ -15,8 +15,10 @@ export type User = {
 }
 
 const useUser = (): User => {
-  const { name, avatar, customAvatarBackground, hasCompletedProfileSetup } =
-    useProfile()
+  const name = useProfile((s) => s.name)
+  const avatar = useProfile((s) => s.avatar)
+  const customAvatarBackground = useProfile((s) => s.customAvatarBackground)
+  const hasCompletedProfileSetup = useProfile((s) => s.hasCompletedProfileSetup)
   const trimmedName = (name ?? '').trim()
   const hasName = trimmedName.length > 0
   return {

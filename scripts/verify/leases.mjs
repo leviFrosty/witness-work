@@ -38,7 +38,7 @@ export const CONFIG = {
 
   warm: num('WW_VERIFY_WARM', 2, 1),
 
-  warmHours: num('WW_VERIFY_WARM_HOURS', 12, 2),
+  warmHours: num('WW_VERIFY_WARM_HOURS', 2, 1),
 
   warmMin: num('WW_VERIFY_WARM_MIN', 0),
 
@@ -51,6 +51,7 @@ export const CONFIG = {
   minFreePct: num('WW_VERIFY_MIN_FREE_PCT', 25),
   minFreePctBuild: num('WW_VERIFY_MIN_FREE_PCT_BUILD', 35),
   settleSec: num('WW_VERIFY_SETTLE_SEC', 60),
+  shutdownSettleSec: num('WW_VERIFY_SHUTDOWN_SETTLE_SEC', 15),
 
   est: {
     ios: num('WW_VERIFY_EST_IOS_GB', SLIM_SIMULATORS ? 1.8 : 3.4),
@@ -67,7 +68,7 @@ export const CONFIG = {
     waitMin: num('WW_VERIFY_JOB_WAIT_MIN', 45),
     classes: {
       'web-build': {
-        max: num('WW_VERIFY_MAX_WEB_BUILDS', 2, 1),
+        max: num('WW_VERIFY_MAX_WEB_BUILDS', 1, 1),
         gb: num('WW_VERIFY_EST_WEB_BUILD_GB', 6),
         held: true,
       },
@@ -87,11 +88,11 @@ export const CONFIG = {
       },
       test: {
         max: num('WW_VERIFY_MAX_TESTS', 3, 2),
-        gb: num('WW_VERIFY_EST_TEST_GB', 1.5),
+        gb: num('WW_VERIFY_EST_TEST_GB', 2.5),
       },
       typecheck: {
         max: num('WW_VERIFY_MAX_TYPECHECKS', 2, 1),
-        gb: num('WW_VERIFY_EST_TYPECHECK_GB', 1.5),
+        gb: num('WW_VERIFY_EST_TYPECHECK_GB', 3.5),
       },
       lint: {
         max: num('WW_VERIFY_MAX_LINTS', 2, 1),
@@ -303,7 +304,11 @@ function liveBlock(kind, now) {
       ? [CONFIG.minFreePctBuild, 'WW_VERIFY_MIN_FREE_PCT_BUILD']
       : [CONFIG.minFreePct, 'WW_VERIFY_MIN_FREE_PCT']
   const last = readJson(LAST_ADMIT, null)
-  if (last && now - last.at < CONFIG.settleSec * 1000)
+  const settleSec = Math.min(
+    CONFIG.settleSec,
+    last?.settleSec ?? CONFIG.settleSec
+  )
+  if (last && now - last.at < settleSec * 1000)
     return {
       reason: `letting the ${last.label} settle before the next boot or build (WW_VERIFY_SETTLE_SEC)`,
       blockedOn: 'settle',
@@ -323,19 +328,23 @@ function liveBlock(kind, now) {
   return null
 }
 
-const admitted = (label, now = Date.now()) =>
-  writeJsonAtomic(LAST_ADMIT, { at: now, label })
+const admitted = (label, now = Date.now(), settleSec = CONFIG.settleSec) =>
+  writeJsonAtomic(LAST_ADMIT, { at: now, label, settleSec })
 
 function evictForPressure(warm, pid) {
   const victim = [...warm].sort((a, b) => a.since - b.since).slice(0, 1)
   if (!victim.length) return null
-  admitted(`shutdown of warm ${victim[0].deviceName ?? victim[0].key}`)
+  admitted(
+    `shutdown of warm ${victim[0].deviceName ?? victim[0].key}`,
+    Date.now(),
+    CONFIG.shutdownSettleSec
+  )
   return mark(victim, pid)
 }
 
 const evicting = (w) => Boolean(w.evicting && pidAlive(w.evicting))
 
-function readWarm(leases, { persist = false } = {}) {
+export function readWarm(leases, { persist = false } = {}) {
   const leased = new Set(leases.map((l) => l.key))
   const all = readJson(WARM, [])
   const warm = all.filter(

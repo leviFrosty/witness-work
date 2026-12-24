@@ -305,14 +305,15 @@ describe('what makes the web sync without a tap', () => {
   })
 
   it('pushes an edit once, a few seconds after the last of a burst', async () => {
+    vi.useFakeTimers()
     windowEvents()
     const { installiCloudSync, useSupporter, useContacts, bridge } =
       await load()
     useSupporter.getState().setSupporter(true)
     uninstall = installiCloudSync()
-    await vi.waitFor(() => expect(bridge.readFiles).toHaveBeenCalled())
-    await settle()
-    await settle()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(bridge.readFiles).toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(0)
     vi.mocked(bridge.write).mockClear()
 
     for (const name of ['A', 'AB', 'ABC'])
@@ -320,10 +321,9 @@ describe('what makes the web sync without a tap', () => {
         contacts: [{ id: 'typing', name } as never],
       })
 
-    await new Promise((resolve) => setTimeout(resolve, 3_000))
+    await vi.advanceTimersByTimeAsync(3_000)
     expect(bridge.write).not.toHaveBeenCalled()
-    await vi.waitFor(() => expect(bridge.write).toHaveBeenCalledTimes(1), {
-      timeout: 6_000,
-    })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(bridge.write).toHaveBeenCalledTimes(1)
   })
 })

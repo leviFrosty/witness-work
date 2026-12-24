@@ -20,6 +20,10 @@ import {
 } from '@/lib/syncTransport/server/photoCrypto'
 
 const random = (length: number) => new Uint8Array(nodeRandomBytes(length))
+const expectBytesEqual = (actual: Uint8Array, expected: Uint8Array) => {
+  expect(actual.length).toBe(expected.length)
+  expect(Buffer.compare(actual, expected)).toBe(0)
+}
 const accountKey = new Uint8Array(32).fill(7)
 const accountId = 'A'.repeat(22)
 const filename = 'witness-work-img-contact-c1--r1.jpg'
@@ -96,8 +100,8 @@ describe('photo blob', () => {
     const aad = utf8(`ww-account/v1/sync-photo\n${accountId}\n${name}`)
     const expected = xchacha20poly1305(photoKey, nonce, aad).encrypt(bytes)
     expect(blob[0]).toBe(1)
-    expect(blob.subarray(1, 25)).toEqual(nonce)
-    expect(blob.subarray(25)).toEqual(expected)
+    expectBytesEqual(blob.subarray(1, 25), nonce)
+    expectBytesEqual(blob.subarray(25), expected)
     expect(blob).toHaveLength(1 + 24 + bytes.length + 16)
   })
 
@@ -105,7 +109,7 @@ describe('photo blob', () => {
     for (const size of [0, 1, 63, 64, 65, 131_072, 131_073, 1_000_003]) {
       const bytes = random(size)
       const blob = await sealPhoto(photoKey, bytes, address, random(24))
-      expect(await openPhoto(photoKey, blob, address)).toEqual(bytes)
+      expectBytesEqual(await openPhoto(photoKey, blob, address), bytes)
     }
   })
 
@@ -118,7 +122,7 @@ describe('photo blob', () => {
     const blob = await sealPhoto(photoKey, bytes, address, random(24), pause)
     expect(pauses).toBeGreaterThan(3)
     pauses = 0
-    expect(await openPhoto(photoKey, blob, address, pause)).toEqual(bytes)
+    expectBytesEqual(await openPhoto(photoKey, blob, address, pause), bytes)
     expect(pauses).toBeGreaterThan(3)
   })
 

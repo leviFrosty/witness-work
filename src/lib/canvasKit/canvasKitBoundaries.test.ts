@@ -19,18 +19,34 @@ type Edge = {
   kind: 'static' | 'inline' | 'lazy' | 'gated'
 }
 
+const resolveCache = new Map<string, string | null>()
+
 function resolve(from: string, request: string): string | null {
   let base: string
   if (request.startsWith('@/')) base = path.join(SRC, request.slice(2))
   else if (request.startsWith('.'))
     base = path.resolve(path.dirname(from), request)
   else return null
-  for (const candidate of [
-    ...EXTENSIONS.map((extension) => base + extension),
-    ...EXTENSIONS.map((extension) => path.join(base, `index${extension}`)),
-  ])
-    if (fs.existsSync(candidate)) return candidate
-  return null
+  if (resolveCache.has(base)) return resolveCache.get(base)!
+  let found: string | null = null
+  for (const extension of EXTENSIONS) {
+    const candidate = base + extension
+    if (fs.existsSync(candidate)) {
+      found = candidate
+      break
+    }
+  }
+  if (!found) {
+    for (const extension of EXTENSIONS) {
+      const candidate = path.join(base, `index${extension}`)
+      if (fs.existsSync(candidate)) {
+        found = candidate
+        break
+      }
+    }
+  }
+  resolveCache.set(base, found)
+  return found
 }
 
 type Node = { type: string; [key: string]: unknown }
@@ -46,14 +62,39 @@ const literal = (node: unknown) =>
 
 const edgeCache = new Map<string, Edge[]>()
 
+const NEEDS_BODY_WALK =
+  /\brequire\s*\(|\bimport\s*\(|getComponent|canvasKitComponent|canvasKitScreen/
+
 function edges(file: string): Edge[] {
   const cached = edgeCache.get(file)
   if (cached) return cached
-  const ast = parse(fs.readFileSync(file, 'utf8'), {
+  const source = fs.readFileSync(file, 'utf8')
+  const ast = parse(source, {
     sourceType: 'module',
     plugins: ['typescript', 'jsx'],
   })
   const found: Edge[] = []
+  if (!NEEDS_BODY_WALK.test(source)) {
+    for (const node of ast.program.body as unknown as Node[]) {
+      if (
+        (node.type === 'ImportDeclaration' ||
+          node.type === 'ExportNamedDeclaration' ||
+          node.type === 'ExportAllDeclaration') &&
+        node.source
+      ) {
+        const specifiers = (node.specifiers as Node[] | undefined) ?? []
+        const typeOnly =
+          node.importKind === 'type' ||
+          node.exportKind === 'type' ||
+          (specifiers.length > 0 &&
+            specifiers.every((specifier) => specifier.importKind === 'type'))
+        const request = literal(node.source)
+        if (!typeOnly && request) found.push({ request, kind: 'static' })
+      }
+    }
+    edgeCache.set(file, found)
+    return found
+  }
   const walk = (node: unknown, inFunction: boolean, gated: boolean) => {
     if (Array.isArray(node)) {
       for (const child of node) walk(child, inFunction, gated)

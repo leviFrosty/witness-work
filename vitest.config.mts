@@ -3,6 +3,9 @@ import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 const smallMachine = os.totalmem() / 2 ** 30 <= 16
+const localMaxWorkers = smallMachine
+  ? 3
+  : Math.min(6, Math.max(2, Math.floor(os.availableParallelism() / 3)))
 
 export default defineConfig({
   assetsInclude: ['**/*.xml', '**/*.mp3', '**/*.wav'],
@@ -17,7 +20,7 @@ export default defineConfig({
     testTimeout: 20_000,
     maxWorkers:
       Number(process.env.WW_VITEST_WORKERS) ||
-      (process.env.CI ? undefined : smallMachine ? 3 : undefined),
+      (process.env.CI ? undefined : localMaxWorkers),
     exclude: [
       '**/node_modules/**',
       '**/dist/**',

@@ -220,7 +220,6 @@ export default tseslint.config(
     plugins: {
       react,
       'react-hooks': reactHooks,
-      'react-compiler': reactCompiler,
       boundaries,
     },
     settings: {
@@ -290,7 +289,6 @@ export default tseslint.config(
       'react/react-in-jsx-scope': 'off',
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
-      'react-compiler/react-compiler': 'error',
       'no-useless-assignment': 'off',
       'preserve-caught-error': 'off',
       '@typescript-eslint/no-empty-object-type': 'off',
@@ -339,6 +337,16 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+  {
+    files: ['src/**/*.{js,jsx,ts,tsx}'],
+    ignores: ['src/__tests__/**', 'src/**/*.test.{ts,tsx}'],
+    plugins: {
+      'react-compiler': reactCompiler,
+    },
+    rules: {
+      'react-compiler/react-compiler': 'error',
     },
   },
 

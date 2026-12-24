@@ -78,6 +78,88 @@ type Fixtures = {
   shot: (name: string) => Promise<void>
 }
 
+type SerializedStoreValue =
+  | string
+  | number
+  | boolean
+  | { __arrayBuffer: number[] }
+
+type StoreEntry = [id: string, key: string, value: SerializedStoreValue]
+
+type WorkerFixtures = {
+  baseStoreEntries: StoreEntry[]
+}
+
+const readAllStoreRows = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<StoreEntry[]>((resolve, reject) => {
+        const request = indexedDB.open('witnesswork-stores')
+        request.onupgradeneeded = () => request.transaction?.abort()
+        request.onerror = () => resolve([])
+        request.onsuccess = () => {
+          const db = request.result
+          if (!db.objectStoreNames.contains('entries')) {
+            db.close()
+            return resolve([])
+          }
+          const tx = db.transaction('entries', 'readonly')
+          const store = tx.objectStore('entries')
+          const keysReq = store.getAllKeys()
+          const valsReq = store.getAll()
+          tx.oncomplete = () => {
+            db.close()
+            const keys = keysReq.result as [string, string][]
+            const vals = valsReq.result as unknown[]
+            const entries: StoreEntry[] = keys.map(([id, key], index) => {
+              const value = vals[index]
+              const serialized: SerializedStoreValue =
+                value instanceof ArrayBuffer
+                  ? { __arrayBuffer: Array.from(new Uint8Array(value)) }
+                  : (value as string | number | boolean)
+              return [id, key, serialized]
+            })
+            resolve(entries)
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      })
+  )
+
+const writeStoreRows = (page: Page, entries: StoreEntry[]) =>
+  page.evaluate(
+    (rows) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('witnesswork-stores', 1)
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains('entries')) {
+            request.result.createObjectStore('entries')
+          }
+        }
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          const db = request.result
+          const tx = db.transaction('entries', 'readwrite')
+          const store = tx.objectStore('entries')
+          for (const [id, key, value] of rows) {
+            const restored =
+              typeof value === 'object' &&
+              value !== null &&
+              '__arrayBuffer' in value
+                ? new Uint8Array(value.__arrayBuffer).buffer
+                : value
+            store.put(restored, [id, key])
+          }
+          tx.oncomplete = () => {
+            db.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      }),
+    entries
+  )
+
 export const readStoreRow = (page: Page, id: string, key: string) =>
   page.evaluate(
     ([id, key]) =>
@@ -137,7 +219,61 @@ export async function openBlankOnOrigin(page: Page) {
   await page.goto('/__blank')
 }
 
-export const test = base.extend<Fixtures>({
+export const test = base.extend<Fixtures, WorkerFixtures>({
+  baseStoreEntries: [
+    async ({ browser }, provide, workerInfo) => {
+      const baseURL = workerInfo.project.use.baseURL
+      const context = await browser.newContext({
+        baseURL,
+        serviceWorkers: 'block',
+      })
+      try {
+        const app = new URL(baseURL!).host
+        const api = localApiOrigin && new URL(localApiOrigin).host
+        const isApp = (url: URL) =>
+          url.host === app ||
+          (!!api && url.host === api) ||
+          url.protocol === 'blob:' ||
+          url.protocol === 'data:'
+        await context.route(
+          (url) => !isApp(url),
+          (route) =>
+            route.fulfill({
+              status: route.request().method() === 'OPTIONS' ? 204 : 503,
+              headers: {
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Headers':
+                  route.request().headers()['access-control-request-headers'] ??
+                  '*',
+                'Access-Control-Allow-Methods': '*',
+              },
+            })
+        )
+        await context.routeWebSocket(
+          (url) => !isApp(url),
+          (socket) => socket.close()
+        )
+        await context.addInitScript(() => {
+          try {
+            sessionStorage.setItem('ww-web-sign-in-later', '1')
+          } catch {}
+        })
+        const seeding = await context.newPage()
+        await seeding.goto('/')
+        await expect
+          .poll(() => readStoreRow(seeding, ...PREFERENCES), {
+            timeout: 60_000,
+          })
+          .toBeDefined()
+        const entries = await readAllStoreRows(seeding)
+        await seeding.close()
+        await provide(entries)
+      } finally {
+        await context.close()
+      }
+    },
+    { scope: 'worker' },
+  ],
   page: async (
     {
       page,
@@ -253,47 +389,41 @@ export const test = base.extend<Fixtures>({
   signedIn: [false, { option: true }],
   accountKey: [null, { option: true }],
   withoutAccountOnce: [false, { option: true }],
-  app: async ({ page, language, preferences, seed, storeState }, provide) => {
-    const seeding = await page.context().newPage()
-    await seeding.goto('/')
-    await expect
-      .poll(() => readStoreRow(seeding, ...PREFERENCES), { timeout: 60_000 })
-      .toBeDefined()
-
-    const seeded = Object.entries(seed).filter(([, items]) => items?.length)
-    for (const [store] of seeded)
-      await expect
-        .poll(() => readStoreRow(seeding, 'mmkv.default', store), {
-          timeout: 5_000,
-        })
-        .toBeDefined()
-        .catch(() => undefined)
-    await seeding.close()
+  app: async (
+    { page, baseStoreEntries, language, preferences, seed, storeState },
+    provide
+  ) => {
     await openBlankOnOrigin(page)
-    const saved = JSON.parse(
-      (await readStoreRow(page, ...PREFERENCES)) as string
+    const entries = new Map<string, StoreEntry>(
+      baseStoreEntries.map((entry) => [`${entry[0]}\0${entry[1]}`, entry])
     )
+    const prefKey = `${PREFERENCES[0]}\0${PREFERENCES[1]}`
+    const saved = JSON.parse(entries.get(prefKey)![2] as string)
     Object.assign(saved.state, SEEN, preferences, {
       locale: language === 'en-US' ? undefined : language.toLowerCase(),
     })
-    await writeStoreRow(page, ...PREFERENCES, JSON.stringify(saved))
+    entries.set(prefKey, [
+      PREFERENCES[0],
+      PREFERENCES[1],
+      JSON.stringify(saved),
+    ])
 
+    const seeded = Object.entries(seed).filter(([, items]) => items?.length)
     for (const [store, items] of seeded) {
-      const row = (await readStoreRow(page, 'mmkv.default', store)) as
-        | string
-        | undefined
+      const mapKey = `mmkv.default\0${store}`
+      const row = entries.get(mapKey)?.[2] as string | undefined
       const stored = row ? JSON.parse(row) : { state: {}, version: 0 }
       stored.state[store] = [...(stored.state[store] ?? []), ...items!]
-      await writeStoreRow(page, 'mmkv.default', store, JSON.stringify(stored))
+      entries.set(mapKey, ['mmkv.default', store, JSON.stringify(stored)])
     }
     for (const [store, state] of Object.entries(storeState)) {
-      const row = (await readStoreRow(page, 'mmkv.default', store)) as
-        | string
-        | undefined
+      const mapKey = `mmkv.default\0${store}`
+      const row = entries.get(mapKey)?.[2] as string | undefined
       const stored = row ? JSON.parse(row) : { state: {}, version: 0 }
       Object.assign(stored.state, state)
-      await writeStoreRow(page, 'mmkv.default', store, JSON.stringify(stored))
+      entries.set(mapKey, ['mmkv.default', store, JSON.stringify(stored)])
     }
+    await writeStoreRows(page, [...entries.values()])
     await page.goto('/')
     await expect(
       page.getByRole('button', { name: strings(language).quickAction })

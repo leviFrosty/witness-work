@@ -1166,3 +1166,40 @@ test('monkey: a run that cannot reach the app fails as stuck', async () => {
     'stuck runs press back'
   )
 })
+
+test('iOS verify builds cap xcodebuild parallelism with -jobs', async () => {
+  const { buildSteps } = await import(VERIFY)
+  const [, xcode] = buildSteps('ios')
+  const idx = xcode.indexOf('-jobs')
+  assert.ok(idx !== -1, 'expected -jobs flag in xcodebuild args')
+  const jobs = Number(xcode[idx + 1])
+  assert.ok(Number.isInteger(jobs) && jobs >= 2 && jobs <= 6)
+})
+
+test('shutdown pressure eviction uses WW_VERIFY_SHUTDOWN_SETTLE_SEC instead of full boot settle', async () => {
+  const box = sandbox({
+    WW_VERIFY_MEMORY_LEVEL: '10',
+    WW_VERIFY_SETTLE_SEC: '60',
+    WW_VERIFY_SHUTDOWN_SETTLE_SEC: '0.05',
+  })
+  writeWarm(box, [{ key: 'warm-old', since: Date.now() - 60_000 }])
+  const first = await child(
+    box,
+    `const r = await L.claimLease(
+       { worktree: ${JSON.stringify(box.worktree('a'))}, platform: 'ios', kind: 'iphone', pool, create },
+       { waitMs: 0, shutdown: ${logShutdown(box)} }
+     )
+     return r.wait`
+  )
+  assert.match(first, /letting the shutdown of warm warm-old settle/)
+  await new Promise((r) => setTimeout(r, 80))
+  const second = await child(
+    box,
+    `const r = await L.claimLease(
+       { worktree: ${JSON.stringify(box.worktree('a'))}, platform: 'ios', kind: 'iphone', pool, create },
+       { waitMs: 0 }
+     )
+     return r.wait`
+  )
+  assert.match(second, /under the 25% a device needs/)
+})

@@ -86,6 +86,9 @@ const BUNDLE_ID = 'com.leviwilkerson.jwtimedev'
 const AGENT_DEVICE_VERSION = '0.21.12'
 const METRO_WORKERS = process.env.WW_VERIFY_METRO_WORKERS || '2'
 const GRADLE_WORKERS = process.env.WW_VERIFY_GRADLE_WORKERS || '2'
+const XCODE_JOBS =
+  process.env.WW_VERIFY_XCODE_JOBS ||
+  String(Math.max(2, Math.min(6, Math.floor(os.availableParallelism() / 2))))
 const EMULATOR_MEMORY_MB = 2048
 
 const EMULATOR_GPU =
@@ -1641,6 +1644,8 @@ export function buildSteps(
         'generic/platform=iOS Simulator',
         '-derivedDataPath',
         derivedData(root),
+        '-jobs',
+        XCODE_JOBS,
         `ARCHS=${os.arch() === 'arm64' ? 'arm64' : 'x86_64'}`,
         'ONLY_ACTIVE_ARCH=YES',
         'COMPILER_INDEX_STORE_ENABLE=NO',
@@ -2887,11 +2892,14 @@ const commands = {
         if (!ours() || !fs.existsSync(ROOT)) return
         try {
           await reapExpired()
+          reapJobs({ log })
         } catch (error) {
           log(`reaper: ${error.message}`)
         }
         const { leases, warm, builds } = snapshot()
-        if (!leases.length && !warm.length && !builds.length) return
+        const { jobs } = jobsSnapshot()
+        if (!leases.length && !warm.length && !builds.length && !jobs.length)
+          return
       }
     } finally {
       if (ours()) fs.rmSync(REAPER_FILE, { force: true })
@@ -3465,6 +3473,7 @@ const commands = {
       WW_VERIFY_MIN_FREE_PCT: CONFIG.minFreePct,
       WW_VERIFY_MIN_FREE_PCT_BUILD: CONFIG.minFreePctBuild,
       WW_VERIFY_SETTLE_SEC: CONFIG.settleSec,
+      WW_VERIFY_SHUTDOWN_SETTLE_SEC: CONFIG.shutdownSettleSec,
       WW_VERIFY_LEASE_IDLE_MIN: CONFIG.idleMin,
       WW_VERIFY_WARM: CONFIG.warm,
       WW_VERIFY_WARM_HOURS: CONFIG.warmHours,

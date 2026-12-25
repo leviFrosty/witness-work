@@ -11,6 +11,7 @@ import {
   memoryLevel,
   pidAlive,
   readLeases,
+  readWarm,
   sleep,
   usage,
   withMutex,
@@ -144,8 +145,10 @@ export function tryAdmit({ cls, worktree, label, pid = process.pid }) {
       return wait(
         `${active.length} of ${CONFIG.jobs.max} job slots busy (${names(active)}; WW_VERIFY_MAX_JOBS)`
       )
+    const leases = readLeases(now)
+    const warm = readWarm(leases).filter((w) => !w.evicting)
     const used = round(
-      usage(readLeases(now), liveBuilds(now)) +
+      usage(leases, liveBuilds(now), warm) +
         jobs.reduce((sum, j) => sum + (CONFIG.jobs.classes[j.cls]?.gb ?? 0), 0)
     )
     if (jobs.length && used + policy.gb > CONFIG.budgetGb)

@@ -331,3 +331,24 @@ test('the web build key follows bundled files only', async () => {
   fs.writeFileSync(path.join(repo, '.env.local'), 'A=1\n')
   assert.notEqual(await key(), added)
 })
+
+test('job admission accounts for warm simulator memory in the shared budget', async () => {
+  const box = sandbox({
+    WW_VERIFY_MEMORY_BUDGET_GB: '5',
+    WW_VERIFY_EST_IOS_GB: '3',
+    WW_VERIFY_EST_TYPECHECK_GB: '2',
+    WW_VERIFY_EST_LINT_GB: '1',
+  })
+  fs.writeFileSync(
+    path.join(box.home, 'warm.json'),
+    JSON.stringify([{ key: 'warm-1', platform: 'ios', since: Date.now() }])
+  )
+  const result = await child(
+    box,
+    `const a = J.tryAdmit({ cls: 'lint', worktree: '/w/a', pid: process.pid })
+     const b = J.tryAdmit({ cls: 'typecheck', worktree: '/w/b', pid: process.ppid })
+     return { a, b: b.wait }`
+  )
+  assert.deepEqual(result.a, { ok: true })
+  assert.match(result.b, /memory budget: 4 GB in use \+ 2 GB > 5 GB/)
+})

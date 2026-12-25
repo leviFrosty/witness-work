@@ -1,5 +1,6 @@
+import { gzipSync as nativeGzipSync } from 'node:zlib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Gzip, gzipSync, strToU8 } from 'fflate'
+import { gzipSync, strToU8 } from 'fflate'
 
 type AlertButton = { text: string; onPress?: () => unknown }
 const alerts = vi.hoisted(
@@ -72,18 +73,8 @@ const linkFor = (payload: unknown) =>
     )
   )
 
-const gzipSpaces = (bytes: number) => {
-  const parts: Uint8Array[] = []
-  const stream = new Gzip({ level: 9 }, (chunk) => {
-    parts.push(chunk)
-  })
-  const block = new Uint8Array(1024 * 1024).fill(0x20)
-  for (let left = bytes; left > 0; left -= block.length) {
-    stream.push(block.subarray(0, Math.min(block.length, left)), false)
-  }
-  stream.push(new Uint8Array(0), true)
-  return Uint8Array.from(Buffer.concat(parts))
-}
+const gzipSpaces = (bytes: number) =>
+  Uint8Array.from(nativeGzipSync(Buffer.alloc(bytes, 0x20), { level: 9 }))
 
 const WORDS =
   'we talked about the hope of a better future and read a passage together she asked why there is so much suffering and we agreed to discuss it next week her husband listened for a while they have two children and a garden she works nights so mornings are best'.split(

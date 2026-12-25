@@ -23,6 +23,7 @@ export default function InvitationPlanDetails({
         title={details.title}
         date={moment(details.d, 'YYYY-MM-DD').toDate()}
         startTimeInMinutes={details.s}
+        anytime={details.s === undefined}
         minutes={details.m}
         location={details.location}
         note={sharedNoteFields(details)}

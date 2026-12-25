@@ -136,6 +136,50 @@ describe('a shared Plan after it happens', () => {
       expiresAt: ends + DAY,
     })
   })
+
+  it('notifies and takes answers all day for an anytime Plan sent in the afternoon', async () => {
+    const { env, levi, anna, key } = await duo()
+    const afternoon = new Date(2026, 8, 26, 15, 30).getTime()
+    env.advance(afternoon - env.now())
+
+    const spec = planSpec([anna.inboxId], { d: '2026-09-26', m: 120 })
+    expect(spec.endsAt).toBe(new Date(2026, 8, 27).getTime())
+    levi.setShares([spec])
+    await levi.engine.publishShares()
+    await anna.engine.sync()
+
+    expect(
+      anna.store
+        .getState()
+        .notifications.find(
+          (n) => n.kind === 'shareInvite' && n.shareKey === key()
+        )
+    ).toBeDefined()
+    expect(
+      isOpenPlanInvitation(
+        anna.store.getState().incomingShares[key()],
+        env.now()
+      )
+    ).toBe(true)
+
+    await anna.engine.replyToShare(key(), 'going')
+    expect(anna.store.getState().incomingShares[key()].status).toBe('going')
+    expect(
+      reconcileLinkedPlans(
+        [],
+        Object.values(anna.store.getState().incomingShares),
+        { now: env.now() }
+      ).add
+    ).toHaveLength(1)
+
+    env.advance(new Date(2026, 8, 27, 0, 1).getTime() - env.now())
+    expect(
+      isOpenPlanInvitation(
+        anna.store.getState().incomingShares[key()],
+        env.now()
+      )
+    ).toBe(false)
+  })
 })
 
 describe('the bell and Plan Details after a Plan happens', () => {

@@ -1218,8 +1218,13 @@ const PlanDayForm = ({
   )
   const buddyRequests = useBuddies((state) => state.incomingClaims.length)
 
-  const planHasEnded =
-    date.getTime() + (hours * 60 + minutes) * 60 * 1000 <= Date.now()
+  const planHasEnded = anytime
+    ? new Date(
+        date.getFullYear(),
+        date.getMonth(),
+        date.getDate() + 1
+      ).getTime() <= Date.now()
+    : date.getTime() + (hours * 60 + minutes) * 60 * 1000 <= Date.now()
   const invitedBuddyNames = activeBuddies
     .filter((buddy) => invitedBuddies.includes(buddy.inboxId))
     .map(buddyDisplayName)

@@ -277,4 +277,30 @@ describe('hasSharedEventEnded', () => {
       }).toEqual({ tz, before: false, after: true })
     }
   })
+
+  it('keeps an anytime Plan open until the end of its own day', () => {
+    for (const tz of tzs) {
+      setTZ(tz)
+      const share = {
+        type: 'plan' as const,
+        details: { d: '2026-08-31', m: 120 },
+      }
+
+      expect({
+        tz,
+        afternoon: hasSharedEventEnded(
+          share,
+          new Date(2026, 7, 31, 15, 30).getTime()
+        ),
+        lateEvening: hasSharedEventEnded(
+          share,
+          new Date(2026, 7, 31, 23, 59).getTime()
+        ),
+        nextDay: hasSharedEventEnded(
+          share,
+          new Date(2026, 8, 1, 0, 0).getTime()
+        ),
+      }).toEqual({ tz, afternoon: false, lateEvening: false, nextDay: true })
+    }
+  })
 })

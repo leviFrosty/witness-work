@@ -44,6 +44,8 @@ const lucideVersion = require(
 ).version
 config.cacheVersion = `${config.cacheVersion ?? ''}+lucide-${lucideVersion}`
 
-config.cacheVersion += `+commit-${process.env.EXPO_PUBLIC_COMMIT_HASH ?? ''}`
+if (process.env.NODE_ENV === 'production') {
+  config.cacheVersion += `+commit-${process.env.EXPO_PUBLIC_COMMIT_HASH ?? ''}`
+}
 
 module.exports = config

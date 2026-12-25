@@ -43,7 +43,7 @@
     "fmt": "prettier --write . --log-level warn --cache",
     "typecheck": "node scripts/verify/run.mjs --class typecheck -- pnpm run typecheck:run",
     "typecheck:run": "node_modules/typescript-go/bin/tsc -p ./tsconfig.json && node_modules/typescript-go/bin/tsc -p ./web/host/tsconfig.json && node_modules/typescript-go/bin/tsc -p ./web/maps-frame/tsconfig.json && node_modules/typescript-go/bin/tsc -p ./web/sw/tsconfig.json && node_modules/typescript-go/bin/tsc -p ./web/verify-frame/tsconfig.json",
-    "lint": "node scripts/verify/run.mjs --class lint -- eslint . --cache --cache-location .cache/.eslintcache",
+    "lint": "node scripts/verify/run.mjs --class lint -- node scripts/lint.mjs",
     "comments:strip": "node scripts/strip-comments.mjs --write",
     "comments:check": "node scripts/strip-comments.mjs --check",
     "test:source-comments": "node --test scripts/tests/source-comments.node.mjs",

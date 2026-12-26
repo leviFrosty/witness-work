@@ -344,7 +344,9 @@ export function parseContactShareData(
     const referenced = new Set(
       Object.keys((contact.customFields as Record<string, string>) ?? {})
     )
-    const defs = customFieldDefs?.filter((def) => referenced.has(def.id))
+    const defs = customFieldDefs?.filter(
+      (def) => typeof def.id === 'string' && referenced.has(def.id)
+    )
     return {
       version: '1.0',
       type: 'witnesswork-contact',

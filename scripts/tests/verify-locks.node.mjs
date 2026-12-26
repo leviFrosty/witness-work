@@ -1012,6 +1012,86 @@ test('actsOnRef: ref commands skip the open that would expire their ref', async 
   assert.equal(actsOnRef(['snapshot', '-i']), false)
 })
 
+test('fastAppearanceCommand routes dark/light directly to simctl or adb', async () => {
+  const { fastAppearanceCommand } = await import(VERIFY)
+  assert.deepEqual(
+    fastAppearanceCommand('ios', 'UDID-1', ['settings', 'appearance', 'dark']),
+    ['xcrun', ['simctl', 'ui', 'UDID-1', 'appearance', 'dark']]
+  )
+  assert.deepEqual(
+    fastAppearanceCommand('ios', 'UDID-1', ['settings', 'appearance', 'light']),
+    ['xcrun', ['simctl', 'ui', 'UDID-1', 'appearance', 'light']]
+  )
+  assert.deepEqual(
+    fastAppearanceCommand('android', 'emulator-5580', [
+      'settings',
+      'appearance',
+      'dark',
+    ]),
+    ['adb', ['-s', 'emulator-5580', 'shell', 'cmd', 'uimode', 'night', 'yes']]
+  )
+  assert.deepEqual(
+    fastAppearanceCommand('android', 'emulator-5580', [
+      'settings',
+      'appearance',
+      'light',
+    ]),
+    ['adb', ['-s', 'emulator-5580', 'shell', 'cmd', 'uimode', 'night', 'no']]
+  )
+  assert.equal(
+    fastAppearanceCommand('ios', 'UDID-1', ['settings', 'appearance', 'auto']),
+    null
+  )
+  assert.equal(fastAppearanceCommand('ios', 'UDID-1', ['snapshot', '-i']), null)
+})
+
+test('needsEagerSession skips redundant open when session is active or command uses fast path', async () => {
+  const { SESSION_MISSING, needsEagerSession } = await import(VERIFY)
+  const iphone = {
+    devices: { ios: { id: 'UDID-1', kind: 'iphone' } },
+    sessions: { ios: 'UDID-1' },
+  }
+  const ipad = {
+    devices: { ios: { id: 'UDID-2', kind: 'ipad' } },
+    sessions: {},
+  }
+  assert.equal(needsEagerSession(iphone, 'ios', ['snapshot', '-i']), false)
+  assert.equal(
+    needsEagerSession({ devices: iphone.devices, sessions: {} }, 'ios', [
+      'snapshot',
+      '-i',
+    ]),
+    true
+  )
+  assert.equal(
+    needsEagerSession(
+      { devices: iphone.devices, sessions: { ios: 'OLD-UDID' } },
+      'ios',
+      ['snapshot', '-i']
+    ),
+    true
+  )
+  assert.equal(
+    needsEagerSession({ devices: iphone.devices, sessions: {} }, 'ios', [
+      'settings',
+      'appearance',
+      'dark',
+    ]),
+    false
+  )
+  assert.equal(
+    needsEagerSession(ipad, 'ios', ['snapshot', '-i'], { hasAxe: true }),
+    false
+  )
+  assert.equal(
+    needsEagerSession(ipad, 'ios', ['snapshot', '-i'], { hasAxe: false }),
+    true
+  )
+  assert.equal(SESSION_MISSING.test('SESSION_NOT_FOUND: wwv-abc-ios'), true)
+  assert.equal(SESSION_MISSING.test('No active session'), true)
+  assert.equal(SESSION_MISSING.test('Selector did not match'), false)
+})
+
 function fakeEmulator({
   storage = true,
   keyguard = true,

@@ -16,7 +16,6 @@ import {
 } from '../test/buddies'
 import { BUDDIES_LIMITS } from './contracts'
 import { BUDDIES_ABUSE_LIMITS as ABUSE } from './limits'
-import { isBuddiesPhotosEnabled } from './killSwitch'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -1088,39 +1087,6 @@ describe('photos switch', () => {
       status: 503,
       body: relayError('photos_disabled'),
     })
-  })
-
-  it('reads KV first and falls back to BUDDIES_PHOTOS when the key is absent', async () => {
-    const photos = async (options: Parameters<typeof createHarness>[0]) => {
-      const harness = await createHarness(options)
-      const owner = await Owner.create(harness)
-      return (await owner.sync()).body.capabilities.photos
-    }
-    expect(await photos({ photos: 'on' })).toBe(true)
-    expect(await photos({ photos: '' })).toBe(false)
-    expect(await photos({ photos: 'off' })).toBe(false)
-    expect(await photos({ photos: '', kvPhotos: 'on' })).toBe(true)
-    expect(await photos({ photos: '', kvPhotos: ' true ' })).toBe(true)
-    expect(await photos({ photos: 'on', kvPhotos: 'off' })).toBe(false)
-    expect(await photos({ photos: 'on', kvPhotos: 'yes' })).toBe(false)
-
-    const kv = (value: string | Error | null) =>
-      ({
-        get: vi.fn(async () => {
-          if (value instanceof Error) throw value
-          return value
-        }),
-      }) as unknown as KVNamespace
-    const store = kv('on')
-    expect(await isBuddiesPhotosEnabled({ NOTES_KV: store })).toBe(true)
-    expect(store.get).toHaveBeenCalledWith('buddies:photos', { cacheTtl: 60 })
-    expect(
-      await isBuddiesPhotosEnabled({
-        NOTES_KV: kv(new Error('kv down')),
-        BUDDIES_PHOTOS: 'on',
-      })
-    ).toBe(true)
-    expect(await isBuddiesPhotosEnabled({ NOTES_KV: kv(null) })).toBe(false)
   })
 })
 

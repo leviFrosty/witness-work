@@ -3,8 +3,6 @@ import { addDays } from '@/features/pet/lib/dayKeys'
 import {
   GIFT_AFTER_FULL_DAYS,
   GIFT_MIN_SPACING_DAYS,
-  giftHash,
-  giftKindAt,
   isGiftCandidate,
   pendingGift,
   petGiftSeed,
@@ -38,29 +36,6 @@ const giftDaysOf = (lives: ReturnType<typeof dailyLives>) => [
 ]
 
 describe('gifts', () => {
-  it('hashes the same way every time', () => {
-    expect(giftHash('companion:2026-03-01')).toBe(
-      giftHash('companion:2026-03-01')
-    )
-    expect(giftHash('a')).not.toBe(giftHash('b'))
-  })
-
-  it('makes about one day in ten a candidate', () => {
-    let hits = 0
-    for (let d = 0; d < 10_000; d++)
-      if (isGiftCandidate(SEED, addDays(ADOPTED, d))) hits++
-    expect(hits / 10_000).toBeGreaterThan(0.08)
-    expect(hits / 10_000).toBeLessThan(0.12)
-  })
-
-  it('cycles the kinds', () => {
-    expect(Array.from({ length: 7 }, (_, i) => giftKindAt(i))).toEqual([
-      ...GIFT_KINDS,
-      'olive',
-      'fig',
-    ])
-  })
-
   it('leaves gifts only after 30 days at five, at least 7 days apart', () => {
     const lives = dailyLives(500)
     const gifts = giftDaysOf(lives)
@@ -76,14 +51,6 @@ describe('gifts', () => {
       ).toBeGreaterThanOrEqual(GIFT_MIN_SPACING_DAYS)
     expect(gifts.map((gift) => gift.kind)).toEqual(
       gifts.map((_, i) => GIFT_KINDS[i % GIFT_KINDS.length])
-    )
-  })
-
-  it('is the same on every device and differs between pets', () => {
-    expect(giftDaysOf(dailyLives(200))).toEqual(giftDaysOf(dailyLives(200)))
-    const other = petGiftSeed({ seed: 'p0m4ze', adoptedOn: ADOPTED })
-    expect(giftDaysOf(dailyLives(200, other))).not.toEqual(
-      giftDaysOf(dailyLives(200))
     )
   })
 

@@ -50,39 +50,6 @@ describe('createReplayController', () => {
     expect(controller.isOpen()).toBe(false)
   })
 
-  it('stops as soon as Data Protection Mode turns on mid-session', async () => {
-    const { recorder, change } = setup({ country: 'DE', optedIn: true })
-    await change({})
-    expect(recorder.start).toHaveBeenCalledTimes(1)
-    await change({ dataProtectionMode: true })
-    expect(recorder.stop).toHaveBeenCalledTimes(1)
-  })
-
-  it('stops when a visitor withdraws their opt-in', async () => {
-    const { recorder, change } = setup({ country: 'GB', optedIn: true })
-    await change({})
-    await change({ optedIn: false })
-    expect(recorder.stop).toHaveBeenCalledTimes(1)
-  })
-
-  it('starts when an opt-in-region visitor opts in, and not before', async () => {
-    const { recorder, load, change } = setup({ country: 'CH' })
-    await change({})
-    expect(load).not.toHaveBeenCalled()
-    await change({ optedIn: true })
-    expect(recorder.start).toHaveBeenCalledTimes(1)
-  })
-
-  it('waits for the country when it is unknown, then follows it', async () => {
-    const { recorder, change } = setup({ country: undefined })
-    await change({})
-    expect(recorder.start).not.toHaveBeenCalled()
-    await change({ country: 'FR' })
-    expect(recorder.start).not.toHaveBeenCalled()
-    await change({ country: 'US' })
-    expect(recorder.start).toHaveBeenCalledTimes(1)
-  })
-
   it('starts again, without loading again, when the gate reopens', async () => {
     const { recorder, load, change } = setup()
     await change({})

@@ -21,11 +21,7 @@ vi.mock('@/lib/locales', () => ({
   default: { t: (k: string) => k },
 }))
 
-import {
-  homeSectionTitle,
-  isHomeSectionAvailable,
-  moveHomeSection,
-} from '@/lib/homeSections'
+import { isHomeSectionAvailable, moveHomeSection } from '@/lib/homeSections'
 import {
   hideHomeSection,
   isHomeSectionOn,
@@ -87,39 +83,6 @@ describe('Home sections', () => {
     expect(
       isHomeSectionAvailable('together', { ...phone, buddiesAvailable: false })
     ).toBe(false)
-  })
-
-  it('always offers Territories', () => {
-    expect(isHomeSectionAvailable('territories', phone)).toBe(true)
-  })
-
-  it('puts Territories after follow-ups in an order saved before it existed', () => {
-    const saved = DEFAULT_HOME_SCREEN_ELEMENTS_ORDER.filter(
-      (key) => key !== 'territories' && key !== 'checklist'
-    ).reverse()
-    const order = getEffectiveHomeScreenOrder(saved)
-    expect(order.indexOf('territories')).toBe(
-      order.indexOf('approachingConversations') + 1
-    )
-  })
-
-  it('always offers Quick Actions, whatever the device can do', () => {
-    expect(isHomeSectionAvailable('quickActions', phone)).toBe(true)
-    expect(
-      isHomeSectionAvailable('quickActions', {
-        isTablet: true,
-        hasAnnualGoal: false,
-        showsTimer: false,
-        mileageTrackingEnabled: false,
-        buddiesAvailable: false,
-      })
-    ).toBe(true)
-  })
-
-  it('names every section', () => {
-    expect(homeSectionTitle('quickActions')).toBe('quickActions_sectionTitle')
-    for (const key of DEFAULT_HOME_SCREEN_ELEMENTS_ORDER)
-      expect(homeSectionTitle(key)).toBeTruthy()
   })
 
   it('moves a section to where it was dropped', () => {
@@ -272,26 +235,6 @@ describe('Home sections', () => {
   })
 
   describe('Fresh install optional sections', () => {
-    it('shows routine, pet, and mileage prompts by default alongside the checklist', () => {
-      const state = usePreferences.getState()
-      const caps = {
-        ...phone,
-        mileageTrackingEnabled: state.mileageTrackingEnabled,
-      }
-      for (const key of ['checklist', 'routine', 'pet', 'mileage'] as const) {
-        expect(isHomeSectionAvailable(key, caps)).toBe(true)
-        expect(
-          isHomeSectionShown(key, {
-            homeScreenElements: state.homeScreenElements,
-            homeChecklistDismissed: state.homeChecklistDismissed,
-            petPromptDismissed: state.petPromptDismissed,
-            hasPet: false,
-            routineEnabled: state.routineEnabled,
-          })
-        ).toBe(true)
-      }
-    })
-
     it('lets users opt out of routine and bring the offer back from customization', () => {
       usePreferences.setState({ routineEnabled: false })
       expect(

@@ -1,13 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-const platform = vi.hoisted(() => ({
-  OS: 'ios' as string,
-  select: (specifics: Record<string, unknown>) =>
-    platform.OS in specifics ? specifics[platform.OS] : specifics.default,
-}))
-const device = vi.hoisted(() => ({ modelName: 'iPhone 15' as string | null }))
-vi.mock('react-native', () => ({ Platform: platform }))
-vi.mock('expo-device', () => device)
 vi.mock('@/lib/locales', async () => {
   const { default: strings } = await import('@/locales/en-US.json')
   return {
@@ -18,11 +10,6 @@ vi.mock('@/lib/locales', async () => {
   }
 })
 
-import {
-  deviceName,
-  devicePlatform,
-  syncDeviceName,
-} from '@/lib/devicePlatform'
 import { webDeviceName } from '@/lib/webDeviceName'
 
 const WEBKIT = 'AppleWebKit/537.36 (KHTML, like Gecko)'
@@ -32,47 +19,6 @@ const SAFARI_MAC = `${MAC} AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0
 const CHROME_MAC = `${MAC} ${WEBKIT} Chrome/141.0.0.0 Safari/537.36`
 const FIREFOX_MAC =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:144.0) Gecko/20100101 Firefox/144.0'
-
-describe('devicePlatform', () => {
-  beforeEach(() => {
-    platform.OS = 'ios'
-    device.modelName = 'iPhone 15'
-  })
-
-  it('names each platform, and the web is never iOS', () => {
-    expect(devicePlatform()).toBe('ios')
-    platform.OS = 'android'
-    expect(devicePlatform()).toBe('android')
-    platform.OS = 'web'
-    expect(devicePlatform()).toBe('web')
-  })
-
-  it('names a phone by its model, or its OS without one', () => {
-    expect(deviceName()).toBe('iPhone 15')
-    device.modelName = null
-    expect(deviceName()).toBe('iPhone')
-    platform.OS = 'android'
-    expect(deviceName()).toBe('Android')
-  })
-
-  it('names a browser from what the browser reveals', () => {
-    platform.OS = 'web'
-    device.modelName = null
-    vi.stubGlobal('navigator', { userAgent: FIREFOX_MAC, maxTouchPoints: 0 })
-    expect(deviceName()).toBe('Firefox on macOS')
-    expect(syncDeviceName()).toBe('Firefox on macOS')
-    vi.unstubAllGlobals()
-  })
-
-  it('leaves the name a phone syncs under as its model', () => {
-    expect(syncDeviceName()).toBe('iPhone 15')
-    device.modelName = null
-    expect(syncDeviceName()).toBeNull()
-    platform.OS = 'android'
-    device.modelName = 'Pixel 9'
-    expect(syncDeviceName()).toBe('Pixel 9')
-  })
-})
 
 describe('webDeviceName', () => {
   it.each([

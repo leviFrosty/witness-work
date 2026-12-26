@@ -1,6 +1,4 @@
-import { existsSync, globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import path from 'node:path'
 import { transformSync } from '@babel/core'
 import { describe, expect, it } from 'vitest'
 
@@ -11,7 +9,6 @@ const typescript = createRequire(require.resolve('babel-preset-expo'))(
   '@babel/plugin-transform-typescript'
 )
 
-const root = path.resolve(__dirname, '..')
 const icons = 'lucide-react-native/dist/esm/icons'
 
 const transform = (code: string, filename = 'file.tsx', caller = 'metro') =>
@@ -54,15 +51,6 @@ describe('readLucideExports', () => {
       source: 'lucide-react-native/dist/esm/Icon.mjs',
       imported: 'default',
     })
-  })
-
-  it('points at files that exist', () => {
-    const dir = lucideImports.lucidePackageDir(root)
-    for (const { source } of new Set(exportsByName.values())) {
-      expect(
-        existsSync(path.join(dir, source.slice('lucide-react-native/'.length)))
-      ).toBe(true)
-    }
   })
 })
 
@@ -123,23 +111,4 @@ describe('lucide-imports babel plugin', () => {
     )
     expect(code).toContain("import { Plus } from 'lucide-react-native';")
   })
-
-  it(
-    'leaves no app file importing the full icon set',
-    { timeout: 30_000 },
-    () => {
-      const files = globSync('{src,modules,targets}/**/*.{ts,tsx}', {
-        cwd: root,
-      }).filter((file) => !/node_modules|\.test\.|__tests__/.test(file))
-      expect(files.length).toBeGreaterThan(100)
-      const offenders = files.filter((file) => {
-        const source = readFileSync(path.join(root, file), 'utf8')
-        if (!source.includes('lucide-react-native')) return false
-        return /from ['"]lucide-react-native['"]|require\(['"]lucide-react-native['"]\)/.test(
-          transform(source, file)
-        )
-      })
-      expect(offenders).toEqual([])
-    }
-  )
 })

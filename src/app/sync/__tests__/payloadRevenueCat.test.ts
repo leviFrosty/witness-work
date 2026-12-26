@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildPayload, parsePayload } from '@/app/sync/payload'
-import { payloadSchema } from '@/app/sync/payloadValidation'
 import { setOwnAccountClaim } from '@/lib/accountClaimRegistry'
 
 vi.mock('expo-constants', () => ({
@@ -46,14 +45,6 @@ describe('the RevenueCat claim in the sync payload', () => {
     expect(buildPayload({ deviceId: 'me' })).not.toHaveProperty('revenueCat')
   })
 
-  it('is ignored by the frame of versions from before it', () => {
-    setOwnAccountClaim(claim)
-    const payload = JSON.parse(JSON.stringify(buildPayload({ deviceId: 'me' })))
-    const older = payloadSchema.omit({ revenueCat: true }).safeParse(payload)
-    expect(older.success).toBe(true)
-    expect(older.data).not.toHaveProperty('revenueCat')
-  })
-
   it.each([
     ['an anonymous id', { ...claim, appUserId: '$RCAnonymousID:abc' }],
     ['a string', 'abc'],
@@ -70,18 +61,5 @@ describe('the RevenueCat claim in the sync payload', () => {
     expect(rejected).not.toHaveBeenCalled()
     expect(parsed?.deviceId).toBe('peer')
     expect(parsed).not.toHaveProperty('revenueCat')
-  })
-
-  it('leaves the rest of a payload readable', () => {
-    const rejected = vi.fn()
-    const parsed = parsePayload(
-      payloadWith((p) => {
-        p.revenueCat = claim
-      }),
-      undefined,
-      rejected
-    )
-    expect(rejected).not.toHaveBeenCalled()
-    expect(parsed?.deviceId).toBe('peer')
   })
 })

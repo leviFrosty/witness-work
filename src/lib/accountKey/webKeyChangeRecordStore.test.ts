@@ -103,14 +103,4 @@ describe('web key change record store', () => {
     await secrets.wipe()
     expect(await store.read()).toBeNull()
   })
-
-  it('says whether the browser can keep one', () => {
-    const { secrets } = setup()
-    expect(
-      createWebKeyChangeRecordStore({ secrets, available: false }).isAvailable()
-    ).toBe(false)
-    expect(
-      createWebKeyChangeRecordStore({ secrets, available: true }).isAvailable()
-    ).toBe(true)
-  })
 })

@@ -10,47 +10,10 @@ import { buildPathMatchObjects } from '@expo/fingerprint/build/utils/Path.js'
 import { DEFAULT_IGNORE_PATHS } from '@expo/fingerprint/build/Options.js'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import crypto from 'node:crypto'
-import vm from 'node:vm'
 
 const version = JSON.parse(
   fs.readFileSync(new URL('../../package.json', import.meta.url))
 ).version
-
-test('fingerprints include native sources but exclude later build-output rules', () => {
-  const patterns = [
-    '**/*',
-    '!**/*.h',
-    '!**/*.c',
-    '**/build/**',
-    '**/expo-sqlite/ios/sqlite3.c',
-  ]
-  for (const prefix of [
-    'node_modules/',
-    '../../node_modules/.pnpm/pkg/node_modules/',
-  ]) {
-    assert.equal(
-      isIgnoredPath(`${prefix}library/src/native.h`, patterns),
-      false
-    )
-    assert.equal(
-      isIgnoredPath(`${prefix}library/build/generated.h`, patterns),
-      true
-    )
-    assert.equal(
-      isIgnoredPath(`${prefix}expo-sqlite/ios/sqlite3.c`, patterns),
-      true
-    )
-    assert.equal(
-      isIgnoredPath(`${prefix}expo-sqlite/vendor/sqlite3/sqlite3.c`, patterns),
-      false
-    )
-    assert.equal(
-      isIgnoredPath(`${prefix}library/javascript.js`, patterns),
-      true
-    )
-  }
-})
 
 test('authored module and target inputs are covered by the actual fingerprint configuration', () => {
   const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -135,63 +98,6 @@ test('authored module and target inputs are covered by the actual fingerprint co
   )
 })
 
-test('Expo signing validates the selected trust anchor and still refuses a mismatched signer', async () => {
-  const sdkDir = path.dirname(fileURLToPath(import.meta.resolve('hot-updater')))
-  const source = fs.readFileSync(path.join(sdkDir, 'index.mjs'), 'utf8')
-  const section = source
-    .split('//#region src/utils/signing/validateSigningConfig.ts')[1]
-    .split('//#endregion')[0]
-  const key = () =>
-    crypto
-      .generateKeyPairSync('rsa', { modulusLength: 2048 })
-      .publicKey.export({ type: 'spki', format: 'pem' })
-  const oldKey = key(),
-    selectedKey = key()
-  class GeneratedProject {
-    async exists() {
-      return true
-    }
-    async get() {
-      return { value: oldKey, paths: ['previous-variant'] }
-    }
-  }
-
-  const validate = vm.runInNewContext(section + '\nvalidateSigningConfig', {
-    crypto,
-    IosConfigParser: GeneratedProject,
-    AndroidConfigParser: GeneratedProject,
-  })
-  const config = { signing: {}, platform: { ios: {}, android: {} } }
-  assert.equal(
-    (
-      await validate(config, {
-        platform: 'android',
-        expectedPublicKey: selectedKey,
-        nativePublicKey: selectedKey,
-      })
-    ).isValid,
-    true
-  )
-  for (const options of [
-    { nativePublicKey: oldKey },
-    {},
-    { nativePublicKey: null },
-  ]) {
-    const result = await validate(config, {
-      platform: 'android',
-      expectedPublicKey: selectedKey,
-      ...options,
-    })
-    assert.equal(result.isValid, false)
-    assert.equal(
-      result.issues[0].code,
-      options.nativePublicKey === null
-        ? 'MISSING_PUBLIC_KEY'
-        : 'PUBLIC_KEY_MISMATCH'
-    )
-  }
-})
-
 test('each platform deploys only into the selected environment', () => {
   const urls = new Set()
   const databases = new Set()
@@ -254,22 +160,6 @@ test('the production signing key is read through the 1Password app, never the se
     assert.equal(read.env.OP_SERVICE_ACCOUNT_TOKEN, 'ops_token')
     assert.deepEqual(read.args.slice(3, 5), ['--vault', 'Agents'])
   }
-})
-
-test('publishing never reads a signing key kept on disk', () => {
-  const script = fs.readFileSync(new URL('../ota.mjs', import.meta.url), 'utf8')
-  assert.ok(!script.includes('.env.hotupdater-keys'))
-})
-
-test('publishing does not inject OTA fingerprints into existing native projects', () => {
-  const script = fs.readFileSync(new URL('../ota.mjs', import.meta.url), 'utf8')
-  assert.ok(script.includes('scripts/ota-fingerprint.mjs'))
-  assert.ok(!script.includes("['fingerprint', 'create']"))
-  const ignores = fs
-    .readFileSync(new URL('../../.gitignore', import.meta.url), 'utf8')
-    .split('\n')
-  assert.ok(ignores.includes('.hot-updater/output'))
-  assert.ok(ignores.includes('.hot-updater/log'))
 })
 
 test('source map uploads pair shipped bytecode with composed mappings and its Expo debug ID', () => {

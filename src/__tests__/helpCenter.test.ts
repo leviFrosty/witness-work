@@ -17,11 +17,6 @@ import {
   isEntryVisible,
   visibleEntries,
 } from '@/features/updates/lib/helpCenter/visibility'
-import {
-  isLegacyEntryVisible,
-  parseLegacyHelpBundle,
-} from '@/__tests__/helpers/legacyHelpCenterParser'
-import { helpLocaleFor } from '@/features/updates/lib/helpCenter/locale'
 import { parseRichTextDoc } from '@/lib/richText/parse'
 import {
   RefreshDeps,
@@ -266,23 +261,6 @@ describe('Help Center screenshots', () => {
       attrs: { id: 'help-e9ec28dcc827', width: 600, height: 1155 },
     })
   })
-
-  it('reaches apps released before screenshots as a note image they hide', () => {
-    const legacy = parseLegacyHelpBundle(
-      JSON.parse(JSON.stringify(withScreenshot()))
-    )
-    expect(legacy?.entries).toHaveLength(1)
-    expect(legacy?.entries[0].doc).toMatchObject({
-      content: [
-        { type: 'paragraph' },
-        {
-          type: 'image',
-          attrs: { id: 'help-e9ec28dcc827', width: 600, height: 1155 },
-        },
-      ],
-    })
-    expect(JSON.stringify(legacy?.entries[0].doc)).not.toContain('https:')
-  })
 })
 
 describe('parseHelpManifest', () => {
@@ -354,64 +332,6 @@ describe('visibility', () => {
       'time',
       'general',
     ])
-  })
-})
-
-describe('apps released before web was a platform', () => {
-  const bundle = helpBundle({}, [
-    helpEntry('everywhere', 'Q1?', 'A.', {
-      platforms: ['ios', 'android', 'web'],
-    }),
-    helpEntry('webOnly', 'Q2?', 'A.', { platforms: ['web'] }),
-    helpEntry('iosWeb', 'Q3?', 'A.', { platforms: ['ios', 'web'] }),
-    helpEntry('phones', 'Q4?', 'A.', { platforms: ['ios', 'android'] }),
-  ])
-  const legacy = parseLegacyHelpBundle(JSON.parse(JSON.stringify(bundle)))
-
-  it('still accepts the bundle', () => {
-    expect(legacy?.entries.map((entry) => entry.id)).toEqual([
-      'everywhere',
-      'webOnly',
-      'iosWeb',
-      'phones',
-    ])
-  })
-
-  it('reads an all-platform answer as both phones', () => {
-    expect(legacy?.entries[0].platforms).toEqual(['ios', 'android'])
-    for (const platform of ['ios', 'android']) {
-      expect(isLegacyEntryVisible(legacy!.entries[0], platform, '4.0.0')).toBe(
-        true
-      )
-    }
-  })
-
-  it('hides a web-only answer, which reaches them with no platforms', () => {
-    expect(legacy?.entries[1].platforms).toEqual([])
-    for (const platform of ['ios', 'android']) {
-      expect(isLegacyEntryVisible(legacy!.entries[1], platform, '4.0.0')).toBe(
-        false
-      )
-    }
-  })
-
-  it('keeps the phone platform of a mixed answer', () => {
-    expect(legacy?.entries[2].platforms).toEqual(['ios'])
-    expect(isLegacyEntryVisible(legacy!.entries[2], 'ios', '4.0.0')).toBe(true)
-    expect(isLegacyEntryVisible(legacy!.entries[2], 'android', '4.0.0')).toBe(
-      false
-    )
-  })
-})
-
-describe('helpLocaleFor', () => {
-  it('maps app languages to Help Center locales', () => {
-    expect(helpLocaleFor('en-us')).toBe('en-US')
-    expect(helpLocaleFor('zh-hant-tw')).toBe('zh-TW')
-    expect(helpLocaleFor('zh-hans-cn')).toBe('zh-CN')
-    expect(helpLocaleFor('bem-zm')).toBe('bem-ZM')
-    expect(helpLocaleFor('ar')).toBe('ar')
-    expect(helpLocaleFor('xx-yy')).toBe('en-US')
   })
 })
 

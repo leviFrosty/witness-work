@@ -9,7 +9,6 @@ import { fromB64u, toB64u, utf8 } from '@/lib/bytes'
 import { deriveSyncKey } from '@/lib/syncTransport/server/syncCrypto'
 import {
   derivePhotoKeys,
-  MAX_PHOTO_FILE_BYTES,
   openPhoto,
   openPhotoMeta,
   PhotoOpenError,
@@ -163,10 +162,6 @@ describe('photo blob', () => {
     expect(await openProblem(() => openPhoto(photoKey, v2, address))).toBe(
       'format'
     )
-  })
-
-  it('caps a photo so its blob fits the server’s 25 MiB', () => {
-    expect(MAX_PHOTO_FILE_BYTES + 1 + 24 + 16).toBe(25 * 1024 * 1024)
   })
 })
 

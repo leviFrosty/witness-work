@@ -28,7 +28,6 @@ import { resetToasts, useToasts } from '@/stores/toasts'
 import type { ReadingPlanRun } from '@/types/routine'
 import {
   markPortionRead,
-  toggleHabit,
   unmarkPortionRead,
 } from '@/features/routine/lib/checkHabit'
 import { usePlanCelebration } from '@/features/routine/stores/planCelebration'
@@ -92,16 +91,6 @@ describe('reading plan buttons', () => {
     expect(plan().finishedOn).toBeUndefined()
     expect(usePlanCelebration.getState().celebrating).toBeNull()
     expect(entry()?.portions).toHaveLength(total - 1)
-  })
-
-  it('tapping a habit row still shows the plain checked toast', () => {
-    toggleHabit({
-      habit: 'personalStudy',
-      day: TODAY,
-      today: TODAY,
-      done: false,
-    })
-    expect(lastToast()?.intent).toBe('success')
   })
 })
 

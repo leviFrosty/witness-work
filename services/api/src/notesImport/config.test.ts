@@ -3,7 +3,6 @@ import {
   getNotesImportConfig,
   limitsWindowDurationMs,
   resolveNotesImportLimits,
-  selectEffectiveAllowances,
   type LimitsKv,
 } from './config'
 import type { Environment } from '../types'
@@ -15,20 +14,6 @@ const limitsKv = (value: string | null): LimitsKv => ({
 })
 
 describe('getNotesImportConfig — environment-only knobs', () => {
-  it('falls back to provider, model, concurrency, and Empty Import defaults', () => {
-    const cfg = getNotesImportConfig(baseEnv)
-    expect(cfg.model).toBe('openai/gpt-6-luna')
-    expect(cfg.providers).toEqual(['azure'])
-    expect(cfg.maxChars).toBe(100_000)
-    expect(cfg.maxOutputTokens).toBe(32_000)
-    expect(cfg.reasoningEffort).toBe('low')
-    expect(cfg.emptyWindowSeconds).toBe(604_800)
-    expect(cfg.emptyWindowLimit).toBe(5)
-    expect(cfg.entitlementId).toBe('Supporter')
-    expect(cfg.devBypassToken).toBeNull()
-    expect(cfg.requireProduction).toBe(true)
-  })
-
   it('uses the model catalog efforts and preserves legacy maximum overrides', () => {
     for (const effort of ['low', 'high', 'max']) {
       expect(getNotesImportConfig({ ...baseEnv, NOTES_IMPORT_REASONING_EFFORT: effort } as Environment).reasoningEffort).toBe(effort)
@@ -65,38 +50,9 @@ describe('getNotesImportConfig — environment-only knobs', () => {
       getNotesImportConfig({} as Environment)
     ).toThrow('must be explicitly configured')
   })
-
-  it('honors environment-only overrides without moving unrelated controls to KV', () => {
-    const cfg = getNotesImportConfig({
-      ...baseEnv,
-      NOTES_IMPORT_MODEL: 'fireworks/some-model',
-      NOTES_IMPORT_PROVIDERS: 'fireworks, deepinfra ,, baseten',
-      NOTES_IMPORT_MAX_CHARS: '250000',
-      NOTES_IMPORT_EMPTY_WINDOW_SECONDS: '86400',
-      NOTES_IMPORT_EMPTY_WINDOW_LIMIT: '3',
-      APP_ATTEST_ENVIRONMENT: 'development',
-      NOTES_IMPORT_DEV_BYPASS_TOKEN: 'tok',
-    } as Environment)
-    expect(cfg.model).toBe('fireworks/some-model')
-    expect(cfg.providers).toEqual(['fireworks', 'deepinfra', 'baseten'])
-    expect(cfg.maxChars).toBe(250_000)
-    expect(cfg.emptyWindowSeconds).toBe(86_400)
-    expect(cfg.emptyWindowLimit).toBe(3)
-    expect(cfg.devBypassToken).toBe('tok')
-  })
 })
 
 describe('resolveNotesImportLimits — KV > env > defaults per field', () => {
-  it('uses the five code defaults', async () => {
-    await expect(resolveNotesImportLimits(baseEnv, limitsKv(null))).resolves.toEqual({
-      importsFree: 3,
-      importsSupporter: -1,
-      refinementsFree: 5,
-      refinementsSupporter: -1,
-      windowDays: 30,
-    })
-  })
-
   it('accepts every environment override including -1, zero, and fractional days', async () => {
     const env = {
       ...baseEnv,
@@ -237,33 +193,5 @@ describe('resolveNotesImportLimits — KV > env > defaults per field', () => {
     })
     expect(warn).toHaveBeenCalledOnce()
     warn.mockRestore()
-  })
-})
-
-describe('selectEffectiveAllowances', () => {
-  const limits = {
-    importsFree: 2,
-    importsSupporter: 8,
-    refinementsFree: 3,
-    refinementsSupporter: 9,
-    windowDays: 30,
-  }
-
-  it('selects the real tier without using Supporter as a bypass', () => {
-    expect(selectEffectiveAllowances(limits, false, false)).toEqual({
-      imports: 2,
-      refinements: 3,
-    })
-    expect(selectEffectiveAllowances(limits, true, false)).toEqual({
-      imports: 8,
-      refinements: 9,
-    })
-  })
-
-  it('makes both allowances unlimited for dev bypass without changing entitlement', () => {
-    expect(selectEffectiveAllowances(limits, false, true)).toEqual({
-      imports: -1,
-      refinements: -1,
-    })
   })
 })

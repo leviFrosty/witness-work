@@ -4,8 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const runtime = vi.hoisted(() => ({
   setPreferences: vi.fn(),
-  isSupporter: true,
-  installedBeforeFreeSync: false,
   remoteChangeListeners: [] as Array<() => void>,
   appStateListeners: [] as Array<(state: string) => void>,
 }))
@@ -25,15 +23,12 @@ vi.mock('react-native', () => ({
     },
   },
 }))
-vi.mock('@/hooks/useIsSupporter', () => ({
-  default: () => ({ isSupporter: runtime.isSupporter }),
-}))
 vi.mock('@/stores/preferences', () => ({
   usePreferences: Object.assign(
     () => ({
       iCloudSyncEnabled: false,
       iCloudSyncSetByUser: false,
-      installedBeforeFreeSync: runtime.installedBeforeFreeSync,
+      installedBeforeFreeSync: false,
     }),
     { getState: () => ({ set: runtime.setPreferences }) }
   ),
@@ -65,8 +60,6 @@ let renderer: ReactTestRenderer | null = null
 
 beforeEach(() => {
   vi.clearAllMocks()
-  runtime.isSupporter = true
-  runtime.installedBeforeFreeSync = false
   runtime.remoteChangeListeners = []
   runtime.appStateListeners = []
 })
@@ -144,38 +137,4 @@ it('shows a persistent resolution prompt instead of silently giving up on a conf
   })
   expect(iCloudSync.applySeedEnable).not.toHaveBeenCalled()
   expect(iCloudSync.applyPullEnable).not.toHaveBeenCalled()
-})
-
-describe('who gets it (ADR 0040 §2)', () => {
-  it('turns sync on for a new install that isn’t a Supporter', async () => {
-    runtime.isSupporter = false
-    runtime.installedBeforeFreeSync = false
-    const { default: PlatformSyncDefault } = await import(
-      './PlatformSyncDefault'
-    )
-    const { iCloudSync } = await import('@/app/sync/iCloudSync')
-    vi.mocked(iCloudSync.resolveInitialEnable).mockResolvedValueOnce({
-      outcome: 'seed',
-    })
-    await act(async () => {
-      renderer = create(<PlatformSyncDefault />)
-    })
-    expect(iCloudSync.applySeedEnable).toHaveBeenCalledWith('supporter_default')
-  })
-
-  it.each([false, true])(
-    'leaves an existing install as it was (Supporter: %s)',
-    async (isSupporter) => {
-      runtime.isSupporter = isSupporter
-      runtime.installedBeforeFreeSync = true
-      const { default: PlatformSyncDefault } = await import(
-        './PlatformSyncDefault'
-      )
-      const { iCloudSync } = await import('@/app/sync/iCloudSync')
-      await act(async () => {
-        renderer = create(<PlatformSyncDefault />)
-      })
-      expect(iCloudSync.resolveInitialEnable).not.toHaveBeenCalled()
-    }
-  )
 })

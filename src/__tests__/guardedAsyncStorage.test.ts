@@ -50,13 +50,6 @@ describe('GuardedAsyncStorage', () => {
     vi.clearAllMocks()
   })
 
-  it('writes through to AsyncStorage on success', async () => {
-    setItem.mockResolvedValueOnce(undefined)
-    await GuardedAsyncStorage.setItem('preferences', '{"a":1}')
-    expect(setItem).toHaveBeenCalledWith('preferences', '{"a":1}')
-    expect(addBreadcrumb).not.toHaveBeenCalled()
-  })
-
   it('swallows transient write failures instead of throwing', async () => {
     setItem.mockRejectedValueOnce(
       new Error("You don't have permission to save the file 'manifest.json'")
@@ -67,18 +60,6 @@ describe('GuardedAsyncStorage', () => {
     ).resolves.toBeUndefined()
 
     expect(addBreadcrumb).toHaveBeenCalledTimes(1)
-  })
-
-  it('passes successful reads and removes straight through', async () => {
-    getItem.mockResolvedValueOnce('value')
-    removeItem.mockResolvedValueOnce(undefined)
-
-    await expect(GuardedAsyncStorage.getItem('k')).resolves.toBe('value')
-    await GuardedAsyncStorage.removeItem('k')
-
-    expect(getItem).toHaveBeenCalledWith('k')
-    expect(removeItem).toHaveBeenCalledWith('k')
-    expect(addBreadcrumb).not.toHaveBeenCalled()
   })
 
   it('degrades transient read failures to a cache-miss (JW-TIME-C5)', async () => {

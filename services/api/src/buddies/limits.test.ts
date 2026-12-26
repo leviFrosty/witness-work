@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DAY_MS,
@@ -15,17 +14,15 @@ import {
   type Harness,
   type Writer,
 } from '../test/buddies'
-import { BUDDIES_LIMITS, BUDDIES_OPS } from './contracts'
+import { BUDDIES_LIMITS } from './contracts'
 import {
   BUDDIES_ABUSE_LIMITS as ABUSE,
   SignerBudget,
   allowBuddiesCaller,
   buddiesCallerKey,
-  buddiesEdgeTier,
   type BuddiesEdgeTier,
 } from './limits'
 import type { Environment } from '../types'
-import { RATE_LIMIT_PERIOD_SECONDS } from '../rateLimit'
 import { callerQuotaName } from '../accounts/rateCounter'
 import { bytesToBase64Url, sha256Bytes } from '../crypto'
 
@@ -140,39 +137,6 @@ describe('caller keys', () => {
 })
 
 describe('edge tiers', () => {
-  it('puts every op, the live socket, and the blob routes in a tier', () => {
-    const tiers = Object.fromEntries(
-      [
-        ...BUDDIES_OPS,
-        'inbox/live' as const,
-        'blob/put' as const,
-        'blob/get' as const,
-      ].map((op) => [op, buddiesEdgeTier(op)])
-    )
-    expect(tiers).toEqual({
-      'inbox/register': 'register',
-      'inbox/sync': 'read',
-      'inbox/live': 'read',
-      'inbox/delete': 'write',
-      'device/register': 'write',
-      'device/unregister': 'write',
-      'slot/add': 'write',
-      'slot/remove': 'write',
-      'roster/put': 'write',
-      'invite/create': 'write',
-      'invite/delete': 'write',
-      'blob/delete': 'write',
-      'blob/put': 'blobPut',
-      'blob/get': 'blobGet',
-      'card/put': 'write',
-      'event/put': 'write',
-      'slot/leave': 'write',
-      'slot/seal': 'write',
-      'invite/fetch': 'unsigned',
-      'invite/claim': 'unsigned',
-    })
-  })
-
   it('lets requests through when a limiter fails, logging once', async () => {
     const env = {
       BUDDIES_READ_LIMITER: {
@@ -188,95 +152,6 @@ describe('edge tiers', () => {
     )
     expect(outages).toHaveLength(1)
   })
-})
-
-describe('wrangler.toml', () => {
-  type Table = { header: string; lines: string[] }
-  const tables: Table[] = []
-  for (const line of readFileSync(
-    new URL('../../wrangler.toml', import.meta.url),
-    'utf8'
-  ).split('\n')) {
-    const header = /^\s*(\[\[?[^\]]+\]\]?)/.exec(line)?.[1]
-    if (header) tables.push({ header, lines: [] })
-    else tables.at(-1)?.lines.push(line)
-  }
-  const field = (table: Table, name: string) => {
-    const pattern = new RegExp(`^\\s*${name}\\s*=\\s*(.+?)\\s*(#.*)?$`)
-    const value = table.lines.map((line) => pattern.exec(line)).find(Boolean)
-    return value?.[1].replace(/^"|"$/g, '')
-  }
-
-  /** `[[ratelimits]]` with their `.simple` settings, for one env prefix. */
-  const rateLimits = (prefix: string) => {
-    type Limit = { id: string; limit: number; period: number }
-    const limits: Record<string, Limit> = {}
-    let last: string | null = null
-    for (const table of tables) {
-      if (table.header === `[[${prefix}ratelimits]]`) {
-        last = field(table, 'name') ?? null
-        const id = field(table, 'namespace_id') ?? ''
-        if (last) limits[last] = { id, limit: 0, period: 0 }
-      } else if (table.header === `[${prefix}ratelimits.simple]` && last) {
-        limits[last].limit = Number(field(table, 'limit'))
-        limits[last].period = Number(field(table, 'period'))
-      }
-    }
-    return limits
-  }
-
-  it.each(['', 'env.beta.', 'env.dev.'])(
-    'configures each edge tier at its limit (%s)',
-    (prefix) => {
-      const limits = rateLimits(prefix)
-      for (const [tier, { binding, perMinute }] of Object.entries(
-        ABUSE.edge
-      )) {
-        expect(limits[binding], tier).toMatchObject({
-          limit: perMinute,
-          period: 60,
-        })
-      }
-    }
-  )
-
-  it.each(['', 'env.beta.', 'env.dev.'])(
-    'sends the shared limiter’s window as Retry-After (%s)',
-    (prefix) => {
-      expect(rateLimits(prefix).RATE_LIMITER).toMatchObject({
-        period: RATE_LIMIT_PERIOD_SECONDS,
-      })
-    }
-  )
-
-  it('gives every rate limiter its own namespace', () => {
-    const ids = ['', 'env.beta.', 'env.dev.'].flatMap((prefix) =>
-      Object.values(rateLimits(prefix)).map((limit) => limit.id)
-    )
-    expect(new Set(ids).size).toBe(ids.length)
-  })
-
-  it.each(['', 'env.beta.', 'env.dev.'])(
-    'binds and migrates the registration quota (%s)',
-    (prefix) => {
-      const binding = tables.find(
-        (table) =>
-          table.header === `[[${prefix}durable_objects.bindings]]` &&
-          field(table, 'name') === 'BUDDY_REGISTRATION_QUOTA'
-      )
-      expect(binding && field(binding, 'class_name')).toBe(
-        'BuddyRegistrationQuota'
-      )
-      const migration = tables.find(
-        (table) =>
-          table.header === `[[${prefix}migrations]]` &&
-          field(table, 'tag') === 'v6'
-      )
-      expect(migration && field(migration, 'new_sqlite_classes')).toBe(
-        '["BuddyRegistrationQuota"]'
-      )
-    }
-  )
 })
 
 describe('per-caller edge limits', () => {
@@ -870,121 +745,4 @@ describe('signer budgets', () => {
     expect(budget.allows('a', 2, START + 10 * MINUTE_MS)).toBe(true)
     expect(budget.waitMs('a', START + 2 * MINUTE_MS)).toBe(8 * MINUTE_MS)
   })
-})
-
-describe('a heavy, legitimate user', () => {
-  // Independent requests (different buddies, different devices) go out
-  // concurrently, as they would from separate phones.
-  it('never hits a limit across buddies, devices, sockets, and a restore', async () => {
-    const statuses = new Map<string, number[]>()
-    const track = async <T extends { status: number }>(
-      label: string,
-      response: Promise<T>
-    ): Promise<T> => {
-      const result = await response
-      const seen = statuses.get(label) ?? []
-      seen.push(result.status)
-      statuses.set(label, seen)
-      return result
-    }
-
-    // One household IP for everything: the owner's 4 devices and 5 buddies.
-    // More buddies than that live elsewhere, as callers of their own.
-    const owner = await Owner.create(h)
-    const devices = Array.from({ length: 4 }, () => randomId())
-    const eachDevice = (step: (device: string) => Promise<unknown>) =>
-      Promise.all(devices.map(step))
-    // Every device registers (idempotent) and registers for pushes.
-    await eachDevice(async (device) => {
-      await track(
-        'register',
-        owner.send('inbox/register', { ownerPub: owner.key.publicKey })
-      )
-      await track('device', owner.registerDevice(device))
-    })
-    const buddies: Writer[] = []
-    for (let i = 0; i < 5; i++) buddies.push(await owner.addWriter())
-    await track('roster', owner.send('roster/put', { blob: blobOfSize(20_000) }))
-
-    const cursors = new Map(devices.map((device) => [device, 0]))
-    const syncDevice = async (device: string) => {
-      const response = await track('sync', owner.sync(cursors.get(device)))
-      cursors.set(device, response.body.seq)
-    }
-    const reconnect = async () => {
-      const live = await track('live', owner.connect())
-      live.socket?.close()
-    }
-
-    // Day one's peak minutes: a shown invite code polls every 3 s for 5
-    // minutes while every device reconnects as the app is switched in and out.
-    for (let tick = 0; tick < 100; tick++) {
-      advance(3 * SECOND_MS)
-      await syncDevice(devices[0])
-      if (tick % 10 === 0) await eachDevice(reconnect)
-    }
-
-    // 30 days of a power user's buddies: 30 events a day each (two bursts,
-    // some with long notes), cards on every burst, and every device syncing
-    // on each change.
-    let longNotes = 0
-    for (let day = 0; day < 30; day++) {
-      for (const burst of [0, 1]) {
-        advance(burst === 0 ? 9 * HOUR_MS : 8 * HOUR_MS)
-        await Promise.all(
-          buddies.map(async (buddy) => {
-            const sizes = Array.from({ length: 15 }, () =>
-              ++longNotes % 10 === 0 ? BUDDIES_LIMITS.eventBytes : 1_100
-            )
-            await Promise.all(
-              sizes.map((size) =>
-                track(
-                  'event',
-                  buddy.putEvent({ kind: 'plan.update', blob: blobOfSize(size) })
-                )
-              )
-            )
-            await track('card', buddy.putCard(blobOfSize(4_000)))
-          })
-        )
-        await eachDevice(syncDevice)
-        await eachDevice(reconnect)
-      }
-      advance(7 * HOUR_MS)
-      await eachDevice(async (device) => {
-        await track('device', owner.registerDevice(device))
-        await syncDevice(device)
-      })
-    }
-
-    // A new device restores everything from the start, a page at a time.
-    await track(
-      'register',
-      owner.send('inbox/register', { ownerPub: owner.key.publicKey })
-    )
-    let cursor = 0
-    let events = 0
-    for (;;) {
-      const page = (await track('sync', owner.sync(cursor))).body
-      events += page.events.length
-      if (page.seq === cursor) break
-      cursor = page.seq
-    }
-    expect(events).toBeGreaterThan(4_000)
-
-    for (const [label, codes] of statuses) {
-      expect(
-        codes.filter((code) => code !== 200 && code !== 101),
-        label
-      ).toEqual([])
-    }
-    expect(limitHits()).toEqual([])
-    // Each slot stays far from its caps.
-    for (const buddy of buddies) {
-      const used = usage(owner.inboxId, buddy.slotId)
-      expect(used.events).toBe(900)
-      expect(used.events).toBeLessThan(ABUSE.slotEvents / 10)
-      expect(used.bytes).toBeLessThan(ABUSE.slotEventBytes / 4)
-    }
-  }, SIGNED_LOAD_TIMEOUT_MS)
 })

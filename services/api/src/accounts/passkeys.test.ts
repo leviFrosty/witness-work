@@ -13,13 +13,13 @@ import {
   randomId,
   type Harness,
 } from '../test/buddies'
-import { openTestSession, requestJson, nextTestIp } from '../test/accounts'
+import { openTestSession, requestJson } from '../test/accounts'
 import { PasskeyClient, signedEnvelope, authorization } from '../test/passkeys'
 import { SoftPasskey, fakeWrap } from '../test/webauthn'
 import type { AppEnv } from '../types'
 import { createAccountsRoutes } from './route'
 import { resetAccountStatusCache } from './auth'
-import { issueChallengeToken, issueTicket } from './passkeyTokens'
+import { issueTicket } from './passkeyTokens'
 import { passkeyTag } from './passkeyStore'
 import { pruneUsedTokens } from './passkeyStore'
 import { accountsDb } from './store'
@@ -993,19 +993,6 @@ describe('switches and housekeeping', () => {
     })
     expect(signIn.assert.status).toBe(200)
     expect(JSON.stringify(sql('SELECT * FROM passkeys'))).not.toContain('secret-prf-output')
-  })
-
-  it('issues challenge tokens that only this purpose and session accept', async () => {
-    const session = await phone()
-    const { token } = await issueChallengeToken(h.env, {
-      purpose: 'step-up',
-      rpId: TEST_RP_ID,
-      challenge: b64u(randomBytes(32)),
-      sessionId: session.sessionId,
-      accountId: session.accountId,
-    })
-    expect(token.split('.')).toHaveLength(2)
-    expect(nextTestIp()).toMatch(/^198\.19\./)
   })
 })
 

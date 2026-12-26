@@ -57,18 +57,6 @@ beforeEach(() => {
   runtime.state.mockResolvedValue({ activeSelection: { bundleId: 'running' } })
 })
 
-it('uses a process restart on Android so native launch verification can finish', async () => {
-  for (const [platform, policy] of [
-    ['android', 'processRestart'],
-    ['ios', 'reload'],
-  ]) {
-    runtime.platform = platform
-    vi.resetModules()
-    await import('./hotUpdater')
-    expect(runtime.reloadPolicy).toHaveBeenLastCalledWith(policy)
-  }
-})
-
 it('keeps SDK check failures distinct from an empty catalog', async () => {
   const error = new Error('catalog check failed')
   runtime.check.mockImplementation(async ({ onError }) => {

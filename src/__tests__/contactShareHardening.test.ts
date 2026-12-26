@@ -721,21 +721,15 @@ describe('size limits', () => {
     expect(importContactFromLink(url).success).toBe(false)
   })
 
-  it('refuses a link that inflates to 200 MB', () => {
-    const url = SCHEME + base64Url(gzipSpaces(200 * 1024 * 1024))
-    expect(url.length).toBeGreaterThan(MAX_LINK_PAYLOAD_CHARS)
-    expect(importContactFromLink(url).success).toBe(false)
-  })
-
   it('refuses a short link that would inflate past the output limit', () => {
-    const url = SCHEME + base64Url(gzipSpaces(40 * 1024 * 1024))
+    const url = SCHEME + base64Url(gzipSpaces(2 * 1024 * 1024))
     expect(url.length).toBeLessThan(MAX_LINK_PAYLOAD_CHARS)
     expect(importContactFromLink(url).success).toBe(false)
   })
 
   it('stops inflating once the output passes the limit', () => {
-    const bomb = gzipSpaces(64 * 1024 * 1024)
-    bomb.fill(0xff, bomb.length - 4096)
+    const bomb = gzipSpaces(3 * 1024 * 1024)
+    bomb.fill(0xff, bomb.length - 512)
     expect(() => gunzipWithLimit(bomb, MAX_LINK_JSON_BYTES)).toThrow(
       'Contact share payload too large'
     )

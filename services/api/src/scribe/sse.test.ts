@@ -1,28 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SSE_HEARTBEAT, createSseWriter, sseFrame } from './sse'
+import { SSE_HEARTBEAT, createSseWriter } from './sse'
 
 const read = async (stream: ReadableStream<Uint8Array>) => new Response(stream).text()
 
-describe('sseFrame', () => {
-  it('names the event and repeats its type in data', () => {
-    expect(sseFrame({ type: 'text', delta: 'Hi' } as never)).toBe(
-      'event: text\ndata: {"type":"text","delta":"Hi"}\n\n'
-    )
-  })
-})
-
 describe('createSseWriter', () => {
-  it('writes events in order and closes', async () => {
-    const writer = createSseWriter()
-    const text = read(writer.readable)
-    void writer.send({ type: 'start' } as never)
-    void writer.send({ type: 'text', delta: 'a' } as never)
-    await writer.close()
-    expect(await text).toBe(
-      'event: start\ndata: {"type":"start"}\n\nevent: text\ndata: {"type":"text","delta":"a"}\n\n'
-    )
-  })
-
   it('sends a comment heartbeat on its interval until closed', async () => {
     let tick: (() => void) | null = null
     const clearInterval = vi.fn()

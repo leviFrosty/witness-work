@@ -2,27 +2,6 @@ import React from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import useGoalHoursInput from '@/hooks/useGoalHoursInput'
-import { committedGoalHours } from '@/lib/goalHoursInput'
-
-describe('committedGoalHours', () => {
-  const goals = { saved: 40, fallback: 50 }
-
-  it('saves the typed number', () => {
-    expect(committedGoalHours('35', goals)).toBe(35)
-    expect(committedGoalHours('12,5', goals)).toBe(12.5)
-    expect(committedGoalHours('0', goals)).toBe(0)
-  })
-
-  it("resets a cleared field to the role's default goal", () => {
-    expect(committedGoalHours('', goals)).toBe(50)
-    expect(committedGoalHours('  ', goals)).toBe(50)
-  })
-
-  it('keeps the saved goal for text that is not a number', () => {
-    expect(committedGoalHours('1.2.3', goals)).toBe(40)
-    expect(committedGoalHours('.', goals)).toBe(40)
-  })
-})
 
 describe('useGoalHoursInput', () => {
   let renderer: ReactTestRenderer | undefined

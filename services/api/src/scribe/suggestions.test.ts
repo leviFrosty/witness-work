@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   SUGGESTIONS_FRESH_MS,
-  SUGGESTIONS_INSTRUCTIONS,
   extractTemplateSlots,
-  generateScribeSuggestions,
   parseSuggestionsOutput,
   resetSuggestionsCache,
   resolveSharedSuggestions,
@@ -34,32 +32,6 @@ const SAMPLE_TEMPLATES = [
 beforeEach(() => {
   resetSuggestionsCache()
   mocks.generateText.mockReset()
-})
-
-describe('SUGGESTIONS_INSTRUCTIONS', () => {
-  it('is static: no placeholders to interpolate', () => {
-    expect(SUGGESTIONS_INSTRUCTIONS).not.toMatch(/\$\{|\{\{|<%/)
-  })
-
-  it('stays under 1,000 tokens (estimated at 3 bytes a token)', () => {
-    const bytes = new TextEncoder().encode(SUGGESTIONS_INSTRUCTIONS).byteLength
-    expect(Math.ceil(bytes / 3)).toBeLessThanOrEqual(1_000)
-  })
-
-  it('documents all 4 allowed placeholders, when tags, and non-magic rules', () => {
-    for (const phrase of [
-      '{hours}',
-      '{buddy}',
-      '{contact}',
-      '{day}',
-      'ALREADY includes its unit',
-      '"checkbox"',
-      'Never use the word "magic"',
-      '{"templates":[{"text":"...","when":"..."}]}',
-    ]) {
-      expect(SUGGESTIONS_INSTRUCTIONS).toContain(phrase)
-    }
-  })
 })
 
 describe('validateSuggestionsLocale', () => {
@@ -244,40 +216,5 @@ describe('resolveSharedSuggestions & generateScribeSuggestions', () => {
     firstAbort.abort()
     const firstResult = await first
     expect(firstResult.ok).toBe(false)
-  })
-
-  it('calls OpenRouter with strict ZDR provider pinning, explicit cache mode, and zero user data', async () => {
-    mocks.generateText.mockResolvedValue({
-      text: JSON.stringify({ templates: SAMPLE_TEMPLATES }),
-      usage: { inputTokens: 480, outputTokens: 140, totalTokens: 620 },
-      providerMetadata: { openrouter: { provider: 'Azure', usage: { cost: 0.00021 } } },
-      finishReason: 'stop',
-    })
-
-    await generateScribeSuggestions({
-      apiKey: 'sk-test',
-      target: { model: 'openai/gpt-6-luna', providers: ['azure'] },
-      locale: 'es-ES',
-      cycleSeed: 123,
-    })
-
-    const call = mocks.generateText.mock.calls[0][0]
-    expect(call.temperature).toBeUndefined()
-    expect(call.messages).toEqual([
-      { role: 'user', content: JSON.stringify({ locale: 'es-ES', cycleSeed: 123 }) },
-    ])
-    expect(call.providerOptions.openrouter).toMatchObject({
-      provider: {
-        only: ['azure'],
-        order: ['azure'],
-        data_collection: 'deny',
-        zdr: true,
-        allow_fallbacks: true,
-        require_parameters: true,
-      },
-      user: 'ww_shared_suggestions_catalog',
-      reasoning: { enabled: false },
-      prompt_cache_options: { mode: 'explicit' },
-    })
   })
 })

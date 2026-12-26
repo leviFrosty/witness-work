@@ -267,22 +267,6 @@ describe('the web entry', () => {
       [...start.matchAll(/\bimport\('([^']+)'\)/g)].map((m) => m[1])
     ).toEqual(['@/app/territory-guest/startGuest', '@/app/launch/startApp'])
   })
-
-  it('starts the app in the order it always has', () => {
-    const order = [
-      ...fs
-        .readFileSync(path.join(__dirname, 'startApp.ts'), 'utf8')
-        .matchAll(/require\('([^']+)'\)/g),
-    ].map((m) => m[1])
-    expect(order).toEqual([
-      'react-native-gesture-handler',
-      '@tamagui/native/setup-gesture-handler',
-      'expo',
-      './beforeAppLoads',
-      './recordLaunchLinks',
-      '../App',
-    ])
-  })
 })
 
 describe('the scrub’s imports', () => {

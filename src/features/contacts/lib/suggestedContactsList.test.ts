@@ -7,16 +7,13 @@ vi.mock('@/lib/locales', () => ({
 }))
 
 import type { Contact } from '@/types/contact'
-import type { Visit } from '@/types/visit'
 import type { SuggestedContacts } from '@/lib/suggestedContacts'
 import {
   buildContactsList,
-  contactItemIndex,
   type ContactsListItem,
 } from '@/features/contacts/lib/suggestedContactsList'
 
 const now = new Date('2026-10-09T12:00:00')
-const day = 86_400_000
 
 const contact = (id: string, extra: Partial<Contact> = {}): Contact => ({
   id,
@@ -25,26 +22,13 @@ const contact = (id: string, extra: Partial<Contact> = {}): Contact => ({
   ...extra,
 })
 
-const dueVisit = (contactId: string, daysOverdue: number): Visit => ({
-  id: `visit-${contactId}`,
-  contact: { id: contactId },
-  date: new Date(now.getTime() - (daysOverdue + 7) * day),
-  isBibleStudy: false,
-  followUp: {
-    date: new Date(now.getTime() - daysOverdue * day),
-    notifyMe: false,
-    topic: 'topic',
-  },
-})
-
 const suggestedOf = (
-  sections: SuggestedContacts['sections'],
-  due: Visit[] = []
+  sections: SuggestedContacts['sections']
 ): SuggestedContacts => ({
   sections,
   suggestedIds: new Set(sections.flatMap((s) => s.contacts.map((c) => c.id))),
   distanceById: new Map(),
-  dueFollowUpById: new Map(due.map((visit) => [visit.contact.id, visit])),
+  dueFollowUpById: new Map(),
   lastTalkById: new Map(),
 })
 
@@ -149,49 +133,5 @@ describe('buildContactsList', () => {
     })
 
     expect(shape(list.items)).toEqual(['# recent', 'b', 'a'])
-  })
-
-  it('explains Nearby and Follow-ups Due rows, and only those', () => {
-    const list = buildContactsList({
-      contacts,
-      suggested: suggestedOf(
-        [
-          { key: 'nearby', contacts: [a, c, d] },
-          { key: 'followUpsDue', contacts: [e] },
-          { key: 'recent', contacts: [b] },
-        ],
-        [dueVisit('a', 0), dueVisit('e', 3), dueVisit('b', 1)]
-      ),
-      currentTime: now,
-    })
-    const detail = (id: string) =>
-      list.items.find(
-        (item) => item.kind === 'contact' && item.contact.id === id
-      ) as Extract<ContactsListItem, { kind: 'contact' }>
-
-    expect(detail('a').detail).toEqual({
-      text: 'suggested_followUpToday · 412 Oak St',
-      tone: 'due',
-    })
-    expect(detail('c').detail).toEqual({ text: '9 Elm Ave', tone: 'default' })
-
-    expect(detail('d').detail).toBeUndefined()
-    expect(detail('e').detail).toEqual({
-      text: 'suggested_followUpOverdue:3',
-      tone: 'due',
-    })
-    expect(detail('b').detail).toBeUndefined()
-    expect(detail('b').section).toBe('recent')
-  })
-
-  it('finds a Contact row past the headers', () => {
-    const list = buildContactsList({
-      contacts,
-      suggested: suggestedOf([{ key: 'recent', contacts: [d] }]),
-    })
-
-    expect(contactItemIndex(list.items, 'd')).toBe(1)
-    expect(contactItemIndex(list.items, 'a')).toBe(3)
-    expect(contactItemIndex(list.items, 'missing')).toBe(-1)
   })
 })

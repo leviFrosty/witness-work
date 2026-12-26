@@ -7,9 +7,6 @@ import {
   collectExistingMonthPlans,
   collectPastDays,
   monthWeeks,
-  orderedWeekdays,
-  otherWeekdays,
-  planDayMaxMinutes,
   planTargetMonth,
   summarizeProposedPlans,
 } from '@/lib/monthPlanner'
@@ -45,23 +42,6 @@ describe('planTargetMonth', () => {
       year: 2027,
       month: 0,
     })
-  })
-})
-
-describe('otherWeekdays', () => {
-  it('returns every weekday not given', () => {
-    expect(otherWeekdays([1, 3, 6])).toEqual([0, 2, 4, 5])
-  })
-
-  it('returns nothing when every day is given', () => {
-    expect(otherWeekdays([0, 1, 2, 3, 4, 5, 6])).toEqual([])
-  })
-})
-
-describe('orderedWeekdays', () => {
-  it('starts on the Start of Week', () => {
-    expect(orderedWeekdays(0)).toEqual([0, 1, 2, 3, 4, 5, 6])
-    expect(orderedWeekdays(1)).toEqual([1, 2, 3, 4, 5, 6, 0])
   })
 })
 
@@ -108,13 +88,6 @@ describe('applyDayEdits', () => {
       { day: 10, minutes: 120, fromAssistant: true },
       { day: 14, minutes: 120, fromAssistant: false },
     ])
-  })
-})
-
-describe('planDayMaxMinutes', () => {
-  it('covers a long day and stretches for longer plans', () => {
-    expect(planDayMaxMinutes(120)).toBe(480)
-    expect(planDayMaxMinutes(570)).toBe(600)
   })
 })
 

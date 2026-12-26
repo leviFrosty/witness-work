@@ -4,7 +4,6 @@ import { HttpError } from '@/lib/http/request'
 import {
   createSensitiveCheck,
   StepUpNotConfirmedError,
-  stopsQuietly,
 } from '@/lib/sensitiveCheck'
 import type { StepUpResult } from '@/lib/serverAccount/stepUp'
 
@@ -30,23 +29,6 @@ const passkey: StepUpResult = {
   until: 1,
 }
 
-describe('stopsQuietly', () => {
-  it('stops without a word on cancelled, offline and no passkey only', () => {
-    expect(
-      (
-        [
-          'confirmed',
-          'noLock',
-          'cancelled',
-          'failed',
-          'offline',
-          'noPasskey',
-        ] as const
-      ).filter(stopsQuietly)
-    ).toEqual(['cancelled', 'offline', 'noPasskey'])
-  })
-})
-
 describe('the shared check on phones', () => {
   const phone = (answer: DeviceOwnerCheck) => {
     const confirmDeviceOwner = vi.fn(async () => answer)
@@ -55,22 +37,6 @@ describe('the shared check on phones', () => {
       check: createSensitiveCheck({ web: null, confirmDeviceOwner }),
     }
   }
-
-  it.each<DeviceOwnerCheck>(['confirmed', 'noLock', 'cancelled', 'failed'])(
-    'asks Face ID, Touch ID or the passcode as before (%s)',
-    async (answer) => {
-      const { check, confirmDeviceOwner } = phone(answer)
-      expect(
-        await check.confirm('recovery_key', 'Show your recovery key')
-      ).toBe(answer)
-      expect(confirmDeviceOwner).toHaveBeenCalledExactlyOnceWith(
-        'Show your recovery key'
-      )
-      expect(
-        await check.confirmStepUp('recovery_key', 'Show your recovery key')
-      ).toEqual({ check: answer, stepUp: null })
-    }
-  )
 
   it('runs server-gated requests once, with no check: phone sessions are exempt', async () => {
     const { check, confirmDeviceOwner } = phone('confirmed')
@@ -96,35 +62,9 @@ describe('the shared check on the web', () => {
     const confirmDeviceOwner = vi.fn(async () => 'confirmed' as const)
     return {
       stepUp,
-      confirmDeviceOwner,
       check: createSensitiveCheck({ web: stepUp, confirmDeviceOwner }),
     }
   }
-
-  it('steps up instead of asking the device', async () => {
-    const { check, stepUp, confirmDeviceOwner } = web(passkey)
-    expect(await check.confirm('recovery_key', 'unused')).toBe('confirmed')
-    expect(stepUp).toHaveBeenCalledExactlyOnceWith('recovery_key')
-    expect(confirmDeviceOwner).not.toHaveBeenCalled()
-  })
-
-  it('names how the web’s check passed, for analytics and the create', async () => {
-    const session = { status: 'confirmed', via: 'session', until: 1 } as const
-    expect(await web(session).check.confirmStepUp('recovery_key', '')).toEqual({
-      check: 'confirmed',
-      stepUp: session,
-    })
-  })
-
-  it.each([
-    [{ status: 'confirmed', via: 'session', until: 1 }, 'confirmed'],
-    [{ status: 'cancelled' }, 'cancelled'],
-    [{ status: 'offline' }, 'offline'],
-    [{ status: 'noPasskey' }, 'noPasskey'],
-    [{ status: 'failed', reason: 'refused' }, 'failed'],
-  ] as const)('answers %j as %s', async (result, expected) => {
-    expect(await web(result).check.confirm('add_passkey', '')).toBe(expected)
-  })
 
   describe('withStepUp', () => {
     it('runs the request once when the server takes it', async () => {

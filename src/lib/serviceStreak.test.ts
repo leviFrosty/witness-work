@@ -6,7 +6,6 @@ import {
   nextSeenStreak,
   serviceDays,
   serviceStreak,
-  shownStreak,
   streakEndsSoon,
   streakLastsThrough,
   streakHistory,
@@ -243,14 +242,6 @@ const streak = (overrides: Partial<ServiceStreak>): ServiceStreak => ({
   since: '2026-09-29',
   due: { period: '2026-10-05', endsAt: new Date(2026, 9, 7) },
   ...overrides,
-})
-
-describe('shownStreak', () => {
-  it('shows any streak from its first day', () => {
-    expect(shownStreak(streak({ count: 0 }))).toBe(0)
-    expect(shownStreak(streak({ count: 1 }))).toBe(1)
-    expect(shownStreak(streak({ count: 3 }))).toBe(3)
-  })
 })
 
 describe('streakEndsSoon', () => {

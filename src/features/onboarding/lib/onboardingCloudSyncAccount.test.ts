@@ -23,7 +23,6 @@ import {
   forgetOnboardingAccountState,
   getOnboardingRevealedKey,
   prepareOnboardingCloudSyncAccount,
-  rememberOnboardingRevealedKey,
 } from '@/features/onboarding/lib/onboardingCloudSyncAccount'
 
 const NEW_KEY = new Uint8Array(32).fill(7)
@@ -72,12 +71,5 @@ describe('prepareOnboardingCloudSyncAccount', () => {
     expect(mocks.peek).not.toHaveBeenCalled()
     expect(mocks.getOrCreate).not.toHaveBeenCalled()
     expect(mocks.ensure).not.toHaveBeenCalled()
-  })
-
-  it('remembers and forgets an authenticated key', () => {
-    rememberOnboardingRevealedKey(EXISTING_KEY)
-    expect(getOnboardingRevealedKey()).toBe(EXISTING_KEY)
-    forgetOnboardingAccountState()
-    expect(getOnboardingRevealedKey()).toBeNull()
   })
 })

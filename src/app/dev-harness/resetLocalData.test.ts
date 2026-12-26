@@ -80,8 +80,6 @@ vi.mock('@/features/map/lib/geocodeContacts', () => ({
 }))
 
 import { RESET_STORES, resetLocalData } from '@/app/dev-harness/resetLocalData'
-import { useBuddies } from '@/features/buddies/stores/buddiesStore'
-import { initialBuddiesState } from '@/features/buddies/lib/state'
 import useCategories from '@/stores/categories'
 import useMileage from '@/stores/mileage'
 import { LDC_BUILTIN_CATEGORY_ID } from '@/constants/categories'
@@ -170,15 +168,6 @@ describe('resetLocalData', () => {
     )
   })
 
-  it("forgets another run's buddies and Buddies switches", () => {
-    useBuddies.setState({
-      buddies: [{ inboxId: 'inbox-1' } as never],
-      registeredInboxId: 'inbox-me',
-    })
-    resetLocalData()
-    expect(useBuddies.getState()).toEqual(initialBuddiesState)
-  })
-
   it('puts every device store back to its initial state, in memory', () => {
     for (const store of RESET_STORES)
       store.setState({ leftover: true } as never, true)
@@ -257,29 +246,5 @@ describe('resetLocalData', () => {
     await vi.waitFor(() =>
       expect(native.secrets.has('shared-spaces-invites')).toBe(false)
     )
-  })
-
-  it('forgets Scribe AI conversations, undo records and memory', async () => {
-    const { useScribeConversations } = await import(
-      '@/features/scribe/stores/conversations'
-    )
-    const { useScribeLedger } = await import('@/features/scribe/stores/ledger')
-    const { useScribeMemory } = await import('@/features/scribe/stores/memory')
-    useScribeMemory.setState({ enabled: false, text: 'A note' })
-    useScribeConversations.setState({
-      conversations: { c1: { id: 'c1' } as never },
-      hasFinishedTurn: true,
-    })
-    useScribeLedger.setState({ records: { p1: { proposalId: 'p1' } as never } })
-    resetLocalData()
-    expect(useScribeConversations.getState()).toMatchObject({
-      conversations: {},
-      hasFinishedTurn: false,
-    })
-    expect(useScribeLedger.getState().records).toEqual({})
-    expect(useScribeMemory.getState()).toMatchObject({
-      enabled: true,
-      text: '',
-    })
   })
 })

@@ -62,28 +62,6 @@ const trip = (
 const period = periodContaining('month', moment('2026-03-15'))
 
 describe('mileage report text', () => {
-  it('writes one trip with singular wording', () => {
-    const text = buildReportText({
-      period,
-      trips: [trip('a', 'civic', '2026-03-02', 25)],
-      vehicles,
-      fuels: [],
-      index,
-      format,
-    })
-    expect(text.split('\n')).toEqual([
-      'Mileage Report',
-      'March 2026',
-      '',
-      'Distance: 25 mi',
-      'Trips: 1',
-      'Est. Fuel Cost: $4.00',
-      '',
-      'Trips:',
-      'Mar 2 · 25 mi',
-    ])
-  })
-
   it('totals each car with plural wording', () => {
     const text = buildReportText({
       period,
@@ -102,24 +80,6 @@ describe('mileage report text', () => {
     expect(lines).toContain('By car:')
     expect(lines).toContain('Civic: 25 mi · 1 trip · $4.00')
     expect(lines).toContain('Van: 15 mi · 2 trips')
-  })
-
-  it('marks a round trip in the trip text', () => {
-    expect(
-      buildTripText(
-        trip('a', 'civic', '2026-03-02', 50, { roundTrip: true }),
-        vehicles,
-        index,
-        format
-      ).split('\n')
-    ).toEqual([
-      'Mar 2 · Civic',
-      'Distance: 50 mi (Round Trip)',
-      'Est. Fuel Cost: $8.00',
-    ])
-    expect(
-      buildTripText(trip('b', 'van', '2026-03-02', 1), vehicles, index, format)
-    ).toBe('Mar 2 · Van\nDistance: 1 mi')
   })
 })
 

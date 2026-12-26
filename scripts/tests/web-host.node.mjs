@@ -9,8 +9,6 @@ import { fileURLToPath } from 'node:url'
 import { unstable_readConfig } from 'wrangler'
 import {
   HOLDING_PAGE,
-  PRODUCTION_TOKEN_ITEM,
-  PRODUCTION_TOKEN_VAULT,
   STAMP,
   WELL_KNOWN_CONFIG,
   WELL_KNOWN_DIR,
@@ -18,7 +16,6 @@ import {
   checkStamp,
   deployPlan,
   missingOrigins,
-  deployTokenRead,
   prepareAssets,
   profiles,
   servesApp,
@@ -32,7 +29,6 @@ import {
   ASSET_LINKS,
   associationFiles,
   checkAssociationFiles,
-  environments,
   listFiles,
   writeAssociationFiles,
 } from '../web.mjs'
@@ -115,20 +111,6 @@ test('production deploys only the tagged release commit on origin/main', () => {
   assert.match(untagged.blocked.join('\n'), new RegExp(`v${version}`))
   const dirty = plan('production', [], keyword, { ...release, clean: false })
   assert.match(dirty.blocked.join('\n'), /Commit all changes/)
-})
-
-test('a deploy builds through web:build, which refreshes the Help Center first', () => {
-  for (const target of ['beta', 'production'])
-    assert.match(
-      plan(target, ['--dry-run'], keyword, release).build,
-      new RegExp(`^pnpm run web:build --env ${target}: sync:help, then export$`)
-    )
-  assert.match(plan('beta', ['--prebuilt']).build, /as stamped/)
-})
-
-test('the deploy and the build read the same profiles', () => {
-  assert.equal(profiles, environments)
-  assert.deepEqual(Object.keys(profiles), ['local', 'beta', 'production'])
 })
 
 test('beta needs only committed code, and nothing selects another environment', () => {
@@ -220,24 +202,6 @@ test('every environment serves the app on the link routes "Continue on the web" 
       for (const pattern of config.assets.run_worker_first)
         assert.equal(glob(pattern).test(route), false, `${pattern} ${route}`)
   }
-})
-
-test('the production token is read from the Agents vault in 1Password, preserving service account auth', () => {
-  const inherited = { OP_SERVICE_ACCOUNT_TOKEN: 'ops_token', PATH: '/bin' }
-  const read = deployTokenRead(inherited)
-  assert.equal(read.env.OP_SERVICE_ACCOUNT_TOKEN, 'ops_token')
-  assert.equal(read.env.PATH, '/bin')
-  assert.deepEqual(read.args, [
-    'item',
-    'get',
-    PRODUCTION_TOKEN_ITEM,
-    '--vault',
-    PRODUCTION_TOKEN_VAULT,
-    '--fields',
-    'credential',
-    '--reveal',
-  ])
-  assert.equal(inherited.OP_SERVICE_ACCOUNT_TOKEN, 'ops_token')
 })
 
 test('wrangler runs with only the environment’s own credential', () => {

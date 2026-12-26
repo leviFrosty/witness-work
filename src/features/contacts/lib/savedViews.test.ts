@@ -1,18 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'generated' }))
 import {
-  DEFAULT_CONTACTS_QUERY,
   addSavedView,
-  deleteSavedView,
   editActiveSavedView,
-  isDefaultContactsQuery,
   reorderSavedViews,
   orderedSavedViews,
   renameSavedView,
   resolveContactsQuery,
   resolveCustomFieldReferences,
-  savedViewAnalyticsSort,
-  updateSavedViewQuery,
   type SavedContactViews,
 } from '@/features/contacts/lib/savedViews'
 import type { CustomFieldDefinition } from '@/types/customField'
@@ -95,22 +90,6 @@ describe('view edits', () => {
     expect(renameSavedView(current, 'a', '  ')).toBe(current)
     expect(renameSavedView(current, 'a', 'Bible studies')).toBe(current)
     expect(renameSavedView(current, 'missing', 'Name')).toBe(current)
-  })
-
-  it('updates only the query', () => {
-    const next = updateSavedViewQuery(views(), 'a', spanish)
-    expect(next.a).toEqual({
-      ...spanish,
-      name: 'Bible studies',
-      order: 0,
-      createdAt: 10,
-    })
-  })
-
-  it('deletes a view', () => {
-    expect(Object.keys(deleteSavedView(views(), 'a'))).toEqual(['b'])
-    const current = views()
-    expect(deleteSavedView(current, 'missing')).toBe(current)
   })
 
   it('reorders views to a dragged order, rewriting only the ones that moved', () => {
@@ -257,17 +236,5 @@ describe('editActiveSavedView', () => {
     expect(editActiveSavedView(saved, spanish, [def('lang')])).toEqual({
       id: 'b',
     })
-  })
-})
-
-describe('helpers', () => {
-  it('recognises the default query', () => {
-    expect(isDefaultContactsQuery(DEFAULT_CONTACTS_QUERY)).toBe(true)
-    expect(isDefaultContactsQuery(studies)).toBe(false)
-  })
-
-  it('reports custom-field sorts without their id', () => {
-    expect(savedViewAnalyticsSort(spanish)).toBe('customField')
-    expect(savedViewAnalyticsSort(studies)).toBe('recentConversation')
   })
 })

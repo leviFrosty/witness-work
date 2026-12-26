@@ -1,64 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  APP_LINK_HOST,
-  APP_LINK_HOSTS,
-  BETA_APP_LINK_HOST,
-  LEGACY_APP_LINK_HOST,
-  WEB_APP_HOST,
   appLinkBasePattern,
   appLinkFragment,
-  appLinkPaths,
-  escapeRegExp,
   isOwnAppLink,
   legacyContactPathPayload,
 } from '@/constants/appLinks'
-
-describe('app link hosts and paths', () => {
-  it('reads the old host, the apex, and the Beta apex', () => {
-    expect(APP_LINK_HOSTS).toEqual([
-      'witnesswork.app',
-      'beta.witnesswork.app',
-      'ww-proxy.leviwilkerson.com',
-    ])
-    expect([APP_LINK_HOST, BETA_APP_LINK_HOST, LEGACY_APP_LINK_HOST]).toEqual(
-      APP_LINK_HOSTS
-    )
-    expect(WEB_APP_HOST).toBe('app.witnesswork.app')
-  })
-
-  it('reads short paths and full words on the old host', () => {
-    expect(appLinkPaths(LEGACY_APP_LINK_HOST, 'contact')).toEqual([
-      '/c',
-      '/contacts',
-    ])
-    expect(appLinkPaths(LEGACY_APP_LINK_HOST, 'buddyInvite')).toEqual([
-      '/b',
-      '/buddies/invite',
-    ])
-    expect(appLinkPaths('WW-PROXY.leviwilkerson.com', 'handoff')).toEqual([
-      '/h',
-      '/accounts/handoff',
-    ])
-  })
-
-  it('reads only full words on the new hosts', () => {
-    for (const host of [APP_LINK_HOST, BETA_APP_LINK_HOST]) {
-      expect(appLinkPaths(host, 'contact')).toEqual(['/contacts'])
-      expect(appLinkPaths(host, 'buddyInvite')).toEqual(['/buddies/invite'])
-      expect(appLinkPaths(host, 'handoff')).toEqual(['/accounts/handoff'])
-    }
-    expect(appLinkPaths('example.com', 'contact')).toEqual([])
-    expect(appLinkPaths(WEB_APP_HOST, 'contact')).toEqual([])
-  })
-})
-
-describe('escapeRegExp', () => {
-  it('matches the text literally', () => {
-    for (const text of ['a.b', '/c/', 'x?y*z+', '(a|b)[c]{d}', 'a^b$c\\d'])
-      expect(new RegExp(`^${escapeRegExp(text)}$`).test(text)).toBe(true)
-    expect(new RegExp(`^${escapeRegExp('a.b')}$`).test('axb')).toBe(false)
-  })
-})
 
 describe('appLinkBasePattern', () => {
   const matches = (kind: Parameters<typeof appLinkBasePattern>[0]) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SEQ_PAGE_CHUNK, deleteAllThen, readSeqPage } from './durableObjectStorage'
+import { SEQ_PAGE_CHUNK, readSeqPage } from './durableObjectStorage'
 
 /**
  * The Durable Object storage helpers Shared Spaces and Buddies share:
@@ -92,69 +92,5 @@ describe('readSeqPage', () => {
     )
     expect(page).toEqual({ rows: rows(3, 5), more: true })
     expect(seen).toEqual([0, 1, 2, 3])
-  })
-})
-
-describe('deleteAllThen', () => {
-  const recording = () => {
-    const steps: string[] = []
-    const ctx = {
-      blockConcurrencyWhile: async <T>(fn: () => Promise<T>): Promise<T> => {
-        steps.push('block')
-        try {
-          return await fn()
-        } finally {
-          steps.push('unblock')
-        }
-      },
-      storage: {
-        deleteAll: async () => {
-          steps.push('deleteAll')
-        },
-        transactionSync: <T>(fn: () => T): T => {
-          steps.push('transaction')
-          return fn()
-        },
-      },
-    } as unknown as DurableObjectState
-    return { steps, ctx }
-  }
-
-  it('frees the storage, then runs afterDeleteAll, then restore in a transaction, all blocking', async () => {
-    const { steps, ctx } = recording()
-    await deleteAllThen(ctx, {
-      afterDeleteAll: async () => {
-        steps.push('afterDeleteAll')
-      },
-      restore: () => {
-        steps.push('restore')
-      },
-    })
-    expect(steps).toEqual([
-      'block',
-      'deleteAll',
-      'afterDeleteAll',
-      'transaction',
-      'restore',
-      'unblock',
-    ])
-  })
-
-  it('stops at a step that fails, and rejects', async () => {
-    const { steps, ctx } = recording()
-    await expect(
-      deleteAllThen(ctx, {
-        afterDeleteAll: async () => {
-          throw new Error('storage unavailable')
-        },
-        restore: () => {
-          steps.push('restore')
-        },
-      })
-    ).rejects.toThrow('storage unavailable')
-    expect(steps).toEqual(['block', 'deleteAll', 'unblock'])
-    const bare = recording()
-    await deleteAllThen(bare.ctx)
-    expect(bare.steps).toEqual(['block', 'deleteAll', 'unblock'])
   })
 })

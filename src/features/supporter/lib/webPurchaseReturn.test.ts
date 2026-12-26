@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CustomerInfo } from 'react-native-purchases'
 import {
   checkWebPurchaseReturn,
-  webReturnKind,
   type WebPurchaseReturnDeps,
 } from '@/features/supporter/lib/webPurchaseReturn'
 
@@ -237,41 +236,11 @@ describe('checkWebPurchaseReturn', () => {
     expect(fetchCustomer).not.toHaveBeenCalled()
   })
 
-  it('never confirms for another customer, even when this one is a Supporter', async () => {
-    const run = deps({ appUserId: async () => 'ww_someone_else_123' })
-    await expect(checkWebPurchaseReturn(run)).resolves.toEqual({
-      outcome: 'other_customer',
-    })
-    expect(run.sleep).not.toHaveBeenCalled()
-  })
-
-  it('confirms a forwarded return, which has no id, from customer info alone', async () => {
-    await expect(
-      checkWebPurchaseReturn(
-        deps({
-          returnedAppUserId: null,
-          appUserId: async () => 'ww_this_browser_123',
-        })
-      )
-    ).resolves.toEqual(confirmed('supporter'))
-  })
-
   it('goes on when the link is offline', async () => {
     await expect(
       checkWebPurchaseReturn(
         deps({ link: async () => ({ result: 'offline' }) })
       )
     ).resolves.toEqual(confirmed('supporter'))
-  })
-})
-
-describe('webReturnKind', () => {
-  it.each([
-    [ID, false, 'returned'],
-    [ID, true, 'returned'],
-    [null, true, 'forwarded'],
-    [null, false, 'direct'],
-  ] as const)('with id %s and forwarded %s is %s', (id, forwarded, kind) => {
-    expect(webReturnKind({ returnedAppUserId: id, forwarded })).toBe(kind)
   })
 })

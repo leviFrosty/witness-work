@@ -32,40 +32,6 @@ describe('pickWebImages', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('is cancelled when the chooser closes without a file', async () => {
-    mocks.pickFiles.mockResolvedValue([])
-    await expect(pickWebImages({})).resolves.toEqual({
-      canceled: true,
-      assets: null,
-    })
-  })
-
-  it('returns the picker shape with the browser file attached', async () => {
-    const photo = file('house.jpg', 'image/jpeg', 2048)
-    mocks.pickFiles.mockResolvedValue([photo])
-    const result = await pickWebImages({})
-    expect(result).toMatchObject({
-      canceled: false,
-      assets: [
-        {
-          uri: 'blob:http://localhost/1',
-          width: 800,
-          height: 600,
-          type: 'image',
-          mimeType: 'image/jpeg',
-          fileName: 'house.jpg',
-          fileSize: 2048,
-          file: photo,
-        },
-      ],
-    })
-    expect(mocks.pickFiles).toHaveBeenCalledWith({
-      accept: 'image/*',
-      multiple: false,
-      capture: undefined,
-    })
-  })
-
   it('opens the camera on request, one photo at a time', async () => {
     mocks.pickFiles.mockResolvedValue([file('a.jpg'), file('b.jpg')])
     const result = await pickWebImages(

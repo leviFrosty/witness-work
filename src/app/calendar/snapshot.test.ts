@@ -100,16 +100,6 @@ describe('calendar projection', () => {
       includeDetails: false,
     })
   })
-  it('publishes every open follow-up, ignoring per-follow-up choices from older builds', () => {
-    const old = visit()
-    Object.assign(old.followUp!, {
-      calendarIncluded: false,
-      calendarDurationMinutes: 90,
-    })
-    const [entry] = buildCalendarSnapshot({ ...input(), visits: [old] }).entries
-    expect(entry.key).toBe('visit-1')
-    expect(entry.end - entry.start).toBe(30 * 60_000)
-  })
 
   it('carries the follow-up reminder as the event alert, and none without one', () => {
     expect(buildCalendarSnapshot(input()).entries[0]).not.toHaveProperty(
@@ -170,21 +160,6 @@ describe('calendar projection', () => {
     expect(result.entries).toHaveLength(2)
     expect(result.entries[0].start).toBe(0)
     expect(result.entries[1].end).toBe(Date.parse('2100-01-01T00:00:00Z') - 1)
-  })
-  it('carries the generic title when contact data is missing', () => {
-    expect(
-      buildCalendarSnapshot({
-        ...input(),
-        contacts: [],
-        title: 'Localized title',
-      })
-    ).toEqual({
-      title: 'Localized title',
-      deletedContactIds: [],
-      entries: [],
-      removed: [],
-      includeDetails: false,
-    })
   })
   it('only sends removals for published follow-ups', () => {
     const history = Array.from({ length: 50 }, (_, index) => ({

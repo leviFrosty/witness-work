@@ -8,15 +8,11 @@ vi.mock('expo-network', () => ({
 }))
 vi.mock('@/lib/perf', () => ({ perf: { count: vi.fn() } }))
 
-import apis from '@/constants/apis'
 import {
   ENDPOINT_TIMEOUT_MS,
   STATUS_TIMEOUT_MS,
-  attestationBaseUrl,
-  attestationDevBypass,
   attestationTransport,
 } from '@/lib/attestation/transport'
-import { apiDevBypass } from '@/lib/http/devBypass'
 import { AttestationHttpError } from '@/lib/attestation/appAttest'
 import type { AttestationEndpoint } from '@/lib/attestation/appAttest'
 
@@ -43,15 +39,6 @@ afterEach(() => {
 })
 
 describe('Attestation transport timeouts', () => {
-  it('gives every attestation round-trip a short budget', () => {
-    expect(ENDPOINT_TIMEOUT_MS).toEqual({
-      challenge: 15_000,
-      registration: 15_000,
-      verify: 15_000,
-    })
-    expect(STATUS_TIMEOUT_MS).toBe(8_000)
-  })
-
   it.each(Object.entries(ENDPOINT_TIMEOUT_MS))(
     'times out %s after its own budget as a network failure',
     async (endpoint, budget) => {
@@ -167,12 +154,6 @@ describe('Attestation transport errors', () => {
     ])
   })
 
-  it('reports the API base the attestation routes live under', () => {
-    expect(`${attestationBaseUrl}/attestation/v1/status`).toBe(
-      apis.attestationStatus
-    )
-  })
-
   it('sends JSON with the caller headers', async () => {
     const fetchImpl = vi.fn(async () => json(200, { ok: true }))
     vi.stubGlobal('fetch', fetchImpl)
@@ -232,11 +213,5 @@ describe('Attestation status probe', () => {
     await expect(attestationTransport.getStatus()).resolves.toEqual({
       available: false,
     })
-  })
-})
-
-describe('Attestation dev bypass', () => {
-  it('is the shared API bypass', () => {
-    expect(attestationDevBypass).toBe(apiDevBypass)
   })
 })

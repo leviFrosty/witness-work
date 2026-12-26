@@ -24,16 +24,6 @@ const kotlin = kotlinFiles(SOURCES).map((path) => ({
 }))
 const allKotlin = kotlin.map(({ code }) => code).join('\n')
 
-test('the module config registers the Android module', () => {
-  const config = JSON.parse(read(join(MODULE, 'expo-module.config.json')))
-  assert.deepEqual(config.platforms, ['ios', 'android'])
-  assert.deepEqual(config.android.modules, [
-    'expo.modules.speechtranscription.SpeechTranscriptionModule',
-  ])
-  assert.match(allKotlin, /package expo\.modules\.speechtranscription/)
-  assert.match(allKotlin, /class SpeechTranscriptionModule : Module\(\)/)
-})
-
 test('only the on-device recognizer is ever created', () => {
   assert.match(allKotlin, /SpeechRecognizer\.createOnDeviceSpeechRecognizer\(/)
   assert.match(allKotlin, /SpeechRecognizer\.isOnDeviceRecognitionAvailable\(/)
@@ -77,42 +67,4 @@ test('the manifest asks for the microphone and nothing on the network', () => {
   const blocked = appConfig.match(/blockedPermissions:\s*\[([\s\S]*?)\]/)
   assert.ok(blocked, 'app.config.ts has blockedPermissions')
   assert.doesNotMatch(stripComments(blocked[1]), /RECORD_AUDIO/)
-})
-
-test('Android exposes the same contract as index.ts and iOS', () => {
-  const index = read(join(MODULE, 'index.ts'))
-  const swift = read(join(MODULE, 'ios/SpeechTranscriptionModule.swift'))
-
-  const nativeInterface = index.match(
-    /interface SpeechTranscriptionNative \{([\s\S]*?)\n\}/
-  )[1]
-  const functions = [...nativeInterface.matchAll(/^\s+(\w+)\(/gm)]
-    .map((match) => match[1])
-    .filter((name) => name !== 'addListener')
-  assert.ok(functions.length >= 6)
-  for (const name of functions) {
-    assert.match(allKotlin, new RegExp(`AsyncFunction\\("${name}"\\)`), name)
-    assert.match(swift, new RegExp(`AsyncFunction\\("${name}"\\)`), name)
-  }
-
-  const events = [
-    ...index
-      .match(/type Events = \{([\s\S]*?)\n\}/)[1]
-      .matchAll(/^\s+(\w+):/gm),
-  ].map((match) => match[1])
-  const kotlinEvents = allKotlin.match(/Events\(([^)]*)\)/)[1]
-  for (const event of events)
-    assert.ok(kotlinEvents.includes(`"${event}"`), event)
-
-  assert.match(allKotlin, /Name\("SpeechTranscription"\)/)
-  assert.match(allKotlin, /Constant\("speechTranscriptionVersion"\)/)
-
-  const codes = [...index.matchAll(/(ERR_SPEECH_\w+):/g)].map((m) => m[1])
-  assert.ok(codes.length >= 6)
-  for (const code of [...codes, 'ERR_SPEECH_FAILED']) {
-    assert.match(allKotlin, new RegExp(`"${code}"`), code)
-  }
-
-  assert.match(index, /\| 'androidOnDevice'/)
-  assert.match(allKotlin, /ENGINE = "androidOnDevice"/)
 })

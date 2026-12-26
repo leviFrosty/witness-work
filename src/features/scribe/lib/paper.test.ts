@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('expo-file-system/legacy', () => ({ deleteAsync: vi.fn() }))
 vi.mock('expo-image-manipulator', () => ({}))
 
-const { firstUnreadPage, joinPaperPages, mapInOrder, retriesPaperPage } =
-  await import('@/features/scribe/lib/paper')
+const { firstUnreadPage, joinPaperPages, mapInOrder } = await import(
+  '@/features/scribe/lib/paper'
+)
 
 describe('paper pages', () => {
   it('joins pages in order and skips unread or blank ones', () => {
@@ -12,18 +13,6 @@ describe('paper pages', () => {
       joinPaperPages(['  Ana | 12 Oak St ', null, '', undefined, 'Ben\n'])
     ).toBe('Ana | 12 Oak St\n\nBen')
     expect(joinPaperPages([null, ' '])).toBe('')
-  })
-
-  it('keeps pages for Try again only when a later attempt can read them', () => {
-    expect(retriesPaperPage('network')).toBe(true)
-    expect(retriesPaperPage('timeout')).toBe(true)
-    expect(retriesPaperPage('rate_limited')).toBe(true)
-    expect(retriesPaperPage('unavailable')).toBe(true)
-    expect(retriesPaperPage('model_error')).toBe(true)
-    expect(retriesPaperPage('page_limit')).toBe(false)
-    expect(retriesPaperPage('limit_reached')).toBe(false)
-    expect(retriesPaperPage('too_large')).toBe(false)
-    expect(retriesPaperPage('suspended')).toBe(false)
   })
 
   it('finds the first unread page from where the composer is', () => {

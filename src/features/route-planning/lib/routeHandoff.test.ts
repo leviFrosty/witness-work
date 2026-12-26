@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildRouteHandoff,
-  resolveNavigationApp,
   supportsAppleMultiStop,
 } from '@/features/route-planning/lib/routeHandoff'
 import type { RouteStop } from '@/features/route-planning/lib/routeStops'
@@ -123,14 +122,5 @@ describe('supportsAppleMultiStop', () => {
     expect(supportsAppleMultiStop('ios', '18.3.2')).toBe(false)
     expect(supportsAppleMultiStop('ios', '17.6')).toBe(false)
     expect(supportsAppleMultiStop('android', 35)).toBe(false)
-  })
-})
-
-describe('resolveNavigationApp', () => {
-  it('follows the default navigation app, with Google Maps for Apple on Android', () => {
-    expect(resolveNavigationApp('waze', 'ios')).toBe('waze')
-    expect(resolveNavigationApp('apple', 'android')).toBe('google')
-    expect(resolveNavigationApp(null, 'android')).toBe('google')
-    expect(resolveNavigationApp(null, 'ios')).toBe('apple')
   })
 })

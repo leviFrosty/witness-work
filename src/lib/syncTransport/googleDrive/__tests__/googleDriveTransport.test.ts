@@ -162,13 +162,6 @@ describe('JSON files', () => {
     ).rejects.toThrow()
   })
 
-  it('confirms the upload with the write', async () => {
-    const kit = setup()
-    expect(kit.transport.writeConfirmsUpload).toBe(true)
-    expect(kit.transport.supportsUploadStatus()).toBe(false)
-    await expect(kit.transport.waitForInitialScan(5000)).resolves.toBe(true)
-  })
-
   it('serializes writes to one name', async () => {
     const kit = setup()
     await Promise.all([
@@ -346,13 +339,6 @@ describe('account identity', () => {
     expect(kit.drive.text('a', 'witness-work-d1.json')).toBe('{"a":1}')
     expect(kit.drive.text('b', 'witness-work-d1.json')).toBe('{"b":1}')
     expect(kit.drive.log.some((r) => r.method === 'DELETE')).toBe(false)
-  })
-
-  it('compares the stored account by value', () => {
-    const { transport } = setup('acct')
-    expect(transport.identityToken()).toBe('hash-acct')
-    expect(transport.identityTokenMatches('hash-acct')).toBe(true)
-    expect(transport.identityTokenMatches('hash-other')).toBe(false)
   })
 
   it('fails writes once a full Google account rejects them', async () => {

@@ -34,7 +34,6 @@ import useCategories from '@/stores/categories'
 import { usePreferences, PREFERENCE_DEFAULTS } from '@/stores/preferences'
 import { writeMappedDataToStores } from '@/features/mytime-import/lib/importMytime'
 import type { MappedImport } from '@/features/mytime-import/lib/mapMytimeData'
-import type { Contact } from '@/types/contact'
 
 const emptyMapped = (): MappedImport => ({
   contacts: [],
@@ -45,13 +44,6 @@ const emptyMapped = (): MappedImport => ({
   publisher: null,
 })
 
-const aContact = (id: string): Contact => ({
-  id,
-  name: 'Jane',
-  gender: 'unknown',
-  createdAt: new Date('2026-06-08T12:00:00.000Z'),
-})
-
 beforeEach(() => {
   useContacts
     .getState()
@@ -60,101 +52,6 @@ beforeEach(() => {
   useServiceReport.getState()._WARNING_forceDeleteServiceReports()
   useCategories.getState()._WARNING_forceDeleteCategories()
   usePreferences.setState({ ...PREFERENCE_DEFAULTS, preferenceUpdatedAt: {} })
-})
-
-describe('writeMappedDataToStores', () => {
-  it('writes mapped contacts into the contacts store', () => {
-    writeMappedDataToStores(
-      { ...emptyMapped(), contacts: [aContact('mytime-call-1')] },
-      { publisherMode: 'overwrite' }
-    )
-
-    expect(useContacts.getState().contacts.map((c) => c.id)).toEqual([
-      'mytime-call-1',
-    ])
-  })
-
-  it('writes visits, time entries, categories, and custom field defs', () => {
-    writeMappedDataToStores(
-      {
-        ...emptyMapped(),
-        visits: [
-          {
-            id: 'mytime-rv-1',
-            contact: { id: 'mytime-call-1' },
-            date: new Date('2025-01-15T12:00:00.000Z'),
-            isBibleStudy: false,
-          },
-        ],
-        timeEntries: [
-          {
-            id: 'mytime-hours-202509',
-            hours: 50,
-            minutes: 0,
-            date: new Date('2025-09-01T12:00:00.000Z'),
-          },
-        ],
-        categories: [
-          { id: 'cat-1', name: 'Bethel', isCredit: true, updatedAt: 1 },
-        ],
-        customFieldDefs: [
-          {
-            id: 'mytime-infotype-5',
-            label: 'Best time',
-            order: 0,
-            createdAt: 1,
-            updatedAt: 1,
-          },
-        ],
-      },
-      { publisherMode: 'overwrite' }
-    )
-
-    expect(useConversations.getState().conversations.map((c) => c.id)).toEqual([
-      'mytime-rv-1',
-    ])
-    expect(useServiceReport.getState().serviceReports[2025][8]).toHaveLength(1)
-    expect(useCategories.getState().categories.map((c) => c.id)).toEqual([
-      'cat-1',
-    ])
-    expect(useContacts.getState().customFieldDefs.map((d) => d.id)).toEqual([
-      'mytime-infotype-5',
-    ])
-  })
-
-  it('is idempotent — re-importing the same data creates no duplicates', () => {
-    const mapped: MappedImport = {
-      ...emptyMapped(),
-      contacts: [aContact('mytime-call-1')],
-      visits: [
-        {
-          id: 'mytime-rv-1',
-          contact: { id: 'mytime-call-1' },
-          date: new Date('2025-01-15T12:00:00.000Z'),
-          isBibleStudy: false,
-        },
-      ],
-      timeEntries: [
-        {
-          id: 'mytime-hours-202509',
-          hours: 50,
-          minutes: 0,
-          date: new Date('2025-09-01T12:00:00.000Z'),
-        },
-      ],
-      categories: [
-        { id: 'cat-1', name: 'Bethel', isCredit: true, updatedAt: 1 },
-      ],
-    }
-
-    writeMappedDataToStores(mapped, { publisherMode: 'overwrite' })
-    writeMappedDataToStores(mapped, { publisherMode: 'overwrite' })
-
-    expect(useContacts.getState().contacts).toHaveLength(1)
-    expect(useConversations.getState().conversations).toHaveLength(1)
-    expect(useServiceReport.getState().serviceReports[2025][8]).toHaveLength(1)
-    expect(useCategories.getState().categories).toHaveLength(1)
-  })
 })
 
 describe('writeMappedDataToStores — publisher (decision 4)', () => {

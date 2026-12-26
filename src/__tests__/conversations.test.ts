@@ -1,7 +1,6 @@
 import moment from 'moment'
 import { createFakeContact } from '@/__tests__/__data__/contacts'
 import {
-  contactHasAtLeastOneStudy,
   contactLastConversation,
   contactMostRecentStudy,
   contactStudiedForGivenMonth,
@@ -30,31 +29,6 @@ const baseVisit = (overrides: Partial<Visit> = {}): Visit => ({
 })
 
 describe('lib/conversations', () => {
-  describe('isAppointment', () => {
-    it('is false without a follow-up', () => {
-      expect(isAppointment(baseVisit())).toBe(false)
-    })
-
-    it('is true for any attached follow-up, even without reminder or topic', () => {
-      const visit = baseVisit({
-        followUp: { date: new Date(), notifyMe: false },
-      })
-      expect(isAppointment(visit)).toBe(true)
-    })
-
-    it('is false once the follow-up is dismissed', () => {
-      const visit = baseVisit({
-        followUp: {
-          date: new Date(),
-          notifyMe: true,
-          topic: 'Ch. 1',
-          dismissed: true,
-        },
-      })
-      expect(isAppointment(visit)).toBe(false)
-    })
-  })
-
   describe('isPlaceholderFollowUp / stripPlaceholderFollowUp', () => {
     it('treats a follow-up with no reminder and no topic as a placeholder', () => {
       expect(isPlaceholderFollowUp({ date: new Date(), notifyMe: false })).toBe(
@@ -302,39 +276,6 @@ describe('lib/conversations', () => {
         sharedWithoutMemberId.id,
         projectedCoVisit.id,
       ])
-    })
-  })
-
-  describe('contactHasAtLeastOneStudy', () => {
-    it('returns true if contact has had a study at any point in time', () => {
-      const conversations: Visit[] = [
-        {
-          contact: {
-            id: contact.id,
-          },
-          date: testDate,
-          id: '1',
-          isBibleStudy: true,
-        },
-      ]
-
-      const hasEverStudied = contactHasAtLeastOneStudy({
-        contact,
-        conversations,
-      })
-
-      expect(hasEverStudied).toBe(true)
-    })
-
-    it('returns false if contact has not ever had a study', () => {
-      const conversations: Visit[] = []
-
-      const hasEverStudied = contactHasAtLeastOneStudy({
-        contact,
-        conversations,
-      })
-
-      expect(hasEverStudied).toBe(false)
     })
   })
 

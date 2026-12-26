@@ -1,5 +1,5 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { describe, expect, expectTypeOf, it, type Mock, vi } from 'vitest'
+import { describe, expect, it, type Mock, vi } from 'vitest'
 import { concatBytes, fromB64u, fromUtf8, toB64u, utf8 } from '@/lib/bytes'
 import { HttpError } from '@/lib/http/request'
 import type { AccountAuthorize } from '@/lib/serverAccount/client'
@@ -276,13 +276,6 @@ describe('adding a passkey', () => {
       keyEpoch: 2,
       wrap: 'x',
     })
-  })
-
-  it('takes a wrap only with its id and key epoch', () => {
-    type Args = Parameters<typeof addPasskey>[0]
-    const args = { challengeToken: 'ct', response: assertion() }
-    expectTypeOf({ ...args, wrap: { wrap: 'x' } }).not.toExtend<Args>()
-    expectTypeOf({ ...args, wrapId: 'w', wrap: 'x' }).not.toExtend<Args>()
   })
 
   it('saves a wrap signed and with the session', async () => {
@@ -666,20 +659,5 @@ describe('passkey failures', () => {
     expect(passkeyFailureFor(new Error('x'))).toMatchObject({
       failure: 'server',
     })
-  })
-
-  it('reads attestation_failed as handoff does', async () => {
-    expect(
-      await failureOf(403, {
-        error: 'attestation_failed',
-        reason: 'integrity_unavailable',
-      })
-    ).toMatchObject({ failure: 'verifyLater' })
-    expect(
-      await failureOf(403, {
-        error: 'attestation_failed',
-        reason: 'device_integrity_failed',
-      })
-    ).toMatchObject({ failure: 'unverified' })
   })
 })

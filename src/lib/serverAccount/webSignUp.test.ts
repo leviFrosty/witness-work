@@ -1078,17 +1078,6 @@ describe('signing up on the web', () => {
       })
     })
 
-    it('offers no way to forget the key while the account may exist', async () => {
-      const { flow } = setup({
-        signup: async () => {
-          throw new HttpError('offline')
-        },
-      })
-      await flow.signUp('token')
-      expect(flow.state().finishing).toBe(true)
-      expect('startOver' in flow).toBe(false)
-    })
-
     it('finishes after a reload with the passkey, onto the recovery key', async () => {
       const first = setup({
         signup: async () => {

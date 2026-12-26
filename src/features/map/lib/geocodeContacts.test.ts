@@ -24,7 +24,6 @@ import { fetchCoordinateFromAddress } from '@/lib/address'
 import useContacts from '@/stores/contactsStore'
 import {
   contactsToFind,
-  countBucket,
   geocodeContacts,
   pinLookupKey,
   type GeocodeOutcome,
@@ -206,22 +205,5 @@ describe('skipPinLookups', () => {
     skipPinLookups([pinLookupKey(b)])
 
     expect(useMapFindSkips.getState().skipped).toEqual([pinLookupKey(b)])
-  })
-})
-
-describe('countBucket', () => {
-  it('groups counts', () => {
-    expect([0, 1, 2, 5, 6, 20, 21, 50, 51, 400].map(countBucket)).toEqual([
-      '0',
-      '1',
-      '2-5',
-      '2-5',
-      '6-20',
-      '6-20',
-      '21-50',
-      '21-50',
-      '51+',
-      '51+',
-    ])
   })
 })

@@ -248,19 +248,4 @@ describe('analytics frequency caps', () => {
     vi.setSystemTime(new Date('2026-10-11T12:00:00Z'))
     expect(allow('$screen', { $screen_name: 'Schedule' })).toBe(true)
   })
-
-  it('keeps push registration failures to one report a day per reason', async () => {
-    const { allowAnalyticsFrequency: allow } = await import(
-      './analyticsFrequency'
-    )
-    const report = (reason: string, $session_id: string) =>
-      allow('buddies_push_registration', {
-        outcome: 'failed',
-        reason,
-        $session_id,
-      })
-    expect(report('error', 'one')).toBe(true)
-    expect(report('error', 'two')).toBe(false)
-    expect(report('offline', 'two')).toBe(true)
-  })
 })

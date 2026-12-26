@@ -5,7 +5,6 @@ import {
   afterFailedGeocodeRetry,
   geocodeRetryKey,
   geocodeRetryStep,
-  isRetryableGeocodeFailure,
   withGeocodeRetry,
 } from './geocodeRetry'
 
@@ -20,17 +19,6 @@ const contact = (overrides: Partial<Contact> = {}): Contact => ({
 const MINUTE = 60_000
 
 describe('withGeocodeRetry', () => {
-  it('queues a contact due right away', () => {
-    expect(withGeocodeRetry([], contact())).toEqual([
-      {
-        contactId: 'c1',
-        key: geocodeRetryKey(contact()),
-        attempts: 0,
-        notBefore: 0,
-      },
-    ])
-  })
-
   it('replaces an earlier retry for the same contact', () => {
     const edited = contact({ address: { line1: '14 Oak Ave' } })
     const queue = withGeocodeRetry(
@@ -111,24 +99,5 @@ describe('afterFailedGeocodeRetry', () => {
     }
     expect(delays).toEqual([2, 8, 32, 128, 360, 360, 360])
     expect(entry.attempts).toBe(GEOCODE_RETRY_MAX_ATTEMPTS - 1)
-  })
-
-  it('counts from the failure time', () => {
-    const [entry] = withGeocodeRetry([], contact())
-    expect(afterFailedGeocodeRetry(entry, 1_000)?.notBefore).toBe(
-      1_000 + 2 * MINUTE
-    )
-  })
-})
-
-describe('isRetryableGeocodeFailure', () => {
-  it('retries only failures that can pass', () => {
-    expect(isRetryableGeocodeFailure('offline')).toBe(true)
-    expect(isRetryableGeocodeFailure('timeout')).toBe(true)
-    expect(isRetryableGeocodeFailure('rateLimited')).toBe(true)
-    expect(isRetryableGeocodeFailure('server')).toBe(true)
-    expect(isRetryableGeocodeFailure('client')).toBe(false)
-    expect(isRetryableGeocodeFailure('cancelled')).toBe(false)
-    expect(isRetryableGeocodeFailure('unknown')).toBe(false)
   })
 })

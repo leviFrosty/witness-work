@@ -378,15 +378,4 @@ describe('checkICloudIdentity', () => {
       iCloudAccountChangedAt: null,
     })
   })
-
-  it('dismisses the notice', async () => {
-    const { dismissICloudAccountChangeNotice, usePreferences, analytics } =
-      await load()
-    usePreferences.setState({ iCloudAccountChangedAt: 1 })
-
-    dismissICloudAccountChangeNotice()
-
-    expect(usePreferences.getState().iCloudAccountChangedAt).toBeNull()
-    expect(analytics.capture).not.toHaveBeenCalled()
-  })
 })

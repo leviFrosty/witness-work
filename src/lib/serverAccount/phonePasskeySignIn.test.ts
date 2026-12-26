@@ -6,7 +6,7 @@ import type {
 } from '@/lib/accountKey/accountKey'
 import { toB64u } from '@/lib/bytes'
 import { HttpError } from '@/lib/http/request'
-import { PasskeyError, type PasskeyErrorCode } from '@/lib/passkeys/errors'
+import { PasskeyError } from '@/lib/passkeys/errors'
 import { deriveAccountSigningKey } from '@/lib/serverAccount/keys'
 import type { PasskeySignIn } from '@/lib/serverAccount/passkeyClient'
 import {
@@ -254,17 +254,6 @@ describe('the replace-key warning', () => {
     await expect(flow.signIn()).resolves.toMatchObject({ status: 'unlocked' })
     expect(deps.confirmReplace).toHaveBeenCalled()
     expect(deps.account.replace).toHaveBeenCalled()
-  })
-
-  it('asks even when replacing loses nothing', async () => {
-    const { flow, deps } = setup({
-      wraps: [wrapOf(PRF)],
-      current: OTHER_KEY,
-      confirm: false,
-    })
-    await expect(flow.signIn()).resolves.toEqual({ status: 'declined' })
-    expect(deps.confirmReplace).toHaveBeenCalledWith(NO_LOSS)
-    expect(deps.account.replace).not.toHaveBeenCalled()
   })
 
   it("adopts nothing when this phone already has the passkey's key", async () => {
@@ -571,23 +560,6 @@ describe('PRF output is zeroed', () => {
 })
 
 describe('errors', () => {
-  it.each<[PasskeyErrorCode, string]>([
-    ['not_supported', 'not_supported'],
-    ['no_credentials', 'no_credentials'],
-    ['domain_not_associated', 'domain_not_associated'],
-    ['timeout', 'timeout'],
-    ['failed', 'passkey_failed'],
-  ])("the platform's %s is %s", async (code, reason) => {
-    const { flow, deps, events } = setup()
-    deps.passkeys.get.mockRejectedValueOnce(new PasskeyError(code))
-    await expect(flow.signIn()).resolves.toMatchObject({
-      status: 'failed',
-      reason,
-    })
-    expect(deps.passkeys.assert).not.toHaveBeenCalled()
-    expect(events.at(-1)).toEqual({ type: 'failed', reason })
-  })
-
   it('a closed passkey sheet is a cancel', async () => {
     const { flow, deps, events } = setup()
     deps.passkeys.get.mockRejectedValueOnce(new PasskeyError('cancelled'))

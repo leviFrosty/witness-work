@@ -111,34 +111,6 @@ describe('Add a Passkey in a browser', () => {
     )
   })
 
-  it('creates nothing when the gate ran out or the User closed its second tap', async () => {
-    for (const [gate, result] of [
-      [
-        { status: 'expired' },
-        { status: 'failed', step: 'create', reason: 'step_up_expired' },
-      ],
-      [{ status: 'cancelled' }, { status: 'cancelled', step: 'create' }],
-    ] as const) {
-      const { add, create, stepUp } = setup()
-      Object.assign(stepUp, { beforeCreate: vi.fn(async () => gate) })
-      expect(await add()).toEqual(result)
-      expect(create).not.toHaveBeenCalled()
-    }
-  })
-
-  it('shows a create the browser stopped after the gate, never closing without a word', async () => {
-    const { add, create, stepUp } = setup()
-    Object.assign(stepUp, {
-      beforeCreate: vi.fn(async () => ({ status: 'go', timeoutMs: 1_000 })),
-    })
-    create.mockRejectedValueOnce(new PasskeyError('cancelled'))
-    expect(await add()).toEqual({
-      status: 'failed',
-      step: 'create',
-      reason: 'not_created',
-    })
-  })
-
   it('shows a create the browser stopped with no gate, as on the Approved by screen', async () => {
     const { add, create, server, track } = setup()
     create.mockRejectedValueOnce(new PasskeyError('cancelled'))

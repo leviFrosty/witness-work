@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  PREMADE_FUEL_PRICES,
-  PREMADE_FUEL_STAMP,
   ensurePremadeFuels,
   hasOwnMileageRecords,
   premadeFuelId,
@@ -47,12 +45,6 @@ const diesel = premadeFuelId('diesel')
 const electric = premadeFuelId('electric')
 
 describe('premade fuel prices', () => {
-  it('prices US fuel per gallon and electricity per kWh', () => {
-    expect(premadeFuelPrice('gasoline', 'US', 'USD')).toBe(3.86)
-    expect(premadeFuelPrice('diesel', 'US', 'USD')).toBe(5.13)
-    expect(premadeFuelPrice('electric', 'US', 'USD')).toBe(0.182)
-  })
-
   it('stores a per-litre price so it reads back per litre', () => {
     const stored = premadeFuelPrice('gasoline', 'de', 'eur')!
     expect(stored).toBeCloseTo(2.06 * LITRES_PER_US_GALLON, 10)
@@ -70,15 +62,6 @@ describe('premade fuel prices', () => {
     expect(premadeFuelPrice('gasoline', 'US', null)).toBe(3.86)
     expect(premadeFuelPrice('electric', 'US', undefined)).toBe(0.182)
     expect(premadeFuelPrice('gasoline', 'DE', null)).toBeUndefined()
-  })
-
-  it('lists only positive prices under ISO codes', () => {
-    for (const [region, prices] of Object.entries(PREMADE_FUEL_PRICES)) {
-      expect(region).toMatch(/^[A-Z]{2}$/)
-      expect(prices.currency).toMatch(/^[A-Z]{3}$/)
-      for (const value of [prices.gasoline, prices.diesel, prices.electricity])
-        expect(value).toBeGreaterThan(0)
-    }
   })
 })
 
@@ -353,9 +336,5 @@ describe('electric cost and units', () => {
       ).toBeCloseTo(3.5, 10)
       expect(pricePerGallonToDisplay(0.182, unit, 'kWh')).toBe(0.182)
     }
-  })
-
-  it('PREMADE_FUEL_STAMP is older than any real write', () => {
-    expect(PREMADE_FUEL_STAMP).toBe(1)
   })
 })

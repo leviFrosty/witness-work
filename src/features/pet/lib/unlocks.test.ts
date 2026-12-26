@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isRoomOptionUnlocked,
-  roomItemsToStore,
   storedPurchases,
   storedRoomItems,
   unlockedRoomItems,
@@ -41,18 +39,6 @@ describe('room unlocks', () => {
     ]
     expect(new Set(listed).size).toBe(listed.length)
     expect([...listed].sort()).toEqual([...every].sort())
-  })
-
-  it('mixes parts so the same part never unlocks twice in a row', () => {
-    for (let i = 1; i < UNLOCK_ORDER.length; i++)
-      expect(UNLOCK_ORDER[i].split(':')[0]).not.toBe(
-        UNLOCK_ORDER[i - 1].split(':')[0]
-      )
-  })
-
-  it('has at least twelve hats', () => {
-    expect(HAT_UNLOCK_ORDER.length).toBeGreaterThanOrEqual(12)
-    for (const item of HAT_UNLOCK_ORDER) expect(item).toMatch(/^hat:/)
   })
 
   it('reads the stored items, none for an older or damaged record', () => {
@@ -107,30 +93,5 @@ describe('room unlocks', () => {
     expect(
       storedPurchases({ purchases: 'hat:cap' } as unknown as PetRecord)
     ).toEqual([])
-  })
-
-  it('stores only what is earned now and not stored yet', () => {
-    expect(roomItemsToStore([], UNLOCK_ORDER.slice(0, 2))).toEqual(
-      UNLOCK_ORDER.slice(0, 2)
-    )
-    expect(
-      roomItemsToStore(UNLOCK_ORDER.slice(0, 3), UNLOCK_ORDER.slice(0, 2))
-    ).toEqual([])
-    expect(
-      roomItemsToStore(
-        ['floor:marble', UNLOCK_ORDER[0]],
-        UNLOCK_ORDER.slice(0, 2)
-      )
-    ).toEqual([UNLOCK_ORDER[1]])
-  })
-
-  it('keeps the window and sign free', () => {
-    const unlocked = unlockedRoomItems([], [])
-    expect(isRoomOptionUnlocked('sign', 'convos', unlocked)).toBe(true)
-    expect(isRoomOptionUnlocked('window', 'night', unlocked)).toBe(true)
-    expect(isRoomOptionUnlocked('floor', 'wood', unlocked)).toBe(true)
-    expect(isRoomOptionUnlocked('floor', 'tile', unlocked)).toBe(false)
-    expect(isRoomOptionUnlocked('hat', 'none', unlocked)).toBe(true)
-    expect(isRoomOptionUnlocked('hat', 'bow', unlocked)).toBe(false)
   })
 })

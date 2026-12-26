@@ -3,7 +3,6 @@ import moment from 'moment'
 
 import { dayPlansByDayKey, dayPlansOnLocalDay } from '@/lib/dayPlansByDay'
 import {
-  isStoredDateOnLocalDay,
   momentStoredDate,
   normalizeDateForStorage,
   storedDayKey,
@@ -71,18 +70,32 @@ const makeDayPlans = (seed: number): DayPlan[] => {
   })
 }
 
-const scanMonthDay = (dayDate: Date, dayPlans: DayPlan[]) =>
-  dayPlans.filter((plan) =>
-    momentStoredDate(plan.date).isSame(
-      momentStoredDate(normalizeDateForStorage(dayDate)),
-      'day'
-    )
-  )
+const indexByMomentDay = (dayPlans: DayPlan[]) => {
+  const byDay = new Map<string, DayPlan[]>()
+  for (const plan of dayPlans) {
+    const key = momentStoredDate(plan.date).format('YYYY-MM-DD')
+    const list = byDay.get(key)
+    if (list) list.push(plan)
+    else byDay.set(key, [plan])
+  }
+  return byDay
+}
+
+const indexByStoredDay = (dayPlans: DayPlan[]) => {
+  const byDay = new Map<string, DayPlan[]>()
+  for (const plan of dayPlans) {
+    const key = storedDayKey(plan.date)
+    const list = byDay.get(key)
+    if (list) list.push(plan)
+    else byDay.set(key, [plan])
+  }
+  return byDay
+}
 
 const scanThroughEachDayOfMonth = (
   month: number,
   year: number,
-  dayPlans: DayPlan[]
+  byMomentDay: Map<string, DayPlan[]>
 ) => {
   const selectedMonth = moment({ year, month, date: 1 }).startOf('month')
   let count = 0
@@ -91,7 +104,10 @@ const scanThroughEachDayOfMonth = (
       .clone()
       .date(i + 1)
       .toDate()
-    count += plannedMinutesForDay(dayDate, scanMonthDay(dayDate, dayPlans), [])
+    const key = momentStoredDate(normalizeDateForStorage(dayDate)).format(
+      'YYYY-MM-DD'
+    )
+    count += plannedMinutesForDay(dayDate, byMomentDay.get(key) ?? [], [])
     return count
   })
 }
@@ -105,16 +121,21 @@ describe('dayPlansByDayKey', () => {
       setTZ(tz)
 
       const dayPlans = makeDayPlans(tz.length)
+      const byMomentDay = indexByMomentDay(dayPlans)
+      const byStoredDay = indexByStoredDay(dayPlans)
 
       for (let d = -3; d < DAYS + 3; d += 7) {
         const utc = new Date(START + d * 864e5)
         const dayString = utc.toISOString().slice(0, 10)
         const localDay = moment(dayString).toDate()
+        const localKey = momentStoredDate(
+          normalizeDateForStorage(localDay)
+        ).format('YYYY-MM-DD')
         expect(ids(dayPlansOnLocalDay(dayPlans, localDay))).toEqual(
-          ids(scanMonthDay(localDay, dayPlans))
+          ids(byMomentDay.get(localKey) ?? [])
         )
         expect(ids(dayPlansOnLocalDay(dayPlans, dayString))).toEqual(
-          ids(dayPlans.filter((p) => isStoredDateOnLocalDay(p.date, dayString)))
+          ids(byStoredDay.get(dayString) ?? [])
         )
       }
       for (let m = 0; m < 37; m += 4) {
@@ -122,7 +143,7 @@ describe('dayPlansByDayKey', () => {
         const expected = scanThroughEachDayOfMonth(
           month.month(),
           month.year(),
-          dayPlans
+          byMomentDay
         )
         expect(
           plannedMinutesThroughEachDayOfMonth(
@@ -198,10 +219,11 @@ describe('dayPlansByDayKey', () => {
     dayPlansByDayKey(dayPlans)
     for (const tz of tzs) {
       setTZ(tz)
+      const byStoredDay = indexByStoredDay(dayPlans)
       for (let d = -3; d < DAYS + 3; d += 11) {
         const dayString = new Date(START + d * 864e5).toISOString().slice(0, 10)
         expect(ids(dayPlansOnLocalDay(dayPlans, dayString))).toEqual(
-          ids(dayPlans.filter((p) => isStoredDateOnLocalDay(p.date, dayString)))
+          ids(byStoredDay.get(dayString) ?? [])
         )
       }
     }

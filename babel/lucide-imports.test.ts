@@ -1,4 +1,4 @@
-import { globSync, readFileSync } from 'node:fs'
+import { existsSync, globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { transformSync } from '@babel/core'
@@ -19,6 +19,8 @@ const transform = (code: string, filename = 'file.tsx', caller = 'metro') =>
     filename,
     babelrc: false,
     configFile: false,
+    ast: false,
+    sourceMaps: false,
     caller: { name: caller },
     plugins: [
       lucideImports,
@@ -57,11 +59,9 @@ describe('readLucideExports', () => {
   it('points at files that exist', () => {
     const dir = lucideImports.lucidePackageDir(root)
     for (const { source } of new Set(exportsByName.values())) {
-      expect(() =>
-        readFileSync(
-          path.join(dir, source.slice('lucide-react-native/'.length))
-        )
-      ).not.toThrow()
+      expect(
+        existsSync(path.join(dir, source.slice('lucide-react-native/'.length)))
+      ).toBe(true)
     }
   })
 })

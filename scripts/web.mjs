@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -460,7 +461,18 @@ export async function precompressExport(directory, { quality = 11 } = {}) {
   return totals
 }
 
-export function buildSteps(profile) {
+export function exportWorkers(env = process.env) {
+  if (env.WW_WEB_MAX_WORKERS) return String(env.WW_WEB_MAX_WORKERS)
+  if (env.CI) return null
+  return String(
+    Math.max(2, Math.min(6, Math.floor(os.availableParallelism() / 2)))
+  )
+}
+
+export const brotliQualityFor = (profile) => (profile === 'local' ? 5 : 11)
+
+export function buildSteps(profile, env = process.env) {
+  const workers = exportWorkers(env)
   return [
     {
       name: 'sync:help',
@@ -477,7 +489,15 @@ export function buildSteps(profile) {
       name: 'export',
       command: 'expo',
 
-      args: ['export', '--platform', 'web', '--output-dir', 'dist', '--clear'],
+      args: [
+        'export',
+        '--platform',
+        'web',
+        '--output-dir',
+        'dist',
+        '--clear',
+        ...(workers ? ['--max-workers', workers] : []),
+      ],
       failure: `The ${profile} web export failed`,
     },
   ]
@@ -715,7 +735,9 @@ async function main() {
       `[web] Service worker precaches ${worker.count} files, ${(worker.size / 1024 / 1024).toFixed(1)} MiB`
     )
 
-    const compressed = await precompressExport(output)
+    const compressed = await precompressExport(output, {
+      quality: brotliQualityFor(profile),
+    })
     console.log(
       `[web] Brotli: ${compressed.files} files, ${(compressed.bytes / 1024 / 1024).toFixed(1)} MiB to ${(compressed.compressed / 1024 / 1024).toFixed(1)} MiB`
     )

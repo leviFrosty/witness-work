@@ -8,10 +8,12 @@ import vm from 'node:vm'
 import {
   MAX_FILES,
   WEB_EXCLUDED_KEYS,
+  brotliQualityFor,
   buildSteps,
   checkExport,
   checkServiceWorker,
   environments,
+  exportWorkers,
   fillRevenueCatWeb,
   filesContaining,
   loadWebEnv,
@@ -834,4 +836,22 @@ test('a failed or missing op fails without printing what it answered', () => {
       }),
     (error) => !error.message.includes('secret-not-json-value')
   )
+})
+
+test('web exports cap local Metro workers and use fast Brotli only for local builds', () => {
+  const localSteps = buildSteps('local', {})
+  const idx = localSteps[1].args.indexOf('--max-workers')
+  assert.ok(idx !== -1, 'expected --max-workers locally')
+  const count = Number(localSteps[1].args[idx + 1])
+  assert.ok(Number.isInteger(count) && count >= 2 && count <= 6)
+
+  assert.equal(exportWorkers({ WW_WEB_MAX_WORKERS: '3' }), '3')
+  assert.equal(exportWorkers({ CI: 'true' }), null)
+  assert.ok(
+    !buildSteps('beta', { CI: 'true' })[1].args.includes('--max-workers')
+  )
+
+  assert.equal(brotliQualityFor('local'), 5)
+  assert.equal(brotliQualityFor('beta'), 11)
+  assert.equal(brotliQualityFor('production'), 11)
 })

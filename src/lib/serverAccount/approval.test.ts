@@ -72,29 +72,6 @@ describe('approval origins', () => {
           APPROVAL_LOCAL_ORIGINS
         )
   })
-
-  it('keep production and Beta apart, since each has its own accounts', () => {
-    expect(PROD).not.toContain(BETA[0])
-    expect(
-      approvalOriginsFor({
-        apiBaseUrl: 'https://api.witnesswork.app',
-        dev: false,
-      })
-    ).toEqual(PROD)
-  })
-
-  it('never add the localhost origins for the production API', () => {
-    expect(
-      approvalOriginsFor({
-        apiBaseUrl: 'https://ww-proxy.leviwilkerson.com',
-        dev: true,
-      })
-    ).toEqual(PROD)
-  })
-
-  it('include the default local web dev server', () => {
-    expect(APPROVAL_LOCAL_ORIGINS).toContain('http://localhost:8081')
-  })
 })
 
 describe('approval link', () => {

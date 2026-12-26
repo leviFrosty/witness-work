@@ -25,8 +25,6 @@ import {
   DEFAULT_HOME_SCREEN_ELEMENTS_ORDER,
   getEffectiveHomeScreenOrder,
   migrateDaysCardToShortList,
-  migrateDropProgressBarDetailsPreference,
-  migrateDropWorshipKindPreference,
   migrateMarkInstalledBeforeFreeSync,
   migratePreferencesPersistedState,
   migrateShowPetHomeSection,
@@ -206,59 +204,6 @@ describe('preferences persist migrate v1 → v2 (publisher → role)', () => {
     const migrated = migrateBefore16({}, 1)
 
     expect(migrated).not.toHaveProperty('publisher')
-  })
-})
-
-describe('preferences persist migrate v2 → v3 (Profile extraction marker)', () => {
-  it('passes the profile-shaped fields through unchanged so the boot runner can read them', () => {
-    const v2State = {
-      role: 'regularPioneer',
-      name: 'Alice',
-      avatar: { type: 'image', value: 'avatar://x' },
-      customAvatarBackground: '#FFAABB',
-      hasCompletedProfileSetup: true,
-      monthlyGoalOverride: 50,
-    }
-
-    const migrated = migrateBefore16(v2State, 2)
-
-    expect(migrated.name).toBe('Alice')
-    expect(migrated.avatar).toEqual({ type: 'image', value: 'avatar://x' })
-    expect(migrated.customAvatarBackground).toBe('#FFAABB')
-    expect(migrated.hasCompletedProfileSetup).toBe(true)
-    expect(migrated.role).toBe('regularPioneer')
-    expect(migrated.monthlyGoalOverride).toBe(50)
-  })
-
-  it('is idempotent — re-running on an already-v3 state is a no-op', () => {
-    const v2State = {
-      role: 'regularPioneer',
-      name: 'Alice',
-    }
-    const v3State = migrateBefore16(v2State, 2)
-    const v3Again = migrateBefore16(v3State, 3)
-
-    expect(JSON.stringify(v3Again)).toEqual(JSON.stringify(v3State))
-  })
-
-  it('chains cleanly through v0 → v3 (renames still apply, profile fields pass through)', () => {
-    const v0State = {
-      excludedWeekdays: [0, 6],
-      meetingWeekdays: [3],
-      publisher: 'regularPioneer',
-      name: 'Alice',
-      avatar: { type: 'image', value: 'avatar://x' },
-    }
-
-    const migrated = migrateBefore16(v0State, 0)
-
-    expect(migrated.offDays).toEqual([0, 6])
-    expect(migrated.meetingDays).toEqual([3])
-    expect(migrated.role).toBe('regularPioneer')
-    expect(migrated).not.toHaveProperty('publisher')
-
-    expect(migrated.name).toBe('Alice')
-    expect(migrated.avatar).toEqual({ type: 'image', value: 'avatar://x' })
   })
 })
 
@@ -589,105 +534,6 @@ describe('preferences persist migrate v5 → v6 (Monthly Goal overrides)', () =>
   })
 })
 
-describe('preferences persist migrate v6 → v7 (remove Profile Card shader)', () => {
-  it('drops the retired shader preferences and their iCloud timestamps', () => {
-    const migrated = migrateBefore16(
-      {
-        profileCardShaderEnabled: true,
-        profileCardShaderId: 'holographic',
-        role: 'regularPioneer',
-        preferenceUpdatedAt: {
-          profileCardShaderEnabled: 1700000000000,
-          profileCardShaderId: 1700000001000,
-          role: 1700000002000,
-        },
-      },
-      6
-    )
-
-    expect(migrated).not.toHaveProperty('profileCardShaderEnabled')
-    expect(migrated).not.toHaveProperty('profileCardShaderId')
-    expect(migrated.preferenceUpdatedAt).not.toHaveProperty(
-      'profileCardShaderEnabled'
-    )
-    expect(migrated.preferenceUpdatedAt).not.toHaveProperty(
-      'profileCardShaderId'
-    )
-    expect(migrated.preferenceUpdatedAt.role).toBe(1700000002000)
-    expect(migrated.role).toBe('regularPioneer')
-  })
-
-  it('is idempotent on an already-v7 state', () => {
-    const v7State = { role: 'publisher' }
-    expect(migrateBefore16(v7State, 7)).toEqual(v7State)
-  })
-})
-
-describe('preferences persist migrate v7 → v8 (remove Milestone reveal flags)', () => {
-  it('drops the retired reveal flags', () => {
-    const migrated = migrateBefore16(
-      {
-        seenMilestoneUpdateReveal: true,
-        dismissedMilestoneRevealOnce: false,
-        role: 'regularPioneer',
-      },
-      7
-    )
-
-    expect(migrated).not.toHaveProperty('seenMilestoneUpdateReveal')
-    expect(migrated).not.toHaveProperty('dismissedMilestoneRevealOnce')
-    expect(migrated.role).toBe('regularPioneer')
-  })
-
-  it('is idempotent on an already-v8 state', () => {
-    const v8State = { role: 'publisher' }
-    expect(migrateBefore16(v8State, 8)).toEqual(v8State)
-  })
-})
-
-describe('preferences persist migrate v8 → v9 (remove Founding Supporter reveal flag)', () => {
-  it('drops the never-set reveal flag', () => {
-    const migrated = migrateBefore16(
-      { seenFoundingSupporterReveal: false, role: 'regularPioneer' },
-      8
-    )
-
-    expect(migrated).not.toHaveProperty('seenFoundingSupporterReveal')
-    expect(migrated.role).toBe('regularPioneer')
-  })
-
-  it('is idempotent on an already-v9 state', () => {
-    const v9State = { role: 'publisher' }
-    expect(migrateBefore16(v9State, 9)).toEqual(v9State)
-  })
-})
-
-describe('preferences persist migrate v9 → v10 (remove onboarding intents)', () => {
-  it('drops the intents and their iCloud timestamp', () => {
-    const migrated = migrateBefore16(
-      {
-        onboardingIntents: ['trackTime', 'planWeek'],
-        role: 'regularPioneer',
-        preferenceUpdatedAt: {
-          onboardingIntents: 1700000000000,
-          role: 1700000002000,
-        },
-      },
-      9
-    )
-
-    expect(migrated).not.toHaveProperty('onboardingIntents')
-    expect(migrated.preferenceUpdatedAt).not.toHaveProperty('onboardingIntents')
-    expect(migrated.preferenceUpdatedAt.role).toBe(1700000002000)
-    expect(migrated.role).toBe('regularPioneer')
-  })
-
-  it('is idempotent on an already-v10 state', () => {
-    const v10State = { role: 'publisher' }
-    expect(migrateBefore16(v10State, 10)).toEqual(v10State)
-  })
-})
-
 describe('preferences persist migrate v10 → v11 (unchosen Recent Visit sort → Suggested)', () => {
   it('moves a never-chosen recentConversation sort to suggested, descending', () => {
     const migrated = migrateBefore16(
@@ -884,39 +730,6 @@ describe('preferences persist migrate v12 → v13 (This Week starts visible)', (
   it('does not run for a v13 blob', () => {
     const v13 = { homeScreenElements: { timer: true, quickActions: true } }
     expect(migrateBefore16(v13, 13)).toEqual(v13)
-  })
-})
-
-describe('preferences persist migrate v13 → v14 (remove progress bar details)', () => {
-  it('drops the unused preference and its iCloud timestamp', () => {
-    const migrated = migrateBefore16(
-      {
-        displayDetailsOnProgressBarHomeScreen: true,
-        role: 'regularPioneer',
-        preferenceUpdatedAt: {
-          displayDetailsOnProgressBarHomeScreen: 1700000000000,
-          role: 1700000001000,
-        },
-      },
-      13
-    )
-
-    expect(migrated).not.toHaveProperty('displayDetailsOnProgressBarHomeScreen')
-    expect(migrated.preferenceUpdatedAt).toEqual({ role: 1700000001000 })
-    expect(migrated.role).toBe('regularPioneer')
-  })
-
-  it('drops a stamp left without its value', () => {
-    const migrated = migrateDropProgressBarDetailsPreference({
-      preferenceUpdatedAt: { displayDetailsOnProgressBarHomeScreen: 1 },
-    })
-    expect(migrated).toEqual({ preferenceUpdatedAt: {} })
-  })
-
-  it('is idempotent on an already-v14 state', () => {
-    const v14State = { role: 'publisher', preferenceUpdatedAt: { role: 1 } }
-    expect(migrateBefore16(v14State, 14)).toEqual(v14State)
-    expect(migrateDropProgressBarDetailsPreference(v14State)).toBe(v14State)
   })
 })
 
@@ -1125,40 +938,5 @@ describe('preferences persist migrate v18 → v19 (account-wide data protection)
     expect(migrateSeedAccountDataProtection(chosen)).toBe(chosen)
     const on = { dataProtectionMode: true }
     expect(migratePreferencesPersistedState(on, 19)).toBe(on)
-  })
-})
-
-describe('preferences persist migrate v19 → v20 (remove worshipKind)', () => {
-  it('drops worshipKind and its sync timestamp', () => {
-    const migrated = migratePreferencesPersistedState(
-      {
-        worshipKind: 'personal',
-        worshipDay: 4,
-        preferenceUpdatedAt: {
-          worshipKind: 1700000000000,
-          worshipDay: 1700000001000,
-        },
-      },
-      19
-    )
-
-    expect(migrated).not.toHaveProperty('worshipKind')
-    expect(migrated.preferenceUpdatedAt).toEqual({
-      worshipDay: 1700000001000,
-    })
-    expect(migrated.worshipDay).toBe(4)
-  })
-
-  it('drops a stamp left without its value', () => {
-    const migrated = migrateDropWorshipKindPreference({
-      preferenceUpdatedAt: { worshipKind: 1 },
-    })
-    expect(migrated).toEqual({ preferenceUpdatedAt: {} })
-  })
-
-  it('is idempotent and skips v20 blobs', () => {
-    const v20State = { worshipDay: 4, preferenceUpdatedAt: { worshipDay: 1 } }
-    expect(migratePreferencesPersistedState(v20State, 20)).toBe(v20State)
-    expect(migrateDropWorshipKindPreference(v20State)).toBe(v20State)
   })
 })

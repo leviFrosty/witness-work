@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, globSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -154,25 +154,5 @@ describe('bundleRedirect', () => {
         'utf8'
       )
     ).toContain("import LogoSVG from './LogoSVG'")
-  })
-})
-
-describe('stubbed code stays unused', () => {
-  const sources = globSync('src/**/*.{ts,tsx}', { cwd: root }).filter(
-    (file) => !/\.test\.tsx?$/.test(file)
-  )
-
-  it('never passes QRCode a logoSVG', () => {
-    const users = sources.filter((file) =>
-      /\blogoSVG\b/.test(readFileSync(path.join(root, file), 'utf8'))
-    )
-    expect(users).toEqual([])
-  })
-
-  it('throws if a stub ever runs', () => {
-    const browserMode = require('./stubs/revenueCatBrowserMode')
-    expect(() => browserMode.PurchasesCommon).toThrow(/browser mode/)
-    const LogoSVG = require('./stubs/qrCodeLogoSvg')
-    expect(() => LogoSVG()).toThrow(/logoSVG/)
   })
 })

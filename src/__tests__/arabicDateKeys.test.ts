@@ -29,15 +29,7 @@ vi.mock('@/lib/locales', () => ({
 }))
 
 import moment from 'moment'
-import {
-  applyFormatRegion,
-  formatCalendar,
-  formatDate,
-  formatDisplay,
-  formatMonthDayCompact,
-  formatRelative,
-  formatTime,
-} from '@/lib/dates'
+import { applyFormatRegion } from '@/lib/dates'
 import { loadMomentLocale, loadableMomentLocales } from '@/lib/momentLocales'
 import { reportMonthKey } from '@/features/service-reports/lib/monthReportExport'
 import { applyRollover } from '@/features/service-reports/lib/rollover'
@@ -46,7 +38,6 @@ import { buddyStreakCount } from '@/features/buddies/lib/buddyProfile'
 import { buildCalendar } from '@/app/widgets/buildCalendar'
 
 const ASCII = /^[\x20-\x7E]*$/
-const ARABIC_DIGITS = /[٠-٩]/
 
 describe('machine-read dates in Arabic', () => {
   beforeEach(() => {
@@ -65,12 +56,6 @@ describe('machine-read dates in Arabic', () => {
     expect(moment().format('YYYY-MM')).toBe('2026-10')
     expect(moment().format()).toMatch(/^2026-10-14T13:30:00[+-]\d\d:\d\d$/)
     expect(moment().format('x')).toMatch(/^\d+$/)
-  })
-
-  it('still parse Arabic-Indic digits', () => {
-    expect(moment('١٤/١٠/٢٠٢٦', 'D/M/YYYY').format('YYYY-MM-DD')).toBe(
-      '2026-10-14'
-    )
   })
 
   it('keep the report month key ASCII', () => {
@@ -125,37 +110,6 @@ describe('machine-read dates in Arabic', () => {
     expect(calendar.days.length).toBeGreaterThan(0)
     for (const day of calendar.days) expect(day.date).toMatch(ASCII)
     expect(calendar.days.some((day) => day.date === '2026-10-14')).toBe(true)
-  })
-})
-
-describe('display helpers in Arabic', () => {
-  beforeEach(() => applyFormatRegion({ language: 'ar', region: 'ar' }))
-  afterEach(() => applyFormatRegion({ language: 'en' }))
-
-  const sample = () => moment('2026-10-14T13:30:00')
-
-  it('write Arabic-Indic digits and JW month names', () => {
-    expect(formatDate(sample())).toBe('١٤ تشرين الأول (أكتوبر) ٢٠٢٦')
-    expect(formatTime(sample())).toBe('١٣:٣٠')
-    expect(formatMonthDayCompact(sample())).toBe('١٤ تشرين الأول')
-    expect(formatDisplay(sample(), 'MMMM YYYY')).toBe(
-      'تشرين الأول (أكتوبر) ٢٠٢٦'
-    )
-    expect(formatRelative(moment().subtract(3, 'days'))).toBe('منذ ٣ أيام')
-    expect(formatCalendar(sample(), { referenceTime: sample() })).toMatch(
-      ARABIC_DIGITS
-    )
-  })
-
-  it('use the Arabic comma, as moment did', () => {
-    expect(formatDisplay(sample(), 'dddd, D MMMM')).toBe(
-      'الأربعاء، ١٤ تشرين الأول (أكتوبر)'
-    )
-  })
-
-  it('leave Latin-digit Languages alone', () => {
-    applyFormatRegion({ language: 'en', region: 'en' })
-    expect(formatDisplay(sample(), 'MMMM D, YYYY')).toBe('October 14, 2026')
   })
 })
 

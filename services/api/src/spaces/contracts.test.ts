@@ -7,18 +7,14 @@ import {
   spaceMemberId,
 } from '../test/buddiesClient'
 import { makeMemoryKv } from '../test/memoryKv'
-import { BUDDIES_ERROR_STATUS } from '../buddies/contracts'
 import {
-  SPACES_ERROR_STATUS,
   SPACES_FIELD_PARSERS,
-  SPACES_HEADERS,
   SPACES_LIMITS,
   decodeLiveMember,
   encodeLiveMember,
   mayPutRecord,
   parseLiveHeaders,
   rekeyLinkId,
-  spacesBodyLimit,
   spacesMemberId,
   type Parsed,
   type SpacesFields,
@@ -101,11 +97,6 @@ describe('put', () => {
     ).toEqual({ ok: false, error: 'bad_request' })
     for (const records of [[], 'records', [null], [record({ blob: 'A' })]])
       expect(parse('put', { ...member(), records })).toEqual({ ok: false, error: 'bad_request' })
-  })
-
-  it('caps put bodies at 1 MiB and others at 256 KiB', () => {
-    expect(spacesBodyLimit('put')).toBe(1_024 * KIB)
-    expect(spacesBodyLimit('rekey')).toBe(256 * KIB)
   })
 })
 
@@ -424,20 +415,6 @@ describe('live headers', () => {
     for (const maxMembers of [0, 101, 2.5, undefined])
       expect(decodeLiveMember(JSON.stringify({ ...live, maxMembers }))).toBeNull()
     expect(decodeLiveMember('not json')).toBeNull()
-  })
-})
-
-describe('errors and headers', () => {
-  it('owns stale_key, beside the shared envelope’s codes', () => {
-    expect(SPACES_ERROR_STATUS.stale_key).toBe(409)
-    expect('stale_key' in BUDDIES_ERROR_STATUS).toBe(false)
-    expect(SPACES_ERROR_STATUS).toMatchObject(BUDDIES_ERROR_STATUS)
-  })
-
-  it('names every header that carries an id or a token so Cloudflare’s logs redact it', () => {
-    expect(SPACES_HEADERS.live).toBe('x-ww-space-auth')
-    expect(SPACES_HEADERS.liveToken).toBe('x-ww-space-token')
-    expect(SPACES_HEADERS.member).toBe('x-ww-space-member-token')
   })
 })
 

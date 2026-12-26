@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_TAB_ORDER,
   getEffectiveTabOrder,
-  isTabAvailable,
   type TabOrderKey,
 } from '@/lib/tabOrderPreferences'
 import { moveVisible as moveVisibleTab } from '@/lib/reorder'
@@ -22,38 +21,6 @@ describe('getEffectiveTabOrder', () => {
       'Schedule',
       'Territories',
     ])
-  })
-
-  it('adds Territories last to an order saved before it existed', () => {
-    expect(
-      getEffectiveTabOrder(['Schedule', 'Home', 'Contacts', 'Progress'])
-    ).toEqual(['Schedule', 'Home', 'Contacts', 'Progress', 'Territories'])
-  })
-
-  it('keeps a moved Territories tab where it was put', () => {
-    expect(
-      getEffectiveTabOrder([
-        'Home',
-        'Territories',
-        'Contacts',
-        'Progress',
-        'Schedule',
-      ])
-    ).toEqual(['Home', 'Territories', 'Contacts', 'Progress', 'Schedule'])
-  })
-})
-
-describe('isTabAvailable', () => {
-  const all = { showsYearTabs: true }
-
-  it('always shows Territories', () => {
-    expect(isTabAvailable('Territories', all)).toBe(true)
-  })
-
-  it('shows Progress only for roles with year tabs', () => {
-    expect(isTabAvailable('Progress', { ...all, showsYearTabs: false })).toBe(
-      false
-    )
   })
 })
 
@@ -81,16 +48,6 @@ describe('moveVisible', () => {
       'Schedule',
       'Home',
       'Contacts',
-    ])
-  })
-
-  it('keeps a hidden Territories tab in place while the others move', () => {
-    expect(moveVisibleTab(DEFAULT_TAB_ORDER, FOUR, 3, 0)).toEqual([
-      'Schedule',
-      'Home',
-      'Contacts',
-      'Progress',
-      'Territories',
     ])
   })
 

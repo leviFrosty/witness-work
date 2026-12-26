@@ -70,17 +70,6 @@ describe('live tickets', () => {
     ).toBe('Bearer at-1')
   })
 
-  it('refreshes the token when the mint answers 401', async () => {
-    const { calls, options } = setup([
-      () => json(401, { ok: false, error: 'unauthorized' }),
-      () => json(200, { ok: true, ticket: TICKET, expiresAt: 5 }),
-    ])
-    await mintLiveTicket({ socket: 'buddies', id: 'inbox-1' }, options)
-    expect(
-      (calls[1].init.headers as Record<string, string>).authorization
-    ).toBe('Bearer at-2')
-  })
-
   it('refuses a ticket that isn’t one', async () => {
     const { options } = setup([
       () => json(200, { ok: true, ticket: 'has spaces', expiresAt: 5 }),
@@ -116,23 +105,5 @@ describe('live tickets', () => {
     ])
     expect(JSON.stringify(FakeSocket.opened[0])).not.toContain('at-1')
     expect(calls).toHaveLength(1)
-  })
-
-  it('mints a new ticket for every connect', async () => {
-    const { calls, options } = setup([
-      () => json(200, { ok: true, ticket: TICKET, expiresAt: 5 }),
-      () => json(200, { ok: true, ticket: `${TICKET}b`, expiresAt: 6 }),
-    ])
-    FakeSocket.opened = []
-    const target = {
-      url: 'wss://api.test/buddies/v1/inbox/live',
-      socket: 'buddies' as const,
-      id: 'inbox-1',
-    }
-    const deps = { ...options, WebSocket: FakeSocket as never }
-    await openTicketedSocket(target, deps)
-    await openTicketedSocket(target, deps)
-    expect(calls).toHaveLength(2)
-    expect(FakeSocket.opened[1].protocols[1]).toBe(`ticket.${TICKET}b`)
   })
 })

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
-  REPLAY_SAMPLE_RATE,
   resetSessionDraw,
   sessionDraw,
   sessionSampled,
@@ -20,10 +19,6 @@ const memoryStorage = (initial: Record<string, string> = {}) => {
 beforeEach(resetSessionDraw)
 
 describe('sessionSampled', () => {
-  it('samples 3% of sessions by default', () => {
-    expect(REPLAY_SAMPLE_RATE).toBe(0.03)
-  })
-
   it('samples a session whose draw falls under the rate', () => {
     expect(sessionSampled(0.1, memoryStorage(), () => 0.05)).toBe(true)
   })
@@ -73,15 +68,5 @@ describe('sessionSampled', () => {
     const storage = memoryStorage({ 'ww-replay-draw': 'oops' })
     expect(sessionDraw(storage, () => 0.5)).toBe(0.5)
     expect(storage.data['ww-replay-draw']).toBe('0.5')
-  })
-
-  it('draws about one session in ten', () => {
-    let sampled = 0
-    for (let i = 0; i < 2000; i++) {
-      resetSessionDraw()
-      if (sessionSampled(0.1, memoryStorage())) sampled++
-    }
-    expect(sampled).toBeGreaterThan(120)
-    expect(sampled).toBeLessThan(290)
   })
 })

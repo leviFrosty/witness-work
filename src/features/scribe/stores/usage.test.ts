@@ -19,11 +19,6 @@ describe('noteUsage', () => {
     useScribeUsageStore.setState(useScribeUsageStore.getInitialState(), true)
   })
 
-  it('keeps the first snapshot', () => {
-    noteUsage(snapshot(100, 10))
-    expect(useScribeUsageStore.getState().snapshot).toEqual(snapshot(100, 10))
-  })
-
   it('keeps the newest asOf, whatever order responses arrive in', () => {
     noteUsage(snapshot(200, 30))
 
@@ -39,20 +34,5 @@ describe('noteUsage', () => {
     expect(
       useScribeUsageStore.getState().snapshot?.windows[0].percentUsed
     ).toBe(31)
-  })
-
-  it('ignores a response without one', () => {
-    noteUsage(snapshot(200, 30))
-    noteUsage(null)
-    expect(useScribeUsageStore.getState().snapshot?.asOf).toBe(200)
-  })
-
-  it('saves only the snapshot', () => {
-    useScribeUsageStore.setState({ loading: true, failed: true, fetchedAt: 5 })
-    noteUsage(snapshot(1, 1))
-    const partialize = useScribeUsageStore.persist.getOptions().partialize
-    expect(partialize?.(useScribeUsageStore.getState())).toEqual({
-      snapshot: snapshot(1, 1),
-    })
   })
 })

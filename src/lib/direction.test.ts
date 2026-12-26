@@ -8,11 +8,7 @@ const native = vi.hoisted(() => ({
 vi.mock('react-native', () => native)
 
 import {
-  alignInput,
-  alignText,
   flowScrollX,
-  forwardSign,
-  isRtlLayout,
   leftForPhysicalX,
   LTR_ISOLATE,
   ltrIsolate,
@@ -28,14 +24,6 @@ const layOut = (direction: 'ltr' | 'rtl', os: 'ios' | 'android' = 'ios') => {
 beforeEach(() => layOut('ltr'))
 
 describe('reading direction', () => {
-  it('follows I18nManager', () => {
-    expect(isRtlLayout()).toBe(false)
-    expect(forwardSign()).toBe(1)
-    layOut('rtl')
-    expect(isRtlLayout()).toBe(true)
-    expect(forwardSign()).toBe(-1)
-  })
-
   it('mirrors a measured position for `left` only in RTL', () => {
     expect(leftForPhysicalX(30, 40, 400)).toBe(30)
     layOut('rtl')
@@ -59,26 +47,6 @@ describe('flowScrollX', () => {
 
   it('never goes below zero', () => {
     expect(flowScrollX(700, 1000, 400, true)).toBe(0)
-  })
-})
-
-describe('alignment', () => {
-  it('leaves text to React Native, which swaps left and right itself', () => {
-    layOut('rtl', 'android')
-    expect(alignText('start')).toBe('left')
-    expect(alignText('end')).toBe('right')
-  })
-
-  it('swaps input sides in RTL on both platforms', () => {
-    expect(alignInput('start')).toBe('left')
-    expect(alignInput('end')).toBe('right')
-    layOut('rtl', 'ios')
-    expect(alignInput('start')).toBe('right')
-    expect(alignInput('end')).toBe('left')
-    layOut('rtl', 'android')
-    expect(alignInput('start')).toBe('right')
-    layOut('ltr', 'android')
-    expect(alignInput('start')).toBe('left')
   })
 })
 

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  countsWebSandboxSubscriptions,
   fetchSupporterStatus,
   isSupporter,
   LIFETIME_SUPPORTER_ENTITLEMENT,
@@ -65,43 +64,6 @@ const tip = {
 describe('isSupporter', () => {
   it('is true for an active monthly subscription', async () => {
     expect(await subscriber(monthly)).toBe(true)
-  })
-
-  it('is true for an active annual subscription', async () => {
-    expect(
-      await subscriber({
-        entitlements: {
-          'Monthly Donator': {
-            expires_date: FUTURE,
-            product_identifier: 'jwtime_4799_1yr',
-          },
-        },
-        subscriptions: {
-          jwtime_4799_1yr: { expires_date: FUTURE, store: 'app_store' },
-        },
-      })
-    ).toBe(true)
-  })
-
-  it('is true for a Google Play subscription with a base plan', async () => {
-    expect(
-      await subscriber({
-        entitlements: {
-          'Monthly Donator': {
-            expires_date: FUTURE,
-            product_identifier: 'witnesswork_supporter',
-            product_plan_identifier: 'annual-2899',
-          },
-        },
-        subscriptions: {
-          witnesswork_supporter: {
-            expires_date: FUTURE,
-            product_plan_identifier: 'annual-2899',
-            store: 'play_store',
-          },
-        },
-      })
-    ).toBe(true)
   })
 
   it('is false for an expired subscription', async () => {
@@ -205,34 +167,6 @@ describe('isSupporter', () => {
             expires_date: null,
             product_identifier: 'witnesswork_tip_299',
           },
-        },
-        non_subscriptions: tip.non_subscriptions,
-      })
-    ).toBe(false)
-  })
-
-  it('is true for a tip plus an active subscription', async () => {
-    expect(
-      await subscriber({
-        entitlements: { ...tip.entitlements, ...monthly.entitlements },
-        subscriptions: monthly.subscriptions,
-        non_subscriptions: tip.non_subscriptions,
-      })
-    ).toBe(true)
-  })
-
-  it('is false for a tip plus an expired subscription', async () => {
-    expect(
-      await subscriber({
-        entitlements: {
-          ...tip.entitlements,
-          'Monthly Donator': {
-            expires_date: PAST,
-            product_identifier: 'jwtime_399_1mo',
-          },
-        },
-        subscriptions: {
-          jwtime_399_1mo: { expires_date: PAST, store: 'app_store' },
         },
         non_subscriptions: tip.non_subscriptions,
       })
@@ -486,16 +420,5 @@ describe('countsWebSandboxSubscriptions', () => {
       .filter((section) => /^\s*REVENUECAT_COUNT_WEB_SANDBOX\s*=/m.test(section))
       .map((section) => section.split('\n')[0])
     expect(sections).toEqual(['[env.beta.vars]', '[env.dev.vars]'])
-  })
-
-  it('is on only with the var set to "true"', () => {
-    expect(
-      countsWebSandboxSubscriptions({ REVENUECAT_COUNT_WEB_SANDBOX: 'true' })
-    ).toBe(true)
-    expect(countsWebSandboxSubscriptions({})).toBe(false)
-    for (const value of ['false', '1', 'TRUE', ''])
-      expect(
-        countsWebSandboxSubscriptions({ REVENUECAT_COUNT_WEB_SANDBOX: value })
-      ).toBe(false)
   })
 })

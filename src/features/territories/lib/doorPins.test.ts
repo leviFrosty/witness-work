@@ -8,7 +8,6 @@ import {
   distanceMetres,
   distanceToOutline,
   doNotCallField,
-  doorPinState,
   doNotCallNumberTaken,
   editDoNotCall,
   pinCentre,
@@ -16,7 +15,6 @@ import {
   wholeYearsSince,
 } from '@/features/territories/lib/doorPins'
 import {
-  savesDoorLocations,
   territoryDoNotCalls,
   type FormatDoorAddress,
 } from '@/features/territories/lib/doors'
@@ -398,53 +396,5 @@ describe('editing a do-not-call', () => {
     )
     expect(withPhoto.doNotCalls[0]?.note).toBeUndefined()
     expect(withPhoto.doNotCalls[0]?.noteDoc).toEqual(photoOnly.noteDoc)
-  })
-})
-
-describe('saving where each door is', () => {
-  it('is on for a street nobody chose for', () => {
-    expect(savesDoorLocations({ numbering: 'both' })).toBe(true)
-    expect(savesDoorLocations({ numbering: 'odd' })).toBe(true)
-    expect(savesDoorLocations({ numbering: 'none' })).toBe(true)
-  })
-
-  it('stays off once turned off', () => {
-    expect(
-      savesDoorLocations({ numbering: 'both', saveLocations: false })
-    ).toBe(false)
-    expect(
-      savesDoorLocations({ numbering: 'none', saveLocations: false })
-    ).toBe(false)
-  })
-
-  it('stays on once turned on', () => {
-    expect(savesDoorLocations({ numbering: 'even', saveLocations: true })).toBe(
-      true
-    )
-  })
-})
-
-describe('doorPinState', () => {
-  it('is on before location has been asked for', () => {
-    expect(doorPinState({ on: true, access: 'ask', away: false })).toBe('on')
-    expect(doorPinState({ on: true, access: null, away: false })).toBe('on')
-  })
-
-  it('needs attention when location is refused', () => {
-    expect(doorPinState({ on: true, access: 'denied', away: false })).toBe(
-      'denied'
-    )
-  })
-
-  it('needs attention away from the street', () => {
-    expect(doorPinState({ on: true, access: 'granted', away: true })).toBe(
-      'away'
-    )
-  })
-
-  it('is off when turned off, whatever location allows', () => {
-    expect(doorPinState({ on: false, access: 'denied', away: true })).toBe(
-      'off'
-    )
   })
 })

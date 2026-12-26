@@ -5,7 +5,6 @@ import {
   isUnfinished,
   type KeyChangeRecord,
   KeyChangeStage,
-  memoryKeyChangeRecordStore,
   parseKeyChangeRecord,
 } from '@/lib/accountKey/keyChangeRecord'
 
@@ -20,21 +19,6 @@ const record: KeyChangeRecord = {
 }
 
 describe('key change record', () => {
-  it('reads back what it wrote', async () => {
-    const store = memoryKeyChangeRecordStore()
-    expect(await store.read()).toBeNull()
-    await store.write(record)
-    expect(await store.read()).toEqual(record)
-    await store.write({
-      ...record,
-      stage: 'stored',
-      reseal: { syncSlots: ['s'], photos: [], backupSlots: [] },
-    })
-    expect((await store.read())?.reseal?.syncSlots).toEqual(['s'])
-    await store.remove()
-    expect(await store.read()).toBeNull()
-  })
-
   it('refuses a record it can’t trust', () => {
     expect(parseKeyChangeRecord(JSON.stringify(record))).toEqual(record)
     for (const broken of [

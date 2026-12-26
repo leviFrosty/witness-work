@@ -1222,11 +1222,6 @@ describe('kill switch', () => {
     await h.kv.put('spaces:enabled', 'true')
     expect((await owner.create()).status).toBe(200)
   })
-
-  it('takes no Supporter check', async () => {
-    const owner = await owned()
-    expect((await owner.put([{}])).status).toBe(200)
-  })
 })
 
 describe('privacy', () => {

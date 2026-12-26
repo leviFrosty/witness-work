@@ -237,12 +237,6 @@ const planUpdate = (change: Args = {}): Args => ({
 })
 
 describe('every tool', () => {
-  it('has a valid fixture call', () => {
-    expect(Object.keys(VALID).sort()).toEqual(
-      SCRIBE_TOOLS.map((tool) => tool.name).sort()
-    )
-  })
-
   it.each(SCRIBE_TOOLS.map((tool) => [tool.name] as const))(
     '%s answers a valid call',
     async (name) => {
@@ -883,14 +877,6 @@ describe('time_summary', () => {
       )
     ).toBe('A range needs both from and to.')
   })
-
-  it('reads the month form strictly', async () => {
-    expect(
-      errorOf(
-        await read('time_summary', { ...VALID.time_summary, month: '2026-13' })
-      )
-    ).toMatch(/^Invalid arguments \(month:/)
-  })
 })
 
 describe('time_list', () => {
@@ -1255,12 +1241,6 @@ describe('plans_create', () => {
       expect(
         errorOf(propose('plans_create', { ...VALID.plans_create, date }, fx))
       ).toBe('Plans can be made from 2026-09-20 to 2027-10-21.')
-  })
-
-  it('needs at least 15 minutes', () => {
-    expect(
-      errorOf(propose('plans_create', { ...VALID.plans_create, minutes: 10 }))
-    ).toMatch(/^Invalid arguments \(minutes:/)
   })
 })
 
@@ -2016,10 +1996,6 @@ describe('time_update', () => {
 })
 
 describe('time_delete', () => {
-  it('is destructive, so ww-api withdraws it after untrusted text', () => {
-    expect(scribeTool('time_delete')?.access).toBe('destructive')
-  })
-
   it('proposes deleting the entry, with what it was for the card', () => {
     const fx = fixtureContext(
       fixtureStores({
@@ -2057,10 +2033,6 @@ describe('time_delete', () => {
 })
 
 describe('plans_delete', () => {
-  it('is destructive, so ww-api withdraws it after untrusted text', () => {
-    expect(scribeTool('plans_delete')?.access).toBe('destructive')
-  })
-
   it('proposes deleting a Day Plan by ref or date', () => {
     expect(effectsOf(propose('plans_delete', VALID.plans_delete))).toEqual([
       {

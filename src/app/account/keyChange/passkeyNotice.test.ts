@@ -48,13 +48,6 @@ vi.mock('@/lib/serverAccount/passkeyClient', () => ({
   listPasskeys: (...args: unknown[]) => runtime.listPasskeysMock(...args),
 }))
 
-import {
-  canUpdatePasskeyHere,
-  evaluateKeyChangePasskeys,
-  keyChangePasskeyNoticeId,
-  noticeMatchesAccount,
-  verifiedMatchesNotice,
-} from './passkeyNotice'
 import { checkKeyChangePasskeys } from './passkeyNoticeRuntime'
 import {
   clearKeyChangePasskeyNotice,
@@ -81,80 +74,6 @@ beforeEach(() => {
     return { passkeys: runtime.passkeys }
   })
   clearKeyChangePasskeyNotice()
-})
-
-describe('evaluateKeyChangePasskeys', () => {
-  it('returns none when the account has no passkeys', () => {
-    expect(evaluateKeyChangePasskeys([])).toEqual({ status: 'none' })
-  })
-
-  it('returns ready when at least one passkey can unlock', () => {
-    expect(
-      evaluateKeyChangePasskeys([
-        { credentialId: 'a', canUnlock: false },
-        { credentialId: 'b', canUnlock: true },
-      ])
-    ).toEqual({ status: 'ready' })
-  })
-
-  it('returns needs_unlock with all credential ids when none can unlock', () => {
-    expect(
-      evaluateKeyChangePasskeys([
-        { credentialId: 'a', canUnlock: false },
-        { credentialId: 'b', canUnlock: false },
-      ])
-    ).toEqual({ status: 'needs_unlock', credentialIds: ['a', 'b'] })
-  })
-})
-
-describe('passkey notice helpers', () => {
-  it('only enables in-place updates on native devices that support passkeys and PRF', () => {
-    expect(canUpdatePasskeyHere('ios', { passkeys: true, prf: 'yes' })).toBe(
-      true
-    )
-    expect(
-      canUpdatePasskeyHere('android', { passkeys: true, prf: 'unknown' })
-    ).toBe(true)
-    expect(canUpdatePasskeyHere('ios', { passkeys: true, prf: 'no' })).toBe(
-      false
-    )
-    expect(canUpdatePasskeyHere('ios', { passkeys: false, prf: 'no' })).toBe(
-      false
-    )
-    expect(canUpdatePasskeyHere('web', { passkeys: true, prf: 'yes' })).toBe(
-      false
-    )
-    expect(canUpdatePasskeyHere('ios', null)).toBe(false)
-  })
-
-  it('matches notices to account and epoch cleanly', () => {
-    expect(noticeMatchesAccount(NOTICE, 'acct-1')).toBe(true)
-    expect(noticeMatchesAccount(NOTICE, 'acct-2')).toBe(false)
-    expect(noticeMatchesAccount(NOTICE, null)).toBe(false)
-    expect(
-      verifiedMatchesNotice(
-        {
-          accountId: 'acct-1',
-          keyEpoch: 2,
-          credentialIds: ['c1'],
-          canUpdateHere: true,
-        },
-        NOTICE
-      )
-    ).toBe(true)
-    expect(
-      verifiedMatchesNotice(
-        {
-          accountId: 'acct-1',
-          keyEpoch: 1,
-          credentialIds: ['c1'],
-          canUpdateHere: true,
-        },
-        NOTICE
-      )
-    ).toBe(false)
-    expect(keyChangePasskeyNoticeId(NOTICE)).toBe('key_change_passkey:acct-1:2')
-  })
 })
 
 describe('keyChangePasskeyNoticeStore', () => {

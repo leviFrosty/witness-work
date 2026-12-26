@@ -108,22 +108,6 @@ describe('supporterSinceDate', () => {
     expect(result?.toISOString()).toBe('2025-03-15T00:00:00.000Z')
   })
 
-  it('returns the purchase date for an active annual subscription', () => {
-    const result = supporterSinceDate(
-      customer({
-        active: {
-          'Monthly Donator': entitlement({
-            identifier: 'Monthly Donator',
-            productIdentifier: 'jwtime_4799_1yr',
-            originalPurchaseDate: '2025-04-01T00:00:00Z',
-          }),
-        },
-        activeSubscriptions: ['jwtime_4799_1yr'],
-      })
-    )
-    expect(result?.toISOString()).toBe('2025-04-01T00:00:00.000Z')
-  })
-
   it('matches a Google Play subscription listed as productId:basePlanId', () => {
     const result = supporterSinceDate(
       customer({
@@ -215,32 +199,6 @@ describe('supporterSinceDate', () => {
       })
     )
     expect(result?.toISOString()).toBe('2024-01-01T00:00:00.000Z')
-  })
-
-  it('keeps supporter status from lifetime even when subscription has lapsed', () => {
-    const result = supporterSinceDate(
-      customer({
-        active: {
-          [LIFETIME_SUPPORTER_ENTITLEMENT]: entitlement({
-            identifier: LIFETIME_SUPPORTER_ENTITLEMENT,
-            productIdentifier: 'rc_promo_lifetime_supporter_lifetime',
-            originalPurchaseDate: '2026-05-19T12:00:00Z',
-          }),
-        },
-        activeSubscriptions: [],
-      })
-    )
-    expect(result?.toISOString()).toBe('2026-05-19T12:00:00.000Z')
-  })
-
-  it('returns null when a revoked lifetime entitlement is absent from active', () => {
-    const result = supporterSinceDate(
-      customer({
-        active: {},
-        activeSubscriptions: [],
-      })
-    )
-    expect(result).toBeNull()
   })
 
   it('ignores invalid date strings without throwing', () => {

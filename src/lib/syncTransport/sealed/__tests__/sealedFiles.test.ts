@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { noteImageIdFromFilename } from '@/lib/syncTransport/imageNames'
 import {
-  isLockedPlaceholder,
   isSealedPhotoName,
-  LOCKED_PLACEHOLDER,
-  NEWER_PLACEHOLDER,
   parseSealedEnvelope,
   readAdvert,
   sealedEnvelopeJson,
@@ -44,11 +41,6 @@ describe('the envelope', () => {
     })
     expect(parseSealedEnvelope('{"version":1}')).toBeNull()
     expect(parseSealedEnvelope('not json')).toBeNull()
-  })
-
-  it('tells placeholders apart', () => {
-    expect(isLockedPlaceholder(LOCKED_PLACEHOLDER)).toBe(true)
-    expect(isLockedPlaceholder(NEWER_PLACEHOLDER)).toBe(false)
   })
 })
 

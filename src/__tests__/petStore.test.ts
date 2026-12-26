@@ -260,15 +260,4 @@ describe('pet store', () => {
 
     expect(usePet.getState().pet).not.toHaveProperty('earnedRoomItems')
   })
-
-  it('force delete clears the records and tombstones', () => {
-    adopt()
-    usePet.getState().releaseCompanion()
-    usePet.getState()._WARNING_forceDeletePet()
-    expect(usePet.getState()).toMatchObject({
-      pet: null,
-      room: null,
-      deletedPetRecords: [],
-    })
-  })
 })

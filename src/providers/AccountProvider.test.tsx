@@ -135,6 +135,22 @@ vi.mock('@/lib/supporterSince', async (importOriginal) => {
         : actual.supporterSinceDate(customer),
   }
 })
+vi.mock('lodash/debounce', async (importOriginal) => {
+  const actual = await importOriginal<{
+    default: <T extends (...args: never[]) => unknown>(
+      fn: T,
+      wait?: number,
+      options?: unknown
+    ) => T & { cancel: () => void; flush: () => unknown }
+  }>()
+  return {
+    default: <T extends (...args: never[]) => unknown>(
+      fn: T,
+      wait = 0,
+      options?: unknown
+    ) => actual.default(fn, Math.min(wait, 10), options),
+  }
+})
 vi.mock('expo-device', () => ({ modelName: 'iPad' }))
 vi.mock('@/lib/analytics', () => ({ analytics: { capture: vi.fn() } }))
 vi.mock('@/lib/logger', () => import('@/__tests__/mocks/logger'))
@@ -658,7 +674,7 @@ describe('another server account signs in', () => {
     )
     await act(async () => {
       runtime.remoteChangeListeners.forEach((listener) => listener())
-      await new Promise((resolve) => setTimeout(resolve, 600))
+      await new Promise((resolve) => setTimeout(resolve, 30))
     })
 
     expect(account.getOrCreateAccountId()).toBe('phone')
@@ -717,12 +733,12 @@ describe('a complete Cloud Sync pull on a phone', () => {
     const store = await import('@/lib/settledRevenueCatId')
     await mount(AccountProvider)
     await vi.waitFor(() => expect(bridge.write).toHaveBeenCalled())
-    await act(() => new Promise((resolve) => setTimeout(resolve, 600)))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
     const reads = vi.mocked(bridge.readFiles).mock.calls.length
     const scans = vi.mocked(bridge.waitForInitialScan).mock.calls.length
 
     await act(async () => pull.markCompletePull())
-    await act(() => new Promise((resolve) => setTimeout(resolve, 600)))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
 
     expect(vi.mocked(bridge.readFiles).mock.calls.length).toBe(reads)
     expect(vi.mocked(bridge.waitForInitialScan).mock.calls.length).toBe(scans)
@@ -761,7 +777,7 @@ describe('the settled RevenueCat id, on the web (docs/web-purchases.md)', () => 
   }
 
   const settleDown = () =>
-    act(() => new Promise((resolve) => setTimeout(resolve, 600)))
+    act(() => new Promise((resolve) => setTimeout(resolve, 30)))
 
   it('settles nothing until a complete pull', async () => {
     const { AccountProvider, registry, store } = await loadWeb()

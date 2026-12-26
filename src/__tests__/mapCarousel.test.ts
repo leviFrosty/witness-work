@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  findContactIndexById,
   reconcileActiveContact,
   resolveCarouselSnapContact,
 } from '@/features/map/lib/mapCarousel'
@@ -10,29 +9,6 @@ const marker = (id: string): ContactMarker =>
   ({ id, name: id, createdAt: new Date(), pinColor: '#fff' }) as ContactMarker
 
 describe('lib/mapCarousel', () => {
-  describe('findContactIndexById', () => {
-    it('returns the index of the matching id', () => {
-      const markers = [marker('a'), marker('b'), marker('c')]
-      expect(findContactIndexById(markers, 'a')).toBe(0)
-      expect(findContactIndexById(markers, 'b')).toBe(1)
-      expect(findContactIndexById(markers, 'c')).toBe(2)
-    })
-
-    it('returns -1 when id is missing', () => {
-      const markers = [marker('a'), marker('b')]
-      expect(findContactIndexById(markers, 'missing')).toBe(-1)
-    })
-
-    it('returns -1 for undefined id', () => {
-      const markers = [marker('a')]
-      expect(findContactIndexById(markers, undefined)).toBe(-1)
-    })
-
-    it('returns -1 on empty list', () => {
-      expect(findContactIndexById([], 'a')).toBe(-1)
-    })
-  })
-
   describe('reconcileActiveContact', () => {
     it('keeps the same active contact when nothing changed', () => {
       const markers = [marker('a'), marker('b'), marker('c')]

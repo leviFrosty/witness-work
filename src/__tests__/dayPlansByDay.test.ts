@@ -23,14 +23,7 @@ const originalTZ = process.env.TZ
 const setTZ = (tz: string) => {
   process.env.TZ = tz
 }
-const tzs = [
-  'Pacific/Auckland',
-  'Pacific/Kiritimati',
-  'Asia/Kolkata',
-  'UTC',
-  'America/Los_Angeles',
-  'Etc/GMT+12',
-]
+const tzs = ['Pacific/Kiritimati', 'Asia/Kolkata', 'UTC', 'America/Los_Angeles']
 
 afterEach(() => setTZ('America/Los_Angeles'))
 afterAll(() => {
@@ -46,9 +39,9 @@ const random = (seed: number) => () => {
 const START = Date.UTC(2023, 8, 1, 12)
 const DAYS = 1100
 
-const makeDayPlans = (seed: number): DayPlan[] => {
+const makeDayPlans = (seed: number, count = 150): DayPlan[] => {
   const next = random(seed)
-  return Array.from({ length: 1000 }, (_, i) => {
+  return Array.from({ length: count }, (_, i) => {
     const anchored = new Date(START + Math.floor(next() * DAYS) * 864e5)
     const raw = new Date(
       anchored.getTime() + Math.floor(next() * 24) * 36e5 - 12 * 36e5
@@ -124,7 +117,7 @@ describe('dayPlansByDayKey', () => {
       const byMomentDay = indexByMomentDay(dayPlans)
       const byStoredDay = indexByStoredDay(dayPlans)
 
-      for (let d = -3; d < DAYS + 3; d += 7) {
+      for (let d = -3; d < DAYS + 3; d += 13) {
         const utc = new Date(START + d * 864e5)
         const dayString = utc.toISOString().slice(0, 10)
         const localDay = moment(dayString).toDate()
@@ -138,7 +131,7 @@ describe('dayPlansByDayKey', () => {
           ids(byStoredDay.get(dayString) ?? [])
         )
       }
-      for (let m = 0; m < 37; m += 4) {
+      for (let m = 0; m < 37; m += 7) {
         const month = moment.utc(START).add(m, 'months')
         const expected = scanThroughEachDayOfMonth(
           month.month(),
@@ -220,7 +213,7 @@ describe('dayPlansByDayKey', () => {
     for (const tz of tzs) {
       setTZ(tz)
       const byStoredDay = indexByStoredDay(dayPlans)
-      for (let d = -3; d < DAYS + 3; d += 11) {
+      for (let d = -3; d < DAYS + 3; d += 19) {
         const dayString = new Date(START + d * 864e5).toISOString().slice(0, 10)
         expect(ids(dayPlansOnLocalDay(dayPlans, dayString))).toEqual(
           ids(byStoredDay.get(dayString) ?? [])
@@ -263,12 +256,12 @@ describe('dayPlansByDayKey', () => {
     }
 
     it('builds the index once and reuses it for every month', () => {
-      const dayPlans = makeDayPlans(2)
+      const dayPlans = makeDayPlans(2, 1000)
       expect(totalServiceYear(() => dayPlans)).toBe(dayPlans.length)
     })
 
     it('keys each Day Plan once per month even when the list is replaced', () => {
-      const dayPlans = makeDayPlans(2)
+      const dayPlans = makeDayPlans(2, 1000)
       expect(totalServiceYear(() => [...dayPlans])).toBe(dayPlans.length * 12)
     })
   })

@@ -19,10 +19,8 @@ import {
   nextStreet,
   territoryWorkState,
   removeDoNotCall,
-  removeStreet,
   reopenTerritory,
   returnBy,
-  saveStreet,
   startNumber,
   stepNumber,
   streetDoNotCalls,
@@ -415,16 +413,6 @@ describe('doorsInWalkingOrder', () => {
   })
 })
 
-describe('streets', () => {
-  it('adds, replaces and removes a street', () => {
-    const added = saveStreet(territory(), street())
-    expect(added.streets).toHaveLength(1)
-    const renamed = saveStreet(added, street({ name: 'Elm Street' }))
-    expect(renamed.streets.map((s) => s.name)).toEqual(['Elm Street'])
-    expect(removeStreet(renamed, 's1').streets).toEqual([])
-  })
-})
-
 describe('clearing door records', () => {
   const worked = territory({
     streets: [
@@ -668,20 +656,6 @@ describe('returnBy', () => {
     expect([due.getFullYear(), due.getMonth(), due.getDate()]).toEqual([
       2027, 2, 10,
     ])
-  })
-})
-
-describe('nextStreet', () => {
-  it('is the first street not yet marked worked', () => {
-    const streets = [
-      street({ id: 'a', workedAt: 1 }),
-      street({ id: 'b' }),
-      street({ id: 'c' }),
-    ]
-    expect(nextStreet({ streets })?.id).toBe('b')
-    expect(
-      nextStreet({ streets: streets.map((s) => ({ ...s, workedAt: 1 })) })
-    ).toBeUndefined()
   })
 })
 

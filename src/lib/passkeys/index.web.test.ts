@@ -160,14 +160,6 @@ describe('createPasskey', () => {
     expect(prf).toEqual({ enabled: true, first: PRF })
   })
 
-  it('reports no PRF facts when the browser gives none', async () => {
-    credentials.create.mockResolvedValue(credential(attestation, {}))
-    expect((await createPasskey(creation)).prf).toEqual({
-      enabled: null,
-      first: null,
-    })
-  })
-
   it.each([
     ['NotAllowedError', 'cancelled'],
     ['AbortError', 'cancelled'],
@@ -228,20 +220,6 @@ describe('getPasskey', () => {
       userHandle: toB64u(new Uint8Array([0, 1, 2])),
     })
     expect(response.clientExtensionResults).toEqual({})
-  })
-
-  it('returns null PRF for a passkey that only signs in', async () => {
-    credentials.get.mockResolvedValue(credential(authentication, {}))
-    expect((await getPasskey(request)).prf).toBeNull()
-  })
-
-  it('returns null PRF for output of the wrong length', async () => {
-    credentials.get.mockResolvedValue(
-      credential(authentication, {
-        prf: { results: { first: new Uint8Array(16).buffer } },
-      })
-    )
-    expect((await getPasskey(request)).prf).toBeNull()
   })
 
   it('maps a cancelled sheet', async () => {

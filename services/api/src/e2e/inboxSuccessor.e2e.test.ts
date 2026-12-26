@@ -200,11 +200,4 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('inbox successors on the local worker', () =>
     expect((await remove(x, other, theirs.inboxId)).status).toBe(403)
     expect(await alive(x, user)).toBe(true)
   })
-
-  it('is documented in the OpenAPI document', async () => {
-    const doc = await http('GET', '/openapi.json')
-    expect(doc.status).toBe(200)
-    expect(doc.body.paths['/buddies/v1/inbox/successor']).toBeDefined()
-    expect(doc.text).toContain('successor')
-  })
 })

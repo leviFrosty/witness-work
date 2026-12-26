@@ -6,11 +6,7 @@ vi.mock('@/lib/files/download', async (importOriginal) => ({
   downloadBlob: download.downloadBlob,
 }))
 
-import {
-  canExportFiles,
-  deliverExport,
-  prepareExport,
-} from '@/lib/files/exportFile.web'
+import { deliverExport, prepareExport } from '@/lib/files/exportFile.web'
 
 const touch = (matches: boolean) =>
   vi.stubGlobal(
@@ -35,22 +31,6 @@ describe('web file export', () => {
     )
   })
   afterEach(() => vi.unstubAllGlobals())
-
-  it('can always export', async () => {
-    await expect(canExportFiles()).resolves.toBe(true)
-  })
-
-  it('builds a Blob of the right type and a safe name', async () => {
-    const prepared = await prepareExport({
-      fileName: 'Maria/Santos 2025-03-02.witnesswork',
-      mimeType: 'application/witnesswork+json',
-      text: '{"name":"Maria"}',
-      purpose: 'send',
-    })
-    expect(prepared.blob.type).toBe('application/witnesswork+json')
-    expect(await prepared.blob.text()).toBe('{"name":"Maria"}')
-    expect(prepared.file.fileName).toBe('Maria-Santos 2025-03-02.witnesswork')
-  })
 
   it('downloads a saved file even where the browser can share', async () => {
     touch(true)

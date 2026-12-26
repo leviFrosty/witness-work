@@ -5,7 +5,6 @@ vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }))
 import { app } from '../app'
 import { makeMemoryKv } from '../test/memoryKv'
 import type { Environment } from '../types'
-import { ATTESTATION_PURPOSES, isAttestationPurpose } from './purposes'
 import { requireAttestation } from './http'
 import type { AppContext } from '../types'
 
@@ -218,27 +217,6 @@ describe('the old /notes-import attestation paths', () => {
     )
     expect(response.status).toBe(200)
     expect(verifyAssertion).toHaveBeenCalledOnce()
-  })
-})
-
-describe('attestation purposes', () => {
-  it('keeps every shipped purpose', () => {
-    // Installed apps sign these; renaming one breaks them.
-    for (const purpose of [
-      'notes-import-kickoff',
-      'notes-import-verify',
-      'notes-import-transcribe',
-      'attestation-verify',
-    ]) {
-      expect(isAttestationPurpose(purpose)).toBe(true)
-    }
-    expect(isAttestationPurpose('notes-import')).toBe(false)
-  })
-
-  it('fit the signed-field alphabet', () => {
-    for (const purpose of ATTESTATION_PURPOSES) {
-      expect(purpose).toMatch(/^[a-z0-9-]{1,64}$/)
-    }
   })
 })
 

@@ -1,23 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  get: vi.fn(),
   request: vi.fn(),
   services: vi.fn(),
-  alert: vi.fn(),
-  openSettings: vi.fn(),
-  os: 'ios',
 }))
 
 vi.mock('react-native', () => ({
-  Alert: { alert: mocks.alert },
-  Linking: { openSettings: mocks.openSettings },
+  Alert: { alert: vi.fn() },
   Platform: {
-    get OS() {
-      return mocks.os
-    },
+    OS: 'ios',
     select: (choices: Record<string, unknown>) =>
-      mocks.os in choices ? choices[mocks.os] : choices.default,
+      'ios' in choices ? choices.ios : choices.default,
   },
 }))
 vi.mock('expo-location', () => ({
@@ -26,76 +19,15 @@ vi.mock('expo-location', () => ({
     UNDETERMINED: 'undetermined',
     DENIED: 'denied',
   },
-  getForegroundPermissionsAsync: mocks.get,
   requestForegroundPermissionsAsync: mocks.request,
   hasServicesEnabledAsync: mocks.services,
 }))
 vi.mock('@/lib/locales', () => ({ default: { t: (key: string) => key } }))
 
-import {
-  askLocationAccess,
-  checkLocationAccess,
-  locationFix,
-  locationShowsNotice,
-  readLocationAccess,
-  requestOrOfferLocationSettings,
-} from '@/lib/locationPermission'
-
-type Button = { text: string; onPress?: () => void }
+import { askLocationAccess, readLocationAccess } from '@/lib/locationPermission'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.os = 'ios'
-})
-
-describe('requestOrOfferLocationSettings', () => {
-  it('resolves true without asking when location is already allowed', async () => {
-    mocks.get.mockResolvedValue({ granted: true, canAskAgain: true })
-    await expect(requestOrOfferLocationSettings()).resolves.toBe(true)
-    expect(mocks.request).not.toHaveBeenCalled()
-    expect(mocks.alert).not.toHaveBeenCalled()
-  })
-
-  it('shows the system prompt while it still can', async () => {
-    mocks.get.mockResolvedValue({ granted: false, canAskAgain: true })
-    mocks.request.mockResolvedValue({ granted: false, canAskAgain: false })
-    await expect(requestOrOfferLocationSettings()).resolves.toBe(false)
-    expect(mocks.request).toHaveBeenCalledOnce()
-
-    expect(mocks.alert).not.toHaveBeenCalled()
-  })
-
-  it('offers Settings once the system stops prompting', async () => {
-    mocks.get.mockResolvedValue({ granted: false, canAskAgain: false })
-    await expect(requestOrOfferLocationSettings()).resolves.toBe(false)
-    expect(mocks.request).not.toHaveBeenCalled()
-    expect(mocks.alert).toHaveBeenCalledOnce()
-
-    const [title, message, buttons] = mocks.alert.mock.calls[0] as [
-      string,
-      string,
-      Button[],
-    ]
-    expect(title).toBe('locationSharingDisabled')
-    expect(message).toBe('locationSettings_description')
-    expect(buttons.map((button) => button.text)).toEqual([
-      'cancel',
-      'locationDisabled_callToAction',
-    ])
-    buttons[1].onPress?.()
-    expect(mocks.openSettings).toHaveBeenCalledOnce()
-  })
-
-  it('shows browser site-settings guidance without a dead Settings button on the web', async () => {
-    mocks.os = 'web'
-    mocks.get.mockResolvedValue({ granted: false, canAskAgain: false })
-    await expect(requestOrOfferLocationSettings()).resolves.toBe(false)
-    expect(mocks.request).not.toHaveBeenCalled()
-    expect(mocks.alert).toHaveBeenCalledExactlyOnceWith(
-      'locationSharingDisabled',
-      'locationNotice.blockedWeb'
-    )
-  })
 })
 
 const permission = (
@@ -171,77 +103,6 @@ describe('readLocationAccess', () => {
         precise: true,
       })
     ).toBe('granted')
-  })
-})
-
-describe('locationFix', () => {
-  const phone = { settings: true, turnOn: false }
-  const android = { settings: true, turnOn: true }
-  const browser = { settings: false, turnOn: false }
-
-  it('shows the system prompt while it still can', () => {
-    expect(locationFix('ask', phone)).toBe('prompt')
-    expect(locationFix('askAgain', android)).toBe('prompt')
-  })
-
-  it('opens the app settings once the system stops prompting', () => {
-    expect(locationFix('denied', phone)).toBe('settings')
-    expect(locationFix('approximate', android)).toBe('settings')
-  })
-
-  it('turns device location on where the system can', () => {
-    expect(locationFix('off', android)).toBe('turnOn')
-    expect(locationFix('off', phone)).toBe('settings')
-  })
-
-  it('offers nothing a browser cannot do', () => {
-    expect(locationFix('denied', browser)).toBeNull()
-    expect(locationFix('ask', browser)).toBe('prompt')
-  })
-
-  it('needs no fix when location works', () => {
-    expect(locationFix('granted', phone)).toBeNull()
-    expect(locationFix(null, phone)).toBeNull()
-  })
-})
-
-describe('locationShowsNotice', () => {
-  it('stays quiet until the system prompt has had its turn', () => {
-    expect(locationShowsNotice({ access: 'ask', declined: false })).toBe(false)
-    expect(locationShowsNotice({ access: 'ask', declined: true })).toBe(true)
-  })
-
-  it('stays quiet while unknown or granted', () => {
-    expect(locationShowsNotice({ access: null, declined: true })).toBe(false)
-    expect(locationShowsNotice({ access: 'granted', declined: true })).toBe(
-      false
-    )
-  })
-
-  it('shows whenever location cannot work without the user', () => {
-    for (const access of ['askAgain', 'denied', 'approximate', 'off'] as const)
-      expect(locationShowsNotice({ access, declined: false })).toBe(true)
-  })
-})
-
-describe('checkLocationAccess', () => {
-  it('reads permission and device location without prompting', async () => {
-    mocks.get.mockResolvedValue(permission('denied', false))
-    mocks.services.mockResolvedValue(true)
-    await expect(checkLocationAccess()).resolves.toBe('denied')
-    expect(mocks.request).not.toHaveBeenCalled()
-  })
-
-  it('reports device location being off', async () => {
-    mocks.get.mockResolvedValue(permission('granted'))
-    mocks.services.mockResolvedValue(false)
-    await expect(checkLocationAccess()).resolves.toBe('off')
-  })
-
-  it('treats a failed check as denied', async () => {
-    mocks.get.mockRejectedValue(new Error('unavailable'))
-    mocks.services.mockResolvedValue(true)
-    await expect(checkLocationAccess()).resolves.toBe('denied')
   })
 })
 

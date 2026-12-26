@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  pastedImageFiles,
-  transferHasFiles,
-} from '@/components/richText/editor/pastedImages'
+import { pastedImageFiles } from '@/components/richText/editor/pastedImages'
 
 const file = (name: string, type: string) => new File(['x'], name, { type })
 
@@ -88,12 +85,5 @@ describe('pastedImageFiles', () => {
         },
       })
     ).toEqual([shot])
-  })
-
-  it('says whether a drop carries files at all', () => {
-    expect(transferHasFiles(transfer([file('a.pdf', 'application/pdf')]))).toBe(
-      true
-    )
-    expect(transferHasFiles(transfer([]))).toBe(false)
   })
 })

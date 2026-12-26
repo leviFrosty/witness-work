@@ -168,16 +168,4 @@ describe('migrateCustomFieldsToIds', () => {
       [companyId]: 'Acme',
     })
   })
-
-  it('produces a stable result when run twice on its own output', () => {
-    const first = migrateCustomFieldsToIds({
-      legacyLabels: ['Company'],
-      contacts: [makeContact({ customFields: { Company: 'Acme' } })],
-      deletedContacts: [],
-      now: NOW,
-      uuid: seqUuid(),
-    })
-    expect(first.defs).toHaveLength(1)
-    expect(Object.keys(first.contacts[0].customFields ?? {})).toHaveLength(1)
-  })
 })

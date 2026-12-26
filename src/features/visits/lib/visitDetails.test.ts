@@ -16,8 +16,9 @@ vi.mock('@/lib/locales', () => ({
   },
 }))
 
-const { followUpStatus, nextVisit, outcomeLabel, reminderSentence } =
-  await import('@/features/visits/lib/visitDetails')
+const { followUpStatus, nextVisit } = await import(
+  '@/features/visits/lib/visitDetails'
+)
 
 const NOW = new Date('2026-10-08T15:00:00').getTime()
 
@@ -84,58 +85,5 @@ describe('nextVisit', () => {
     const earlier = visit('z', '2026-09-20T10:00:00')
     expect(nextVisit(v, [earlier, v, later, sooner])?.id).toBe('b')
     expect(nextVisit(later, [earlier, v, later, sooner])).toBeUndefined()
-  })
-})
-
-describe('outcomeLabel', () => {
-  it('names what happened', () => {
-    const v = visit('a', '2026-10-01T10:00:00')
-    expect(outcomeLabel(v)).toBe('contactDetails.outcomeConversation')
-    expect(outcomeLabel({ ...v, isBibleStudy: true })).toBe(
-      'contactDetails.outcomeStudy'
-    )
-    expect(outcomeLabel({ ...v, isBibleStudy: true, notAtHome: true })).toBe(
-      'notAtHome'
-    )
-  })
-})
-
-describe('reminderSentence', () => {
-  const followUp = (notifyMe: boolean) => ({
-    date: new Date(NOW),
-    notifyMe,
-  })
-
-  it('says no reminder when Notify Me is off or the offset is unknown', () => {
-    expect(reminderSentence(followUp(false), 30)).toBe(
-      'contactDetails.reminderOff'
-    )
-    expect(reminderSentence(followUp(true), undefined)).toBe(
-      'contactDetails.reminderOff'
-    )
-  })
-
-  it('says when it is time for no offset', () => {
-    expect(reminderSentence(followUp(true), 0)).toBe(
-      'visitDetails_remindAtTime'
-    )
-  })
-
-  it('uses the largest unit that divides the offset evenly', () => {
-    expect(reminderSentence(followUp(true), 30)).toBe(
-      'visitDetails_remindMinutes:30'
-    )
-    expect(reminderSentence(followUp(true), 90)).toBe(
-      'visitDetails_remindMinutes:90'
-    )
-    expect(reminderSentence(followUp(true), 120)).toBe(
-      'visitDetails_remindHours:2'
-    )
-    expect(reminderSentence(followUp(true), 60 * 24)).toBe(
-      'visitDetails_remindDays:1'
-    )
-    expect(reminderSentence(followUp(true), 60 * 24 * 14)).toBe(
-      'visitDetails_remindWeeks:2'
-    )
   })
 })

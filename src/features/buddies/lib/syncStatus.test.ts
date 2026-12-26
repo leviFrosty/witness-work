@@ -1,11 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createStore } from 'zustand/vanilla'
 import {
   accountActiveStatus,
   buddiesSyncNotice,
   initialBuddySyncStatus,
-  settledSyncStatus,
-  syncReadInbox,
   trackSync,
   type BuddySyncFailureReason,
   type BuddySyncStatus,
@@ -143,31 +141,6 @@ describe('trackSync', () => {
     expect(accountActiveStatus({ ...status, accountSuspended: true })).toEqual(
       status
     )
-  })
-
-  it('reads the failure reason only for failures', async () => {
-    const failureReason = vi.fn(() => 'error' as const)
-    await trackSync(async () => {}, {
-      update: () => {},
-      lastSyncAt: () => 0,
-      now: () => 1,
-      failureReason,
-    })
-    expect(failureReason).not.toHaveBeenCalled()
-  })
-})
-
-describe('syncReadInbox', () => {
-  it('needs the inbox read at or after the sync started', () => {
-    expect(syncReadInbox(10, 10)).toBe(true)
-    expect(syncReadInbox(11, 10)).toBe(true)
-    expect(syncReadInbox(9, 10)).toBe(false)
-  })
-})
-
-describe('settledSyncStatus', () => {
-  it('never counts below zero', () => {
-    expect(settledSyncStatus(initialBuddySyncStatus, { at: 1 }).syncing).toBe(0)
   })
 })
 

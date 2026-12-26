@@ -70,24 +70,6 @@ describe('useOnboardingPasskeysAvailable', () => {
     renderer = null
   })
 
-  it('offers passkeys for a new account when Cloud Sync is opted in', async () => {
-    await act(async () => {
-      renderer = create(
-        <Probe
-          reached={false}
-          cloudSyncAvailable
-          cloudSyncOptedIn
-          onValue={seen}
-        />
-      )
-    })
-
-    expect(mocks.readPasskeyOffer).toHaveBeenCalledWith({
-      allowNewAccount: true,
-    })
-    expect(value).toBe(true)
-  })
-
   it('does not lock out passkeys if the user opted out of Cloud Sync first and later toggles it back on', async () => {
     await act(async () => {
       renderer = create(

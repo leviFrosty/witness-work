@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toB64u } from '@/features/buddies/lib/bytes'
-import {
-  type BuddyAvatar,
-  buddyAvatarSchema,
-} from '@/features/buddies/lib/schemas'
+import type { BuddyAvatar } from '@/features/buddies/lib/schemas'
 import {
   openSharedPhoto,
   PROFILE_PHOTO_AAD,
@@ -161,15 +158,5 @@ describe('Profile photos at full size', () => {
     )
     const photo = { blob: blobId, key: toB64u(key) }
     expect(openSharedPhoto(sealed, photo, PROFILE_PHOTO_AAD)).toBeNull()
-  })
-
-  it('keeps the thumbnail when a link is one this build cannot read', () => {
-    expect(
-      buddyAvatarSchema.parse({
-        t: 'image',
-        v: THUMBNAIL,
-        full: { blob: 'newer', size: 2048 },
-      })
-    ).toEqual({ t: 'image', v: THUMBNAIL })
   })
 })

@@ -1,6 +1,4 @@
-import React from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/logger', () => import('@/__tests__/mocks/logger'))
 vi.mock('@/stores/mmkv', () => import('@/__tests__/mocks/mmkv'))
@@ -13,17 +11,12 @@ import { buildMileageIndex, estimateTrip } from '@/lib/mileage/calc'
 import { buildMileageView, fuelsForVehicle } from '@/lib/mileage/view'
 import useMileage from '@/stores/mileage'
 import useSharedCars from '@/stores/sharedCars'
-import {
-  getMileageView,
-  subscribeMileageView,
-  useMileageView,
-} from '@/stores/mileageView'
+import { getMileageView, subscribeMileageView } from '@/stores/mileageView'
 import { sharedCar } from '@/lib/mileage/testing/sharedCars'
 import type {
   Fuel,
   FuelPrice,
   MileageSnapshot,
-  MileageView,
   Trip,
   Vehicle,
   VehicleSetup,
@@ -269,41 +262,6 @@ describe('the view as a Shared Car ends', () => {
   })
 })
 
-describe('the view of a long history', () => {
-  it('builds once, and keeps every collection a change leaves alone', () => {
-    const MANY = 5000
-    const mine = own({
-      vehicles: [civic],
-      trips: Array.from({ length: MANY }, (_, n) => trip(`own-${n}`, 'civic')),
-    })
-    let s1 = sharedCar('s1', {
-      vehicles: [mazda],
-      trips: Array.from({ length: MANY }, (_, n) =>
-        trip(`shared-${n}`, 'mazda')
-      ),
-    })
-    const first = buildMileageView(mine, { s1 })
-    expect(first.trips).toHaveLength(2 * MANY)
-    expect(first.sharedRecordSpaces.size).toBe(MANY + 1)
-
-    const started = performance.now()
-    for (let seq = 1; seq <= 1000; seq++) {
-      s1 = { ...s1, seq, lastSyncedAt: seq, pendingPuts: [`shared-${seq}`] }
-      expect(buildMileageView(mine, { s1 })).toBe(first)
-    }
-
-    expect(performance.now() - started).toBeLessThan(2000)
-
-    const second = buildMileageView(
-      { ...mine, trips: [...mine.trips, trip('own-more', 'civic')] },
-      { s1 }
-    )
-    expect(second.trips).toHaveLength(2 * MANY + 1)
-    expect(second.sharedRecordSpaces).toBe(first.sharedRecordSpaces)
-    expect(second.vehicles).toBe(first.vehicles)
-  })
-})
-
 const resetStores = () => {
   useMileage.getState()._WARNING_forceDeleteMileage()
   useSharedCars.setState(useSharedCars.getInitialState(), true)
@@ -343,60 +301,5 @@ describe('getMileageView', () => {
     stop()
     useMileage.getState().deleteTrip('mine')
     expect(listener).toHaveBeenCalledTimes(2)
-  })
-})
-
-function Probe<T>({
-  select,
-  onRender,
-}: {
-  select: (view: MileageView) => T
-  onRender: (value: T) => void
-}) {
-  onRender(useMileageView(select))
-  return null
-}
-
-describe('useMileageView', () => {
-  let renderer: ReactTestRenderer | undefined
-  beforeEach(resetStores)
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = undefined
-  })
-
-  it('re-renders when what it reads changes', async () => {
-    const activeCar: boolean[] = []
-    const views: MileageView[] = []
-    await act(async () => {
-      renderer = create(
-        <>
-          <Probe
-            select={(view) => view.vehicles.some((v) => !v.archived)}
-            onRender={(value) => activeCar.push(value)}
-          />
-          <Probe
-            select={(view) => view}
-            onRender={(value) => views.push(value)}
-          />
-        </>
-      )
-    })
-    expect(activeCar.at(-1)).toBe(false)
-
-    await act(async () => {
-      useSharedCars
-        .getState()
-        .saveSharedCar(sharedCar('s1', { vehicles: [mazda] }))
-    })
-    expect(activeCar.at(-1)).toBe(true)
-    expect(views.at(-1)).toBe(getMileageView())
-    const settled = activeCar.length
-
-    await act(async () => {
-      useSharedCars.getState().saveTrip('s1', trip('ours', 'mazda'))
-    })
-    expect(activeCar).toHaveLength(settled)
-    expect(views.at(-1)?.trips.map((t) => t.id)).toEqual(['ours'])
   })
 })

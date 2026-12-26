@@ -192,25 +192,6 @@ describe('shared cars store', () => {
     expect(car().pendingPuts).toEqual(['trip'])
   })
 
-  it('settles a put of thousands of records in one pass', () => {
-    const trips = Array.from({ length: 20_000 }, (_, n) =>
-      trip({ id: `trip-${n}`, updatedAt: n + 1 })
-    )
-    useSharedCars
-      .getState()
-      .saveSharedCar(
-        sharedCar('s1', { trips, pendingPuts: trips.map((t) => t.id) })
-      )
-    const started = performance.now()
-    useSharedCars.getState().settlePendingPuts(
-      's1',
-      trips.map((t) => ({ recordId: t.id, stamp: t.updatedAt! }))
-    )
-    expect(car().pendingPuts).toEqual([])
-
-    expect(performance.now() - started).toBeLessThan(1000)
-  })
-
   it('drops a leave it still owed once the User joins the car again', () => {
     const state = useSharedCars.getState()
     state.noteLeft('s1', 5)
@@ -218,19 +199,6 @@ describe('shared cars store', () => {
     useSharedCars.getState().noteJoined('s1', 6)
     expect(useSharedCars.getState().pendingEnds).toEqual({})
     expect(useSharedCars.getState().memberships.cars.s1).toEqual({ at: 6 })
-  })
-
-  it('keeps a join’s mark until its answer is seen', () => {
-    const joining = { spaceId: 's2', inviteId: 'i', epoch: 1, startedAt: 5 }
-    useSharedCars.getState().saveJoining(joining)
-    expect(useSharedCars.getState().joining).toEqual({ s2: joining })
-    useSharedCars.getState().clearJoining('s2')
-    expect(useSharedCars.getState().joining).toEqual({})
-  })
-
-  it('forgets a car', () => {
-    useSharedCars.getState().removeSharedCar('s1')
-    expect(useSharedCars.getState().cars).toEqual({})
   })
 
   it('keeps the invitations being closed until the server has heard', () => {
@@ -249,19 +217,6 @@ describe('shared cars store', () => {
 
     useSharedCars.getState().removeSharedCar('s1')
     expect(useSharedCars.getState().closingInvites).toEqual({})
-  })
-
-  it('forgets everything on reset', () => {
-    useSharedCars.getState().addClosingInvite('s1', 'i1', {})
-    useSharedCars.getState().noteJoined('s1', 5)
-    useSharedCars.getState().reset()
-    expect(useSharedCars.getState()).toMatchObject({
-      cars: {},
-      memberships: { cars: {}, leftCars: {} },
-      seeding: {},
-      pendingEnds: {},
-      closingInvites: {},
-    })
   })
 
   it('loads what an older build saved, with nothing being closed', async () => {

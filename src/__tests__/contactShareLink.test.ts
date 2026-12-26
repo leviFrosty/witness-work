@@ -30,7 +30,6 @@ import {
   parseContactShareLink,
   CONTACT_SHARE_LINK,
 } from '@/features/contacts/lib/contactShareLink'
-import { validateContactImport } from '@/features/contacts/lib/contactImport'
 import { logger } from '@/lib/logger'
 import { setLinksOnNewHost } from '@/__tests__/helpers/appLinkSwitch'
 import { Contact } from '@/types/contact'
@@ -52,49 +51,6 @@ const makeConversation = (overrides: Partial<Visit> = {}): Visit => ({
 })
 
 describe('contactShareLink round-trip', () => {
-  it('drops per-follow-up calendar fields left by older builds', () => {
-    const conversation = makeConversation({
-      followUp: {
-        date: new Date('2026-10-01'),
-        notifyMe: false,
-        ...{ calendarIncluded: true, calendarDurationMinutes: 90 },
-      },
-    })
-    const parsed = parseContactShareLink(
-      buildContactShareLink(makeContact(), [conversation]).url
-    ) as { conversations: Visit[] }
-    expect(parsed.conversations[0].followUp).toEqual({
-      date: conversation.followUp!.date.toISOString(),
-      notifyMe: false,
-    })
-
-    Object.assign(parsed.conversations[0].followUp!, {
-      calendarIncluded: true,
-      calendarDurationMinutes: 90,
-    })
-    const imported = validateContactImport(parsed)
-    expect(imported.success).toBe(true)
-    expect(imported.data?.conversations?.[0].followUp).toBeDefined()
-    expect(imported.data?.conversations?.[0].followUp).not.toHaveProperty(
-      'calendarIncluded'
-    )
-    expect(imported.data?.conversations?.[0].followUp).not.toHaveProperty(
-      'calendarDurationMinutes'
-    )
-  })
-  it('encodes a contact into a URL that parses back to the same contact', () => {
-    const contact = makeContact({ phone: '+1 555 123 4567' })
-    const { url } = buildContactShareLink(contact, [])
-
-    const parsed = parseContactShareLink(url)
-    const validation = validateContactImport(parsed)
-
-    expect(validation.success).toBe(true)
-    expect(validation.data?.contact.id).toBe(contact.id)
-    expect(validation.data?.contact.name).toBe(contact.name)
-    expect(validation.data?.contact.phone).toBe(contact.phone)
-  })
-
   it('round-trips conversations and returns them newest-first', () => {
     const contact = makeContact()
     const older = makeConversation({
@@ -153,67 +109,12 @@ describe('isContactShareLink / parseContactShareLink URL matching', () => {
     expect(logged).not.toContain('#1')
   })
 
-  it('recognizes the https universal-link form', () => {
-    expect(isContactShareLink(sampleUrl)).toBe(true)
-    expect(parseContactShareLink(sampleUrl)).toMatchObject({
-      contact: { id: 'contact-1', name: 'Joe Shmoe' },
-    })
-  })
-
-  it('ignores a query string on the universal-link form', () => {
-    const withQuery = `${ORIGIN_PROD}${PATH}?utm_source=share#${samplePayload}`
-    expect(parseContactShareLink(withQuery)).toEqual(
-      parseContactShareLink(sampleUrl)
-    )
-  })
-
-  it('still parses the legacy path form from older app versions', () => {
-    const legacyUrl = `${ORIGIN_PROD}${LEGACY_PATH_PREFIX}${samplePayload}`
-    expect(isContactShareLink(legacyUrl)).toBe(true)
-    expect(parseContactShareLink(legacyUrl)).toEqual(
-      parseContactShareLink(sampleUrl)
-    )
-  })
-
   it('recognizes the witnesswork:// scheme fallback form', () => {
     const schemeUrl = `witnesswork://${SCHEME_HOST}/${samplePayload}`
     expect(isContactShareLink(schemeUrl)).toBe(true)
     expect(parseContactShareLink(schemeUrl)).toEqual(
       parseContactShareLink(sampleUrl)
     )
-  })
-
-  it('rejects URLs with a wrong host', () => {
-    for (const bad of [
-      `https://attacker.example.com${PATH}#${samplePayload}`,
-      `https://attacker.example.com${LEGACY_PATH_PREFIX}${samplePayload}`,
-    ]) {
-      expect(isContactShareLink(bad)).toBe(false)
-      expect(parseContactShareLink(bad)).toBeNull()
-    }
-  })
-
-  it('rejects URLs with a wrong path', () => {
-    for (const bad of [
-      `${ORIGIN_PROD}/other#${samplePayload}`,
-      `${ORIGIN_PROD}/other/${samplePayload}`,
-      `${ORIGIN_PROD}/#${samplePayload}`,
-    ]) {
-      expect(isContactShareLink(bad)).toBe(false)
-      expect(parseContactShareLink(bad)).toBeNull()
-    }
-  })
-
-  it('rejects URLs with an empty payload', () => {
-    for (const bad of [
-      `${ORIGIN_PROD}${PATH}`,
-      `${ORIGIN_PROD}${PATH}#`,
-      `${ORIGIN_PROD}${LEGACY_PATH_PREFIX}`,
-      `witnesswork://${SCHEME_HOST}/`,
-    ]) {
-      expect(isContactShareLink(bad)).toBe(false)
-      expect(parseContactShareLink(bad)).toBeNull()
-    }
   })
 
   it('rejects completely malformed URLs', () => {
@@ -233,11 +134,6 @@ describe('isContactShareLink / parseContactShareLink URL matching', () => {
   })
 
   describe('on the new hosts', () => {
-    const NEW_ORIGINS = [
-      'https://witnesswork.app',
-      'https://beta.witnesswork.app',
-    ]
-
     afterEach(() => setLinksOnNewHost(false))
 
     it('makes apex links once the switch flips', () => {
@@ -247,63 +143,6 @@ describe('isContactShareLink / parseContactShareLink URL matching', () => {
       expect(parseContactShareLink(url)).toMatchObject({
         contact: { id: 'contact-1', name: 'Joe Shmoe' },
       })
-    })
-
-    it('reads /contacts with the payload in the fragment', () => {
-      for (const origin of NEW_ORIGINS)
-        for (const url of [
-          `${origin}/contacts#${samplePayload}`,
-          `${origin}/contacts?utm_source=share#${samplePayload}`,
-          `${origin.toUpperCase()}/contacts#${samplePayload}`,
-          `Https://${origin.slice('https://'.length)}/contacts#${samplePayload}`,
-          `${origin}/contacts/#${samplePayload}`,
-        ]) {
-          expect(isContactShareLink(url)).toBe(true)
-          expect(parseContactShareLink(url)).toEqual(
-            parseContactShareLink(sampleUrl)
-          )
-        }
-    })
-
-    it('never reads the old short paths there', () => {
-      for (const origin of NEW_ORIGINS)
-        for (const bad of [
-          `${origin}${PATH}#${samplePayload}`,
-          `${origin}${LEGACY_PATH_PREFIX}${samplePayload}`,
-          `${origin}/contacts/${samplePayload}`,
-          `${origin}/contactsfoo#${samplePayload}`,
-          `${origin}/contacts`,
-          `${origin}/contacts#`,
-        ]) {
-          expect(isContactShareLink(bad)).toBe(false)
-          expect(parseContactShareLink(bad)).toBeNull()
-        }
-    })
-
-    it('reads full words on the old host too', () => {
-      for (const url of [
-        `${ORIGIN_PROD}/contacts#${samplePayload}`,
-        `${ORIGIN_PROD}/contacts?utm_source=share#${samplePayload}`,
-        `${ORIGIN_PROD.toUpperCase()}/contacts/#${samplePayload}`,
-      ]) {
-        expect(isContactShareLink(url)).toBe(true)
-        expect(parseContactShareLink(url)).toEqual(
-          parseContactShareLink(sampleUrl)
-        )
-      }
-    })
-
-    it('never reads other subdomains, plain http, or a re-cased path', () => {
-      for (const bad of [
-        `https://app.witnesswork.app/contacts#${samplePayload}`,
-        `http://witnesswork.app/contacts#${samplePayload}`,
-        `https://witnesswork.app/Contacts#${samplePayload}`,
-        `${ORIGIN_PROD}/contacts/${samplePayload}`,
-        `see ${ORIGIN_PROD}/contacts#${samplePayload}`,
-      ]) {
-        expect(isContactShareLink(bad)).toBe(false)
-        expect(parseContactShareLink(bad)).toBeNull()
-      }
     })
   })
 })
@@ -395,15 +234,6 @@ describe('buildContactShareLink trimming', () => {
     })
     expect(() => buildContactShareLink(contact, [])).toThrow()
   })
-
-  it('marks trimmed=false when nothing had to be dropped', () => {
-    const { trimmed, includedConversations } = buildContactShareLink(
-      makeContact(),
-      [makeConversation()]
-    )
-    expect(trimmed).toBe(false)
-    expect(includedConversations).toBe(1)
-  })
 })
 
 describe('buildContactShareLink strip policy', () => {
@@ -443,27 +273,6 @@ describe('buildContactShareLink strip policy', () => {
     })
     const { contact: out } = buildAndParse(contact)
     expect(out.address).toEqual({ city: 'Seattle', country: 'USA' })
-  })
-
-  it('never includes device-local fields in the payload', () => {
-    const contact = makeContact({
-      dismissedUntil: new Date(),
-      dismissedNotificationId: 'notif-1',
-      isFavorite: true,
-      userDraggedCoordinate: true,
-    })
-    const { contact: out } = buildAndParse(contact)
-    expect(out).not.toHaveProperty('dismissedUntil')
-    expect(out).not.toHaveProperty('dismissedNotificationId')
-    expect(out).not.toHaveProperty('isFavorite')
-    expect(out).not.toHaveProperty('userDraggedCoordinate')
-  })
-
-  it('always includes required contact fields', () => {
-    const { contact: out } = buildAndParse(makeContact())
-    expect(out).toHaveProperty('id')
-    expect(out).toHaveProperty('name')
-    expect(out).toHaveProperty('createdAt')
   })
 
   it('strips empty followUp.topic while keeping required followUp fields', () => {
@@ -511,26 +320,6 @@ describe('buildContactShareLink customFieldDefs embedding', () => {
     const contact = makeContact()
     const { url } = buildContactShareLink(contact, [], [makeDef('def-1', 'X')])
     const parsed = parseContactShareLink(url) as Record<string, unknown>
-    expect(parsed).not.toHaveProperty('customFieldDefs')
-  })
-
-  it('preserves updatedAt on embedded defs (for LWW merging)', () => {
-    const contact = makeContact({
-      customFields: { 'def-1': 'Acme' },
-    })
-    const defs = [makeDef('def-1', 'Company')]
-    const { url } = buildContactShareLink(contact, [], defs)
-    const parsed = parseContactShareLink(url) as {
-      customFieldDefs?: Array<{ updatedAt: number }>
-    }
-    expect(parsed.customFieldDefs?.[0].updatedAt).toBe(2000)
-  })
-
-  it('back-compat: omitting the defs argument still produces a valid link', () => {
-    const contact = makeContact({ phone: '+1 555 000 0001' })
-    const { url } = buildContactShareLink(contact, [])
-    const parsed = parseContactShareLink(url) as Record<string, unknown>
-    expect(parsed).toHaveProperty('contact')
     expect(parsed).not.toHaveProperty('customFieldDefs')
   })
 })

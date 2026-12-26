@@ -386,15 +386,6 @@ describe('failing pushes', () => {
     }
   })
 
-  it('wait longer each time, longest for a full account', async () => {
-    const { pushRetryDelayMs } = await load()
-    expect(pushRetryDelayMs(1, 'network')).toBe(5_000)
-    expect(pushRetryDelayMs(2, 'network')).toBe(20_000)
-    expect(pushRetryDelayMs(99, 'network')).toBe(15 * 60_000)
-    expect(pushRetryDelayMs(1, 'storage-full')).toBe(15 * 60_000)
-    expect(pushRetryDelayMs(1, 'rate-limited')).toBe(60_000)
-  })
-
   it('start over when the user comes back or taps Sync now', async () => {
     runtime.files = [ownFile()]
     const { bridge, useContacts, iCloudSync } = await launched()

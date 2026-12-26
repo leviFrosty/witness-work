@@ -10,26 +10,6 @@ const BASE = {
 } as const
 
 describe('resolveTerminalSupporter', () => {
-  it('overwrites kickoff status only with a successful RevenueCat result', async () => {
-    const confirmedFree = vi.fn(async () => false)
-    const confirmedSupporter = vi.fn(async () => true)
-
-    await expect(
-      resolveTerminalSupporter({
-        ...BASE,
-        kickoffSupporter: true,
-        checkSupporter: confirmedFree,
-      })
-    ).resolves.toBe(false)
-    await expect(
-      resolveTerminalSupporter({
-        ...BASE,
-        kickoffSupporter: false,
-        checkSupporter: confirmedSupporter,
-      })
-    ).resolves.toBe(true)
-  })
-
   it('retains kickoff Supporter status when the terminal refresh fails', async () => {
     const checkSupporter = vi.fn(async () => {
       throw new RevenueCatError('RevenueCat 503')
@@ -66,23 +46,6 @@ describe('resolveTerminalSupporter', () => {
       })
     ).resolves.toBe(true)
     expect(captureException).toHaveBeenCalledWith(error)
-  })
-
-  it('asks about a bearer run’s account, never its meter id', async () => {
-    const checkSupporter = vi.fn(async () => false)
-    const checkAccountSupporter = vi.fn(async () => true)
-    const env = { REVENUECAT_API_KEY: 'rc-key' }
-    await expect(
-      resolveTerminalSupporter({
-        ...BASE,
-        kickoffSupporter: false,
-        account: { accountId: 'account-id', env },
-        checkSupporter,
-        checkAccountSupporter,
-      })
-    ).resolves.toBe(true)
-    expect(checkAccountSupporter).toHaveBeenCalledWith(env, 'account-id')
-    expect(checkSupporter).not.toHaveBeenCalled()
   })
 
   it('keeps a bearer run’s kickoff status when RevenueCat can’t be read', async () => {

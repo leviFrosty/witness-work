@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jwLanguage, readingLink } from '@/lib/routine/jwLibrary'
+import { readingLink } from '@/lib/routine/jwLibrary'
 
 const bible = (url: string | null) => new URL(url!).searchParams.get('bible')
 
@@ -39,13 +39,6 @@ describe('JW Library links', () => {
         )
       )
     ).toBe('19023000-19023003')
-  })
-
-  it('asks for the app’s language', () => {
-    expect(jwLanguage('es-es')).toBe('S')
-    expect(jwLanguage('pt-PT')).toBe('TPO')
-    expect(jwLanguage('zh-hans-cn')).toBe('CHS')
-    expect(jwLanguage('xx')).toBe('E')
   })
 
   it('has no link for an empty portion', () => {

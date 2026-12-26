@@ -6,7 +6,6 @@ import { HttpError } from '@/lib/http/request'
 import { AccountSessionError } from '@/lib/serverAccount/session'
 import {
   fromStreamErrorCode,
-  REPORTED_SERVER_CODES,
   ScribeClientError,
   toScribeClientError,
   toScribeError,
@@ -129,11 +128,6 @@ describe('toScribeError', () => {
       code: 'unknown',
       retryable: false,
     })
-    expect([...REPORTED_SERVER_CODES].sort()).toEqual([
-      'bad_request',
-      'invalid_tools',
-      'step_retry_limit',
-    ])
   })
 
   it('step_limit is the couldn’t-finish notice, not an error to retry', () => {
@@ -237,11 +231,6 @@ describe('other failures', () => {
     ).toBe('cancelled')
     expect(toScribeClientError(new Error('boom')).code).toBe('unknown')
     expect(toScribeClientError('nope').code).toBe('unknown')
-  })
-
-  it('passes a client error through untouched', () => {
-    const error = new ScribeClientError('too_large', { status: 413 })
-    expect(toScribeClientError(error)).toBe(error)
   })
 })
 

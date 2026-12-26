@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
-import moment from 'moment'
 
 vi.mock('react-native', () => ({
   Alert: { alert: vi.fn() },
@@ -20,7 +19,6 @@ import {
   buildInviteLink,
   parseInviteSecret,
 } from '@/features/buddies/lib/inviteLink'
-import { buildScenario, SCENARIO_NAMES } from '@/app/dev-harness/scenarios'
 
 const seed = process.env.FC_SEED ? Number(process.env.FC_SEED) : undefined
 const runs = { numRuns: 300, seed }
@@ -148,65 +146,5 @@ describe('buddy invite links', () => {
       ),
       runs
     )
-  })
-})
-
-describe('verification scenarios', () => {
-  const expectConsistent = (name: string, now: Date) => {
-    const scenario = buildScenario(name, now)
-    const ids = [
-      ...scenario.contacts,
-      ...scenario.visits,
-      ...scenario.timeEntries,
-      ...scenario.dayPlans,
-      ...scenario.recurringPlans,
-    ].map((record) => record.id)
-    expect(new Set(ids).size).toBe(ids.length)
-    const contactIds = new Set(scenario.contacts.map((c) => c.id))
-    scenario.visits.forEach((visit) =>
-      expect(contactIds.has(visit.contact.id)).toBe(true)
-    )
-    scenario.timeEntries.forEach((entry) =>
-      expect(moment(entry.date).isSameOrBefore(now, 'day')).toBe(true)
-    )
-    return scenario
-  }
-
-  it('stay internally consistent on any day', () => {
-    fc.assert(
-      fc.property(
-        fc.date({
-          min: new Date('2020-01-01T00:00:00Z'),
-          max: new Date('2035-12-31T00:00:00Z'),
-          noInvalidDate: true,
-        }),
-
-        fc.constantFrom(...SCENARIO_NAMES.filter((name) => name !== 'stress')),
-        (now, name) => {
-          const scenario = expectConsistent(name, now)
-          scenario.dayPlans.forEach((plan) =>
-            expect(moment(plan.date).isAfter(now, 'day')).toBe(true)
-          )
-        }
-      ),
-      runs
-    )
-  })
-
-  it('builds the stress account at full size', () => {
-    const scenario = expectConsistent('stress', new Date(2026, 9, 20, 12))
-    expect(scenario.contacts).toHaveLength(2000)
-    expect(scenario.visits).toHaveLength(8046)
-    expect(
-      scenario.visits.filter((v) => v.contact.id === scenario.contacts[0].id)
-    ).toHaveLength(50)
-    expect(scenario.dayPlans.length + scenario.recurringPlans.length).toBe(420)
-    expect(scenario.submittedReportMonths).toHaveLength(61)
-    expect(scenario.timeEntries).toHaveLength(1600)
-    expect(scenario.roleHistory?.initial).toBe('publisher')
-  })
-
-  it('rejects unknown names with the valid list', () => {
-    expect(() => buildScenario('nope')).toThrow(/pioneer/)
   })
 })

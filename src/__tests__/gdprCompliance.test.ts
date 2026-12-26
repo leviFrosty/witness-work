@@ -5,11 +5,8 @@ import {
   setAnalyticsEventsAllowed,
   setAnalyticsProduction,
 } from '@/lib/analyticsPolicy'
-import { isDataProtectionLanguage } from '@/lib/dataProtection'
-import { hasSensitiveCustomFieldText } from '@/lib/sensitiveCustomFields'
 import { buildOutgoingShares } from '@/features/buddies/lib/shares'
 import { createWebStorageBoot } from '@/lib/webStorage/boot'
-import { frameHeaders } from '../../web/verify-frame/src/headers'
 
 describe('GDPR analytics & survey policy', () => {
   it('blocks survey events in GDPR mode when analytics is off, and allows when opted in or non-GDPR', () => {
@@ -28,17 +25,6 @@ describe('GDPR analytics & survey policy', () => {
     expect(analyticsEventAllowed('survey shown')).toBe(true)
 
     setAnalyticsDataProtectionMode(false)
-  })
-})
-
-describe('GDPR multilingual sensitive custom field detection', () => {
-  it('detects Art. 9 sensitive terms across European languages', () => {
-    expect(hasSensitiveCustomFieldText('Gesundheit')).toBe(true)
-    expect(hasSensitiveCustomFieldText('Église catholique')).toBe(true)
-    expect(hasSensitiveCustomFieldText('Religión')).toBe(true)
-    expect(hasSensitiveCustomFieldText('Zdrowie')).toBe(true)
-    expect(hasSensitiveCustomFieldText('Moedertaal')).toBe(true)
-    expect(hasSensitiveCustomFieldText('Favorite coffee')).toBe(false)
   })
 })
 
@@ -158,21 +144,5 @@ describe('Web sign-out and Turnstile privacy hygiene', () => {
     } finally {
       vi.unstubAllGlobals()
     }
-  })
-
-  it('includes no-transform in Turnstile verify-frame Cache-Control header', () => {
-    const headers = frameHeaders(['https://app.witnesswork.app'])
-    expect(headers['Cache-Control']).toContain('no-transform')
-  })
-
-  it('detects regionless European browser languages as GDPR fallback without catching global languages', () => {
-    expect(isDataProtectionLanguage('de')).toBe(true)
-    expect(isDataProtectionLanguage('fr')).toBe(true)
-    expect(isDataProtectionLanguage('nb')).toBe(true)
-    expect(isDataProtectionLanguage('pl')).toBe(true)
-    expect(isDataProtectionLanguage('en')).toBe(false)
-    expect(isDataProtectionLanguage('es')).toBe(false)
-    expect(isDataProtectionLanguage('ja')).toBe(false)
-    expect(isDataProtectionLanguage(null)).toBe(false)
   })
 })

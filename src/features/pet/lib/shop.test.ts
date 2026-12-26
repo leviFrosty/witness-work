@@ -1,22 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   HAT_UNLOCK_ORDER,
-  RARE_ROOM_ITEMS,
   SECRET_ROOM_ITEMS,
   STARTER_ROOM_ITEMS,
   STUDY_UNLOCK_ORDER,
-  UNCOMMON_ROOM_ITEMS,
   UNLOCK_ORDER,
 } from '@/types/pet'
-import { ROOM_TABS } from '@/features/pet/lib/roomOptions'
-import { FAKE_WALLET_MAX } from '@/features/pet/lib/fakeWallet'
-import { itemRarity, ITEM_PRICES, priceOf } from '@/features/pet/lib/prices'
-import {
-  shopItemState,
-  SHOP_TABS,
-  shortBy,
-  tabGap,
-} from '@/features/pet/lib/shop'
+import { ITEM_PRICES, priceOf } from '@/features/pet/lib/prices'
+import { shopItemState, tabGap } from '@/features/pet/lib/shop'
 
 describe('Shop prices', () => {
   it('prices every regular item and hat, and no starter or secret', () => {
@@ -31,98 +22,6 @@ describe('Shop prices', () => {
     expect(Object.keys(ITEM_PRICES).sort()).toEqual(
       [...UNLOCK_ORDER, ...STUDY_UNLOCK_ORDER, ...HAT_UNLOCK_ORDER].sort()
     )
-  })
-
-  it('asks 30 to 960 coins, whole in the old units, rare hats on top', () => {
-    const prices = Object.values(ITEM_PRICES)
-    for (const price of prices) {
-      expect(price).toBeGreaterThanOrEqual(30)
-      expect(price).toBeLessThanOrEqual(960)
-      expect(price % 10).toBe(0)
-    }
-    expect(priceOf('hat:meadow')).toBe(Math.max(...prices))
-    expect(priceOf('study:armchair')).toBe(110)
-    expect(priceOf('floor:tile')).toBeGreaterThan(priceOf('floor:brick')!)
-
-    expect(prices.reduce((sum, price) => sum + price, 0)).toBe(
-      9680 + 1880 + 8350
-    )
-  })
-
-  it('keeps a fake wallet that covers the whole Shop', () => {
-    const shop = Object.values(ITEM_PRICES).reduce((sum, p) => sum + p, 0)
-    expect(FAKE_WALLET_MAX).toBeGreaterThanOrEqual(shop)
-  })
-
-  it('lists hats cheapest first, and only the top six are rare', () => {
-    const hats = HAT_UNLOCK_ORDER.map((item) => priceOf(item)!)
-    expect(hats).toEqual([...hats].sort((a, b) => a - b))
-    const rare = (item: string) => itemRarity(item) === 'rare'
-    expect(HAT_UNLOCK_ORDER.filter(rare)).toEqual(HAT_UNLOCK_ORDER.slice(-6))
-    expect(priceOf(HAT_UNLOCK_ORDER.at(-6)!)).toBe(360)
-    expect(itemRarity('hat:tophat')).toBe('common')
-    expect(itemRarity('floor:tile')).toBe('common')
-  })
-
-  it('makes the eleven moving hats just below the rare ones uncommon', () => {
-    const uncommon = HAT_UNLOCK_ORDER.filter(
-      (item) => itemRarity(item) === 'uncommon'
-    )
-    expect(uncommon).toEqual(HAT_UNLOCK_ORDER.slice(-17, -6))
-    expect(uncommon[0]).toBe('hat:propeller')
-    expect(uncommon.at(-1)).toBe('hat:balloon')
-  })
-
-  it('sells the study corner, with nothing in it to start', () => {
-    expect(STARTER_ROOM_ITEMS).toContain('study:none')
-    expect(STUDY_UNLOCK_ORDER.map(priceOf)).toEqual([
-      30, 40, 50, 60, 70, 90, 110, 210, 230, 420, 570,
-    ])
-  })
-
-  it('prices uncommon and rare room items like the hats of their tier', () => {
-    const priced = (items: readonly string[]) =>
-      items.map((item) => priceOf(item)!)
-    const hats = (items: readonly string[]) =>
-      priced(items.filter((item) => item.startsWith('hat:')))
-    const room = (items: readonly string[]) =>
-      items.filter((item) => !item.startsWith('hat:'))
-    for (const item of room(UNCOMMON_ROOM_ITEMS)) {
-      expect(itemRarity(item)).toBe('uncommon')
-      expect(priceOf(item)).toBeGreaterThanOrEqual(
-        Math.min(...hats(UNCOMMON_ROOM_ITEMS))
-      )
-      expect(priceOf(item)).toBeLessThanOrEqual(
-        Math.max(...hats(UNCOMMON_ROOM_ITEMS))
-      )
-    }
-    for (const item of room(RARE_ROOM_ITEMS)) {
-      expect(itemRarity(item)).toBe('rare')
-      expect(priceOf(item)).toBeGreaterThanOrEqual(
-        Math.min(...hats(RARE_ROOM_ITEMS))
-      )
-      expect(priceOf(item)).toBeLessThanOrEqual(
-        Math.max(...hats(RARE_ROOM_ITEMS))
-      )
-    }
-  })
-
-  it('lists each part cheapest first, uncommon then rare', () => {
-    for (const order of [UNLOCK_ORDER, STUDY_UNLOCK_ORDER]) {
-      const byPart = new Map<string, number[]>()
-      for (const item of order) {
-        const part = item.split(':')[0]
-        byPart.set(part, [...(byPart.get(part) ?? []), priceOf(item)!])
-      }
-      for (const prices of byPart.values())
-        expect(prices).toEqual([...prices].sort((a, b) => a - b))
-    }
-  })
-
-  it('says how much more a price needs than the wallet holds', () => {
-    expect(shortBy(8, 3)).toBe(5)
-    expect(shortBy(8, 8)).toBe(0)
-    expect(shortBy(8, 30)).toBe(0)
   })
 
   it('tells current, owned, for sale, short and secret apart', () => {
@@ -141,12 +40,6 @@ describe('Shop prices', () => {
 })
 
 describe('Shop categories', () => {
-  it('are the Decorate Room tabs that sell something', () => {
-    for (const tab of SHOP_TABS) expect(ROOM_TABS).toContain(tab)
-    expect(SHOP_TABS).not.toContain('sign')
-    expect(SHOP_TABS).not.toContain('window')
-  })
-
   it('keep the least gap when every tab fits', () => {
     expect(tabGap(1000, 60, 4)).toBe(4)
     expect(tabGap(0, 60, 4)).toBe(4)

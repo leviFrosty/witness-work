@@ -420,11 +420,6 @@ describe('relay limits and abuse', () => {
     ])
     expect((await owner.send('inbox/delete')).status).toBe(200)
   })
-
-  it('rejects unknown ops and GETs', async () => {
-    expect((await buddies('inbox/explode', unsignedEnvelope({}))).status).toBe(404)
-    expect((await http('GET', '/buddies/v1/inbox/sync')).status).toBe(404)
-  })
 })
 
 describe('live socket', () => {

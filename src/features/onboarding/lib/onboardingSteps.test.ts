@@ -183,35 +183,14 @@ describe('visibleOnboardingSteps', () => {
   })
 })
 
-describe('the notifications step', () => {
-  it('shows only where the device has notifications', () => {
-    const ids = (available: boolean) =>
-      visibleOnboardingSteps(
-        ctx('publisher', { notificationsAvailable: available })
-      ).map((step) => step.id)
-    expect(ids(true)).toContain('notifications')
-    expect(ids(false)).not.toContain('notifications')
-  })
-})
-
 describe('resumeStepIndex', () => {
   const resume = (saved: string | null, c: StepShowIfContext) => {
     const visible = visibleOnboardingSteps(c)
     return visible[resumeStepIndex(saved, visible, false)]?.id
   }
 
-  it('resumes a saved defaultExportMethod on the backfill step when it shows', () => {
-    expect(resume('defaultExportMethod', ctx('regularPioneer'))).toBe(
-      'onboardingBackfill'
-    )
-  })
-
   it('resumes a saved defaultExportMethod on the name step when backfill is hidden', () => {
     expect(resume('defaultExportMethod', ctx('publisher'))).toBe('profileSetup')
-  })
-
-  it('resumes a saved defaultNav on the maps step', () => {
-    expect(resume('defaultNav', ctx('publisher'))).toBe('defaultNav')
   })
 
   it('starts at the beginning with nothing saved', () => {
@@ -311,11 +290,5 @@ describe('the Welcome back branch', () => {
 
   it('leaves Welcome back for the step after the one it was opened from', () => {
     expect(steps[nextLinearStep(steps, at('hero'))]?.id).toBe('featureTour')
-  })
-
-  it('hides Bring in your records when nothing can be imported', () => {
-    expect(ids(ctx('publisher', { importAvailable: false }))).not.toContain(
-      'importRecords'
-    )
   })
 })

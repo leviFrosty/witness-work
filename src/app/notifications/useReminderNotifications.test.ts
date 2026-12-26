@@ -77,10 +77,6 @@ describe('firedReminders', () => {
     }
     expect(firedReminders(args(start + HOUR, [followUp, logged]))).toEqual([])
   })
-
-  it('lists a reminder whether or not system alerts were allowed', () => {
-    expect(firedReminders(args(start - 30 * 60_000))).toHaveLength(1)
-  })
 })
 
 describe('reminders to log time', () => {

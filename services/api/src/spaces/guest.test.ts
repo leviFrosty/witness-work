@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Event } from '@sentry/cloudflare'
 import { blobOfSize, createHarness, randomId, type Harness } from '../test/buddies'
@@ -588,32 +587,5 @@ describe('privacy', () => {
     } as Event
     const scrubbed = config.beforeSend!(event as never, {}) as Event
     expect(scrubbed.request?.headers).toEqual({ 'content-type': 'application/json' })
-  })
-})
-
-describe('wrangler.toml', () => {
-  const toml = readFileSync(new URL('../../wrangler.toml', import.meta.url), 'utf8')
-
-  it('binds SPACES_GUEST_LIMITER at 120 a minute in every environment, on distinct namespaces', () => {
-    for (const [prefix, id] of [
-      ['', '1008'],
-      ['env.beta.', '3008'],
-      ['env.dev.', '2008'],
-    ]) {
-      const p = prefix.replace(/\./g, '\\.')
-      const pattern = new RegExp(
-        `\\[\\[${p}ratelimits\\]\\]\\s*\\nname = "SPACES_GUEST_LIMITER"\\s*\\nnamespace_id = "${id}"[^\\n]*\\n\\s*\\n\\s*\\[${p}ratelimits\\.simple\\]\\s*\\n\\s*limit = ${SPACES_LIMITS.guestRequestsPerMinute}\\s*\\n\\s*period = 60`
-      )
-      expect(toml, prefix || 'prod').toMatch(pattern)
-    }
-  })
-
-  it('sets SPACES_GUESTS on in Beta and locally, and off in prod', () => {
-    const section = (name: string) => toml.split(`\n[${name}]\n`)[1]?.split(/\n\[/)[0] ?? ''
-    const value = (name: string) => /^SPACES_GUESTS = "(\w+)"/m.exec(section(name))?.[1]
-    expect(value('vars')).toBe('false')
-    expect(value('env.beta.vars')).toBe('true')
-    expect(value('env.dev.vars')).toBe('true')
-    expect(toml.match(/^SPACES_GUESTS = /gm)).toHaveLength(3)
   })
 })

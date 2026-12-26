@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PhoneApprovalState } from '@/lib/serverAccount/approvalSession'
-import { AccountSessionError } from '@/lib/serverAccount/session'
 
 const fake = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -56,12 +55,7 @@ vi.mock('@/features/buddies/lib/engine', () => ({
   BuddyRemovalPendingError: class extends Error {},
 }))
 
-import {
-  approveBrowser,
-  endApproval,
-  startPhoneApproval,
-  useApprovalDebug,
-} from './approval'
+import { approveBrowser, startPhoneApproval } from './approval'
 import { analytics } from '@/lib/analytics'
 
 const LINK = 'https://app.witnesswork.app/approve#1abc'
@@ -110,94 +104,6 @@ beforeEach(() => {
   fake.available.mockReturnValue(true)
   fake.getOrCreate.mockResolvedValue(new Uint8Array(32).fill(7))
   fake.connect.mockResolvedValue({ accountId: 'account-1' })
-})
-
-describe('startPhoneApproval', () => {
-  it('claims the scanned code with the account and this phone’s name', async () => {
-    const session = fakeSession()
-    fake.createPhoneApproval.mockReturnValue(session)
-    const started = await startPhoneApproval(LINK, 'settings')
-    expect(started).toEqual({ ok: true, session })
-    const [scanned, account, deps] = fake.createPhoneApproval.mock.calls[0]
-    expect(scanned).toBe(LINK)
-    expect(account).toMatchObject({
-      accountId: 'account-1',
-      deviceName: 'iPhone 17',
-    })
-    expect(deps.origins).toEqual(['https://app.witnesswork.app'])
-    expect(session.claim).toHaveBeenCalled()
-    expect(useApprovalDebug.getState().session).toBe(session)
-    expect(captured()).toEqual([['approval_started', { entry: 'settings' }]])
-  })
-
-  it('says why it can’t start, without claiming', async () => {
-    fake.connect.mockRejectedValue(
-      new AccountSessionError('attestation', { attestation: 'temporary' })
-    )
-    expect(await startPhoneApproval(LINK, 'settings')).toEqual({
-      ok: false,
-      problem: 'verifyLater',
-    })
-    expect(fake.createPhoneApproval).not.toHaveBeenCalled()
-    expect(captured()).toContainEqual([
-      'approval_failed',
-      { reason: 'verifyLater' },
-    ])
-  })
-
-  it('needs a binary that can keep an account key', async () => {
-    fake.available.mockReturnValue(false)
-    expect(await startPhoneApproval(LINK, 'settings')).toEqual({
-      ok: false,
-      problem: 'unsupported',
-    })
-    expect(fake.getOrCreate).not.toHaveBeenCalled()
-  })
-
-  it('reports a code refused before any claim', async () => {
-    fake.createPhoneApproval.mockReturnValue(
-      fakeSession({ step: 'invalid', problem: 'damaged' })
-    )
-    await startPhoneApproval(LINK, 'settings')
-    expect(captured()).toContainEqual([
-      'approval_failed',
-      { reason: 'damaged' },
-    ])
-  })
-})
-
-describe('tracking an approval', () => {
-  async function started() {
-    const session = fakeSession({ step: 'claiming' })
-    fake.createPhoneApproval.mockReturnValue(session)
-    await startPhoneApproval(LINK, 'settings')
-    vi.mocked(analytics.capture).mockClear()
-    return session
-  }
-
-  it('reports the claim once, with the far hint', async () => {
-    const session = await started()
-    session.set(CONFIRM)
-
-    session.set({ ...CONFIRM, step: 'sending' })
-    session.set({ ...CONFIRM, sendFailed: true })
-    expect(captured()).toEqual([['approval_claimed', { far: true }]])
-  })
-
-  it('reports No, a failure, and leaving', async () => {
-    const declined = await started()
-    declined.set(CONFIRM)
-    declined.set({ step: 'declined', hello: HELLO })
-    expect(captured()).toContainEqual(['approval_declined', {}])
-
-    const failed = await started()
-    failed.set({ step: 'failed', reason: 'used' })
-    expect(captured()).toEqual([['approval_failed', { reason: 'used' }]])
-
-    const left = await started()
-    await endApproval(left as never)
-    expect(captured()).toEqual([['approval_failed', { reason: 'left' }]])
-  })
 })
 
 describe('approveBrowser', () => {

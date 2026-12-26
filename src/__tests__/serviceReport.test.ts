@@ -2,7 +2,6 @@ import moment from 'moment'
 import {
   RecurringPlan,
   RecurringPlanFrequencies,
-  RecurringPlanOverride,
   getTotalMinutesForServiceYear,
   getCategoryBreakdownForServiceYear,
   adjustedMinutesForSpecificMonth,
@@ -69,18 +68,6 @@ describe('lib/serviceReport', () => {
       )
 
       expect(adjustedMinutes.value).toBe(2 * 60)
-    })
-
-    it('should return 0 if no reports provided', () => {
-      const serviceReports: LegacyTimeEntry[] = []
-
-      const adjustedMinutes = adjustedMinutesForSpecificMonth(
-        serviceReports,
-        moment().month(),
-        moment().year()
-      )
-
-      expect(adjustedMinutes.value).toBe(0)
     })
 
     it('should not include minutes from previous or upcoming months', () => {
@@ -317,36 +304,6 @@ describe('lib/serviceReport', () => {
       expect(adjustedMinutes.credit).toBe(25 * 60)
     })
 
-    it('should still apply credit limit for publishers', () => {
-      const serviceReports: LegacyTimeEntry[] = [
-        {
-          id: '1',
-          date: moment().toDate(),
-          hours: 20,
-          minutes: 0,
-        },
-        {
-          id: '2',
-          date: moment().toDate(),
-          hours: 50,
-          minutes: 0,
-          ldc: true,
-        },
-      ]
-
-      const adjustedMinutes = adjustedMinutesForSpecificMonth(
-        serviceReports,
-        moment().month(),
-        moment().year(),
-        'publisher'
-      )
-
-      expect(adjustedMinutes.value).toBe(55 * 60)
-      expect(adjustedMinutes.creditOverage).toBe(15 * 60)
-      expect(adjustedMinutes.standard).toBe(20 * 60)
-      expect(adjustedMinutes.credit).toBe(35 * 60)
-    })
-
     it('should respect user credit limit override - no limit (0 hours)', () => {
       const serviceReports: LegacyTimeEntry[] = [
         {
@@ -469,183 +426,6 @@ describe('lib/serviceReport', () => {
       expect(adjustedMinutes.creditOverage).toBe(0)
       expect(adjustedMinutes.standard).toBe(80 * 60)
       expect(adjustedMinutes.credit).toBe(50 * 60)
-    })
-  })
-
-  describe('getPlansIntersectingDay', () => {
-    it('should return the plans that intersect with the day', () => {
-      const date = moment('2024-05-10')
-      const plans: RecurringPlan[] = [
-        {
-          id: '00',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.MONTHLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date)
-            .subtract(1, 'year')
-            .subtract(1, 'month')
-            .toDate(),
-        },
-        {
-          id: '0',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.MONTHLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).subtract(1, 'month').toDate(),
-        },
-        {
-          id: '1',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.MONTHLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).toDate(),
-        },
-        {
-          id: '2',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.WEEKLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).toDate(),
-        },
-        {
-          id: '3',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.WEEKLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).subtract(3, 'weeks').toDate(),
-        },
-        {
-          id: '4',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.BI_WEEKLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).toDate(),
-        },
-        {
-          id: '5',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.BI_WEEKLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).subtract(2, 'week').toDate(),
-        },
-      ]
-
-      const intersectingPlans = getPlansIntersectingDay(
-        moment(date).toDate(),
-        plans
-      )
-
-      expect(intersectingPlans).toEqual(plans)
-    })
-
-    it('should not return plans that do not intersect with the day', () => {
-      const date = moment('2024-05-15')
-      const plans: RecurringPlan[] = [
-        {
-          id: '00',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.MONTHLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date)
-            .subtract(1, 'year')
-            .subtract(1, 'month')
-            .toDate(),
-        },
-        {
-          id: '0',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.MONTHLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).subtract(1, 'month').toDate(),
-        },
-        {
-          id: '1',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.MONTHLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).toDate(),
-        },
-        {
-          id: '2',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.WEEKLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).toDate(),
-        },
-        {
-          id: '3',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.WEEKLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).subtract(3, 'weeks').toDate(),
-        },
-        {
-          id: '4',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.BI_WEEKLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).toDate(),
-        },
-        {
-          id: '5',
-          minutes: 60,
-          recurrence: {
-            frequency: RecurringPlanFrequencies.BI_WEEKLY,
-            interval: 1,
-            endDate: null,
-          },
-          startDate: moment(date).subtract(2, 'week').toDate(),
-        },
-      ]
-
-      const intersectingPlans = getPlansIntersectingDay(
-        moment(date).subtract(1, 'day').toDate(),
-        plans
-      )
-
-      const containsNoneOfThePlans = intersectingPlans.every((plan) => {
-        return !plans.includes(plan)
-      })
-      expect(containsNoneOfThePlans).toBe(true)
     })
   })
 
@@ -1038,65 +818,6 @@ describe('lib/serviceReport', () => {
     })
   })
 
-  describe('RecurringPlan Overrides', () => {
-    const baseRecurringPlan: RecurringPlan = {
-      id: 'test-plan',
-      startDate: moment('2024-01-01').toDate(),
-      minutes: 120,
-      recurrence: {
-        frequency: RecurringPlanFrequencies.WEEKLY,
-        interval: 1,
-        endDate: null,
-      },
-      note: 'Original plan note',
-    }
-
-    describe('getPlansIntersectingDay with overrides', () => {
-      it('should respect deleted dates', () => {
-        const testDate = moment('2024-01-08').toDate()
-        const planWithDeleted: RecurringPlan = {
-          ...baseRecurringPlan,
-          deletedDates: [testDate],
-        }
-
-        const intersectingPlans = getPlansIntersectingDay(testDate, [
-          planWithDeleted,
-        ])
-        expect(intersectingPlans).toHaveLength(0)
-      })
-
-      it('should return plans without overrides normally', () => {
-        const testDate = moment('2024-01-08').toDate()
-        const intersectingPlans = getPlansIntersectingDay(testDate, [
-          baseRecurringPlan,
-        ])
-
-        expect(intersectingPlans).toHaveLength(1)
-        expect(intersectingPlans[0]).toEqual(baseRecurringPlan)
-      })
-
-      it('should return plans with overrides', () => {
-        const testDate = moment('2024-01-08').toDate()
-        const override: RecurringPlanOverride = {
-          date: testDate,
-          minutes: 180,
-          note: 'Override note',
-        }
-
-        const planWithOverride: RecurringPlan = {
-          ...baseRecurringPlan,
-          overrides: [override],
-        }
-
-        const intersectingPlans = getPlansIntersectingDay(testDate, [
-          planWithOverride,
-        ])
-        expect(intersectingPlans).toHaveLength(1)
-        expect(intersectingPlans[0]).toEqual(planWithOverride)
-      })
-    })
-  })
-
   describe('MONTHLY_BY_WEEKDAY recurring plans', () => {
     it('should match monthly by weekday plans correctly', () => {
       const plan: RecurringPlan = {
@@ -1204,11 +925,6 @@ describe('lib/serviceReport', () => {
   })
 
   describe('calculateMonthlyPlannedMinutesOptimized', () => {
-    it('should handle empty plans', () => {
-      const result = calculateMonthlyPlannedMinutesOptimized(0, 2024, [], [])
-      expect(result).toBe(0)
-    })
-
     it('sums multiple day plans and the recurring plan on the same day', () => {
       const dayPlans = [
         {

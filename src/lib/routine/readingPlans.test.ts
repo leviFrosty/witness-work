@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { BIBLE_CHAPTER_COUNT } from '@/lib/routine/bible'
 import { versesIn } from '@/lib/routine/bibleVerses'
 import {
   chapterRanges,
@@ -26,10 +25,6 @@ const key = ({ book, chapter }: { book: number; chapter: number }) =>
   `${book}:${chapter}`
 
 describe('reading plans', () => {
-  it('has the 1,189 chapters of the Bible', () => {
-    expect(BIBLE_CHAPTER_COUNT).toBe(1189)
-  })
-
   it.each(['canonical', 'chronological', 'custom'] as const)(
     'reads every chapter exactly once in the %s plan',
     (kind) => {

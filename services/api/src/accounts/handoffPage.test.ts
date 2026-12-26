@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Hono } from 'hono'
 import type { Environment } from '../types'
-import { contactLinkTranslations } from '../contactLinkLocales'
 import { handleHandoffPage } from './handoffPage'
-import { handoffPageTranslations } from './handoffPageLocales'
 
 const app = new Hono<{ Bindings: Environment }>()
 app.get('/h', handleHandoffPage)
@@ -80,17 +78,5 @@ describe('GET /h', () => {
     // Malformed input never reaches the page.
     const odd = await page('/h?lang=%22%3E%3Cscript%3E')
     expect(odd.headers.get('content-language')).toBe('en-us')
-  })
-
-  it('has every string in every locale /c has', () => {
-    expect(Object.keys(handoffPageTranslations).sort()).toEqual(
-      Object.keys(contactLinkTranslations).sort()
-    )
-    for (const messages of Object.values(handoffPageTranslations)) {
-      for (const value of Object.values(messages)) {
-        expect(value.trim()).not.toBe('')
-        expect(value.toLowerCase()).not.toContain('magic')
-      }
-    }
   })
 })

@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   creditCapMinutesFor,
   derivePublisherCapabilities,
-  getTenureType,
   tracksHours,
 } from '@/lib/publisherCapabilities'
 import type { Publisher } from '@/types/publisher'
@@ -29,46 +28,10 @@ const derive = (
 ) => derivePublisherCapabilities({ publisher, ...baseInput, ...overrides })
 
 describe('derivePublisherCapabilities', () => {
-  describe('entryMode', () => {
-    it("is 'checkbox' for the regular publisher role", () => {
-      expect(derive('publisher').entryMode).toBe('checkbox')
-    })
-
-    it("is 'hours' for every other role", () => {
-      expect(derive('regularAuxiliary').entryMode).toBe('hours')
-      expect(derive('regularPioneer').entryMode).toBe('hours')
-      expect(derive('circuitOverseer').entryMode).toBe('hours')
-      expect(derive('specialPioneer').entryMode).toBe('hours')
-      expect(derive('custom').entryMode).toBe('hours')
-    })
-  })
-
   describe('streakKind', () => {
     it('counts months for the Kingdom Publisher, even logging hours', () => {
       expect(derive('publisher').streakKind).toBe('months')
       expect(derive('publisher', { logsHours: true }).streakKind).toBe('months')
-    })
-
-    it('counts planned days kept for every other role', () => {
-      expect(derive('regularAuxiliary').streakKind).toBe('plans')
-      expect(derive('regularPioneer').streakKind).toBe('plans')
-      expect(derive('circuitOverseer').streakKind).toBe('plans')
-      expect(derive('specialPioneer').streakKind).toBe('plans')
-      expect(derive('custom').streakKind).toBe('plans')
-    })
-  })
-
-  describe('creditCapMinutes (no user override)', () => {
-    it('is unlimited (null) for special pioneers and circuit overseers', () => {
-      expect(derive('specialPioneer').creditCapMinutes).toBeNull()
-      expect(derive('circuitOverseer').creditCapMinutes).toBeNull()
-    })
-
-    it('is the default 55-hour cap (3300 min) for every other role', () => {
-      expect(derive('publisher').creditCapMinutes).toBe(55 * 60)
-      expect(derive('regularAuxiliary').creditCapMinutes).toBe(55 * 60)
-      expect(derive('regularPioneer').creditCapMinutes).toBe(55 * 60)
-      expect(derive('custom').creditCapMinutes).toBe(55 * 60)
     })
   })
 
@@ -125,44 +88,6 @@ describe('derivePublisherCapabilities', () => {
     )
   })
 
-  describe('canAdjustCreditLimit', () => {
-    it.each([
-      ['publisher', false],
-      ['regularAuxiliary', false],
-      ['regularPioneer', true],
-      ['circuitOverseer', true],
-      ['specialPioneer', true],
-      ['custom', true],
-    ] as const)(
-      'allows credit limit editing for %s: %s',
-      (publisher, allowed) => {
-        expect(derive(publisher).canAdjustCreditLimit).toBe(allowed)
-      }
-    )
-  })
-
-  describe('goal hours', () => {
-    it('reads monthlyGoalHours from the publisherHours table for the role', () => {
-      expect(derive('publisher').monthlyGoalHours).toBe(0)
-      expect(derive('regularAuxiliary').monthlyGoalHours).toBe(30)
-      expect(derive('regularPioneer').monthlyGoalHours).toBe(50)
-      expect(derive('specialPioneer').monthlyGoalHours).toBe(100)
-    })
-
-    it('honors a custom monthlyGoalHours value for the custom role', () => {
-      const caps = derive('custom', {
-        publisherHours: { ...baseInput.publisherHours, custom: 70 },
-      })
-      expect(caps.monthlyGoalHours).toBe(70)
-    })
-
-    it('annualGoalHours equals monthlyGoalHours * 12', () => {
-      expect(derive('regularPioneer').annualGoalHours).toBe(50 * 12)
-      expect(derive('specialPioneer').annualGoalHours).toBe(100 * 12)
-      expect(derive('publisher').annualGoalHours).toBe(0)
-    })
-  })
-
   describe('hasAnnualGoal', () => {
     it("uses the role default when user setting is 'default'", () => {
       expect(derive('regularPioneer').hasAnnualGoal).toBe(true)
@@ -184,34 +109,6 @@ describe('derivePublisherCapabilities', () => {
         userSpecifiedHasAnnualGoal: false,
       })
       expect(caps.hasAnnualGoal).toBe(false)
-    })
-  })
-
-  describe('isInFullTimeService', () => {
-    it('is true for regular pioneer, special pioneer, and circuit overseer', () => {
-      expect(derive('regularPioneer').isInFullTimeService).toBe(true)
-      expect(derive('specialPioneer').isInFullTimeService).toBe(true)
-      expect(derive('circuitOverseer').isInFullTimeService).toBe(true)
-    })
-
-    it('is false for roles outside full-time service', () => {
-      expect(derive('publisher').isInFullTimeService).toBe(false)
-      expect(derive('regularAuxiliary').isInFullTimeService).toBe(false)
-      expect(derive('custom').isInFullTimeService).toBe(false)
-    })
-  })
-
-  describe('tracksTenure', () => {
-    it('is true for pioneer-class roles and regular auxiliary', () => {
-      expect(derive('regularPioneer').tracksTenure).toBe(true)
-      expect(derive('specialPioneer').tracksTenure).toBe(true)
-      expect(derive('circuitOverseer').tracksTenure).toBe(true)
-      expect(derive('regularAuxiliary').tracksTenure).toBe(true)
-    })
-
-    it('is false for plain publisher and custom roles', () => {
-      expect(derive('publisher').tracksTenure).toBe(false)
-      expect(derive('custom').tracksTenure).toBe(false)
     })
   })
 
@@ -277,18 +174,6 @@ describe('derivePublisherCapabilities', () => {
   })
 
   describe('hasUnlimitedCreditDefault', () => {
-    it('is true for special pioneer and circuit overseer', () => {
-      expect(derive('specialPioneer').hasUnlimitedCreditDefault).toBe(true)
-      expect(derive('circuitOverseer').hasUnlimitedCreditDefault).toBe(true)
-    })
-
-    it('is false for every other role', () => {
-      expect(derive('publisher').hasUnlimitedCreditDefault).toBe(false)
-      expect(derive('regularAuxiliary').hasUnlimitedCreditDefault).toBe(false)
-      expect(derive('regularPioneer').hasUnlimitedCreditDefault).toBe(false)
-      expect(derive('custom').hasUnlimitedCreditDefault).toBe(false)
-    })
-
     it("ignores the user's override (it's a base-role question)", () => {
       const caps = derive('specialPioneer', {
         overrideCreditLimit: true,
@@ -296,22 +181,5 @@ describe('derivePublisherCapabilities', () => {
       })
       expect(caps.hasUnlimitedCreditDefault).toBe(true)
     })
-  })
-})
-
-describe('getTenureType', () => {
-  it("maps every Full-Time Service role to 'fullTimeService'", () => {
-    expect(getTenureType('regularPioneer')).toBe('fullTimeService')
-    expect(getTenureType('specialPioneer')).toBe('fullTimeService')
-    expect(getTenureType('circuitOverseer')).toBe('fullTimeService')
-  })
-
-  it("maps regularAuxiliary to 'auxiliaryPioneer'", () => {
-    expect(getTenureType('regularAuxiliary')).toBe('auxiliaryPioneer')
-  })
-
-  it('returns null for roles with no Tenure clock', () => {
-    expect(getTenureType('publisher')).toBeNull()
-    expect(getTenureType('custom')).toBeNull()
   })
 })

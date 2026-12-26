@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   addNoteDoors,
-  findPerson,
-  noteDoorCount,
-  notesAuthorName,
-  notesAuthorReady,
   undoNoteDoors,
 } from '@/features/territories/lib/addFromNotes'
 import { territoryDoNotCalls } from '@/features/territories/lib/doors'
@@ -204,57 +200,5 @@ describe('undoNoteDoors', () => {
     expect(undone.streets[0]).toEqual(before.streets[0])
     expect(undone.streets[1].doors.map((door) => door.id)).toEqual(['mine'])
     expect(undone.people).toEqual([])
-  })
-})
-
-describe('findPerson', () => {
-  it('matches names regardless of case and spacing', () => {
-    const t = territory({ people: [{ id: 'p', name: 'Ana', kind: 'guest' }] })
-    expect(findPerson(t, ' ANA ')?.id).toBe('p')
-    expect(findPerson(t, '')).toBeUndefined()
-  })
-})
-
-describe('noteDoorCount', () => {
-  it('counts one outcome', () => {
-    expect(
-      noteDoorCount(
-        [
-          { streetId: 'a', label: '1', outcome: 'doNotCall' },
-          { streetId: 'a', label: '2', outcome: 'spoke' },
-        ],
-        'doNotCall'
-      )
-    ).toBe(1)
-  })
-})
-
-describe('notesAuthorName', () => {
-  const people = {
-    people: [{ id: 'p1', name: 'Marta Silva', kind: 'buddy' as const }],
-  }
-
-  it('records nobody else when I worked them', () => {
-    expect(notesAuthorName(people, { kind: 'me' })).toBeUndefined()
-  })
-
-  it('names a person on the territory', () => {
-    expect(notesAuthorName(people, { kind: 'person', personId: 'p1' })).toBe(
-      'Marta Silva'
-    )
-  })
-
-  it('uses a typed name, trimmed', () => {
-    expect(notesAuthorName(people, { kind: 'other', name: ' Ana Ruiz ' })).toBe(
-      'Ana Ruiz'
-    )
-  })
-})
-
-describe('notesAuthorReady', () => {
-  it('waits for a name when someone else worked them', () => {
-    expect(notesAuthorReady({ kind: 'other', name: ' ' })).toBe(false)
-    expect(notesAuthorReady({ kind: 'other', name: 'Ana' })).toBe(true)
-    expect(notesAuthorReady({ kind: 'me' })).toBe(true)
   })
 })

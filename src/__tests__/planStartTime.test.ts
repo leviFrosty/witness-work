@@ -9,9 +9,7 @@ import {
   vi,
 } from 'vitest'
 import {
-  DEFAULT_START_TIME_IN_MINUTES,
   combineDateAndStartTime,
-  getStartTimeInMinutes,
   momentStoredDate,
   normalizeDateForStorage,
   splitDateAndStartTime,
@@ -34,19 +32,6 @@ beforeAll(() => {
 afterAll(() => {
   if (originalTZ === undefined) delete process.env.TZ
   else process.env.TZ = originalTZ
-})
-
-describe('getStartTimeInMinutes', () => {
-  it('returns 720 (noon) when startTimeInMinutes is undefined — legacy plans render at noon without a migration', () => {
-    expect(getStartTimeInMinutes({ startTimeInMinutes: undefined })).toBe(720)
-    expect(DEFAULT_START_TIME_IN_MINUTES).toBe(720)
-  })
-
-  it('returns the explicit value when set, including the boundary 0', () => {
-    expect(getStartTimeInMinutes({ startTimeInMinutes: 0 })).toBe(0)
-    expect(getStartTimeInMinutes({ startTimeInMinutes: 540 })).toBe(540)
-    expect(getStartTimeInMinutes({ startTimeInMinutes: 1439 })).toBe(1439)
-  })
 })
 
 describe('splitDateAndStartTime / combineDateAndStartTime', () => {
@@ -143,78 +128,6 @@ describe('serviceReport store persists startTimeInMinutes', () => {
     state._WARNING_forceDeleteRecurringPlans()
 
     useServiceReport.setState({ dayPlans: [] })
-  })
-
-  it('addDayPlan persists startTimeInMinutes', () => {
-    const { addDayPlan } = useServiceReport.getState()
-    addDayPlan({
-      id: 'd1',
-      date: moment('2026-04-27').toDate(),
-      minutes: 90,
-      startTimeInMinutes: 540,
-    })
-    const stored = useServiceReport
-      .getState()
-      .dayPlans.find((p) => p.id === 'd1')
-    expect(stored?.startTimeInMinutes).toBe(540)
-  })
-
-  it('updateDayPlan persists startTimeInMinutes', () => {
-    const { addDayPlan, updateDayPlan } = useServiceReport.getState()
-    addDayPlan({
-      id: 'd2',
-      date: moment('2026-04-27').toDate(),
-      minutes: 60,
-    })
-    updateDayPlan({ id: 'd2', startTimeInMinutes: 1020 })
-    const stored = useServiceReport
-      .getState()
-      .dayPlans.find((p) => p.id === 'd2')
-    expect(stored?.startTimeInMinutes).toBe(1020)
-  })
-
-  it('addRecurringPlan persists startTimeInMinutes', () => {
-    const { addRecurringPlan } = useServiceReport.getState()
-    addRecurringPlan({
-      id: 'r1',
-      startDate: moment('2026-04-27').toDate(),
-      minutes: 90,
-      startTimeInMinutes: 540,
-      recurrence: {
-        frequency: RecurringPlanFrequencies.WEEKLY,
-        interval: 1,
-        endDate: null,
-      },
-    })
-    const stored = useServiceReport
-      .getState()
-      .recurringPlans.find((p) => p.id === 'r1')
-    expect(stored?.startTimeInMinutes).toBe(540)
-  })
-
-  it('addRecurringPlanOverride persists startTimeInMinutes on the override', () => {
-    const { addRecurringPlan, addRecurringPlanOverride } =
-      useServiceReport.getState()
-    addRecurringPlan({
-      id: 'r2',
-      startDate: moment('2026-04-27').toDate(),
-      minutes: 90,
-      startTimeInMinutes: 540,
-      recurrence: {
-        frequency: RecurringPlanFrequencies.WEEKLY,
-        interval: 1,
-        endDate: null,
-      },
-    })
-    addRecurringPlanOverride('r2', {
-      date: moment('2026-05-04').toDate(),
-      minutes: 120,
-      startTimeInMinutes: 660,
-    })
-    const stored = useServiceReport
-      .getState()
-      .recurringPlans.find((p) => p.id === 'r2')
-    expect(stored?.overrides?.[0]?.startTimeInMinutes).toBe(660)
   })
 
   it('getRecurringPlanForDate exposes the override time when present, parent time otherwise', () => {

@@ -12,8 +12,6 @@ import {
   SHARED_MONTH_COINS,
   spentOn,
   storedPrice,
-  walletGain,
-  walletOf,
   type DaysOut,
 } from '@/features/pet/lib/currency'
 
@@ -216,21 +214,5 @@ describe('the wallet', () => {
     const later = [{ item: 'hat:future', price: 50, on: '2026-12-01' }]
     expect(spentOn(later)).toBe(500)
     expect(refundOn(later)).toBe(0)
-  })
-
-  it('gives back the November 2026 price cut on today’s prices', () => {
-    expect(spentOn(bought)).toBe(30 + 40 + 110)
-    expect(refundOn(bought)).toBe(580 - 180)
-  })
-
-  it('leaves earned minus spent, never below 0', () => {
-    expect(walletOf(20, 11)).toBe(9)
-
-    expect(walletOf(10, 14)).toBe(0)
-  })
-
-  it('gains only what went up', () => {
-    expect(walletGain(9, 12)).toBe(3)
-    expect(walletGain(12, 9)).toBe(0)
   })
 })

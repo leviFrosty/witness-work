@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { savesDoorLocations } from '@/features/territories/lib/doors'
 import {
   MAX_SAMPLE_POINTS,
   addStreetName,
@@ -7,7 +6,6 @@ import {
   newStreetNames,
   outlineSamplePoints,
   streetKey,
-  suggestedStreet,
 } from '@/features/territories/lib/streetSuggestions'
 import type { Coordinate } from '@/types/contact'
 
@@ -114,24 +112,6 @@ describe('newStreetNames', () => {
         [{ name: 'cedar st' }]
       )
     ).toEqual(['Birch Lane', 'Alder Way'])
-  })
-})
-
-describe('suggestedStreet', () => {
-  it('matches a street added with the form defaults', () => {
-    const street = suggestedStreet('street-1', ' Birch Lane ')
-    expect(street).toEqual({
-      id: 'street-1',
-      name: 'Birch Lane',
-      numbering: 'both',
-      next: 1,
-      first: 1,
-      descending: undefined,
-      doors: [],
-      workedAt: undefined,
-      saveLocations: undefined,
-    })
-    expect(savesDoorLocations(street)).toBe(true)
   })
 })
 

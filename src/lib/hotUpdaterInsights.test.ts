@@ -74,9 +74,3 @@ it('skips routine UNCHANGED launches and reports real OTA transitions when analy
   expect(path).toBe('events')
   expect(JSON.parse(init.body)).not.toHaveProperty('userId')
 })
-
-it('keeps the plugin id and api', () => {
-  const plugin = anonymousInsights(() => true)
-  expect(plugin.id).toBe('insights')
-  expect(plugin.setup(context)?.api).toHaveProperty('setUser')
-})

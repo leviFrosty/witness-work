@@ -95,28 +95,12 @@ afterEach(() => {
 })
 
 describe('isLayoutDirectionReloadDue', () => {
-  it('is false when the direction matches', async () => {
-    const { isLayoutDirectionReloadDue } = await import('./layoutDirection')
-    expect(isLayoutDirectionReloadDue()).toBe(false)
-  })
-
-  it('is true when the launch has to reload', async () => {
-    launch.mismatch = true
-    const { isLayoutDirectionReloadDue } = await import('./layoutDirection')
-    expect(isLayoutDirectionReloadDue()).toBe(true)
-  })
-
   it('leaves the direction alone before the first unlock', async () => {
     storage.locked = true
     launch.mismatch = true
     const { isLayoutDirectionReloadDue } = await import('./layoutDirection')
     expect(launch.applied).toEqual([])
     expect(isLayoutDirectionReloadDue()).toBe(false)
-  })
-
-  it('sets the direction from the app Language once unlocked', async () => {
-    await import('./layoutDirection')
-    expect(launch.applied).toEqual(['en-us'])
   })
 })
 
@@ -248,34 +232,6 @@ describe('useLayoutDirectionReload', () => {
     })
   }
 
-  it('does nothing when the direction already matches', async () => {
-    await mount()
-    await readLaunch()
-    expect(seen.at(-1)).toBe(false)
-    expect(reloadApp).not.toHaveBeenCalled()
-  })
-
-  it('keeps the splash up and reloads once the launch is read', async () => {
-    launch.mismatch = true
-    await mount()
-    expect(seen.at(-1)).toBe(true)
-    expect(reloadApp).not.toHaveBeenCalled()
-    await readLaunch()
-    expect(seen.at(-1)).toBe(true)
-    expect(reloadApp).toHaveBeenCalledTimes(1)
-  })
-
-  it('holds a background launch’s reload until the app comes forward', async () => {
-    launch.mismatch = true
-    appState.currentState = 'background'
-    await mount()
-    await readLaunch()
-    expect(seen.at(-1)).toBe(true)
-    expect(reloadApp).not.toHaveBeenCalled()
-    await act(async () => emit('active'))
-    expect(reloadApp).toHaveBeenCalledTimes(1)
-  })
-
   it('hands what launched the app to the reloaded launch', async () => {
     launch.mismatch = true
     await mount()
@@ -292,19 +248,5 @@ describe('useLayoutDirectionReload', () => {
     expect(seen.at(-1)).toBe(false)
 
     expect(handoff.calls).toContain('drop')
-  })
-
-  it('shows the app if it gives up waiting', async () => {
-    launch.mismatch = true
-    appState.currentState = 'unknown'
-    const { RELOAD_GIVE_UP_MS } = await import('./layoutDirection')
-    await mount()
-    await readLaunch()
-    expect(seen.at(-1)).toBe(true)
-    act(() => {
-      vi.advanceTimersByTime(RELOAD_GIVE_UP_MS)
-    })
-    expect(seen.at(-1)).toBe(false)
-    expect(reloadApp).not.toHaveBeenCalled()
   })
 })

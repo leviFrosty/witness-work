@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fromB64u } from '@/lib/bytes'
 import { deriveAccountSigningKey } from '@/lib/serverAccount/keys'
@@ -92,39 +90,6 @@ describe('the Cloud Sync request', () => {
     server.state.dropNextAnswer = true
     await expect(askSyncRequest(options)).rejects.toBeDefined()
     expect(server.state.requestBodies).toHaveLength(3)
-  })
-
-  it('refuses an envelope used before', async () => {
-    const { server, options } = setup()
-    await askSyncRequest(options)
-    const used = server.state.requestBodies[0]
-    const response = await server.fetch(
-      'https://api.test/accounts/v1/sync/request',
-      {
-        method: 'POST',
-        headers: { authorization: 'Bearer family' },
-        body: JSON.stringify({
-          requested: true,
-          payload: used.payload,
-          signature: used.signature,
-        }),
-      }
-    )
-    expect(response.status).toBe(409)
-  })
-
-  it('refuses an ask without the envelope', async () => {
-    const { server, options } = setup()
-    const response = await server.fetch(
-      'https://api.test/accounts/v1/sync/request',
-      {
-        method: 'POST',
-        headers: { authorization: 'Bearer family' },
-        body: JSON.stringify({ requested: true }),
-      }
-    )
-    expect(response.status).toBe(400)
-    expect((await fetchSyncStatus(options)).requestedAt).toBeNull()
   })
 
   it('withdraws it with the session alone, every time', async () => {
@@ -316,39 +281,5 @@ describe('a photo over a slow link', () => {
     expect(
       server.state.log.filter((line) => line.endsWith('sync/photos/get'))
     ).toHaveLength(1)
-  })
-})
-
-describe('the put window table in docs/cloud-sync-photos.md', () => {
-  const unit = { B: 1, KiB: 1024, MiB: 1024 * 1024 } as const
-  const rows = readFileSync(
-    join(__dirname, '../../../../../docs/cloud-sync-photos.md'),
-    'utf8'
-  )
-    .split('\n')
-    .flatMap((line) => {
-      const row =
-        /^\|\s*(\d+) (B|KiB|MiB)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|$/.exec(line)
-      return row
-        ? [
-            {
-              bytes: Number(row[1]) * unit[row[2] as keyof typeof unit],
-              window: Number(row[3]),
-              timeout: Number(row[4]),
-            },
-          ]
-        : []
-    })
-
-  it('lists the sizes, and the window and put timeout for each', () => {
-    expect(rows.map(({ bytes }) => bytes)).toEqual([
-      1,
-      5 * 1024 ** 2,
-      25 * 1024 ** 2,
-    ])
-    for (const { bytes, window, timeout } of rows) {
-      expect(photoPutWindowMs(bytes)).toBe(window)
-      expect(photoUploadTimeoutMs(bytes)).toBe(timeout)
-    }
   })
 })

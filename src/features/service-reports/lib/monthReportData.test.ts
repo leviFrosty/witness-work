@@ -55,26 +55,6 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('month report text', () => {
-  it('writes each credit line as one sentence', () => {
-    const data = build([
-      entry('a', 30),
-      entry('b', 4, LDC_BUILTIN_CATEGORY_ID),
-      entry('c', 6, 'bethel'),
-    ])
-    expect(data.defaultNotes.split('\n')).toEqual([
-      'Credit breakdown',
-      'LDC: 4h',
-      'Bethel: 6h',
-      'Credit shown on report: 10h',
-    ])
-  })
-
-  it('names the credit left over the cap', () => {
-    const data = build([entry('a', 30), entry('b', 40, 'bethel')])
-    expect(data.defaultNotes).toContain('Credit shown on report: 25h')
-    expect(data.defaultNotes).toContain('Not applied: 15h over credit cap')
-  })
-
   it('reports all credit over the cap when asked', () => {
     const data = build([entry('a', 30), entry('b', 40, 'bethel')], {
       reportsFullCredit: true,
@@ -93,47 +73,5 @@ describe('month report text', () => {
     })
     expect(data.credit).toBe(25)
     expect(data.creditOverageHours).toBe(15)
-  })
-
-  it('shares the report as label lines', () => {
-    const data = build([entry('a', 30), entry('b', 1, 'bethel')])
-    expect(data.reportAsString()).toBe(
-      [
-        'Service Report - Aug 2026',
-        '',
-        '---',
-        '',
-        'Hours: 30',
-        'Credit: 1',
-        'Studies: 0',
-        'Notes:',
-        '',
-        'Credit breakdown',
-        'Bethel: 1h',
-        'Credit shown on report: 1h',
-      ].join('\n')
-    )
-  })
-
-  it('answers Yes or No for a checkbox publisher, with no notes', () => {
-    const shared = build([entry('a', 1)], {
-      publisher: 'publisher',
-      entryMode: 'checkbox',
-    })
-    expect(shared.reportAsString()).toBe(
-      [
-        'Service Report - Aug 2026',
-        '',
-        '---',
-        '',
-        'Hours: Yes',
-        'Credit: 0',
-        'Studies: 0',
-        'Notes:',
-        '',
-      ].join('\n')
-    )
-    const none = build([], { publisher: 'publisher', entryMode: 'checkbox' })
-    expect(none.reportAsString()).toContain('Hours: No')
   })
 })

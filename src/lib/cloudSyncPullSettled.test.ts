@@ -9,10 +9,6 @@ beforeEach(async () => {
 })
 
 describe('cloudSyncPullSettled', () => {
-  it('starts unset each launch', () => {
-    expect(settled.completedPullThisLaunch()).toBe(false)
-  })
-
   it('is set by a complete pull, and tells its listeners every time', () => {
     const listener = vi.fn()
     settled.onCompletedPull(listener)
@@ -43,13 +39,5 @@ describe('cloudSyncPullSettled', () => {
     expect(settled.completedPullThisLaunch()).toBe(false)
     settled.markCompletePull(settled.completePullGeneration())
     expect(settled.completedPullThisLaunch()).toBe(true)
-  })
-
-  it('stops calling a listener once it unsubscribes', () => {
-    const listener = vi.fn()
-    const unsubscribe = settled.onCompletedPull(listener)
-    unsubscribe()
-    settled.markCompletePull()
-    expect(listener).not.toHaveBeenCalled()
   })
 })

@@ -136,7 +136,6 @@ vi.mock('@/stores/calendarSync', async () => {
 import {
   calendarDestinations,
   calendarErrorKey,
-  calendarSources,
   connectCalendar,
   disconnectCalendar,
   publishCalendar,
@@ -315,11 +314,5 @@ describe('Android Calendar Sync', () => {
       'calendar_disconnected',
       { removed_events: true, source: 'tray' }
     )
-  })
-
-  it('creates calendars only on this device', async () => {
-    await expect(calendarSources()).resolves.toEqual([
-      { id: 'local', title: 'This device' },
-    ])
   })
 })

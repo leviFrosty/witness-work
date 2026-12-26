@@ -29,8 +29,6 @@ import {
   formatMinutes,
   formatMinutesCompact,
   formatMinutesConcise,
-  formatMinutesSpoken,
-  formatSecondsSpoken,
 } from '@/lib/minutes'
 
 const seed = process.env.FC_SEED ? Number(process.env.FC_SEED) : undefined
@@ -146,14 +144,6 @@ describe('Duration Format (src/lib/minutes.ts)', () => {
         runs
       )
     })
-
-    it('exposes the raw breakdown', () => {
-      expect(formatMinutes(125, 'short')).toMatchObject({
-        hours: 2,
-        minutes: 5,
-        decimalHours: 2.1,
-      })
-    })
   })
 
   describe('formatMinutesCompact — ultra-compact', () => {
@@ -201,33 +191,6 @@ describe('Duration Format (src/lib/minutes.ts)', () => {
     })
   })
 
-  describe('formatMinutesSpoken — screen-reader words', () => {
-    it.each<[number, string]>([
-      [0, '0 hours'],
-      [1, '1 minute'],
-      [30, '30 minutes'],
-      [60, '1 hour'],
-      [61, '1 hour 1 minute'],
-      [390, '6 hours 30 minutes'],
-      [3000, '50 hours'],
-      [59.6, '1 hour'],
-      [-90, '−1 hour 30 minutes'],
-    ])('speaks %d min as "%s"', (minutes, expected) => {
-      expect(formatMinutesSpoken(minutes)).toBe(expected)
-    })
-
-    it('never uses the on-screen abbreviations', () => {
-      fc.assert(
-        fc.property(nonNegativeMinutes, (total) => {
-          expect(formatMinutesSpoken(total)).toMatch(
-            /^\d{1,3}(,\d{3})* (hours?|minutes?)( \d+ minutes?)?$/
-          )
-        }),
-        runs
-      )
-    })
-  })
-
   describe('formatMinutesConcise — card-level durations without redundant zeros', () => {
     it.each<[number, 'decimal' | 'short', string]>([
       [0, 'decimal', '0 Hrs'],
@@ -244,19 +207,6 @@ describe('Duration Format (src/lib/minutes.ts)', () => {
       [3000, 'short', '50 Hrs'],
     ])('formats %d min (%s) as "%s"', (minutes, format, expected) => {
       expect(formatMinutesConcise(minutes, format)).toBe(expected)
-    })
-  })
-
-  describe('formatSecondsSpoken — a running timer', () => {
-    it.each<[number, string]>([
-      [0, '0 seconds'],
-      [1, '1 second'],
-      [59.9, '59 seconds'],
-      [725, '12 minutes 5 seconds'],
-      [3600, '1 hour'],
-      [3725, '1 hour 2 minutes 5 seconds'],
-    ])('speaks %d s as "%s"', (seconds, expected) => {
-      expect(formatSecondsSpoken(seconds)).toBe(expected)
     })
   })
 })

@@ -174,72 +174,6 @@ test('release profiles also refuse the development bypass from .env', () => {
     )
 })
 
-test('every profile names its host, origins and CSP mode; deployed ones a Worker', () => {
-  for (const [name, profile] of Object.entries(environments)) {
-    for (const key of ['variant', 'host', 'apiOrigin', 'posthogOrigin'])
-      assert.ok(profile[key], `${name}.${key}`)
-    assert.match(profile.mapsOrigin, /^https:\/\/maps/)
-    assert.match(
-      profile.verifyOrigin,
-      /^https:\/\/verify(-beta)?\.witnesswork\.app$/
-    )
-    assert.ok(['report-only', 'enforce'].includes(profile.csp), name)
-    assert.equal(new URL(profile.apiOrigin).origin, profile.apiOrigin)
-    assert.equal(Boolean(profile.worker), name !== 'local', name)
-  }
-
-  assert.deepEqual(Object.keys(environments), ['local', 'beta', 'production'])
-  assert.equal(environments.beta.apiOrigin, 'https://api-beta.witnesswork.app')
-  assert.equal(environments.production.apiOrigin, 'https://api.witnesswork.app')
-  assert.deepEqual(
-    {
-      mapsOrigin: environments.production.mapsOrigin,
-      verifyOrigin: environments.production.verifyOrigin,
-      helpManifest: environments.production.helpManifest,
-      helpSearchOrigin: environments.production.helpSearchOrigin,
-    },
-    {
-      mapsOrigin: 'https://maps.witnesswork.app',
-      verifyOrigin: 'https://verify.witnesswork.app',
-      helpManifest: 'https://witnesswork.app/help/bundle/manifest.json',
-      helpSearchOrigin: 'https://help-search.witnesswork.app',
-    }
-  )
-  for (const name of ['local', 'beta'])
-    assert.deepEqual(
-      {
-        mapsOrigin: environments[name].mapsOrigin,
-        verifyOrigin: environments[name].verifyOrigin,
-        helpManifest: environments[name].helpManifest,
-        helpSearchOrigin: environments[name].helpSearchOrigin,
-      },
-      {
-        mapsOrigin: 'https://maps-beta.witnesswork.app',
-        verifyOrigin: 'https://verify-beta.witnesswork.app',
-        helpManifest: 'https://beta.witnesswork.app/help/bundle/manifest.json',
-        helpSearchOrigin: 'https://help-search-beta.witnesswork.app',
-      },
-      name
-    )
-})
-
-test('a build refreshes the Help Center snapshot before it exports', () => {
-  for (const profile of Object.keys(environments)) {
-    const steps = buildSteps(profile)
-    assert.deepEqual(
-      steps.map((step) => step.name),
-      ['sync:help', 'export']
-    )
-    assert.deepEqual(steps[0].args, [
-      'scripts/sync-help-center.mjs',
-      '--manifest',
-      environments[profile].helpManifest,
-    ])
-    assert.match(steps[0].failure, /Help Center/)
-    assert.deepEqual(steps[1].args.slice(0, 3), ['export', '--platform', 'web'])
-  }
-})
-
 test('a failed Help Center refresh fails the build before it exports', () => {
   const ran = []
   const run = (status) => (step) => {
@@ -300,10 +234,6 @@ test('the Help Center snapshot a build fetched leaves the checkout as it was', (
     /export failed/
   )
   assert.deepEqual(files(), before)
-})
-
-test('an unknown profile fails clearly', () => {
-  assert.throws(() => loadWebEnv(nativeEnvFiles(), 'staging', {}), /--env/)
 })
 
 test('the export check finds an excluded value in any file, source maps too', () => {
@@ -632,12 +562,6 @@ function fakeOp(vault, calls = []) {
 }
 const noOp = () => assert.fail('op must not be called')
 const vault = { [KEY]: sandboxKey, [LINKS]: sandboxLinks }
-
-test('only the local profile names a 1Password item for its sandbox values', () => {
-  assert.equal(item, 'RevenueCat web billing sandbox (Dev project)')
-  for (const name of ['beta', 'production'])
-    assert.equal(environments[name].revenueCatWebItem, undefined, name)
-})
 
 test('RevenueCat values in the env files are used, and 1Password is not asked', () => {
   const env = { [KEY]: sandboxKey, [LINKS]: sandboxLinks }

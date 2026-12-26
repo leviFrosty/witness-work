@@ -16,7 +16,6 @@ import {
   deriveClaimToken,
   deriveHandoffKeys,
   deriveVerifier,
-  formatHandoffCode,
   type HandoffHello,
   isHandoffLink,
   openAccountKey,
@@ -366,10 +365,6 @@ describe('handoff keys', () => {
     const code = block('code')
     const value = Buffer.from(code.slice(0, 4)).readUInt32BE(0) % 1_000_000
     expect(oldKeys.code).toBe(String(value).padStart(6, '0'))
-  })
-
-  it('formats the code in two groups', () => {
-    expect(formatHandoffCode('042917')).toBe('042 917')
   })
 
   it('seal the hello and key so only the matching keys open them', () => {

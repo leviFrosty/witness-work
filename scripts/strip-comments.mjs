@@ -51,6 +51,7 @@ for (const filename of files) {
   })
   if (!stat?.isFile()) continue
   const original = await readFile(absolute, 'utf8')
+  if (args.includes('--check') && !/\/\/|\/\*/.test(original)) continue
   const stripped = stripSourceComments(original, filename)
   if (!stripped.count) continue
   const source = await format(stripped.source, {

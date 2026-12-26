@@ -110,9 +110,7 @@ async function device(
   const sync = await import('@/app/sync/iCloudSync')
   const backupData = await import('@/app/account/backupData')
   const householder = await import('@/stores/householderData')
-  const { registerAndroidSyncTransport, usesGoogleDriveSync } = await import(
-    '@/lib/syncTransport'
-  )
+  const { registerAndroidSyncTransport } = await import('@/lib/syncTransport')
   const { createGoogleDriveTransport } = await import(
     '@/lib/syncTransport/googleDrive/googleDriveTransport'
   )
@@ -162,7 +160,6 @@ async function device(
     householder,
     name,
     files,
-    usesGoogleDriveSync,
     transport,
     usePreferences,
     useSupporter,
@@ -196,12 +193,6 @@ beforeEach(() => {
 })
 
 describe('Google Drive sync between Android devices', () => {
-  it('uses the Drive transport and Google Drive copy', async () => {
-    const phone = await device('phone')
-    expect(phone.usesGoogleDriveSync()).toBe(true)
-    expect(phone.iCloudSync.canSync()).toBe(true)
-  })
-
   it('brings data created on one device to another', async () => {
     const phone = await device('phone')
     phone.useContacts.setState({

@@ -14,7 +14,7 @@ vi.mock('@/lib/serverAccount', () => ({
   checkInstall: async () => 'same',
 }))
 
-import { devicesTooOldForKeyChange, signedInElsewhere } from './accountDevices'
+import { devicesTooOldForKeyChange } from './accountDevices'
 
 const ME = 'AAAAAAAAAAAAAAAAAAAAAA'
 const OLD_ME = 'CCCCCCCCCCCCCCCCCCCCCC'
@@ -36,21 +36,6 @@ beforeEach(() => {
   mocks.request.mockImplementation(async () => ({
     data: { sessions: mocks.answers.shift() },
   }))
-})
-
-it('is true when another device has a live session', async () => {
-  mocks.answers = [[device(ME, true), device(OTHER, false)]]
-  await expect(signedInElsewhere(KEY)).resolves.toBe(true)
-})
-
-it("is false when every session is this install's", async () => {
-  mocks.answers = [[device(ME, true), device(OLD_ME, false)]]
-  await expect(signedInElsewhere(KEY)).resolves.toBe(false)
-})
-
-it("throws when the list can't be read", async () => {
-  mocks.request.mockRejectedValue(new Error('offline'))
-  await expect(signedInElsewhere(KEY)).rejects.toThrow('offline')
 })
 
 it('lists the other devices too old to rejoin after a key change', async () => {

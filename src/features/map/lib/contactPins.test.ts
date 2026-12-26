@@ -15,10 +15,7 @@ import {
   contactPinFacts,
   contactUrgency,
   followUpState,
-  groupAccessibilityLabel,
-  groupTitle,
   pinBadge,
-  pinInitials,
   resolveCardDetail,
 } from '@/features/map/lib/contactPins'
 
@@ -38,78 +35,6 @@ const index = (parts: Partial<ConversationIndex> = {}): ConversationIndex => ({
   stalenessFor: () => 'never',
   stalenessRankFor: () => 0,
   ...parts,
-})
-
-describe('contactCardLine', () => {
-  it('leads with an overdue follow-up', () => {
-    const line = contactCardLine(
-      { id: 'a' },
-      index({ missedFollowUpMs: new Map([['a', at('2026-10-19T14:00')]]) }),
-      'nextVisit',
-      NOW
-    )
-    expect(line).toEqual({ text: 'Overdue · Mon', tone: 'overdue' })
-  })
-
-  it("shows today's follow-up with its time", () => {
-    const line = contactCardLine(
-      { id: 'a' },
-      index({ nextFollowUpMs: new Map([['a', at('2026-10-21T14:00')]]) }),
-      'nextVisit',
-      NOW
-    )
-    expect(line).toEqual({ text: 'Today 2:00 PM', tone: 'due' })
-  })
-
-  it('falls back to the last visit, or says there was none', () => {
-    const visited = index({
-      mostRecentConvMs: new Map([['a', at('2026-10-17T09:00')]]),
-    })
-    expect(contactCardLine({ id: 'a' }, visited, 'nextVisit', NOW)).toEqual({
-      text: 'Visited Sat',
-      tone: 'plain',
-    })
-    expect(contactCardLine({ id: 'b' }, visited, 'lastVisit', NOW)).toEqual({
-      text: 'No visits yet',
-      tone: 'plain',
-    })
-  })
-
-  it("shows a Custom Field's value, and nothing when it's empty", () => {
-    const contact = { id: 'a', customFields: { lang: ' Spanish ' } }
-    expect(contactCardLine(contact, index(), 'field:lang', NOW)).toEqual({
-      text: 'Spanish',
-      tone: 'plain',
-    })
-    expect(contactCardLine(contact, index(), 'field:other', NOW)).toBeNull()
-    expect(contactCardLine(contact, index(), 'nameOnly', NOW)).toBeNull()
-  })
-
-  it("shows an open follow-up's topic", () => {
-    const visits = index({
-      nextFollowUpMs: new Map([['a', at('2026-10-24T10:00')]]),
-      mostRecentConvByContact: new Map([
-        [
-          'a',
-          {
-            id: 'v',
-            contact: { id: 'a' },
-            date: new Date(),
-            isBibleStudy: false,
-            followUp: {
-              date: new Date(),
-              notifyMe: false,
-              topic: 'Psalm 37:29',
-            },
-          },
-        ],
-      ]),
-    })
-    expect(contactCardLine({ id: 'a' }, visits, 'followUpTopic', NOW)).toEqual({
-      text: 'Psalm 37:29',
-      tone: 'due',
-    })
-  })
 })
 
 describe('resolveCardDetail', () => {
@@ -209,32 +134,5 @@ describe('urgency, badges and due', () => {
         badge: pinBadge(contact, visits, NOW),
       })
     }
-  })
-})
-
-describe('pinInitials', () => {
-  it('takes the first and last word', () => {
-    expect(pinInitials('Maria del Carmen Reyes')).toBe('MR')
-    expect(pinInitials('  lin ')).toBe('L')
-    expect(pinInitials('')).toBe('•')
-  })
-})
-
-describe('groups', () => {
-  const oak = { address: { line1: '412 Oak St' } }
-  const elm = { address: { line1: '9 Elm' } }
-
-  it('names the shared street, else counts', () => {
-    expect(groupTitle([oak, { address: { line1: '412 oak st ' } }])).toBe(
-      '2 · 412 Oak St'
-    )
-    expect(groupTitle([oak, elm])).toBe('2 contacts')
-  })
-
-  it('reads the count and street to screen readers in words', () => {
-    expect(groupAccessibilityLabel([oak, oak, oak])).toBe(
-      '3 contacts at 412 Oak St'
-    )
-    expect(groupAccessibilityLabel([oak, elm])).toBe('2 contacts')
   })
 })

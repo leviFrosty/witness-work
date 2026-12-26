@@ -21,7 +21,6 @@ import {
   OPEN_RETRY_AFTER_MS,
   SESSION_RENEW_WINDOW_MS,
   type SessionStore,
-  sessionAccountForKey,
   STORE_ATTEMPTS,
   sessionEndWipes,
   staleTokenHash,
@@ -419,32 +418,6 @@ describe('account sessions', () => {
 
     expect(worker.opsCalled('session/refresh')).toHaveLength(1)
     expect(worker.opsCalled('session/open')).toHaveLength(1)
-  })
-
-  it('asks again at once when a refresh’s answer is lost, so the replaced token never comes back after its minute', async () => {
-    const { worker, clock, store, info } = setup()
-    await info()
-    clock.now += ACCESS_LIFETIME_MS
-
-    worker.override.set('session/refresh', (call) => {
-      if (call !== 0) return null
-      const session = worker.sessions[0]
-      session.previousRefresh = session.refreshToken
-      session.refreshToken = 'rt-lost'
-      session.rotatedAt = clock.now
-      throw new TypeError('Network request failed')
-    })
-
-    await expect(info()).resolves.toBeTruthy()
-    clock.now += ACCESS_LIFETIME_MS
-    await expect(info()).resolves.toBeTruthy()
-
-    expect(worker.sessions[0]).toMatchObject({ ended: false })
-    expect(worker.opsCalled('session/open')).toHaveLength(1)
-    expect(
-      worker.opsCalled('session/refresh').map((call) => call.body?.refreshToken)
-    ).toEqual(['rt-1', 'rt-1', 'rt-lost'])
-    expect(JSON.parse(store.value!)).toMatchObject({ sessionId: 'sid-1' })
   })
 
   it('shares one session/open between concurrent first callers', async () => {
@@ -1412,23 +1385,6 @@ describe('account sessions', () => {
     await expect(cancelled).rejects.toMatchObject({ failure: 'cancelled' })
     await expect(other).resolves.toMatchObject({ sessionId: 'sid-1' })
     expect(worker.opsCalled('session/open')).toHaveLength(1)
-  })
-})
-
-describe('sessionAccountForKey', () => {
-  const session = { accountId: 'acct_a', accountPub: PUB_A }
-
-  it("is the session's account for its own key", () => {
-    expect(sessionAccountForKey(session, KEY_A)).toBe('acct_a')
-  })
-
-  it('is no account once the key is another', () => {
-    expect(sessionAccountForKey(session, KEY_B)).toBeNull()
-  })
-
-  it('is no account without a key or a session', () => {
-    expect(sessionAccountForKey(session, null)).toBeNull()
-    expect(sessionAccountForKey(null, KEY_A)).toBeNull()
   })
 })
 

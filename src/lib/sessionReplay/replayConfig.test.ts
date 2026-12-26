@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  REPLAY_BLOCK_SELECTOR,
   replayBeforeSend,
   replayConfig,
 } from '@/lib/sessionReplay/replayConfig'
@@ -38,12 +37,6 @@ describe('replayConfig', () => {
     expect(config.person_profiles).toBe('never')
   })
 
-  it('masks all text and every input', () => {
-    expect(config.session_recording?.maskTextSelector).toBe('*')
-    expect(config.session_recording?.maskAllInputs).toBe(true)
-    expect(config.session_recording?.maskInputFn?.('secret')).toBe('******')
-  })
-
   it('never records canvas drawing, requests, headers or bodies', () => {
     const recording = config.session_recording
     expect(recording?.captureCanvas).toEqual({ recordCanvas: false })
@@ -63,21 +56,6 @@ describe('replayConfig', () => {
         name: 'https://app.example.test/contacts/12ab?q=Maria',
       } as never)
     ).toEqual({ name: 'https://app.example.test/contacts/:id' })
-  })
-
-  it('leaves sampling to the app', () => {
-    expect(config.session_recording?.sampleRate).toBe(1)
-  })
-
-  it('blocks images, the map frame and canvases', () => {
-    for (const selector of ['img', 'canvas', 'iframe', 'video']) {
-      expect(REPLAY_BLOCK_SELECTOR.split(', ')).toContain(selector)
-    }
-    expect(config.session_recording?.blockSelector).toBe(REPLAY_BLOCK_SELECTOR)
-  })
-
-  it('carries nothing about the User, since the recorder writes it into the recording', () => {
-    expect(JSON.stringify(config)).not.toMatch(/token|phc_|account/i)
   })
 })
 

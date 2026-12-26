@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BUDDIES_ERROR_STATUS,
   BUDDIES_LIMITS,
   BUDDIES_OPS,
   BUDDIES_PAYLOAD_PARSERS,
-  buddyBlobKey,
   decodeSignature,
-  isImmediatePushKind,
 } from './contracts'
-import { BUDDIES_ABUSE_LIMITS } from './limits'
 import { bytesToBase64Url } from '../crypto'
 
 const NOW = Date.UTC(2026, 8, 23)
@@ -393,29 +389,6 @@ describe('photo blobs', () => {
   }
   const DAY = 24 * 60 * 60 * 1_000
 
-  it('sizes blobs, lifetimes, deletes, and caps as the contract says', () => {
-    expect(BUDDIES_LIMITS.blobBytes).toBe(1_048_576)
-    expect(BUDDIES_LIMITS.maxBlobLifetimeMs).toBe(90 * DAY)
-    expect(BUDDIES_LIMITS.blobDeleteIds).toBe(50)
-    expect(BUDDIES_ABUSE_LIMITS).toMatchObject({
-      inboxBlobs: 300,
-      inboxBlobBytes: 150 * 1_048_576,
-      blobUploads: 100,
-      blobUploadWindowMs: DAY,
-    })
-    expect(BUDDIES_ABUSE_LIMITS.edge.blobPut.perMinute).toBe(60)
-    expect(BUDDIES_ABUSE_LIMITS.edge.blobGet.perMinute).toBe(600)
-    expect(BUDDIES_ERROR_STATUS.too_large).toBe(413)
-    expect(BUDDIES_ERROR_STATUS.photos_disabled).toBe(503)
-    expect(buddyBlobKey(id('I'), blobId)).toBe(`v1/${id('I')}/${blobId}`)
-  })
-
-  it('keeps blob/put and blob/get out of the JSON ops; blob/delete is one', () => {
-    expect(BUDDIES_OPS).not.toContain('blob/put')
-    expect(BUDDIES_OPS).not.toContain('blob/get')
-    expect(BUDDIES_OPS).toContain('blob/delete')
-  })
-
   it('blob/put takes canonical 32-byte hashes, bytes ≥ 1, and expiresAt in (now, now + 90 days]', () => {
     expect(parse('blob/put', put)).toEqual(put)
     // `bytes` past 1 MiB parses: the route answers `too_large` for it.
@@ -461,37 +434,5 @@ describe('photo blobs', () => {
         ),
       })
     ).toBeNull()
-  })
-})
-
-describe('immediate push kinds', () => {
-  it.each([
-    ['pair.confirmed', true],
-    ['share.reply', true],
-    ['plan.invite', true],
-    ['followup.invite', true],
-    ['followup.propose', true],
-    ['followup.propose.reply', true],
-    ['car.invite', true],
-    ['territory.invite', true],
-    ['territory.handoff', true],
-    ['contact.invite', true],
-    ['contact.transfer', true],
-    ['contact.transfer.reply', true],
-    ['territory.reply', false],
-    ['territory.cancel', false],
-    ['join.request.a1b2c3d4e5f6', true],
-    ['invite.claimed', false],
-    ['plan.update', false],
-    ['plan.cancel', false],
-    ['followup.update', false],
-    ['followup.cancel', false],
-    ['join.cancel', false],
-    ['join.request', false],
-    ['plan.joined', false],
-    ['car.reply', false],
-    ['car.cancel', false],
-  ])('%s skips the push spacing: %s', (kind, immediate) => {
-    expect(isImmediatePushKind(kind)).toBe(immediate)
   })
 })

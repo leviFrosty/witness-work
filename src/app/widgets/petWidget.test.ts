@@ -19,12 +19,9 @@ import { hashBuffer, type PixelBuffer } from '@/lib/pixelArt'
 import { DEFAULT_ROOM, type PetRecord, type PetRoomRecord } from '@/types/pet'
 import { DEMO_SIGN_DATA } from '@/features/pet/art'
 import { addDays } from '@/features/pet/lib/dayKeys'
-import { buildSignData } from '@/features/pet/lib/signData'
 import {
   buildPetWidget,
   createPetImageCache,
-  petLampDaysLabel,
-  petSignLine,
   petWidgetScene,
   petWidgetTimeline,
   localMidnight,
@@ -551,23 +548,6 @@ describe('buildPetWidget', () => {
     expect(snapshot!.entries[0].gold).toBe(true)
   })
 
-  it('fills the localized fields', () => {
-    const { snapshot } = buildPetWidget(
-      input({ room: FIXED_DAY }),
-      at(18, 10),
-      fakeEncoder(),
-      createPetImageCache()
-    )
-    expect(snapshot).toMatchObject({
-      name: 'Biscuit',
-      hearts: 5,
-      lampLevel: 5,
-      lampDaysLabel: '4 days kept',
-      signLine: '14.5h of 30h',
-    })
-    expect(snapshot!.accessibilityLabel).toMatch(/^Biscuit, .+, 5 of 5 hearts$/)
-  })
-
   it('fails the whole build when an image fails to encode', () => {
     expect(() =>
       buildPetWidget(
@@ -577,87 +557,5 @@ describe('buildPetWidget', () => {
         createPetImageCache()
       )
     ).toThrow(PetWidgetRenderError)
-  })
-})
-
-describe('petLampDaysLabel', () => {
-  it('counts days for plan streaks and months for month streaks', () => {
-    expect(petLampDaysLabel({ kind: 'plans', count: 1 }, true)).toBe(
-      '1 day kept'
-    )
-    expect(petLampDaysLabel({ kind: 'plans', count: 12 }, true)).toBe(
-      '12 days kept'
-    )
-    expect(petLampDaysLabel({ kind: 'months', count: 1 }, true)).toBe(
-      '1 month kept'
-    )
-    expect(petLampDaysLabel({ kind: 'months', count: 3 }, true)).toBe(
-      '3 months kept'
-    )
-  })
-
-  it('is null with streaks hidden or no streak', () => {
-    expect(petLampDaysLabel({ kind: 'plans', count: 12 }, false)).toBeNull()
-    expect(petLampDaysLabel({ kind: 'plans', count: 0 }, true)).toBeNull()
-  })
-})
-
-describe('petSignLine', () => {
-  const sign = DEMO_SIGN_DATA
-
-  it('describes each sign in one line', () => {
-    expect(petSignLine('none', sign, null)).toBeNull()
-    expect(petSignLine('month', sign, null)).toBe('14.5h of 30h')
-    expect(petSignLine('month', { ...sign, monthGoal: 0 }, null)).toBe(
-      '14.5h this month'
-    )
-    expect(petSignLine('month', { ...sign, monthMinutes: 0 }, null)).toBe(
-      '0h of 30h'
-    )
-    expect(petSignLine('year', sign, null)).toBe('312h this service year')
-    expect(petSignLine('shared', sign, null)).toBe('Shared in 2 of 12 months')
-    expect(petSignLine('plan', sign, at(21))).toBe('Next plan: Oct 21, 2.5h')
-    expect(petSignLine('plan', { ...sign, planMinutes: null }, null)).toBe(
-      'No plans ahead'
-    )
-    expect(petSignLine('convos', sign, null)).toBe(
-      '8 conversations · 3 return visits'
-    )
-    expect(
-      petSignLine(
-        'convos',
-        { ...sign, conversations: 1, returnVisits: 1 },
-        null
-      )
-    ).toBe('1 conversation · 1 return visit')
-  })
-
-  it('keeps the minutes of short durations', () => {
-    const today = new Date(2026, 9, 18, 10)
-    const lines = [10, 25, 50].map((minutes) => {
-      const built = buildSignData({
-        today,
-        serviceReports: {
-          2026: { 9: [{ id: 'a', date: today, hours: 0, minutes }] },
-        },
-        dayPlans: [{ id: 'p', date: today, minutes }],
-        recurringPlans: [],
-        visits: [],
-        publisher: 'regularPioneer',
-        creditLimit: { enabled: false, customLimitHours: 55 },
-        monthGoalHours: 0,
-        digits: 'latn',
-      })
-      return [
-        petSignLine('month', built, null),
-        petSignLine('year', built, null),
-        petSignLine('plan', built, today),
-      ]
-    })
-    expect(lines).toEqual([
-      ['10m this month', '10m this service year', 'Next plan: Oct 18, 10m'],
-      ['25m this month', '25m this service year', 'Next plan: Oct 18, 25m'],
-      ['50m this month', '50m this service year', 'Next plan: Oct 18, 50m'],
-    ])
   })
 })

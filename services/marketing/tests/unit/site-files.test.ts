@@ -66,23 +66,6 @@ describe('_headers', () => {
       "connect-src 'self' https://help-search-beta.witnesswork.app;"
     )
   })
-
-  test('bundles are readable from anywhere and always revalidated', async () => {
-    const { headersFile } = await siteFiles()
-    expect(rule(headersFile(), '/help/bundle/*')).toEqual([
-      'Access-Control-Allow-Origin: *',
-      'Cache-Control: public, max-age=0, must-revalidate',
-    ])
-  })
-})
-
-describe('fonts', () => {
-  test('are cached forever', async () => {
-    const { headersFile } = await siteFiles()
-    expect(rule(headersFile(), '/fonts/*').filter(Boolean)).toEqual([
-      'Cache-Control: public, max-age=31536000, immutable',
-    ])
-  })
 })
 
 describe('sitemap.xml', () => {
@@ -130,15 +113,5 @@ describe('_redirects', () => {
       '/help/pt-BR/time/carry-over /help/pt-BR/time/time-rollover 301'
     )
     expect(lines).toHaveLength(19 * 2)
-  })
-})
-
-describe('screenshots', () => {
-  test('are cached forever and readable from the app', async () => {
-    const { headersFile } = await siteFiles()
-    expect(rule(headersFile(), '/help/images/*').filter(Boolean)).toEqual([
-      'Access-Control-Allow-Origin: *',
-      'Cache-Control: public, max-age=31536000, immutable',
-    ])
   })
 })

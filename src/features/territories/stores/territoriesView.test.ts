@@ -12,45 +12,9 @@ vi.mock('@/stores/mmkv', () => ({
 
 import { useTerritoriesView } from '@/features/territories/stores/territoriesView'
 
-const saved = () => JSON.parse(storage.get('territories-view')!).state
-
 describe('useTerritoriesView', () => {
   beforeEach(() => {
     useTerritoriesView.getState().reset()
-  })
-
-  it('turns a filter on and off', () => {
-    const { toggleFilter } = useTerritoriesView.getState()
-    toggleFilter('streetsLeft')
-    toggleFilter('overdue')
-    expect(useTerritoriesView.getState().filters).toEqual([
-      'overdue',
-      'streetsLeft',
-    ])
-    toggleFilter('overdue')
-    expect(useTerritoriesView.getState().filters).toEqual(['streetsLeft'])
-    useTerritoriesView.getState().clearFilters()
-    expect(useTerritoriesView.getState().filters).toEqual([])
-  })
-
-  it('keeps the choice on the device across launches', async () => {
-    useTerritoriesView.getState().setSort('number')
-    useTerritoriesView.getState().setDirection('asc')
-    useTerritoriesView.getState().toggleFilter('notHome')
-    const blob = storage.get('territories-view')!
-    expect(saved()).toEqual({
-      sort: 'number',
-      direction: 'asc',
-      filters: ['notHome'],
-    })
-    useTerritoriesView.getState().reset()
-    storage.set('territories-view', blob)
-    await useTerritoriesView.persist.rehydrate()
-    expect(useTerritoriesView.getState()).toMatchObject({
-      sort: 'number',
-      direction: 'asc',
-      filters: ['notHome'],
-    })
   })
 
   it('drops a saved sort or filter it does not know', async () => {

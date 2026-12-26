@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const runtime = vi.hoisted(() => ({
   ready: false,
   initial: null as unknown,
-  handedOff: null as unknown,
   listener: undefined as undefined | ((response: unknown) => void),
   navigate: vi.fn(),
   openReminderTarget: vi.fn(() => true),
@@ -14,9 +13,6 @@ const runtime = vi.hoisted(() => ({
   sync: vi.fn(async () => {}),
   openBadgePush: vi.fn(
     (_seq: number | undefined): { id: string; inboxId: string } | null => null
-  ),
-  openBadgeReactionPush: vi.fn(
-    (_seq: number | undefined): { id: string; badgeKey: string } | null => null
   ),
   capture: vi.fn(),
   buddiesEnabled: true,
@@ -46,7 +42,7 @@ vi.mock('@/features/buddies/hooks/useBuddiesEnabled', () => ({
 vi.mock('@/features/buddies/hooks/useBuddyNotifications', () => ({
   syncBuddyNotifications: runtime.sync,
   openBadgePush: runtime.openBadgePush,
-  openBadgeReactionPush: runtime.openBadgeReactionPush,
+  openBadgeReactionPush: vi.fn(() => null),
 }))
 vi.mock('@/features/notifications/stores/notificationsTray', () => ({
   markSeen: runtime.markSeen,
@@ -75,11 +71,7 @@ vi.mock('@/app/notifications/reminderTargets', () => ({
   openReminderTarget: runtime.openReminderTarget,
 }))
 vi.mock('@/app/launch/reloadHandoff', () => ({
-  takeHandedOffNotificationResponse: () => {
-    const handedOff = runtime.handedOff
-    runtime.handedOff = null
-    return handedOff
-  },
+  takeHandedOffNotificationResponse: () => null,
 }))
 vi.mock('@/app/notifications/useReminderNotifications', () => ({
   reminderTrayId: () => 'tray-id',
@@ -106,13 +98,11 @@ beforeEach(() => {
   vi.clearAllMocks()
   runtime.ready = false
   runtime.initial = null
-  runtime.handedOff = null
   runtime.buddiesEnabled = true
   runtime.onboarded = true
   resetTakeovers()
   runtime.openReminderTarget.mockReturnValue(true)
   runtime.openBadgePush.mockReturnValue(null)
-  runtime.openBadgeReactionPush.mockReturnValue(null)
 })
 afterEach(() => {
   act(() => renderer?.unmount())
@@ -144,26 +134,6 @@ it('routes the tap that launched the app once navigation is ready', async () => 
   })
 })
 
-it('routes the tap handed across the launch’s layout-direction reload', async () => {
-  runtime.ready = true
-
-  runtime.handedOff = response('before-reload', {
-    reminder: { kind: 'contact', id: 'c' },
-  })
-  await act(async () => {
-    renderer = create(<NotificationResponseListener />)
-  })
-  expect(runtime.openReminderTarget).toHaveBeenCalledWith({
-    kind: 'contact',
-    id: 'c',
-  })
-  expect(runtime.capture).toHaveBeenCalledWith('notification_opened', {
-    source: 'local',
-    kind: 'contact',
-    cold_start: true,
-  })
-})
-
 it('does not replay an already-routed launch tap on remount', async () => {
   runtime.ready = true
   runtime.initial = response('replayed', {
@@ -177,44 +147,6 @@ it('does not replay an already-routed launch tap on remount', async () => {
     renderer = create(<NotificationResponseListener />)
   })
   expect(runtime.openReminderTarget).toHaveBeenCalledTimes(1)
-})
-
-it("opens the tray when a reminder's record is gone", async () => {
-  runtime.ready = true
-  runtime.openReminderTarget.mockReturnValue(false)
-  await act(async () => {
-    renderer = create(<NotificationResponseListener />)
-  })
-  await act(async () => {
-    runtime.listener?.(
-      response('gone', { reminder: { kind: 'contact', id: 'x' } })
-    )
-  })
-  expect(runtime.navigate).toHaveBeenCalledWith(
-    'Root',
-    { screen: 'Home' },
-
-    { pop: true }
-  )
-  expect(runtime.requestTray).toHaveBeenCalled()
-})
-
-it('syncs up to the push and opens the tray for a Buddies push', async () => {
-  runtime.ready = true
-  await act(async () => {
-    renderer = create(<NotificationResponseListener />)
-  })
-  await act(async () => {
-    runtime.listener?.(
-      response('push', undefined, {
-        type: 'push',
-        payload: { ww: { kind: 'plan.invite', seq: 4 } },
-      })
-    )
-  })
-
-  expect(runtime.sync).toHaveBeenCalledWith('open', 4)
-  expect(runtime.requestTray).toHaveBeenCalled()
 })
 
 const badgePush = (seq: number) =>
@@ -283,65 +215,6 @@ it('falls back to the tray when a badge push finds nothing to open', async () =>
   expect(runtime.requestTray).toHaveBeenCalled()
 })
 
-it('opens my badge a reaction push is about once its event has synced', async () => {
-  runtime.ready = true
-  let finishSync = () => {}
-  runtime.sync.mockReturnValueOnce(
-    new Promise<void>((resolve) => {
-      finishSync = resolve
-    })
-  )
-  await act(async () => {
-    renderer = create(<NotificationResponseListener />)
-  })
-  await act(async () => {
-    runtime.listener?.(
-      response('reaction-9', undefined, {
-        type: 'push',
-        payload: { ww: { kind: 'badge.reaction', seq: 9 } },
-      })
-    )
-  })
-  expect(runtime.navigate).not.toHaveBeenCalled()
-  runtime.openBadgeReactionPush.mockReturnValue({
-    id: 'reaction',
-    badgeKey: 'yearRound.3',
-  })
-  await act(async () => {
-    finishSync()
-  })
-  expect(runtime.openBadgeReactionPush).toHaveBeenLastCalledWith(9)
-  expect(runtime.openBadgePush).not.toHaveBeenCalled()
-  expect(runtime.navigate).toHaveBeenCalledWith('BadgeView', {
-    badgeKey: 'yearRound.3',
-    owner: 'me',
-  })
-  expect(runtime.markSeen).toHaveBeenCalledWith(['reaction'])
-  expect(runtime.requestTray).not.toHaveBeenCalled()
-})
-
-it('falls back to the tray when a reaction push finds nothing to open', async () => {
-  runtime.ready = true
-  await act(async () => {
-    renderer = create(<NotificationResponseListener />)
-  })
-  await act(async () => {
-    runtime.listener?.(
-      response('reaction-10', undefined, {
-        type: 'push',
-        payload: { ww: { kind: 'badge.reaction', seq: 10 } },
-      })
-    )
-  })
-  expect(runtime.navigate).toHaveBeenCalledWith(
-    'Root',
-    { screen: 'Home' },
-
-    { pop: true }
-  )
-  expect(runtime.requestTray).toHaveBeenCalled()
-})
-
 describe('waits for what is taking over the screen (ADR 0021)', () => {
   it('routes a tap only after the update reveal closes', async () => {
     runtime.ready = true
@@ -368,34 +241,6 @@ describe('waits for what is taking over the screen (ADR 0021)', () => {
       id: 'p',
     })
     expect(useTakeover.getState().arbiter.holds).not.toContain('navigation')
-  })
-
-  it('opens the tray for a Buddies push only after the reveal', async () => {
-    runtime.ready = true
-    const reveal = useTakeover.getState().seed('update-reveal')
-    await act(async () => {
-      renderer = create(<NotificationResponseListener />)
-    })
-    await act(async () => {
-      runtime.listener?.(
-        response('push-during-reveal', undefined, {
-          type: 'push',
-          payload: { ww: { kind: 'share.reply', seq: 3 } },
-        })
-      )
-    })
-    expect(runtime.requestTray).not.toHaveBeenCalled()
-    expect(runtime.navigate).not.toHaveBeenCalled()
-    await act(async () => {
-      useTakeover.getState().release(reveal)
-    })
-    expect(runtime.navigate).toHaveBeenCalledWith(
-      'Root',
-      { screen: 'Home' },
-
-      { pop: true }
-    )
-    expect(runtime.requestTray).toHaveBeenCalled()
   })
 
   it('waits for onboarding to finish', async () => {

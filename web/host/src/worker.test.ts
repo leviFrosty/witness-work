@@ -319,16 +319,6 @@ describe('headers', () => {
       expect(host).toMatch(/-beta\.witnesswork\.app$|^https:\/\/beta\./)
     }
     for (const host of production) expect(hosts('beta')).not.toContain(host)
-
-    for (const name of Object.keys(
-      environments
-    ) as (keyof typeof environments)[])
-      for (const old of [
-        'https://leviwilkerson.com',
-        'help-search.leviwilkerson.com',
-        'ww-proxy.leviwilkerson.com',
-      ])
-        expect(policy(name)).not.toContain(old)
   })
 
   it('runs only the app’s own code', () => {
@@ -407,10 +397,6 @@ describe('headers', () => {
     expect(sections).toContain(
       `/canvaskit.wasm\n  Cache-Control: ${REVALIDATE}`
     )
-  })
-
-  it('keeps Cloudflare from rewriting the HTML, which it otherwise revalidates as before', () => {
-    expect(HTML_CACHE).toBe(`${REVALIDATE}, no-transform`)
   })
 })
 

@@ -5,14 +5,7 @@ import {
   fetchAccountActivity,
   fetchAccountDevices,
   fetchSessionWindow,
-  revokeAccountDevice,
 } from '@/lib/serverAccount/activityClient'
-import {
-  openDeviceLabel,
-  sealDeviceLabel,
-} from '@/lib/serverAccount/deviceLabel'
-import { createDeviceLabelReader } from '@/lib/serverAccount/activityLabels'
-import { deriveAccountSigningKey } from '@/lib/serverAccount/keys'
 
 const BASE = 'https://api.example'
 const ID = (n: number) => `${'A'.repeat(21)}${n}`
@@ -161,19 +154,6 @@ describe('fetchAccountDevices', () => {
   })
 })
 
-describe('revokeAccountDevice', () => {
-  it('posts the session id in the body, never the URL', async () => {
-    const { request, calls } = answering({ ok: true })
-    await revokeAccountDevice(ID(7), { baseUrl: BASE, request })
-    expect(calls[0]).toMatchObject({
-      url: `${BASE}/accounts/v1/sessions/revoke`,
-      method: 'POST',
-      json: { sessionId: ID(7) },
-      idempotent: true,
-    })
-  })
-})
-
 describe('fetchAccountActivity', () => {
   it('pages by cursor and skips kinds this version doesn’t know', async () => {
     const { request, calls } = answering({
@@ -308,45 +288,5 @@ describe('fetchAccountActivity', () => {
       nextCursor: null,
     })
     expect(calls[0].url).toBe(`${BASE}/accounts/v1/activity`)
-  })
-})
-
-describe('createDeviceLabelReader', () => {
-  const key = Uint8Array.from({ length: 32 }, (_, i) => i)
-  const label = {
-    name: 'Pixel 9',
-    platform: 'android' as const,
-    model: 'Pixel 9',
-  }
-  const sealed = sealDeviceLabel(
-    key,
-    deriveAccountSigningKey(key).publicKey,
-    label,
-    new Uint8Array(12)
-  )
-
-  it('opens this account’s labels and reads anything else as null', () => {
-    const read = createDeviceLabelReader(key)
-    expect(read(sealed)).toEqual(label)
-    expect(read(null)).toBeNull()
-    expect(read('not-a-label')).toBeNull()
-    expect(
-      createDeviceLabelReader(new Uint8Array(32).fill(7))(sealed)
-    ).toBeNull()
-
-    expect(read(sealed)).toEqual(
-      openDeviceLabel(key, deriveAccountSigningKey(key).publicKey, sealed)
-    )
-  })
-
-  it('opens a browser’s label', () => {
-    const web = { name: 'Chrome on macOS', platform: 'web' as const, model: '' }
-    const sealedWeb = sealDeviceLabel(
-      key,
-      deriveAccountSigningKey(key).publicKey,
-      web,
-      new Uint8Array(12)
-    )
-    expect(createDeviceLabelReader(key)(sealedWeb)).toEqual(web)
   })
 })

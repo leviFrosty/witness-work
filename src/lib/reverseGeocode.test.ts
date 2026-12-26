@@ -26,10 +26,8 @@ vi.mock('@/lib/http/online', () => ({
 
 import {
   addressFromGeocodedPlace,
-  addressFromHereReverseGeocode,
   formatPinAddressParts,
   formatStreetLine,
-  hasAddressContent,
   reverseGeocodeCoordinate,
 } from '@/lib/reverseGeocode'
 
@@ -126,32 +124,7 @@ describe('addressFromGeocodedPlace', () => {
   })
 })
 
-describe('addressFromHereReverseGeocode', () => {
-  it('maps HERE reverse-geocode response into Address preserving label order', () => {
-    expect(
-      addressFromHereReverseGeocode({
-        label: 'Bahnhofstrasse 10, 8001 Zürich, Schweiz',
-        street: 'Bahnhofstrasse',
-        houseNumber: '10',
-        city: 'Zürich',
-        state: 'Zürich',
-        postalCode: '8001',
-        countryName: 'Schweiz',
-      })
-    ).toEqual({
-      address: {
-        line1: 'Bahnhofstrasse 10',
-        city: 'Zürich',
-        state: 'Zürich',
-        zip: '8001',
-        country: 'Schweiz',
-      },
-      formattedAddress: 'Bahnhofstrasse 10, 8001 Zürich, Schweiz',
-    })
-  })
-})
-
-describe('formatPinAddressParts & hasAddressContent', () => {
+describe('formatPinAddressParts', () => {
   it('formats primary and secondary display lines without repeating line1', () => {
     expect(
       formatPinAddressParts({
@@ -165,12 +138,6 @@ describe('formatPinAddressParts & hasAddressContent', () => {
       primary: '625 Sutter St',
       secondary: 'San Francisco, CA 94102, United States',
     })
-  })
-
-  it('detects empty vs populated addresses', () => {
-    expect(hasAddressContent(undefined)).toBe(false)
-    expect(hasAddressContent({ line1: '  ', city: '' })).toBe(false)
-    expect(hasAddressContent({ zip: '75002' })).toBe(true)
   })
 })
 

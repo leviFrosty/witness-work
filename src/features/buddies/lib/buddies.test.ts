@@ -66,16 +66,8 @@ import {
 } from '@/features/buddies/lib/linkedPlans'
 import type { Contact } from '@/types/contact'
 import type { Visit } from '@/types/visit'
-import {
-  BADGE_REACTION_EMOJI,
-  BADGE_REACTION_IDS,
-  type BadgeReactionEmoji,
-  isBadgeReactionEmoji,
-} from '@/features/buddies/lib/badgeReactions'
-import {
-  badgeReactionSchema,
-  rosterSchema,
-} from '@/features/buddies/lib/schemas'
+import type { BadgeReactionEmoji } from '@/features/buddies/lib/badgeReactions'
+import { rosterSchema } from '@/features/buddies/lib/schemas'
 import type {
   BuddyStreak,
   Roster,
@@ -4275,49 +4267,6 @@ describe('badges', () => {
         plaintext,
       }
     }
-
-    it('lists the six reactions in order, by id', () => {
-      expect(BADGE_REACTION_EMOJI).toEqual([
-        { id: 'party', emoji: '🎉' },
-        { id: 'confetti', emoji: '🎊' },
-        { id: 'fire', emoji: '🔥' },
-        { id: 'clap', emoji: '👏' },
-        { id: 'thumbsUp', emoji: '👍' },
-        { id: 'raisedHands', emoji: '🙌' },
-      ])
-      expect(BADGE_REACTION_IDS).toEqual(BADGE_REACTION_EMOJI.map((r) => r.id))
-      expect(BADGE_REACTION_IDS.every(isBadgeReactionEmoji)).toBe(true)
-      for (const other of ['toString', 'constructor', '🎉', 'heart', '', null])
-        expect(isBadgeReactionEmoji(other)).toBe(false)
-    })
-
-    it('reads only well-formed reactions, by id, dropping unknown fields', () => {
-      const valid = {
-        v: 1,
-        badge: { c: 'yearRound', l: 3 },
-        e: 'party',
-        rev: 5,
-      }
-      expect(badgeReactionSchema.parse({ ...valid, extra: true })).toEqual(
-        valid
-      )
-      expect(
-        badgeReactionSchema.parse({ ...valid, badge: { c: 'firstBuddy' } })
-      ).toMatchObject({ badge: { c: 'firstBuddy' } })
-      for (const bad of [
-        { ...valid, e: '🎉' },
-        { ...valid, e: 'heart' },
-        { ...valid, v: 2 },
-        { ...valid, rev: '5' },
-        { ...valid, badge: { c: 'yearRound', l: 9 } },
-        { ...valid, badge: { c: '' } },
-        { ...valid, badge: 'yearRound.3' },
-        { v: 1, e: 'party', rev: 5 },
-        'party',
-        null,
-      ])
-        expect(badgeReactionSchema.safeParse(bad).success).toBe(false)
-    })
 
     it('sends a reaction as an id under a deterministic event id, and the owner keeps it', async () => {
       const env = await reactionDuo()

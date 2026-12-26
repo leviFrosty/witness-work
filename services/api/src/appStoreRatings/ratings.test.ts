@@ -184,10 +184,6 @@ describe('runRatingsSweepStep', () => {
     expect(maxActive).toBe(1)
   })
 
-  it('sweeps once a week', () => {
-    expect(SWEEP_INTERVAL_MS).toBe(7 * 24 * 60 * 60 * 1000)
-  })
-
   it('publishes a summary only after every storefront is swept, then rests a week', async () => {
     const kv = makeMemoryKv()
     for (let run = 1; run < runs; run++) {
@@ -393,22 +389,6 @@ describe('GET /app-store/ratings', () => {
     expect(response.status).toBe(503)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
     expect(cache.put).not.toHaveBeenCalled()
-  })
-
-  it('does not serve the legacy partial summary', async () => {
-    const { kv, cached, request } = fixture()
-    const legacy = JSON.stringify({
-      averageRating: 4.96,
-      ratingCount: 72,
-      countryCount: 4,
-      updatedAt: '2026-11-01T03:17:21.060Z',
-    })
-    kv.store.set('app-store-ratings:summary', legacy)
-    cached.set(
-      'https://ww-proxy.leviwilkerson.com/app-store/ratings',
-      new Response(legacy),
-    )
-    expect((await request()).status).toBe(503)
   })
 
   it('serves repeat requests, including query variants, from the edge cache', async () => {

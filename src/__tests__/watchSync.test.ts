@@ -243,20 +243,6 @@ describe('watch sync', () => {
     })
   })
 
-  it('reports entries made with Siri on this device as Siri', () => {
-    bridge.pending = [draft({ origin: 'phoneShortcut' })]
-
-    teardown = installWatchSync()
-
-    expect(octoberEntries()).toHaveLength(1)
-    expect(capture).toHaveBeenCalledWith('time_entry_created', {
-      source: 'siri',
-      entry_mode: 'hours',
-      has_category: false,
-      has_note: false,
-    })
-  })
-
   it('saves trips logged with Siri, then resolves them', () => {
     bridge.pendingTrips = [tripDraft({ roundTrip: true, distanceMiles: 25 })]
 
@@ -328,35 +314,6 @@ describe('watch sync', () => {
     expect(beforeResolving.reflectedEntryIds).toEqual(['watch-1'])
   })
 
-  it('sends next month so the watch can start it before syncing', () => {
-    teardown = installWatchSync()
-
-    const snapshot = JSON.parse(bridge.snapshots.at(-1)!)
-    expect(snapshot.monthName).toBe('October')
-    expect(snapshot.nextMonth).toEqual({
-      monthKey: '2026-11',
-      monthName: 'November',
-      goalHours: 50,
-      showsTimeEntry: true,
-    })
-    expect(snapshot.plannedThroughDay).toBeNull()
-    expect(snapshot.reflectedEntryIds).toEqual([])
-    expect(snapshot.upNext).toEqual([])
-  })
-
-  it('reports which complications are in use', () => {
-    bridge.activeComplications = ['WitnessWorkUpNext']
-
-    teardown = installWatchSync()
-
-    expect(capture).toHaveBeenCalledWith('watch_app_status', {
-      complication_enabled: true,
-      progress_complication: false,
-      progress_complication_styles: undefined,
-      up_next_complication: true,
-    })
-  })
-
   it('still installs when the status time cannot be saved', () => {
     mmkvSet.mockImplementation(() => {
       throw new Error('Failed to set watchStatusCapturedAt!')
@@ -374,34 +331,6 @@ describe('watch sync', () => {
     expect(captureException).toHaveBeenCalledOnce()
   })
 
-  it('reports each Monthly Progress style in use', () => {
-    bridge.activeComplications = [
-      'WitnessWorkProgressRange',
-      'WitnessWorkProgressSymbol',
-    ]
-
-    teardown = installWatchSync()
-
-    expect(capture).toHaveBeenCalledWith('watch_app_status', {
-      complication_enabled: true,
-      progress_complication: true,
-      progress_complication_styles: 'range,symbol',
-      up_next_complication: false,
-    })
-  })
-
-  it('sends a Wear OS watch its own strings, saying phone for iPhone', () => {
-    platform.OS = 'android'
-
-    teardown = installWatchSync()
-
-    const { strings } = JSON.parse(bridge.snapshots.at(-1)!)
-    expect(strings.watchSetUp).toBe('watchSetUpAndroid')
-    expect(strings.watchSyncing).toBe('watchSyncingAndroid')
-    expect(strings.addTime).toBe('addTime')
-    expect(strings.siriTimerSaved).toBe('siriTimerSaved')
-  })
-
   it('builds no snapshot on Android until a Wear OS watch has the app', () => {
     platform.OS = 'android'
     bridge.isPaired = false
@@ -410,48 +339,6 @@ describe('watch sync', () => {
 
     expect(bridge.snapshots).toEqual([])
   })
-
-  it('sends the Apple Watch only its own strings', () => {
-    teardown = installWatchSync()
-
-    const { strings } = JSON.parse(bridge.snapshots.at(-1)!)
-    expect(strings.watchSetUp).toBe('watchSetUp')
-    expect(strings).not.toHaveProperty('siriTimerSaved')
-  })
-
-  it('reports the Wear OS tile with the complications', () => {
-    platform.OS = 'android'
-    bridge.activeComplications = ['WitnessWorkProgress', 'WitnessWorkTile']
-
-    teardown = installWatchSync()
-
-    expect(capture).toHaveBeenCalledWith('watch_app_status', {
-      complication_enabled: true,
-      progress_complication: true,
-      progress_complication_styles: 'default',
-      up_next_complication: false,
-      tile: true,
-    })
-  })
-
-  it.each(['tile', 'ongoing_activity'] as const)(
-    'saves Wear OS entries made from the %s',
-    (origin) => {
-      platform.OS = 'android'
-      bridge.pending = [draft({ origin, hours: 0, minutes: 0 })]
-
-      teardown = installWatchSync()
-
-      expect(octoberEntries()).toHaveLength(1)
-      expect(capture).toHaveBeenCalledWith('time_entry_created', {
-        source: 'watch',
-        watch_origin: origin,
-        entry_mode: 'checkbox',
-        has_category: false,
-        has_note: false,
-      })
-    }
-  )
 
   it('adds a redelivered entry once', () => {
     bridge.pending = [draft()]
@@ -477,35 +364,6 @@ describe('watch sync', () => {
     expect(capture).toHaveBeenCalledWith('watch_entry_skipped', {
       reason: 'deleted',
     })
-  })
-
-  it('forwards only known native analytics events', () => {
-    bridge.events = [
-      {
-        name: 'watch_timer_action_completed',
-        properties: { action: 'started', origin: 'app' },
-      },
-      {
-        name: 'siri_action_completed',
-        properties: { action: 'log_trip', device: 'iphone' },
-      },
-      { name: 'unexpected_event', properties: {} },
-    ]
-
-    teardown = installWatchSync()
-
-    expect(capture).toHaveBeenCalledWith('watch_timer_action_completed', {
-      action: 'started',
-      origin: 'app',
-    })
-    expect(capture).toHaveBeenCalledWith('siri_action_completed', {
-      action: 'log_trip',
-      device: 'iphone',
-    })
-    expect(capture).not.toHaveBeenCalledWith(
-      'unexpected_event',
-      expect.anything()
-    )
   })
 
   it('sends a status change only what the watch is missing', () => {

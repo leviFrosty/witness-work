@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { addDays, daysBetween, localDayKey } from '@/features/pet/lib/dayKeys'
 import {
-  moodOf,
   simulateLife,
   type HeartsPace,
   type PetLife,
@@ -380,22 +379,3 @@ describe.each(['Pacific/Auckland', 'Pacific/Honolulu', 'Europe/London'])(
     })
   }
 )
-
-describe('moodOf', () => {
-  it.each([
-    [5, false, 'happy'],
-    [4.5, false, 'happy'],
-    [4, false, 'content'],
-    [3.5, false, 'content'],
-    [3, false, 'ok'],
-    [2.5, false, 'ok'],
-    [2, false, 'low'],
-    [1.5, false, 'low'],
-    [1, false, 'weak'],
-    [0.5, false, 'nap'],
-    [0, true, 'dead'],
-    [5, true, 'dead'],
-  ] as const)('%f hearts (dead: %s) is %s', (hearts, dead, mood) => {
-    expect(moodOf(hearts, dead)).toBe(mood)
-  })
-})

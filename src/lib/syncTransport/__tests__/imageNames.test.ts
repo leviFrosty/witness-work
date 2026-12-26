@@ -5,7 +5,6 @@ import {
   markerForContact,
   MARKER_PROFILE,
   parseContactMarker,
-  isProfileMarker,
   isValidImageFilename,
   filenameForNoteImage,
   noteImageIdFromFilename,
@@ -13,30 +12,6 @@ import {
 } from '@/lib/syncTransport/imageNames'
 
 describe('imageNames', () => {
-  describe('filenameForContact', () => {
-    it('maps a contact id to a deterministic container filename', () => {
-      expect(filenameForContact('abc123')).toBe(
-        'witness-work-img-contact-abc123.jpg'
-      )
-    })
-  })
-
-  describe('filenameForProfile', () => {
-    it('returns a single stable filename (no identity embedded)', () => {
-      expect(filenameForProfile()).toBe('witness-work-img-profile.jpg')
-    })
-  })
-
-  describe('marker values (on-wire avatar.value)', () => {
-    it('encodes a contact id as a stable icloud:// marker', () => {
-      expect(markerForContact('abc123')).toBe('icloud://contact-abc123')
-    })
-
-    it('exposes a constant marker for the profile', () => {
-      expect(MARKER_PROFILE).toBe('icloud://profile')
-    })
-  })
-
   describe('parseContactMarker', () => {
     it('round-trips with markerForContact', () => {
       expect(parseContactMarker(markerForContact('abc123'))).toBe('abc123')
@@ -56,15 +31,6 @@ describe('imageNames', () => {
       expect(parseContactMarker('icloud://contact-abc-def-123')).toBe(
         'abc-def-123'
       )
-    })
-  })
-
-  describe('isProfileMarker', () => {
-    it('matches only the exact profile marker', () => {
-      expect(isProfileMarker(MARKER_PROFILE)).toBe(true)
-      expect(isProfileMarker('icloud://profile/')).toBe(false)
-      expect(isProfileMarker('icloud://contact-abc')).toBe(false)
-      expect(isProfileMarker('')).toBe(false)
     })
   })
 

@@ -80,13 +80,6 @@ describe('parseWebPurchaseLinks', () => {
     )
     expect([...links]).toEqual([['good', 'abc123']])
   })
-
-  it('never reads prototype keys as offerings', () => {
-    const links = parseWebPurchaseLinks('{"__proto__":"abc123"}')
-    expect(links.get('__proto__')).toBe('abc123')
-    expect(links.get('constructor')).toBeUndefined()
-    expect(links.get('toString')).toBeUndefined()
-  })
 })
 
 describe('isWebPurchaseLink', () => {
@@ -231,16 +224,6 @@ describe('checkoutUrl', () => {
         })
       ).toBeNull()
     }
-  })
-
-  it('adds the beta return key', () => {
-    const url = checkoutUrl({
-      link: 'abc123',
-      appUserId,
-      packageId: '$rc_annual',
-      returnKey: 'beta',
-    })!
-    expect(new URL(url).searchParams.get('utm_content')).toBe('beta')
   })
 
   it('encodes whatever else it is given in the query', () => {

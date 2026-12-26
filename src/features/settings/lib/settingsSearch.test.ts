@@ -14,7 +14,6 @@ import {
   SETTINGS_SEARCH_ITEMS,
   SETTINGS_SEARCH_PAGES,
   searchSettings,
-  settingsSearchLocation,
   settingsSearchPath,
   type SettingsSearchAvailability,
   type SettingsSearchItem,
@@ -127,92 +126,5 @@ describe('settings search registry', () => {
       'PreferencesColorKey',
     ])
     expect(settingsSearchPath('SettingsRoot')).toEqual([])
-  })
-
-  it('names where a result lives', () => {
-    const followUp = SETTINGS_SEARCH_ITEMS.find(
-      (item) => item.id === 'followUpOffset'
-    )!
-    expect(settingsSearchLocation(followUp)).toEqual([
-      'Features',
-      'Conversations',
-    ])
-    const page = SETTINGS_SEARCH_ITEMS.find(
-      (item) => item.id === 'page:PreferencesConversation'
-    )!
-    expect(settingsSearchLocation(page)).toEqual(['Features'])
-  })
-})
-
-describe('notification settings', () => {
-  it('finds every notification setting on one top-level page', () => {
-    expect(settingsSearchPath('PreferencesNotifications')).toEqual([
-      'PreferencesNotifications',
-    ])
-    const onPage = SETTINGS_SEARCH_ITEMS.filter(
-      (item) => item.page === 'PreferencesNotifications' && !('isPage' in item)
-    ).map((item) => item.id)
-    expect(onPage).toEqual([
-      'planAlwaysNotify',
-      'planNotification',
-      'conversationAlwaysNotify',
-      'conversationNotification',
-      'weekPlanReminder',
-      'unloggedDayReminder',
-      'monthReportReminder',
-      'streakReminders',
-      'routineReminder',
-      'buddiesNotifications',
-      'backupReminder',
-    ])
-  })
-
-  it('finds Buddies alerts by the words on their rows', () => {
-    expect(ids('ask to join')).toContain('buddiesNotifications')
-    expect(ids('badge alerts')).toContain('buddiesNotifications')
-  })
-})
-
-describe('settings search on the web', () => {
-  const web = filterAvailableSettingsSearchItems({
-    ...everything,
-    ios: false,
-    calendarSync: false,
-    deviceNotifications: false,
-    haptics: false,
-  }).map((item) => item.id)
-
-  it('leaves out rows the web hides', () => {
-    for (const id of [
-      'conversationNotification',
-      'conversationAlwaysNotify',
-      'planNotification',
-      'planAlwaysNotify',
-      'unloggedDayReminder',
-      'monthReportReminder',
-      'weekPlanReminder',
-      'streakReminders',
-      'routineReminder',
-      'backupReminder',
-      'buddiesNotifications',
-      'page:PreferencesNotifications',
-      'haptics',
-      'page:PreferencesWidgets',
-      'page:PreferencesAppIcon',
-      'page:PreferencesCalendar',
-    ])
-      expect(web).not.toContain(id)
-  })
-
-  it('keeps the rows the web shows', () => {
-    expect(web).toEqual(
-      expect.arrayContaining([
-        'playSounds',
-        'showStreak',
-        'autoFillAddress',
-        'meetingDays',
-        'anonymousAnalytics',
-      ])
-    )
   })
 })

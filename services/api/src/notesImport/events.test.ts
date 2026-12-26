@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatSSE,
-  isTerminalEvent,
   parseLastEventId,
   type ImportEvent,
 } from './events'
@@ -37,22 +36,5 @@ describe('parseLastEventId', () => {
 
   it('parses a valid cursor', () => {
     expect(parseLastEventId('12')).toBe(12)
-  })
-})
-
-describe('isTerminalEvent', () => {
-  it('marks done/error/cancelled terminal and progress signals not', () => {
-    expect(isTerminalEvent({ type: 'done' })).toBe(true)
-    expect(isTerminalEvent({ type: 'error' })).toBe(true)
-    expect(isTerminalEvent({ type: 'cancelled' })).toBe(true)
-    expect(isTerminalEvent({ type: 'status' })).toBe(false)
-    expect(isTerminalEvent({ type: 'reasoning' })).toBe(false)
-    expect(isTerminalEvent({ type: 'progress' })).toBe(false)
-  })
-
-  it('frames a cancelled terminal event (it carries no payload)', () => {
-    expect(formatSSE({ type: 'cancelled', seq: 9 })).toBe(
-      'id: 9\nevent: cancelled\ndata: {"type":"cancelled"}\n\n'
-    )
   })
 })

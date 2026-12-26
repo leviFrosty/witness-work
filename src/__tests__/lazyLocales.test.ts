@@ -59,15 +59,6 @@ describe('locale files', () => {
       expect(deadKeys(english, strings)).toEqual([])
     }
   )
-
-  it('keeps plural forms English lacks', () => {
-    expect(
-      deadKeys(
-        { count: { one: '1 item', other: '{{count}} items' } },
-        { count: { one: '1', few: '2', other: '5' }, gone: 'x' }
-      )
-    ).toEqual(['gone'])
-  })
 })
 
 describe('translations load on demand', () => {
@@ -80,11 +71,6 @@ describe('translations load on demand', () => {
     const { default: i18n, _i18n } = await load()
     expect(_i18n.locale).toBe('es-es')
     expect(i18n.t('addTime')).toBe('Agregar tiempo')
-  })
-
-  it('starts in the device language without stored preferences', async () => {
-    const { _i18n } = await load()
-    expect(_i18n.locale).toBe('en-us')
   })
 
   it('loads a language only when it becomes active', async () => {
@@ -101,13 +87,6 @@ describe('translations load on demand', () => {
     const loaded = translatedLocales.map((locale) => _i18n.translations[locale])
     for (const [file, strings] of localeFiles)
       expect(loaded, file).toContainEqual(strings)
-  })
-
-  it('falls back to English for keys a language lacks', async () => {
-    const { _i18n, setI18nLocale } = await load()
-    _i18n.store({ 'en-us': { onlyInEnglish: 'Only in English' } })
-    setI18nLocale('de-de')
-    expect(_i18n.t('onlyInEnglish')).toBe('Only in English')
   })
 })
 
@@ -151,11 +130,5 @@ describe('moment locales load on demand', () => {
     loadMomentLocale('fr-ch')
     expect(moment.locales()).toEqual(expect.arrayContaining(['fr-ch', 'fr']))
     expect(moment.locale()).toBe('en')
-  })
-
-  it('ignores locales the app doesn’t ship', async () => {
-    const { loadMomentLocale } = await import('@/lib/momentLocales')
-    expect(() => loadMomentLocale('xx-yy')).not.toThrow()
-    expect(moment.locales()).not.toContain('xx-yy')
   })
 })

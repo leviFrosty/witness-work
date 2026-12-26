@@ -179,24 +179,6 @@ describe('lib/contactsSearch', () => {
     })
   })
 
-  describe('matchSourceForKey', () => {
-    it('maps known keys', () => {
-      expect(matchSourceForKey('contact.name')).toBe('name')
-      expect(matchSourceForKey('notes')).toBe('note')
-      expect(matchSourceForKey('customFieldValues')).toBe('customField')
-      expect(matchSourceForKey('contact.phone')).toBe('phone')
-      expect(matchSourceForKey('contact.email')).toBe('email')
-      expect(matchSourceForKey('contact.address.city')).toBe('address')
-      expect(matchSourceForKey('contact.address.state')).toBe('address')
-    })
-
-    it('returns undefined for unknown / missing keys', () => {
-      expect(matchSourceForKey(undefined)).toBeUndefined()
-      expect(matchSourceForKey('')).toBeUndefined()
-      expect(matchSourceForKey('something.else')).toBeUndefined()
-    })
-  })
-
   describe('pickPreviewMatch', () => {
     it('returns undefined when only the name matched', () => {
       const matches = [

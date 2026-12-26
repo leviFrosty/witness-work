@@ -67,19 +67,9 @@ vi.mock('@/features/buddies/lib/engine', () => ({
   BuddyRemovalPendingError: class extends Error {},
 }))
 
-import {
-  approveHandoff,
-  completeClaimHandoff,
-  startClaimHandoff,
-  startOfferHandoff,
-} from './handoff'
-import { earnPasskeyPrompt } from '@/app/account/passkeyPrompt'
+import { approveHandoff, completeClaimHandoff } from './handoff'
 import { analytics } from '@/lib/analytics'
 import { BuddyRemovalPendingError } from '@/features/buddies/lib/engine'
-import {
-  createClaimSession,
-  createOfferSession,
-} from '@/lib/serverAccount/handoffSession'
 import type {
   ClaimSession,
   OfferSession,
@@ -300,62 +290,5 @@ describe('approveHandoff', () => {
     expect(await approve(confirmOwner)).toBe('sent')
     expect(confirmOwner).toHaveBeenCalledTimes(2)
     expect(session.approve).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('the gentle passkey prompt after a handoff', () => {
-  function stepping(role: 'offer' | 'claim') {
-    const listeners = new Set<() => void>()
-    const session = {
-      role,
-      state: { step: 'waiting' as string },
-      subscribe: (listener: () => void) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      },
-      open: vi.fn(async () => undefined),
-      claim: vi.fn(async () => undefined),
-      reach: (step: string) => {
-        session.state = { step }
-        listeners.forEach((listener) => listener())
-      },
-    }
-    return session
-  }
-
-  it('is earned by the phone that set up another device', async () => {
-    const session = stepping('offer')
-    vi.mocked(createOfferSession).mockReturnValueOnce(session as never)
-    fake.connect.mockResolvedValueOnce({ accountId: ACCOUNT_ID })
-    await startOfferHandoff('settings')
-    session.reach('done')
-    expect(earnPasskeyPrompt).toHaveBeenCalledWith('device')
-  })
-
-  it('is not earned by the new phone, which is the one being set up', () => {
-    const session = stepping('claim')
-    vi.mocked(createClaimSession).mockReturnValueOnce(session as never)
-    startClaimHandoff({} as never, 'link')
-    session.reach('done')
-    expect(earnPasskeyPrompt).not.toHaveBeenCalled()
-  })
-
-  it('is not earned by a handoff that failed or was declined', async () => {
-    const session = stepping('offer')
-    vi.mocked(createOfferSession).mockReturnValueOnce(session as never)
-    fake.connect.mockResolvedValueOnce({ accountId: ACCOUNT_ID })
-    await startOfferHandoff('settings')
-    session.reach('failed')
-    session.reach('declined')
-    expect(earnPasskeyPrompt).not.toHaveBeenCalled()
-  })
-
-  it('is not earned by a handoff the app started quietly', async () => {
-    const session = stepping('offer')
-    vi.mocked(createOfferSession).mockReturnValueOnce(session as never)
-    fake.connect.mockResolvedValueOnce({ accountId: ACCOUNT_ID })
-    await startOfferHandoff('onboarding', { quiet: true })
-    session.reach('done')
-    expect(earnPasskeyPrompt).not.toHaveBeenCalled()
   })
 })

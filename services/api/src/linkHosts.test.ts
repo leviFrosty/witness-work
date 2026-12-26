@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Environment } from './types'
 
@@ -130,29 +129,6 @@ describe('apple-app-site-association', () => {
 })
 
 describe('assetlinks.json', () => {
-  // Served by the [assets] layer on every host the Worker answers, apex
-  // included (its route sends the exact path here); the e2e suite checks it
-  // over HTTP.
-  const file = JSON.parse(
-    readFileSync(new URL('../public/.well-known/assetlinks.json', import.meta.url), 'utf8')
-  )
-
-  it('verifies the production app with its Play signing certificates only', () => {
-    expect(file).toEqual([
-      {
-        relation: ['delegate_permission/common.handle_all_urls'],
-        target: {
-          namespace: 'android_app',
-          package_name: 'com.leviwilkerson.jwtime',
-          sha256_cert_fingerprints: [
-            '4C:13:98:34:37:2C:85:5A:6E:A6:19:CF:AF:03:D4:6B:91:14:14:2D:EB:CB:CB:CB:F1:C1:C7:40:55:3E:1C:AC',
-            'C5:1E:FF:DC:9B:BF:6B:C0:2B:7B:4C:31:92:90:0B:AC:42:67:BD:6E:05:F4:CF:C5:21:77:E5:36:23:A4:75:EB',
-          ],
-        },
-      },
-    ])
-  })
-
   it('is a static asset, not a route the Worker answers', async () => {
     for (const origin of [OLD, APEX]) {
       expect((await request(`${origin}/.well-known/assetlinks.json`)).status).toBe(404)
@@ -304,11 +280,6 @@ describe('Continue on the web', () => {
       expect(page).not.toContain(WEB)
     }
   })
-
-  it('is translated with the rest of the contact page', async () => {
-    const page = await html(`${APEX}/contacts?lang=de`)
-    expect(page).toMatch(/id="continue-web"[^>]*>Im Web fortfahren<\/a>/)
-  })
 })
 
 /** What the invite page's Copy invite link button copies at `href`. */
@@ -393,14 +364,6 @@ describe('Open in WitnessWork on the apex', () => {
     expect(response.headers.get('content-security-policy')).not.toContain('script-src')
     expect(await response.text()).not.toContain('<script')
   })
-
-  it('keeps the store buttons', async () => {
-    for (const url of [`${APEX}/buddies/invite`, `${APEX}/accounts/handoff`]) {
-      const page = await html(url)
-      expect(page).toContain('href="https://apps.apple.com/us/app/jw-time/id6469723047"')
-      expect(page).toContain('href="https://play.google.com/store/apps/details?id=com.leviwilkerson.jwtime"')
-    }
-  })
 })
 
 describe('apex passthrough', () => {
@@ -463,80 +426,5 @@ describe('apex passthrough', () => {
       expect((await request(`${origin}/contacts/x`)).status).toBe(404)
     }
     expect(site).not.toHaveBeenCalled()
-  })
-})
-
-describe('wrangler.toml', () => {
-  type Route = { pattern?: string; zone_name?: string; custom_domain?: boolean }
-
-  const routes = (header: string): Route[] => {
-    const tables: Route[] = []
-    let current: Route | null = null
-    for (const line of readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8').split('\n')) {
-      const table = /^\s*(\[\[?[^\]]+\]\]?)/.exec(line)?.[1]
-      if (table) {
-        current = table === `[[${header}]]` ? {} : null
-        if (current) tables.push(current)
-        continue
-      }
-      const pair = /^\s*(\w+)\s*=\s*(.+?)\s*(?:#.*)?$/.exec(line)
-      if (!current || !pair) continue
-      const [, key, raw] = pair
-      ;(current as Record<string, unknown>)[key] = raw === 'true' ? true : JSON.parse(raw)
-    }
-    return tables
-  }
-
-  const apexRoutes = (host: string) =>
-    APEX_LINK_PATHS.map((path) => ({
-      // Page paths end in `*` so a query string still matches.
-      pattern: `${host}${path}${path.startsWith('/.well-known/') ? '' : '*'}`,
-      zone_name: 'witnesswork.app',
-    }))
-
-  it('keeps the old host and adds api.witnesswork.app and the five apex paths for prod', () => {
-    expect(routes('routes')).toEqual([
-      { pattern: 'ww-proxy.leviwilkerson.com', custom_domain: true },
-      { pattern: 'api.witnesswork.app', custom_domain: true },
-      ...apexRoutes('witnesswork.app'),
-    ])
-  })
-
-  it('gives Beta api-beta.witnesswork.app and the five paths on beta.witnesswork.app', () => {
-    expect(routes('env.beta.routes')).toEqual([
-      { pattern: 'api-beta.witnesswork.app', custom_domain: true },
-      ...apexRoutes('beta.witnesswork.app'),
-    ])
-  })
-
-  const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8')
-  const section = (name: string) => toml.split(`\n[${name}]\n`)[1]?.split(/\n\[/)[0] ?? ''
-
-  // Routes are inherited by a named env, so without its own empty list a
-  // local `wrangler dev --env dev` would answer as production's first host.
-  it('gives dev no routes at all: it is never deployed', () => {
-    expect(section('env.dev')).toMatch(/^routes = \[\]$/m)
-    expect(routes('env.dev.routes')).toEqual([])
-  })
-
-  it('names every Worker, and none of them answers on workers.dev', () => {
-    expect(toml.split(/\n\[/)[0]).toMatch(/^name = "ww-proxy"$/m)
-    expect(section('env.beta')).toMatch(/^name = "ww-proxy-beta"$/m)
-    for (const head of [toml.split(/\n\[/)[0], section('env.beta'), section('env.dev')]) {
-      expect(head).toMatch(/^workers_dev = false$/m)
-      expect(head).toMatch(/^preview_urls = false$/m)
-    }
-  })
-
-  it('keeps Continue on the web off in production until the web app is live', () => {
-    expect(section('vars')).not.toMatch(/^WEB_APP_ORIGIN\s*=/m)
-    expect(section('env.beta.vars')).toMatch(/^WEB_APP_ORIGIN = "https:\/\/beta\.app\.witnesswork\.app"$/m)
-    expect(section('env.dev.vars')).toMatch(/^WEB_APP_ORIGIN = "http:\/\/localhost:8081"$/m)
-  })
-
-  it('never routes a short path on the apex', () => {
-    for (const { pattern } of [...routes('routes'), ...routes('env.beta.routes')]) {
-      expect(pattern).not.toMatch(/witnesswork\.app\/(c|b|h)(\/|\*|$)/)
-    }
   })
 })

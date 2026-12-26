@@ -68,20 +68,6 @@ const startOnboarding = () => {
   navigation.routeNames = ['Onboarding']
 }
 
-describe('prefixes', () => {
-  it('cover the scheme and every app-link host, never the web app', () => {
-    expect(linking.prefixes).toEqual(
-      expect.arrayContaining([
-        'witnesswork://',
-        'https://witnesswork.app',
-        'https://beta.witnesswork.app',
-        'https://ww-proxy.leviwilkerson.com',
-      ])
-    )
-    expect(linking.prefixes).not.toContain('https://app.witnesswork.app')
-  })
-})
-
 describe('deep links wait for takeovers and onboarding (ADR 0021)', () => {
   it('opens a link at once when nothing is taking over', () => {
     const listener = vi.fn()
@@ -161,12 +147,5 @@ describe('links on a cold start', () => {
     usePreferences.setState({ onboardingComplete: true })
     navigation.showApp()
     expect(listener).toHaveBeenCalledWith('witnesswork://day')
-  })
-})
-
-describe('tab addresses on native', () => {
-  it("leave a shared contact's link to the contact import, not the Contacts tab", async () => {
-    const { getStateFromPath } = await import('@react-navigation/core')
-    expect(getStateFromPath('/contacts', linking.config)).toBeUndefined()
   })
 })

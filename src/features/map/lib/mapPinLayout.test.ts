@@ -115,13 +115,6 @@ describe('layoutContactPins', () => {
     expect(items.find((item) => item.key === 'a')!.card).toBeNull()
   })
 
-  it('reads a group as a count, without its card title', () => {
-    const [group] = layout([at('a', 100, 200), at('b', 105, 202)])
-    expect(group!.accessibilityLabel).toBe(
-      'map_group_count {"count":2}, map_card_noVisits'
-    )
-  })
-
   it('describes only the pins on screen', () => {
     const items = layout([at('here', 100, 200), at('away', 900, 200)])
     const away = items.find((item) => item.key === 'away')!

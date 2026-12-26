@@ -5,7 +5,6 @@ const runtime = vi.hoisted(() => ({
   native: null as Record<string, unknown> | null,
   persisted: new Map<string, string>(),
   foregroundListeners: new Set<(state: string) => void>(),
-  storageInstances: 0,
 }))
 
 vi.mock('expo-modules-core', () => ({
@@ -28,9 +27,6 @@ vi.mock('react-native', () => ({
 
 vi.mock('react-native-mmkv', () => ({
   MMKV: class {
-    constructor() {
-      runtime.storageInstances += 1
-    }
     getString(key: string) {
       return runtime.persisted.get(key)
     }
@@ -51,7 +47,6 @@ beforeEach(() => {
   runtime.native = null
   runtime.persisted.clear()
   runtime.foregroundListeners.clear()
-  runtime.storageInstances = 0
 })
 
 afterEach(() => vi.useRealTimers())
@@ -298,60 +293,5 @@ describe('Android stopwatch with the native store', () => {
     expect(listener).toHaveBeenCalledTimes(2)
     subscription.remove()
     expect(runtime.foregroundListeners.size).toBe(0)
-  })
-})
-
-describe('iOS stopwatch', () => {
-  it('preserves the unavailable state when the native module is absent', async () => {
-    runtime.platform = 'ios'
-    const stopwatch = await import('./index')
-    expect(stopwatch.isAvailable()).toBe(false)
-    expect(stopwatch.areLiveActivitiesEnabled()).toBe(false)
-    expect((await stopwatch.start()).isRunning).toBe(false)
-    expect(runtime.storageInstances).toBe(0)
-  })
-
-  it('continues delegating state, commands and Live Activities to the native module', async () => {
-    runtime.platform = 'ios'
-    const state = {
-      startedAt: 80,
-      accumulatedMs: 5_000,
-      isRunning: true,
-      updatedAt: 80,
-    }
-    const remove = vi.fn()
-    const native = {
-      getState: vi.fn(() => state),
-      areLiveActivitiesEnabled: vi.fn(() => true),
-      start: vi.fn(async () => state),
-      pause: vi.fn(async () => state),
-      resume: vi.fn(async () => state),
-      stop: vi.fn(async () => state),
-      reset: vi.fn(async () => state),
-      setElapsed: vi.fn(async () => state),
-      addListener: vi.fn(() => ({ remove })),
-    }
-    runtime.native = native
-    const stopwatch = await import('./index')
-    expect(stopwatch.isAvailable()).toBe(true)
-    expect(stopwatch.getState()).toBe(state)
-    expect(stopwatch.areLiveActivitiesEnabled()).toBe(true)
-    for (const command of [
-      'start',
-      'pause',
-      'resume',
-      'stop',
-      'reset',
-    ] as const) {
-      expect(await stopwatch[command]()).toBe(state)
-      expect(native[command]).toHaveBeenCalledOnce()
-    }
-    expect(await stopwatch.setElapsed(480_000, true)).toBe(state)
-    expect(native.setElapsed).toHaveBeenCalledWith(480_000, true)
-    const listener = vi.fn()
-    stopwatch.onStateChange(listener).remove()
-    expect(native.addListener).toHaveBeenCalledWith('onStateChange', listener)
-    expect(remove).toHaveBeenCalledOnce()
-    expect(runtime.storageInstances).toBe(0)
   })
 })

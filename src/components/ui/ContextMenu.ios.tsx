@@ -6,7 +6,7 @@ import {
 } from '@expo/ui/swift-ui'
 import { onAppear, onDisappear } from '@expo/ui/swift-ui/modifiers'
 import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { type LayoutChangeEvent, Pressable, View } from 'react-native'
 import { usePreferences } from '@/stores/preferences'
 import { isRtlLayout } from '@/lib/direction'
 import PointerHover, { HoverTint } from '@/components/ui/PointerHover'
@@ -37,6 +37,14 @@ export default function ContextMenu({
   const colorScheme = usePreferences((s) => s.colorScheme)
   const { width, overflowed, onLayout, onContentLayout } =
     useHostedContentWidth(fitContent)
+  const [contentHeight, setContentHeight] = useState<number>()
+
+  const handleContentLayout = (event: LayoutChangeEvent) => {
+    onContentLayout?.(event)
+    if (hosted) return
+    const next = event.nativeEvent.layout.height
+    setContentHeight((current) => (current === next ? current : next))
+  }
 
   const [armed, setArmed] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -107,7 +115,7 @@ export default function ContextMenu({
           >
             <View
               style={{ width, borderRadius: hoverRadius }}
-              onLayout={onContentLayout}
+              onLayout={handleContentLayout}
               onTouchStart={
                 preview && !armed ? () => setArmed(true) : undefined
               }
@@ -149,6 +157,11 @@ export default function ContextMenu({
         matchContents
         colorScheme={colorScheme}
         ignoreSafeArea='all'
+        style={
+          contentHeight !== undefined
+            ? { minHeight: contentHeight, maxHeight: contentHeight }
+            : undefined
+        }
       >
         {menu}
       </Host>

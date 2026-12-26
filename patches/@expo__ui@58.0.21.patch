@@ -280,6 +280,112 @@ index 9ec58aa55c65873a01156126d7b7b49a93a0bfb8..866061b401249c6b902ca7485555c193
            updateMargins()
          }
      } else {
+diff --git a/ios/RNHostView.swift b/ios/RNHostView.swift
+index 447fa6c4b24878ac2dda09bbef505b300324e09f..c80af78b4743c521ca6d5376cb8973ed49d96c47 100644
+--- a/ios/RNHostView.swift
++++ b/ios/RNHostView.swift
+@@ -60,6 +60,7 @@ struct RNHostView: ExpoSwiftUI.View {
+       ) {
+         Children()
+       }
++      .id(ObjectIdentifier(childUIView))
+       .onAppear {
+         if props.layoutRoot {
+           touchHandler.attach(to: childUIView)
+@@ -193,26 +194,31 @@ private struct ApplySizeFromYogaNode<Content: SwiftUI.View>: SwiftUI.View {
+   }
+ 
+   var body: some SwiftUI.View {
+-    if horizontal && vertical {
+-      content
+-        .frame(width: observer.size.width, height: observer.size.height)
+-    } else {
+-      content
+-        .frame(
+-          width: horizontal ? observer.size.width : nil,
+-          height: vertical ? observer.size.height : nil
+-        )
+-        .frame(
+-          maxWidth: horizontal ? nil : .infinity,
+-          maxHeight: vertical ? nil : .infinity
+-        )
+-        .modifier(
+-          ReportSizeToYogaNodeModifier(
+-            shadowNodeProxy: shadowNodeProxy,
+-            reportWidth: !horizontal,
+-            reportHeight: !vertical
++    Group {
++      if horizontal && vertical {
++        content
++          .frame(width: observer.size.width, height: observer.size.height)
++      } else {
++        content
++          .frame(
++            width: horizontal ? observer.size.width : nil,
++            height: vertical ? observer.size.height : nil
+           )
+-        )
++          .frame(
++            maxWidth: horizontal ? nil : .infinity,
++            maxHeight: vertical ? nil : .infinity
++          )
++          .modifier(
++            ReportSizeToYogaNodeModifier(
++              shadowNodeProxy: shadowNodeProxy,
++              reportWidth: !horizontal,
++              reportHeight: !vertical
++            )
++          )
++      }
++    }
++    .onAppear {
++      observer.syncIfNeeded()
+     }
+   }
+ 
+@@ -220,12 +226,40 @@ private struct ApplySizeFromYogaNode<Content: SwiftUI.View>: SwiftUI.View {
+   fileprivate class Observer: ObservableObject {
+     @Published var size: CGSize
+     private var kvoToken: NSKeyValueObservation?
++    private weak var observedView: UIView?
++    private var updateScheduled = false
+ 
+     init(view: UIView) {
++      self.observedView = view
+       self.size = view.bounds.size
+-      kvoToken = view.observe(\.bounds) { [weak self] view, _ in
++      kvoToken = view.observe(\.bounds) { [weak self] _, _ in
+         MainActor.assumeIsolated {
+-          self?.size = view.bounds.size
++          self?.scheduleUpdate()
++        }
++      }
++    }
++
++    func syncIfNeeded() {
++      guard let view = observedView, size != view.bounds.size else { return }
++      scheduleUpdate()
++    }
++
++    private func scheduleUpdate() {
++      guard !updateScheduled else { return }
++      updateScheduled = true
++      // KVO on `view.bounds` can fire synchronously inside a SwiftUI layout pass
++      // (`HostView.onGeometryChange` -> `setStyleSize` with `unstable_Immediate` ->
++      // synchronous Fabric commit). Publishing `@Published` mid-view-update can be
++      // dropped by SwiftUI, leaving the hosted frame stuck at its previous height.
++      DispatchQueue.main.async { [weak self] in
++        MainActor.assumeIsolated {
++          guard let self else { return }
++          self.updateScheduled = false
++          guard let view = self.observedView else { return }
++          let current = view.bounds.size
++          if self.size != current {
++            self.size = current
++          }
+         }
+       }
+     }
 diff --git a/src/jetpack-compose/modifiers/index.ts b/src/jetpack-compose/modifiers/index.ts
 index 9ab09f9867e129561e1563787a6898425df58b2c..c787fe8de1f7084ecfd705e1f98ecb9a5c11dd6c 100644
 --- a/src/jetpack-compose/modifiers/index.ts

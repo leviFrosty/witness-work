@@ -4,7 +4,7 @@
 the "Implemented" section at the bottom; the design narrative below is preserved
 for context. Superseded by Scribe AI (witness-work ADR 0032): these routes now
 answer 426 unless KV `scribe:legacy-notes-import` is `on`, and the code goes
-once the cutover has run (AGENTS.md → Scribe AI).
+once the cutover has run (`docs/scribe-ai-operations.md`).
 **Owner:** —
 **Repos touched:** `ww-proxy` (backend, primary) + `witness-work` (client UI/hook). Both are one repository now: the backend is `services/api`, the client the repo root.
 

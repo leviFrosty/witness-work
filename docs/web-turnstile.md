@@ -21,7 +21,7 @@ frames `verify`. The app's CSP `frame-src` allows that origin and the maps frame
 nothing else; `script-src` names no host but its own.
 
 The Turnstile widget's hostnames list only the frame's host. ww-api checks that
-Siteverify answers it (`TURNSTILE_HOSTNAMES`, `services/api/AGENTS.md`), so a token
+Siteverify answers it (`TURNSTILE_HOSTNAMES`, `services/api/docs/operations.md`), so a token
 solved anywhere else fails with `hostname-mismatch`.
 
 ## How it works
@@ -147,7 +147,7 @@ tokens, fails web sign-up and recovery-key sign-in. In this order:
 2. **ww-api.** Create the production widget (managed mode, the single hostname
    `verify.witnesswork.app`), then set production's `TURNSTILE_SITE_KEY`,
    `TURNSTILE_HOSTNAMES = "verify.witnesswork.app"`, and the
-   `TURNSTILE_SECRET_KEY` secret (`services/api/AGENTS.md`). Without the hostnames,
+   `TURNSTILE_SECRET_KEY` secret (`services/api/docs/operations.md`). Without the hostnames,
    ww-api keeps web sign-up and recovery off.
 3. **The production web deploy.** Then sign in with a recovery key on
    `app.witnesswork.app`.

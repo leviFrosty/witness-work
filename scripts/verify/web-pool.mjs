@@ -13,7 +13,7 @@ import {
   runJob,
   touchJob,
 } from './jobs.mjs'
-import { killTree, pidAlive, sleep } from './leases.mjs'
+import { RAM_GB, killTree, pidAlive, sleep } from './leases.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)).replace(
   /\/$/,
@@ -270,13 +270,16 @@ export async function webTest(args = []) {
     dev = await ensureDev()
     if (!dev) return BUSY
   }
+  const defaultWorkers = env.E2E_WORKERS || (RAM_GB <= 16 ? '2' : '4')
   const argv = [
     'playwright',
     'test',
     '--config',
     'e2e/web/playwright.config.ts',
-    ...(has(rest, '--project') ? [] : ['--project', 'chromium-desktop']),
-    ...(has(rest, '--workers') || has(rest, '-j') ? [] : ['--workers', '1']),
+    ...(has(rest, '--project') ? [] : ['--project=chromium-desktop']),
+    ...(has(rest, '--workers') || has(rest, '-j')
+      ? []
+      : ['--workers', defaultWorkers]),
     ...rest,
   ]
   const beat = dev && setInterval(() => touchJob(dev.pid), 30_000)

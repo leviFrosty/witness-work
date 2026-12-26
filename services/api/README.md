@@ -170,7 +170,7 @@ Add these secrets:
 
 - `CLOUDFLARE_API_TOKEN` - [Get from Cloudflare Dashboard](https://dash.cloudflare.com/profile/api-tokens)
 - `CLOUDFLARE_ACCOUNT_ID` - Your Cloudflare account id
-- `SENTRY_AUTH_TOKEN` - For the source map upload (see [AGENTS.md](AGENTS.md#sentry-source-maps))
+- `SENTRY_AUTH_TOKEN` - For the source map upload (see [docs/operations.md](docs/operations.md#sentry-source-maps-sampling--redaction))
 
 #### 2. Get Cloudflare API Token
 
@@ -182,7 +182,7 @@ Add these secrets:
 ### Manual deployment
 
 Only when the workflow can't run. Apply the accounts migrations first
-(`AGENTS.md`, "Accounts"), then:
+([docs/operations.md](docs/operations.md#deploying)), then:
 
 ```bash
 pnpm run deploy        # production
@@ -241,7 +241,7 @@ WitnessWork once per session and then calls with short-lived bearer tokens:
   changes streamed to the account's other devices, and the web's request
   that the account's phones turn it on. Free
   for everyone (witness-work ADR 0040); behind KV `sync:enabled` and
-  `sync:entitlement`; see `AGENTS.md`.
+  `sync:entitlement`; see `wrangler.toml` and [`docs/operations.md`](docs/operations.md).
 - **Browsers** (the web app) call from an exact allow-list of origins
   (`WEB_APP_ORIGINS`) with CORS, and open the live sockets (`sync/live`,
   Buddies' `inbox/live`) with a 30-second ticket from
@@ -250,15 +250,14 @@ WitnessWork once per session and then calls with short-lived bearer tokens:
   headers (never the access token: `wrangler tail` shows that header; the
   ticket's claims are encrypted, and it opens one socket at a time); the 101 answers
   `ww.v1`, and the socket closes with `4004 "expired"` when the access token
-  the ticket was minted with expires. See `AGENTS.md`, "Web app
-  origins (CORS)" and "Browser live sockets".
+  the ticket was minted with expires. See [`docs/operations.md`](docs/operations.md#cors-srccorsts)
+  and [`../../docs/passkeys-protocol.md`](../../docs/passkeys-protocol.md#live-sockets-on-the-web).
 
 Older app versions authenticate the pre-session way (signed envelopes,
 `account/register`, `account/info`) while the legacy switch (KV
 `auth:legacy`) is on; once it's off they get 426 `upgrade_required`.
 `GET /app/v1/config` (no auth) tells the app its minimum version, so it can
-show Update Required first. The runbook is in `AGENTS.md`, "Turning off
-backward compatibility".
+show Update Required first. The runbook is in [`docs/operations.md`](docs/operations.md#turning-off-backward-compatibility-authlegacy).
 
 ### Shared Spaces (`/spaces/v1/*`)
 
@@ -271,8 +270,8 @@ for up to 10 members. Every op is `POST /spaces/v1/{op}` (`create`, `sync`,
 member tokens travel in the body, never the URL. `GET /spaces/v1/live` is a
 WebSocket (ids in `x-ww-space-auth`, the member token in `x-ww-space-token`) that
 says `hello`, then `changed`. Behind KV `spaces:enabled`; free. The wire
-contract is [`../../docs/shared-cars-protocol.md`](../../docs/shared-cars-protocol.md); the runbook is in
-`AGENTS.md`, "Shared Spaces".
+contract is [`../../docs/shared-cars-protocol.md`](../../docs/shared-cars-protocol.md); KV switches are in
+`wrangler.toml`.
 
 ### `/autocomplete`
 
@@ -451,7 +450,7 @@ contract is the app's
   descriptions, or provider error bodies.
 - **Configuration**: every limit and switch resolves KV → `SCRIBE_*`
   environment variable → default. The KV keys and the Notes Import cutover
-  runbook are in [AGENTS.md](AGENTS.md#scribe-ai).
+  runbook are in [`docs/scribe-ai-operations.md`](docs/scribe-ai-operations.md).
 
 **One-time setup** (beyond HERE/Sentry):
 

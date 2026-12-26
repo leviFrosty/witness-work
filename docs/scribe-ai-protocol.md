@@ -1,6 +1,6 @@
 # Scribe AI protocol
 
-The wire contract between the WitnessWork app (`src/features/scribe/lib/scribeClient.ts`) and ww-api (`services/api/src/scribe/`). Why it's shaped this way: [ADR 0032](./adr/0032-scribe-ai-agent-harness.md). It replaces the Notes Import contract (ww-api's OpenAPI docs, `/notes-import/*`), which ends in a hard cutover ([Legacy cutover](#legacy-cutover)). Operating it (KV switches, the cutover runbook, real-model checks) is in `services/api/AGENTS.md` → Scribe AI.
+The wire contract between the WitnessWork app (`src/features/scribe/lib/scribeClient.ts`) and ww-api (`services/api/src/scribe/`). Why it's shaped this way: [ADR 0032](./adr/0032-scribe-ai-agent-harness.md). It replaces the Notes Import contract (ww-api's OpenAPI docs, `/notes-import/*`), which ends in a hard cutover ([Legacy cutover](#legacy-cutover)). Operating it (KV switches, the cutover runbook, real-model checks) is in `services/api/docs/scribe-ai-operations.md`.
 
 This document is normative. "Must" is a requirement on whichever side it names; a change to anything here is a change to this file first.
 
@@ -737,7 +737,7 @@ The system prompt and tools are shared by every User and conversation without an
 
 At `low` the model sometimes left out the second of two actions in one message. A dropped action is worse than a slower step, so the default is `medium`.
 
-**Defaults that follow.** Limits are sized at `medium` reasoning and a 50 % cache hit rate, since real sessions pause between turns and the prefix cache can go cold, with every uncached token written at 1.25×: a quick edit ≈ 7,200 units, a 7-turn conversation ≈ 54,600 (ww-api `AGENTS.md` → Scribe AI → Model notes). The limits were resized in November 2026 from production usage, as below.
+**Defaults that follow.** Limits are sized at `medium` reasoning and a 50 % cache hit rate, since real sessions pause between turns and the prefix cache can go cold, with every uncached token written at 1.25×: a quick edit ≈ 7,200 units, a 7-turn conversation ≈ 54,600 (`services/api/docs/scribe-ai-operations.md` → Model & Caching Notes). The limits were resized in November 2026 from production usage, as below.
 
 - **Free weekly 25,000, welcome 150,000.** Three or four quick updates a week. Production usage from October 24 to November 13, 2026 (100 free accounts in `api_scribe_step`): a step cost a median of 6,600 units at a 42 % cache hit rate, the median account used 7,900 units in the whole period, and the 95th percentile 21,600, so 25,000 a week leaves ordinary use alone and limits the few who use it every day. The welcome window keeps the old monthly figure for a first week, because one first import used 130,000 units in an hour. At list price a free User costs at most ≈ $0.011 a month after the first week. The free turn grace is 15,000, so a turn can't overshoot a 25,000 limit by twice its size.
 - **Supporter session 200,000 and weekly 500,000.** About 27 quick updates in 5 hours and 69 a week, 20 times a free week. In the same three weeks of production usage (13 Supporter accounts), the heaviest used 64,300 units in 5 hours and in a week, so both limits sit at three times the heaviest use or more. At most ≈ $0.05 a week at list price. They were 540,000 and 1,550,000 until November 2026.
@@ -819,7 +819,7 @@ The dev bypass lifts **usage limits only**. A `dev` session (opened with the dev
 - `GET /notes-import/status` keeps answering unchanged: older app versions read App Attest and Play Integrity capabilities from it to open account sessions. At cutover, set KV `notes-import:min-version` to the first Scribe AI app version so older composers show their own update message instead of a failed import.
 - `on` runs the old handlers unchanged (an escape hatch while the Scribe AI rollout is watched). A failed KV read counts as off, as `auth:legacy`'s does, so older apps see Update Required until the next read succeeds. `POST /admin/notes-import/reset` answers only while the routes are on (404 otherwise). The Notes Import code stays in ww-api, unreachable while off, until the switch is retired in a follow-up.
 - No Import Credit, window, or hash record carries over. Notes Import's index DO data is left to expire.
-- The switch must be `on` before a ww-api deploy with Scribe AI reaches an environment whose apps don't have Scribe AI yet. The cutover itself (store release, `notes-import:min-version`, then the switch off, then a week of watching) is a runbook in `services/api/AGENTS.md` → Scribe AI → Release and cutover.
+- The switch must be `on` before a ww-api deploy with Scribe AI reaches an environment whose apps don't have Scribe AI yet. The cutover itself (store release, `notes-import:min-version`, then the switch off, then a week of watching) is a runbook in `services/api/docs/scribe-ai-operations.md` → Notes Import Cutover Runbook.
 
 ## Logging and privacy
 

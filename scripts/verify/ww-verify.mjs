@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { spawn, spawnSync } from 'node:child_process'
+import { execFile, spawn, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
@@ -140,6 +140,39 @@ function run(cmd, args, options = {}) {
     )
   }
   return result
+}
+
+function runAsync(cmd, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      cmd,
+      args,
+      {
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+        ...options,
+        env: { ...toolEnv(), ...options.env },
+      },
+      (error, stdout = '', stderr = '') => {
+        const status = error
+          ? typeof error.code === 'number'
+            ? error.code
+            : 1
+          : 0
+        const result = { status, stdout, stderr, error }
+        if (options.check !== false && status !== 0) {
+          const text = `${stderr || ''}${stdout || ''}`.trim()
+          reject(
+            new Failure(
+              `${cmd} ${args.join(' ')} failed (${status}): ${text.slice(-1500)}`
+            )
+          )
+          return
+        }
+        resolve(result)
+      }
+    )
+  })
 }
 
 let developerDir
@@ -498,6 +531,7 @@ function releasePlatform(state, platform, flags) {
   if (!warm) shutdownDevice(device)
   release(ROOT, (l) => l.platform === platform || l.key === device.lockKey)
   delete state.devices?.[platform]
+  delete state.sessions?.[platform]
   log(
     `released ${device.name}${warm ? '; it stays booted for the next up' : ''}`
   )
@@ -593,10 +627,19 @@ function agentDevice(args, options = {}) {
 }
 
 const RUNNER_BUSY = /still finishing a previous command/
+export const SESSION_MISSING =
+  /SESSION_NOT_FOUND|Session not found|No active session|session does not exist|Run ["']?agent-device open/i
 
 function sessionCommand(platform, args) {
   const command = [...args, '--session', sessionName(platform)]
   let result = agentDevice(command)
+  if (result.status !== 0 && SESSION_MISSING.test(output(result))) {
+    const current = readState()
+    if (current.devices?.[platform]) {
+      ensureSession(current, platform)
+      result = agentDevice(command)
+    }
+  }
   for (let i = 0; i < 12 && RUNNER_BUSY.test(output(result)); i++) {
     sleepSync(1500)
     result = agentDevice(command)
@@ -1239,6 +1282,46 @@ function bootIos(device) {
     fs.rmSync(posterStore(device.id), { recursive: true, force: true })
     run('xcrun', ['simctl', 'boot', device.id], { check: false })
     run('xcrun', ['simctl', 'bootstatus', device.id, '-b'], {
+      timeout: 300_000,
+    })
+  }
+  if (slim) applySimslim(slim, device, device.services ?? [])
+}
+
+async function bootIosAsync(device) {
+  if (!simState(device.id))
+    fail(`Simulator ${device.name} (${device.id}) no longer exists`)
+
+  const slim = simslimBin()
+  const state = waitSimLeaves(device.id, ['Shutting Down'])
+  if (state !== 'Booted') {
+    log(`booting ${device.name}${slim ? ' slim' : ''}`)
+    let bootedOk = false
+    if (slim) {
+      const booted = await runAsync(
+        slim,
+        ['on', device.id, '--profile', SIMSLIM_PROFILE],
+        { check: false, timeout: 10 * 60_000 }
+      )
+      bootedOk = booted.status === 0
+      if (!bootedOk)
+        log(
+          `simslim could not boot it slim; booting stock\n${output(booted).trim()}`
+        )
+    }
+    if (!bootedOk)
+      await runAsync('xcrun', ['simctl', 'boot', device.id], { check: false })
+  }
+  await runAsync('xcrun', ['simctl', 'bootstatus', device.id, '-b'], {
+    timeout: 300_000,
+  })
+  if (posterBoardCrashLooping(device.id)) {
+    log(`${device.name}: PosterBoard keeps crashing; resetting its store`)
+    await runAsync('xcrun', ['simctl', 'shutdown', device.id], { check: false })
+    waitSimLeaves(device.id, ['Booted', 'Shutting Down'])
+    fs.rmSync(posterStore(device.id), { recursive: true, force: true })
+    await runAsync('xcrun', ['simctl', 'boot', device.id], { check: false })
+    await runAsync('xcrun', ['simctl', 'bootstatus', device.id, '-b'], {
       timeout: 300_000,
     })
   }
@@ -2094,13 +2177,14 @@ async function startMetro(port, api) {
     { cwd: ROOT, detached: true, stdio: ['ignore', out, out], env }
   )
   child.unref()
-  for (let i = 0; !(await metroRunning(port)); i++) {
+  const deadline = Date.now() + 90_000
+  while (!(await metroRunning(port))) {
     if (!pidAlive(child.pid)) {
       if (portOwner(port)) return null
       fail(`Metro exited; tail ${logPath}`)
     }
-    if (i > 90) fail(`Metro did not start; tail ${logPath}`)
-    await sleep(1000)
+    if (Date.now() >= deadline) fail(`Metro did not start; tail ${logPath}`)
+    await sleep(250)
   }
 
   if (portOwner(port)?.cwd !== ROOT) {
@@ -2317,7 +2401,7 @@ async function waitForHarness(state, platform, timeoutMs = 120_000) {
     } catch (error) {
       lastError = error
     }
-    await sleep(2000)
+    await sleep(300)
   }
   throw new Error(
     `App JS never became ready on ${platform}: ${lastError?.message ?? 'no __WW_DEV__'}`
@@ -2332,43 +2416,39 @@ async function launch(state, device, retry = true) {
   const port = state.metro.port
   const session = sessionName(device.platform)
   if (device.platform === 'ios') {
-    for (const [key, type, value] of [
-      ['RCT_jsLocation', '-string', `127.0.0.1:${port}`],
-      ['EXDevMenuIsOnboardingFinished', '-bool', 'YES'],
-      ['EXDevMenuShowsAtLaunch', '-bool', 'NO'],
-
-      ['EXDevMenuShowFloatingActionButton', '-bool', 'NO'],
-      ['EXDevMenuMotionGestureEnabled', '-bool', 'NO'],
-      ['EXDevMenuTouchGestureEnabled', '-bool', 'NO'],
-    ]) {
-      run(
-        'xcrun',
-        [
-          'simctl',
-          'spawn',
-          device.id,
-          'defaults',
-          'write',
-          BUNDLE_ID,
-          key,
-          type,
-          value,
-        ],
-        { check: false }
-      )
-    }
-    for (const service of [
-      'location-always',
-      'calendar',
-      'contacts',
-      'photos',
-    ]) {
-      run(
-        'xcrun',
-        ['simctl', 'privacy', device.id, 'grant', service, BUNDLE_ID],
-        { check: false }
-      )
-    }
+    await Promise.all([
+      ...[
+        ['RCT_jsLocation', '-string', `127.0.0.1:${port}`],
+        ['EXDevMenuIsOnboardingFinished', '-bool', 'YES'],
+        ['EXDevMenuShowsAtLaunch', '-bool', 'NO'],
+        ['EXDevMenuShowFloatingActionButton', '-bool', 'NO'],
+        ['EXDevMenuMotionGestureEnabled', '-bool', 'NO'],
+        ['EXDevMenuTouchGestureEnabled', '-bool', 'NO'],
+      ].map(([key, type, value]) =>
+        runAsync(
+          'xcrun',
+          [
+            'simctl',
+            'spawn',
+            device.id,
+            'defaults',
+            'write',
+            BUNDLE_ID,
+            key,
+            type,
+            value,
+          ],
+          { check: false }
+        )
+      ),
+      ...['location-always', 'calendar', 'contacts', 'photos'].map((service) =>
+        runAsync(
+          'xcrun',
+          ['simctl', 'privacy', device.id, 'grant', service, BUNDLE_ID],
+          { check: false }
+        )
+      ),
+    ])
   } else {
     ensureReverse(state, device)
     const prefs = `<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><boolean name="isOnboardingFinished" value="true" /><boolean name="showsAtLaunch" value="false" /><boolean name="showFab" value="false" /><boolean name="motionGestureEnabled" value="false" /><boolean name="touchGestureEnabled" value="false" /></map>`
@@ -2451,8 +2531,14 @@ async function launch(state, device, retry = true) {
     appRunning: async () => Boolean(await cdpTarget(state, device.platform)),
     log,
   })
-  for (let i = 0; i < 10 && !(await cdpTarget(state, device.platform)); i++)
-    await sleep(2000)
+  state.sessions = { ...state.sessions, [device.platform]: device.id }
+  writeState(state)
+  const targetDeadline = Date.now() + 20_000
+  while (
+    Date.now() < targetDeadline &&
+    !(await cdpTarget(state, device.platform))
+  )
+    await sleep(300)
   if (device.platform === 'ios' && !(await cdpTarget(state, device.platform))) {
     sessionCommand(device.platform, ['alert', 'accept'])
   }
@@ -2583,16 +2669,71 @@ async function relaunchReason(state, platform) {
 
 function ensureSession(state, platform) {
   ensureReverse(state, state.devices[platform])
-  agentDevice([
+  const result = agentDevice([
     'open',
     BUNDLE_ID,
     ...deviceArgs(state, platform, 'test'),
     '--session',
     sessionName(platform),
   ])
+  if (result.status === 0 && state.devices?.[platform]?.id) {
+    state.sessions = {
+      ...state.sessions,
+      [platform]: state.devices[platform].id,
+    }
+    writeState(state)
+  }
+  return result
 }
 
 export const actsOnRef = (args) => args.some((a) => /^@e\d+(~s\d+)?$/.test(a))
+
+export function fastAppearanceCommand(platform, deviceId, args) {
+  if (args.length !== 3 || args[0] !== 'settings' || args[1] !== 'appearance')
+    return null
+  const mode = args[2]
+  if (mode !== 'dark' && mode !== 'light') return null
+  if (platform === 'ios')
+    return ['xcrun', ['simctl', 'ui', deviceId, 'appearance', mode]]
+  if (platform === 'android')
+    return [
+      'adb',
+      [
+        '-s',
+        deviceId,
+        'shell',
+        'cmd',
+        'uimode',
+        'night',
+        mode === 'dark' ? 'yes' : 'no',
+      ],
+    ]
+  return null
+}
+
+const AXE_ONLY_IPAD_COMMANDS = new Set(['snapshot', 'wait', 'longpress'])
+
+export function needsEagerSession(
+  state,
+  platform,
+  args,
+  { hasAxe = Boolean(axeBin()) } = {}
+) {
+  if (!args.length || ['open', 'close'].includes(args[0]) || actsOnRef(args))
+    return false
+  const device = state.devices?.[platform]
+  if (!device) return true
+  if (fastAppearanceCommand(platform, device.id, args)) return false
+  if (
+    platform === 'ios' &&
+    hasAxe &&
+    isIpadKind(device.kind) &&
+    AXE_ONLY_IPAD_COMMANDS.has(args[0])
+  )
+    return false
+  if (state.sessions?.[platform] === device.id) return false
+  return true
+}
 
 function deviceArgs(state, platform, command) {
   if (!['replay', 'test'].includes(command)) return []
@@ -2799,6 +2940,10 @@ const commands = {
       state.devices = { ...state.devices, [platform]: device }
       writeState(state)
 
+      const bootPromise =
+        platform === 'ios' ? bootIosAsync(device) : bootAndroid(device)
+      bootPromise.catch(() => {})
+
       const shared = readLeases().some(
         (l) => l.worktree === ROOT && l.platform !== platform && !l.expired
       )
@@ -2825,9 +2970,9 @@ const commands = {
       )
       if (state.metro.pid !== before) took.metroPid = state.metro.pid
       writeState(state)
-      if (platform === 'ios') bootIos(device)
+      if (platform === 'ios') await bootPromise
       else {
-        device.id = await bootAndroid(device)
+        device.id = await bootPromise
         updateLeases(ROOT, { deviceId: device.id }, [device.lockKey])
       }
       writeState(state)
@@ -3185,9 +3330,25 @@ const commands = {
         : raw
     const state = requireUp()
     const platform = currentPlatform(state, { platform: platformFlag })
+    const fastAppearance = fastAppearanceCommand(
+      platform,
+      state.devices[platform].id,
+      args
+    )
+    if (fastAppearance) {
+      const [cmd, cmdArgs] = fastAppearance
+      const result = run(cmd, cmdArgs, { check: false })
+      if (result.stdout) process.stdout.write(result.stdout)
+      if (result.stderr) process.stderr.write(result.stderr)
+      process.exitCode = result.status ?? 1
+      return
+    }
 
-    if (!['open', 'close'].includes(args[0]) && !actsOnRef(args))
-      ensureSession(state, platform)
+    if (needsEagerSession(state, platform, args)) ensureSession(state, platform)
+    if (args[0] === 'close' && state.sessions?.[platform]) {
+      delete state.sessions[platform]
+      writeState(state)
+    }
     if (DRIVEN.has(args[0]) || args.includes('--settle')) {
       const result = drive(state, platform, args)
       if (result.stdout)
@@ -3198,17 +3359,37 @@ const commands = {
     }
     const recording = iosRecording(state, platform, args)
     const [bin, ...prefix] = agentDeviceBin()
-    const result = spawnSync(
-      bin,
-      [
-        ...prefix,
-        ...(recording?.args ?? args),
-        ...deviceArgs(state, platform, args[0]),
-        '--session',
-        sessionName(platform),
-      ],
-      { stdio: 'inherit', env: toolEnv() }
-    )
+    const passthroughArgs = [
+      ...prefix,
+      ...(recording?.args ?? args),
+      ...deviceArgs(state, platform, args[0]),
+      '--session',
+      sessionName(platform),
+    ]
+    let result = spawnSync(bin, passthroughArgs, {
+      encoding: 'utf8',
+      env: toolEnv(),
+    })
+    if (result.status !== 0 && SESSION_MISSING.test(output(result))) {
+      ensureSession(state, platform)
+      result = spawnSync(bin, passthroughArgs, {
+        encoding: 'utf8',
+        env: toolEnv(),
+      })
+    }
+    if (
+      args[0] === 'open' &&
+      result.status === 0 &&
+      state.devices?.[platform]?.id
+    ) {
+      state.sessions = {
+        ...state.sessions,
+        [platform]: state.devices[platform].id,
+      }
+      writeState(state)
+    }
+    if (result.stdout) process.stdout.write(result.stdout)
+    if (result.stderr) process.stderr.write(result.stderr)
     process.exitCode = result.status ?? 1
     recording?.after(result.status === 0)
   },
@@ -3242,7 +3423,8 @@ const commands = {
         await launch(state, state.devices[platform])
       }
 
-      ensureSession(state, platform)
+      if (state.sessions?.[platform] !== state.devices[platform]?.id)
+        ensureSession(state, platform)
 
       const start = (strictReader) =>
         startFlow(
@@ -3308,7 +3490,8 @@ const commands = {
   async monkey({ flags }) {
     const state = requireUp()
     const platform = currentPlatform(state, flags)
-    ensureSession(state, platform)
+    if (state.sessions?.[platform] !== state.devices[platform]?.id)
+      ensureSession(state, platform)
     const { runMonkey } = await import('./monkey.mjs')
     const report = await runMonkey({
       platform,

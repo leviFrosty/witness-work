@@ -24,9 +24,11 @@ import {
 } from '@/features/pet/components/PetRewardChip'
 import * as BuddiesKeychain from '../../modules/buddies-keychain'
 import { webRuntime } from '@/lib/serverAccount/webRuntime'
+import { advanceSkiaViewIdsForSession } from '@/lib/skiaReload'
 
 export function initializeApp() {
   perf.mark('initializeApp')
+  advanceSkiaViewIdsForSession()
   installPerfProbe()
 
   promptUnlockAtLaunch()

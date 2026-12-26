@@ -871,14 +871,14 @@ NOTES_IMPORT_MAX_REFINEMENTS = "5"
 NOTES_IMPORT_MAX_REFINEMENTS_SUPPORTER = "-1"
 NOTES_IMPORT_WINDOW_DAYS = "30"
 # Buddies kill-switch fallback when KV `buddies:enabled` is absent. Off in prod
-# until App Attest lands on inbox/register and invite/* (see AGENTS.md).
+# until App Attest / auth:legacy cutover completes (see docs/operations.md).
 BUDDIES_ENABLED = "false"
 # Buddies photo blobs stay off in prod unless KV `buddies:photos` is "on"
 # (no BUDDIES_PHOTOS fallback here). Not inherited by [env.dev].
 # Legacy-auth fallback when KV `auth:legacy` is absent (witness-work ADR 0027):
 # "off" refuses the pre-session ways of authenticating (account envelopes) with
 # 426 upgrade_required. A failed KV read counts as off (ADR 0038 §11). The web
-# launch runbook writes KV `auth:legacy` = "off" (AGENTS.md). Repeated under
+# launch runbook writes KV `auth:legacy` = "off" (docs/operations.md). Repeated under
 # [env.dev.vars], where it's "off".
 AUTH_LEGACY = "on"
 # Passkeys (witness-work ADR 0038, docs/passkeys-protocol.md): the RP ID and
@@ -934,7 +934,7 @@ WEB_APP_ORIGINS = "https://app.witnesswork.app"
 # Repeated under [env.beta] and [env.dev.vars].
 SYNC_PHOTOS = "on"
 # Android Notes Import via Play Integrity (witness-work ADR 0017; details in
-# AGENTS.md). Android stays off until the package, the Cloud project number,
+# docs/attestation.md). Android stays off until the package, the Cloud project number,
 # and the PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON secret are all set; the status
 # endpoint advertises `capabilities.playIntegrity` only then. Not inherited by
 # [env.dev].
@@ -948,7 +948,7 @@ ANDROID_CERT_SHA256_DIGESTS = "TBOYNDcshVpuphnPrwPUa5EUFC3ry8vL8cHHQFU-HKw"
 # Scribe AI (witness-work docs/scribe-ai-protocol.md) fallbacks when KV
 # `scribe:model` / `scribe:limits` have no value for a field; they mirror the
 # code defaults (src/scribe/config.ts). Every other limit has its own
-# SCRIBE_<SNAKE_CASE> var (AGENTS.md → Scribe AI). Repeated under
+# SCRIBE_<SNAKE_CASE> var (docs/scribe-ai-operations.md). Repeated under
 # [env.dev.vars].
 SCRIBE_MODEL = "openai/gpt-6-luna"
 SCRIBE_PROVIDERS = "azure"   # Western ZDR, priority order (ADR 0008)
@@ -958,7 +958,7 @@ SCRIBE_FREE_WEEKLY = "25000"
 SCRIBE_FREE_WELCOME = "150000"
 SCRIBE_SUPPORTER_SESSION = "200000"
 SCRIBE_SUPPORTER_WEEKLY = "500000"
-# Anonymous Notes Import usage events (src/analytics.ts, AGENTS.md). The
+# Anonymous Notes Import usage events (src/analytics.ts, docs/scribe-ai-operations.md). The
 # WitnessWork PostHog project's write-only ingestion token, the same one the
 # app ships, so not a secret. Remove to turn server analytics off.
 # POSTHOG_HOST defaults to https://us.i.posthog.com. Not inherited by [env.dev].
@@ -1029,7 +1029,7 @@ OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 # Legacy auth switch (cacheTtl 60): "off" refuses every request authenticated
 # the way it was before sessions (account envelopes, account/register) with
 # 426 upgrade_required; an absent key falls back to AUTH_LEGACY, then on. The
-# runbook is AGENTS.md, "Turning off backward compatibility".
+# runbook is docs/operations.md, "Turning Off Backward Compatibility".
 #   wrangler kv key put --binding NOTES_KV auth:legacy off
 #   wrangler kv key delete --binding NOTES_KV auth:legacy        # use the var
 # (add `--env beta` for the Beta worker).
@@ -1088,7 +1088,7 @@ OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 #   wrangler kv key delete --binding NOTES_KV route-planning:enabled      # on
 # (add `--env beta` for the Beta worker).
 #
-# Scribe AI switches (cacheTtl 60; AGENTS.md → Scribe AI has the runbook):
+# Scribe AI switches (cacheTtl 60; docs/scribe-ai-operations.md has the runbook):
 #   scribe:enabled               off: false/off/0/no/disabled or {"available":false}
 #   scribe:disabled-tools        JSON array or comma list of tool names never offered
 #   scribe:protocol-min          integer floor; below it /step is 426
@@ -1413,7 +1413,7 @@ logs.invocation_logs = false
 # A different value per worker, at least 32 characters (openssl rand -base64 32):
 # wrangler secret put ACCOUNT_TOKEN_SECRET [--env beta]
 # Rotation: the old value goes to ACCOUNT_TOKEN_SECRET_PREVIOUS first (verify only;
-# refresh tokens issued under it refresh only while it's set, see AGENTS.md).
+# refresh tokens issued under it refresh only while it's set, see docs/operations.md).
 # wrangler secret put ACCOUNT_TOKEN_SECRET_PREVIOUS [--env beta]
 # Browser live socket tickets (POST /accounts/v1/live/ticket); without it, browser
 # live sockets are disabled. Its own value per worker, never ACCOUNT_TOKEN_SECRET's:

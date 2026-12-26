@@ -43,7 +43,7 @@ const contact = record.extend({
   avatarBackground: z.string().nullable().optional(),
   heroBackground: z.string().nullable().optional(),
   avatar: avatar.optional(),
-  customFields: z.record(z.string()).optional(),
+  customFields: z.record(z.string(), z.string()).optional(),
   address: z
     .object({
       line1: z.string().optional(),
@@ -77,7 +77,7 @@ const visit = record.extend({
   note: z.string().optional(),
   notAtHome: z.boolean().optional(),
   receivedAt: timestamp.optional(),
-  customFields: z.record(z.string()).optional(),
+  customFields: z.record(z.string(), z.string()).optional(),
   followUp: z
     .object({
       date,
@@ -188,7 +188,7 @@ const territoryRecord = z
   .object({
     id: territoryRecordId,
     kind: z.string().min(1).max(40),
-    data: z.record(z.unknown()),
+    data: z.record(z.string(), z.unknown()),
     updatedAt: timestamp,
   })
   .passthrough()
@@ -276,7 +276,7 @@ const petRoom = record.extend({
   window: z.object({ time: z.string(), season: z.string() }),
   wallColor: z.string(),
   wallPattern: z.string(),
-  wallColors: z.record(z.string()).optional(),
+  wallColors: z.record(z.string(), z.string()).optional(),
   floor: z.string(),
   bed: z.string(),
   shelf: z.string(),
@@ -288,8 +288,8 @@ const petRoom = record.extend({
   updatedAt: timestamp,
 })
 const values = z.object({
-  values: z.record(z.unknown()),
-  updatedAt: z.record(timestamp).optional().default({}),
+  values: z.record(z.string(), z.unknown()),
+  updatedAt: z.record(z.string(), timestamp).optional().default({}),
 })
 
 export const payloadSchema = z.object({
@@ -323,7 +323,10 @@ export const payloadSchema = z.object({
     explicitFollowUps: z.boolean().optional(),
   }),
   serviceReportStore: z.object({
-    serviceReports: z.record(z.record(z.array(timeEntry))),
+    serviceReports: z.record(
+      z.string(),
+      z.record(z.string(), z.array(timeEntry))
+    ),
     dayPlans: z.array(plan),
     recurringPlans: z.array(recurring),
     deletedServiceReports: z.array(tombstone).optional(),
@@ -416,14 +419,21 @@ const recordLists: Record<string, Record<string, z.ZodTypeAny>> = {
 const isMap = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 
-function removeNull(root: unknown, path: (string | number)[]): boolean {
+function removeNull(root: unknown, path: PropertyKey[]): boolean {
   let parent = root
   for (const key of path.slice(0, -1)) {
-    if (!parent || typeof parent !== 'object') return false
+    if (!parent || typeof parent !== 'object' || typeof key === 'symbol')
+      return false
     parent = (parent as Record<string | number, unknown>)[key]
   }
   const key = path.at(-1)
-  if (!isMap(parent) || key === undefined || parent[key] !== null) return false
+  if (
+    !isMap(parent) ||
+    key === undefined ||
+    typeof key === 'symbol' ||
+    parent[key] !== null
+  )
+    return false
   delete parent[key]
   return true
 }
@@ -613,17 +623,19 @@ const preferenceShapes = z
     startOfWeek: z.number().int().min(0).max(6).optional(),
     timeFormat: z.string().optional(),
     dateOrder: z.string().optional(),
-    mapKeyColors: z.record(z.string()).optional(),
+    mapKeyColors: z.record(z.string(), z.string()).optional(),
     mapCardDetail: z.string().optional(),
     autoLookupPinAddress: z.boolean().optional(),
     hasDismissedRecommendationHash: z.string().optional(),
     monthlyGoalOverrides: z
-      .record(z.number().finite().nonnegative())
+      .record(z.string(), z.number().finite().nonnegative())
       .optional(),
-    reportCommentOverrides: z.record(z.string()).optional(),
-    publisherHours: z.record(z.number().finite().nonnegative()).optional(),
+    reportCommentOverrides: z.record(z.string(), z.string()).optional(),
+    publisherHours: z
+      .record(z.string(), z.number().finite().nonnegative())
+      .optional(),
     roleHistory: z
-      .object({ initial: publisher, changes: z.record(publisher) })
+      .object({ initial: publisher, changes: z.record(z.string(), publisher) })
       .nullable()
       .optional(),
     role: publisher.optional(),
@@ -666,9 +678,9 @@ const preferenceShapes = z
     weekendPrepLeadDays: z.number().int().min(0).max(6).optional(),
     homeChecklistManualCompletions: z.array(z.string()).optional(),
     homeChecklistAllDoneCelebrated: z.boolean().optional(),
-    celebratedTiers: z.record(z.array(z.string())).optional(),
+    celebratedTiers: z.record(z.string(), z.array(z.string())).optional(),
     celebratedMilestones: z
-      .record(z.array(z.number().finite().nonnegative()))
+      .record(z.string(), z.array(z.number().finite().nonnegative()))
       .optional(),
     contactInformationOrder: z.array(z.string()).optional(),
     annualGoalHours: z.number().finite().nonnegative().nullable().optional(),
@@ -678,6 +690,7 @@ const preferenceShapes = z
     submittedReportMonths: z.array(z.string()).optional(),
     earnedBadges: z
       .record(
+        z.string(),
         z.object({
           at: timestamp,
           month: z.string().optional(),
@@ -717,7 +730,7 @@ const preferenceShapes = z
     routineReminders: z.boolean().optional(),
     routineReminderTime: z.number().int().min(0).max(1439).optional(),
     routineHabitReminders: z
-      .record(
+      .partialRecord(
         z.enum(ROUTINE_HABITS),
         z.number().int().min(0).max(1439).nullable()
       )

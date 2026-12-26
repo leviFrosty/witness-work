@@ -207,7 +207,7 @@ describe('parsePayload salvage', () => {
       )
       expect(salvaged?.petStore?.pets).toEqual([])
       expect(salvaged?.petStore?.petRooms).toEqual([room])
-      expect(dropped).toEqual(['petStore.pets.adoptedOn:invalid_string'])
+      expect(dropped).toEqual(['petStore.pets.adoptedOn:invalid_format'])
     } finally {
       usePet.getState()._WARNING_forceDeletePet()
     }

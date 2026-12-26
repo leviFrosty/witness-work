@@ -1,0 +1,40 @@
+diff --git a/dist/index.js b/dist/index.js
+index 7605d3d46020bada4c96f6ef58980443c0c1b0f1..e2d944c7b0d5a5893b5ce24dc62e0325d8f145df 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -24816,7 +24816,7 @@ function phiTypeEquals(tA, tB) {
+ }
+ 
+ // ../babel-plugin-react-compiler/src/HIR/HIR.ts
+-var import_zod = require("zod");
++var import_zod = require("zod/v3");
+ var GeneratedSource = Symbol();
+ function isStatementBlockKind(kind) {
+   return kind === "block" || kind === "catch";
+@@ -32756,7 +32756,7 @@ function buildReverseGraph(fn, includeThrowsAsExitNode) {
+ }
+ 
+ // ../babel-plugin-react-compiler/src/HIR/Environment.ts
+-var import_zod3 = require("zod");
++var import_zod3 = require("zod/v3");
+ var import_zod_validation_error = require("zod-validation-error");
+ 
+ // ../babel-plugin-react-compiler/src/HIR/Globals.ts
+@@ -33666,7 +33666,7 @@ function getReanimatedModuleType(registry) {
+ 
+ // ../babel-plugin-react-compiler/src/HIR/TypeSchema.ts
+ var import_types = __toESM(require_lib3());
+-var import_zod2 = require("zod");
++var import_zod2 = require("zod/v3");
+ var ObjectPropertiesSchema = import_zod2.z.record(
+   import_zod2.z.string(),
+   import_zod2.z.lazy(() => TypeSchema)
+@@ -54053,7 +54053,7 @@ function isNonNamespacedImport(importDeclPath) {
+ }
+ 
+ // ../babel-plugin-react-compiler/src/Entrypoint/Options.ts
+-var import_zod4 = require("zod");
++var import_zod4 = require("zod/v3");
+ var import_zod_validation_error2 = require("zod-validation-error");
+ var PanicThresholdOptionsSchema = import_zod4.z.enum([
+   /*

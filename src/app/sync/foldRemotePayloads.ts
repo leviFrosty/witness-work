@@ -58,7 +58,8 @@ export function foldRemotePayloads(
     profileUpdatedAt: first.profileStore?.updatedAt ?? {},
   }
 
-  for (let i = 0; i < payloads.length; i++) {
+  const startIndex = payloads.length > 1 ? 1 : 0
+  for (let i = startIndex; i < payloads.length; i++) {
     const { changed: _changed, ...next } = mergePayload(acc, payloads[i])
     acc = next
   }

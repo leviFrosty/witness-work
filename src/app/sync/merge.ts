@@ -45,7 +45,7 @@ import {
 import { RecurringPlan } from '@/lib/serviceReport'
 import { momentStoredDate } from '@/lib/normalizeDate'
 import { mergePreferences } from '@/app/sync/preferencesMerge'
-import { canonicalJson } from '@/lib/canonicalJson'
+import { canonicalEquals, canonicalJson } from '@/lib/canonicalJson'
 import {
   NON_SYNCABLE_PREFERENCE_KEYS,
   NON_SYNCABLE_PROFILE_KEYS,
@@ -197,20 +197,26 @@ export function mergePayload(
   const { activeFinal: contactsFinal, deletedFinal: deletedContactsFinal } =
     reconcileActiveAndDeletedContacts(mergedContacts, mergedDeletedContacts)
 
-  const sanitizedContactsFinal = contactsFinal.map((contact) =>
-    stripTombstonedCustomFields(
-      contact,
-      mergedCustomFieldTombstones,
-      contact.updatedAt
-    )
-  )
-  const sanitizedDeletedContactsFinal = deletedContactsFinal.map((contact) =>
-    stripTombstonedCustomFields(
-      contact,
-      mergedCustomFieldTombstones,
-      contact.updatedAt
-    )
-  )
+  const sanitizedContactsFinal =
+    mergedCustomFieldTombstones.length === 0
+      ? contactsFinal
+      : contactsFinal.map((contact) =>
+          stripTombstonedCustomFields(
+            contact,
+            mergedCustomFieldTombstones,
+            contact.updatedAt
+          )
+        )
+  const sanitizedDeletedContactsFinal =
+    mergedCustomFieldTombstones.length === 0
+      ? deletedContactsFinal
+      : deletedContactsFinal.map((contact) =>
+          stripTombstonedCustomFields(
+            contact,
+            mergedCustomFieldTombstones,
+            contact.updatedAt
+          )
+        )
 
   const remoteConversationFieldDefs = (remote.conversationStore
     .conversationFieldDefs ?? []) as CustomFieldDefinition[]
@@ -238,16 +244,20 @@ export function mergePayload(
     now
   )
 
-  const conversationsAfterTombstones = applyTombstones(
+  const conversationsAfterTombstonesBase = applyTombstones(
     mergedConversations,
     mergedConversationTombstones
-  ).map((visit) =>
-    stripTombstonedCustomFields(
-      visit,
-      mergedConversationFieldTombstones,
-      visit.updatedAt
-    )
   )
+  const conversationsAfterTombstones =
+    mergedConversationFieldTombstones.length === 0
+      ? conversationsAfterTombstonesBase
+      : conversationsAfterTombstonesBase.map((visit) =>
+          stripTombstonedCustomFields(
+            visit,
+            mergedConversationFieldTombstones,
+            visit.updatedAt
+          )
+        )
 
   const { reports: mergedReports } = mergeServiceReports(
     local.serviceReports,
@@ -453,13 +463,127 @@ export function mergePayload(
 
   const changed = Object.entries(result).some(
     ([key, value]) =>
-      canonicalJson(value) !==
-      canonicalJson(originalLocal[key as keyof typeof originalLocal])
+      !canonicalEquals(value, originalLocal[key as keyof typeof originalLocal])
   )
   return { ...result, changed }
 }
 
 type WithId = { id: string; updatedAt?: number; legacyIds?: string[] }
+
+const RECORD_KEY_IGNORED = new Set([
+  'notifications',
+  'dismissedNotificationId',
+  'avatarMeta',
+  'legacyIds',
+])
+
+function sameAvatarKey(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (
+    !a ||
+    !b ||
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    Array.isArray(a) ||
+    Array.isArray(b)
+  )
+    return canonicalEquals(a, b)
+  const avA = a as Record<string, unknown>
+  const avB = b as Record<string, unknown>
+  if (avA.type !== 'image' && avB.type !== 'image')
+    return canonicalEquals(avA, avB)
+  if (avA.type !== avB.type) return false
+  const keysA = Object.keys(avA)
+  let countA = 0
+  for (let i = 0; i < keysA.length; i++) {
+    const k = keysA[i]
+    const va = k === 'value' ? 'image' : avA[k]
+    if (va === undefined || typeof va === 'function') continue
+    countA++
+    const vb = k === 'value' ? 'image' : avB[k]
+    if (vb === undefined || typeof vb === 'function') return false
+    if (!canonicalEquals(va, vb)) return false
+  }
+  const keysB = Object.keys(avB)
+  let countB = 0
+  for (let i = 0; i < keysB.length; i++) {
+    const k = keysB[i]
+    const vb = k === 'value' ? 'image' : avB[k]
+    if (vb !== undefined && typeof vb !== 'function') countB++
+  }
+  return countA === countB
+}
+
+function sameFollowUpKey(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (
+    !a ||
+    !b ||
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    Array.isArray(a) ||
+    Array.isArray(b)
+  )
+    return canonicalEquals(a, b)
+  const fA = a as Record<string, unknown>
+  const fB = b as Record<string, unknown>
+  const keysA = Object.keys(fA)
+  let countA = 0
+  for (let i = 0; i < keysA.length; i++) {
+    const k = keysA[i]
+    if (k === 'notifications') continue
+    const va = fA[k]
+    if (va === undefined || typeof va === 'function') continue
+    countA++
+    const vb = fB[k]
+    if (vb === undefined || typeof vb === 'function') return false
+    if (!Object.prototype.hasOwnProperty.call(fB, k)) return false
+    if (!canonicalEquals(va, vb)) return false
+  }
+  const keysB = Object.keys(fB)
+  let countB = 0
+  for (let i = 0; i < keysB.length; i++) {
+    const k = keysB[i]
+    if (k === 'notifications') continue
+    const vb = fB[k]
+    if (vb !== undefined && typeof vb !== 'function') countB++
+  }
+  return countA === countB
+}
+
+function sameRecordKey(a: WithId, b: WithId): boolean {
+  if (a === b) return true
+  const objA = a as Record<string, unknown>
+  const objB = b as Record<string, unknown>
+  const keysA = Object.keys(objA)
+  let countA = 0
+  for (let i = 0; i < keysA.length; i++) {
+    const k = keysA[i]
+    if (RECORD_KEY_IGNORED.has(k)) continue
+    const va = objA[k]
+    if (va === undefined || typeof va === 'function') continue
+    countA++
+    const vb = objB[k]
+    if (vb === undefined || typeof vb === 'function') return false
+    if (!Object.prototype.hasOwnProperty.call(objB, k)) return false
+    const eq =
+      k === 'avatar'
+        ? sameAvatarKey(va, vb)
+        : k === 'followUp'
+          ? sameFollowUpKey(va, vb)
+          : canonicalEquals(va, vb)
+    if (!eq) return false
+  }
+  const keysB = Object.keys(objB)
+  let countB = 0
+  for (let i = 0; i < keysB.length; i++) {
+    const k = keysB[i]
+    if (RECORD_KEY_IGNORED.has(k)) continue
+    const vb = objB[k]
+    if (vb !== undefined && typeof vb !== 'function') countB++
+  }
+  return countA === countB
+}
 
 function recordKey(record: WithId): string {
   const value = { ...record } as Record<string, unknown>
@@ -481,31 +605,44 @@ function mergeById<T extends WithId>(
   local: T[],
   remote: T[]
 ): { merged: T[]; changed: boolean } {
+  if (remote.length === 0) return { merged: local, changed: false }
   const byId = new Map<string, T>()
   for (const r of local) byId.set(r.id, r)
 
   let changed = false
+  let mutated = byId.size !== local.length
   for (const r of remote) {
     let existing = byId.get(r.id)
     if (!existing) {
       byId.set(r.id, r)
       changed = true
+      mutated = true
       continue
     }
     const localTs = existing.updatedAt ?? 0
     const remoteTs = r.updatedAt ?? 0
-    const aliases = [
-      ...new Set([...(existing.legacyIds ?? []), ...(r.legacyIds ?? [])]),
-    ]
-      .filter((id) => id !== r.id)
-      .sort()
-    if (aliases.length) {
-      existing = { ...existing, legacyIds: aliases }
-      byId.set(r.id, existing)
+    const hasAliases =
+      (existing.legacyIds?.length ?? 0) > 0 || (r.legacyIds?.length ?? 0) > 0
+    const aliases = hasAliases
+      ? [...new Set([...(existing.legacyIds ?? []), ...(r.legacyIds ?? [])])]
+          .filter((id) => id !== r.id)
+          .sort()
+      : null
+    if (aliases?.length) {
+      const sameAliases =
+        existing.legacyIds?.length === aliases.length &&
+        existing.legacyIds.every((id, i) => id === aliases[i])
+      if (!sameAliases) {
+        existing = { ...existing, legacyIds: aliases }
+        byId.set(r.id, existing)
+        mutated = true
+      }
     }
     if (
       remoteTs > localTs ||
-      (remoteTs === localTs && recordKey(r) > recordKey(existing))
+      (remoteTs === localTs &&
+        !sameRecordKey(r, existing) &&
+        recordKey(r) > recordKey(existing))
     ) {
       const before = existing as T & {
         avatar?: { type: string; value: string; revision?: string }
@@ -520,15 +657,16 @@ function mergeById<T extends WithId>(
           : { ...r, avatar: before.avatar }
       byId.set(
         r.id,
-        aliases.length ? { ...winner, legacyIds: aliases } : winner
+        aliases?.length ? { ...winner, legacyIds: aliases } : winner
       )
       changed = true
+      mutated = true
     }
   }
 
   if (!changed && byId.size !== local.length) changed = true
 
-  return { merged: Array.from(byId.values()), changed }
+  return { merged: mutated ? Array.from(byId.values()) : local, changed }
 }
 
 function mergeDeletedContacts(local: Contact[], remote: Contact[]): Contact[] {
@@ -544,7 +682,7 @@ function mergeDeletedContacts(local: Contact[], remote: Contact[]): Contact[] {
     const kept =
       (ours && theirs && deletedContactSurvivor(ours, theirs)) || contact
 
-    if (!kept.redacted && recordKey(kept) === recordKey(contact)) return contact
+    if (!kept.redacted && sameRecordKey(kept, contact)) return contact
 
     const { legacyIds } = contact as Contact & { legacyIds?: string[] }
     const result = kept.redacted
@@ -571,9 +709,13 @@ function reconcileActiveAndDeletedContacts(
   active: Contact[],
   deleted: Contact[]
 ): { activeFinal: Contact[]; deletedFinal: Contact[] } {
+  if (deleted.length === 0)
+    return { activeFinal: active, deletedFinal: deleted }
   const deletedById = new Map(deleted.map((c) => [c.id, c]))
+  let activeChanged = false
+  let deletedChanged = false
   const activeFinal: Contact[] = []
-  const deletedFinal: Contact[] = [...deleted]
+  let deletedFinal: Contact[] = deleted
 
   for (const c of active) {
     const t = deletedById.get(c.id)
@@ -584,13 +726,22 @@ function reconcileActiveAndDeletedContacts(
     const activeTs = c.updatedAt ?? 0
     const deletedTs = t.updatedAt ?? 0
     if (activeTs > deletedTs) {
+      if (!deletedChanged) {
+        deletedFinal = [...deleted]
+        deletedChanged = true
+      }
       const idx = deletedFinal.findIndex((d) => d.id === c.id)
       if (idx >= 0) deletedFinal.splice(idx, 1)
       activeFinal.push(c)
+    } else {
+      activeChanged = true
     }
   }
 
-  return { activeFinal, deletedFinal }
+  return {
+    activeFinal: activeChanged ? activeFinal : active,
+    deletedFinal,
+  }
 }
 
 function mergeTombstones<T extends { id: string; deletedAt: number }>(
@@ -663,13 +814,12 @@ function mergePetHistory(
 
     const earnedUnchanged =
       earnedRoomItems.length === 0 ||
-      canonicalJson(earnedRoomItems) === canonicalJson(pet.earnedRoomItems)
+      canonicalEquals(earnedRoomItems, pet.earnedRoomItems)
     const purchasesUnchanged =
-      purchases.length === 0 ||
-      canonicalJson(purchases) === canonicalJson(pet.purchases)
+      purchases.length === 0 || canonicalEquals(purchases, pet.purchases)
     if (
-      canonicalJson(wakes) === canonicalJson(pet.wakes) &&
-      canonicalJson(keepsakes) === canonicalJson(pet.keepsakes) &&
+      canonicalEquals(wakes, pet.wakes) &&
+      canonicalEquals(keepsakes, pet.keepsakes) &&
       earnedUnchanged &&
       purchasesUnchanged
     )
@@ -719,6 +869,9 @@ function mergeServiceReports(
     }
   }
   const { merged, changed } = mergeById(flatLocal, flatRemote)
+  if (!changed && merged === flatLocal) {
+    return { reports: local, changed: false }
+  }
 
   const rebuilt: TimeEntriesByYear = {}
   for (const r of merged) {

@@ -210,17 +210,23 @@ final class LegacyTranscription: TranscriptionSession, @unchecked Sendable {
   }
 
   func start() async throws {
-    task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+    if lock.withLock({ stopping }) { throw cancelledError() }
+    let recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
       self?.handle(result, error)
     }
+    lock.withLock { task = recognitionTask }
     capture.onLevel = callbacks.onLevel
     capture.onInterrupted = callbacks.onInterrupted
     let request = request
     do {
       try capture.start(targetFormat: nil) { buffer in request.append(buffer) }
     } catch {
-      task?.cancel()
+      await cancel()
       throw error
+    }
+    if lock.withLock({ stopping }) {
+      await cancel()
+      throw cancelledError()
     }
   }
 
@@ -229,14 +235,18 @@ final class LegacyTranscription: TranscriptionSession, @unchecked Sendable {
     capture.stop()
     request.endAudio()
     await waitForFinal(seconds: 3)
-    task?.cancel()
+    let currentTask = lock.withLock { task }
+    currentTask?.cancel()
     return lock.withLock { text }.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   func cancel() async {
-    lock.withLock { stopping = true }
+    let currentTask = lock.withLock { () -> SFSpeechRecognitionTask? in
+      stopping = true
+      return task
+    }
     capture.stop()
-    task?.cancel()
+    currentTask?.cancel()
     resolveWaiter()
   }
 

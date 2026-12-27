@@ -9,6 +9,7 @@ import com.leviwilkerson.witnesswork.watchprotocol.WatchReply
 import com.leviwilkerson.witnesswork.watchprotocol.WatchRequest
 import com.leviwilkerson.witnesswork.watchprotocol.WatchSnapshot
 import com.leviwilkerson.witnesswork.watchprotocol.WatchTimerAction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -159,12 +160,7 @@ object WatchModel {
 
   suspend fun setTimer(action: WatchTimerAction, origin: WatchOrigin) =
     withContext(serial) {
-      val reply =
-        try {
-          PhoneSession.send(WatchRequest(kind = WatchRequest.Kind.TIMER, timerAction = action, origin = origin))
-        } catch (_: Exception) {
-          throw ServiceActionException(ServiceActionError.PHONE_UNREACHABLE)
-        }
+      val reply = sendRequired(WatchRequest(kind = WatchRequest.Kind.TIMER, timerAction = action, origin = origin))
       reply.context?.let(PhoneSession::receive)
       if (reply.status != WatchReply.Status.ACCEPTED) throw ServiceActionException(ServiceActionError.FAILED)
     }
@@ -178,12 +174,7 @@ object WatchModel {
       val template =
         WatchEntryDraft(id = newId(), date = dayKey(now()), hours = 0, minutes = 0, categoryId = categoryId, origin = origin)
       val request = WatchRequest(kind = WatchRequest.Kind.STOP_TIMER, id = template.id, entry = template, origin = origin)
-      val reply =
-        try {
-          PhoneSession.send(request)
-        } catch (_: Exception) {
-          throw ServiceActionException(ServiceActionError.PHONE_UNREACHABLE)
-        }
+      val reply = sendRequired(request)
       reply.context?.let(PhoneSession::receive)
       when {
         reply.status == WatchReply.Status.ACCEPTED ->
@@ -217,12 +208,7 @@ object WatchModel {
           expectedTimerRevision = expectedRevision,
           origin = WatchOrigin.TIMER,
         )
-      val reply =
-        try {
-          PhoneSession.send(request)
-        } catch (_: Exception) {
-          throw ServiceActionException(ServiceActionError.PHONE_UNREACHABLE)
-        }
+      val reply = sendRequired(request)
       reply.context?.let(PhoneSession::receive)
       when {
         reply.status == WatchReply.Status.ACCEPTED ->
@@ -230,6 +216,18 @@ object WatchModel {
         reply.reason == WatchReply.Reason.TIMER_CHANGED -> throw ServiceActionException(ServiceActionError.TIMER_CHANGED)
         else -> throw ServiceActionException(ServiceActionError.FAILED)
       }
+    }
+
+  internal suspend fun sendRequired(
+    request: WatchRequest,
+    send: suspend (WatchRequest) -> WatchReply = { PhoneSession.send(it) },
+  ): WatchReply =
+    try {
+      send(request)
+    } catch (error: CancellationException) {
+      throw error
+    } catch (_: Exception) {
+      throw ServiceActionException(ServiceActionError.PHONE_UNREACHABLE)
     }
 
   /** The snapshot, when Add Time and the timer are available (Siri's `timeEntrySnapshot`). */
@@ -251,6 +249,7 @@ object WatchModel {
   private fun newId() = UUID.randomUUID().toString().uppercase()
 
   fun show(error: Throwable) {
+    if (error is CancellationException) return
     alertKey.value = ((error as? ServiceActionException)?.error ?: ServiceActionError.FAILED).key
   }
 

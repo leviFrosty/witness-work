@@ -26,11 +26,21 @@ final class AudioCapture: @unchecked Sendable {
   func start(targetFormat: AVAudioFormat?, onBuffer: @escaping (AVAudioPCMBuffer) -> Void) throws {
     let session = AVAudioSession.sharedInstance()
     savedSession = (session.category, session.mode, session.categoryOptions)
-    try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
+    do {
+      try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
+    } catch {
+      savedSession = nil
+      throw SpeechErrors.audioUnavailable()
+    }
     // Recording mutes haptics and system sounds by default; let the ready
     // snap, the start cue and taps on the controls through.
     try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-    try session.setActive(true, options: .notifyOthersOnDeactivation)
+    do {
+      try session.setActive(true, options: .notifyOthersOnDeactivation)
+    } catch {
+      restoreSession(deactivate: false)
+      throw SpeechErrors.audioUnavailable()
+    }
 
     let input = engine.inputNode
     let inputFormat = input.outputFormat(forBus: 0)
@@ -78,9 +88,11 @@ final class AudioCapture: @unchecked Sendable {
     restoreSession()
   }
 
-  private func restoreSession() {
+  private func restoreSession(deactivate: Bool = true) {
     let session = AVAudioSession.sharedInstance()
-    try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    if deactivate {
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
     if let (category, mode, options) = savedSession {
       try? session.setCategory(category, mode: mode, options: options)
     }

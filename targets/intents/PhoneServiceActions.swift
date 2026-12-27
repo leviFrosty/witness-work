@@ -32,16 +32,19 @@ enum ServiceActions {
   static func stopTimer(categoryId: String?) async throws {
     let paused = StopwatchStore.pause()
     let minutes = WatchEntryDraft.timerMinutes(elapsedMs: paused.accumulatedMs)
-    guard minutes < WatchEntryDraft.minutesRange.upperBound else {
+    do {
+      guard minutes < WatchEntryDraft.minutesRange.upperBound else {
+        throw ServiceActionError.timerTooLong
+      }
+      guard minutes >= WatchEntryDraft.minutesRange.lowerBound else {
+        throw ServiceActionError.timerEmpty
+      }
+      // Stored before the reset, so the time is never lost.
+      try await addEntry(minutes: minutes, categoryId: categoryId)
+    } catch {
       await StopwatchActivityController.update(paused)
-      throw ServiceActionError.timerTooLong
+      throw error
     }
-    guard minutes >= WatchEntryDraft.minutesRange.lowerBound else {
-      await StopwatchActivityController.update(paused)
-      throw ServiceActionError.timerEmpty
-    }
-    // Stored before the reset, so the time is never lost.
-    try await addEntry(minutes: minutes, categoryId: categoryId)
     let reset = StopwatchStore.reset()
     await StopwatchActivityController.end(finalState: reset)
   }

@@ -59,11 +59,6 @@ export default defineConfig({
       use: {
         ...device,
         viewport,
-
-        launchOptions:
-          browser === 'firefox'
-            ? { firefoxUserPrefs: { 'dom.securecontext.allowlist': host } }
-            : undefined,
       },
     }))
   ),

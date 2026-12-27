@@ -13,6 +13,61 @@ async function openFromAddMenu(page: Page, item: string) {
 
 const panel = (page: Page) => page.locator('[data-stack-layer=panel]')
 
+const readFocusState = (page: Page, layerSelector: string) =>
+  page.evaluate((selector) => {
+    const el = document.activeElement as HTMLElement | null
+    return {
+      inLayer: !!el?.closest(selector),
+      isGuard: !!el?.hasAttribute('data-ww-focus-guard'),
+      inInert: !!el?.closest('[inert]'),
+      sig: el
+        ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent?.trim() ?? ''}`
+        : null,
+    }
+  }, layerSelector)
+
+async function expectContactModalFocusWrap(page: Page, layerSelector: string) {
+  await expect(page.getByPlaceholder(en.name_placeholder)).toBeVisible()
+  await expect
+    .poll(async () => {
+      const state = await readFocusState(page, layerSelector)
+      return state.inLayer && !state.inInert
+    })
+    .toBe(true)
+
+  await page.keyboard.press('Tab')
+  const first = await readFocusState(page, layerSelector)
+  expect(first.sig).toBeTruthy()
+
+  const visited: string[] = [first.sig!]
+  let wrapped = false
+  for (let step = 0; step < 60; step++) {
+    await page.keyboard.press('Tab')
+    const state = await readFocusState(page, layerSelector)
+    expect(state.inLayer, `step ${step}: focus escaped modal`).toBe(true)
+    expect(state.isGuard, `step ${step}: focus rested on guard`).toBe(false)
+    expect(state.inInert, `step ${step}: focus landed in inert tree`).toBe(
+      false
+    )
+    if (state.sig === first.sig && visited.length > 3) {
+      wrapped = true
+      break
+    }
+    if (state.sig) visited.push(state.sig)
+  }
+
+  expect(wrapped, 'Tab wrapped back to first control in modal').toBe(true)
+  const lastSignature = visited.at(-1)!
+  expect(lastSignature).not.toBe(first.sig)
+
+  await page.keyboard.press('Shift+Tab')
+  const afterShiftTab = await readFocusState(page, layerSelector)
+  expect(afterShiftTab.inLayer).toBe(true)
+  expect(afterShiftTab.isGuard).toBe(false)
+  expect(afterShiftTab.inInert).toBe(false)
+  expect(afterShiftTab.sig).toBe(lastSignature)
+}
+
 test.describe('a form on a wide window', () => {
   test.beforeEach(({ app }) => {
     test.skip(isPhone(app), 'a phone window covers it with the form')
@@ -80,68 +135,7 @@ test.describe('a form on a wide window', () => {
   }) => {
     await openFromAddMenu(app, en.addContact)
     await expect(panel(app)).toHaveCount(1)
-    await expect(app.getByPlaceholder(en.name_placeholder)).toBeVisible()
-    await expect
-      .poll(() =>
-        app.evaluate(
-          () => !!document.activeElement?.closest('[data-stack-layer=panel]')
-        )
-      )
-      .toBe(true)
-
-    await app.keyboard.press('Tab')
-    const firstSignature = await app.evaluate(() => {
-      const el = document.activeElement as HTMLElement | null
-      return el
-        ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent?.trim() ?? ''}`
-        : null
-    })
-    expect(firstSignature).toBeTruthy()
-
-    const visited: string[] = [firstSignature!]
-    let wrapped = false
-    for (let step = 0; step < 60; step++) {
-      await app.keyboard.press('Tab')
-      const state = await app.evaluate(() => {
-        const el = document.activeElement as HTMLElement | null
-        const inPanel = !!el?.closest('[data-stack-layer=panel]')
-        const isGuard = !!el?.hasAttribute('data-ww-focus-guard')
-        const inInert = !!el?.closest('[inert]')
-        const sig = el
-          ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent?.trim() ?? ''}`
-          : null
-        return { inPanel, isGuard, inInert, sig }
-      })
-      expect(state.inPanel, `step ${step}: focus escaped panel`).toBe(true)
-      expect(state.isGuard, `step ${step}: focus rested on guard`).toBe(false)
-      expect(state.inInert, `step ${step}: focus landed in inert tree`).toBe(
-        false
-      )
-      if (state.sig === firstSignature && visited.length > 3) {
-        wrapped = true
-        break
-      }
-      if (state.sig) visited.push(state.sig)
-    }
-
-    expect(wrapped, 'Tab wrapped back to first control in modal').toBe(true)
-    const lastSignature = visited.at(-1)!
-    expect(lastSignature).not.toBe(firstSignature)
-
-    await app.keyboard.press('Shift+Tab')
-    const afterShiftTab = await app.evaluate(() => {
-      const el = document.activeElement as HTMLElement | null
-      return {
-        inPanel: !!el?.closest('[data-stack-layer=panel]'),
-        isGuard: !!el?.hasAttribute('data-ww-focus-guard'),
-        sig: el
-          ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent?.trim() ?? ''}`
-          : null,
-      }
-    })
-    expect(afterShiftTab.inPanel).toBe(true)
-    expect(afterShiftTab.isGuard).toBe(false)
-    expect(afterShiftTab.sig).toBe(lastSignature)
+    await expectContactModalFocusWrap(app, '[data-stack-layer=panel]')
   })
 
   test('Shift+Tab from a newly opened modal panel wraps to its last control, and nested DialogSheet traps both ways', async ({
@@ -201,56 +195,5 @@ test('Tab and Shift+Tab wrap inside Contact Form modal on a phone window', async
 }) => {
   test.skip(!isPhone(app), 'phone-specific full-screen modal check')
   await openFromAddMenu(app, en.addContact)
-  await expect(app.getByPlaceholder(en.name_placeholder)).toBeVisible()
-  await expect
-    .poll(() =>
-      app.evaluate(
-        () =>
-          !!document.activeElement?.closest('[data-stack-layer=screen]') &&
-          !document.activeElement?.closest('[inert]')
-      )
-    )
-    .toBe(true)
-
-  await app.keyboard.press('Tab')
-  const firstSignature = await app.evaluate(() => {
-    const el = document.activeElement as HTMLElement | null
-    return el
-      ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent?.trim() ?? ''}`
-      : null
-  })
-  expect(firstSignature).toBeTruthy()
-
-  let wrapped = false
-  let lastSignature = firstSignature!
-  for (let step = 0; step < 60; step++) {
-    await app.keyboard.press('Tab')
-    const state = await app.evaluate(() => {
-      const el = document.activeElement as HTMLElement | null
-      const inActiveLayer =
-        !!el?.closest('[data-stack-layer=screen]') && !el?.closest('[inert]')
-      const isGuard = !!el?.hasAttribute('data-ww-focus-guard')
-      const sig = el
-        ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent?.trim() ?? ''}`
-        : null
-      return { inActiveLayer, isGuard, sig }
-    })
-    expect(state.inActiveLayer, `step ${step}: focus escaped modal`).toBe(true)
-    expect(state.isGuard).toBe(false)
-    if (state.sig === firstSignature && step > 3) {
-      wrapped = true
-      break
-    }
-    if (state.sig) lastSignature = state.sig
-  }
-  expect(wrapped).toBe(true)
-
-  await app.keyboard.press('Shift+Tab')
-  const back = await app.evaluate(() => {
-    const el = document.activeElement as HTMLElement | null
-    return el
-      ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent?.trim() ?? ''}`
-      : null
-  })
-  expect(back).toBe(lastSignature)
+  await expectContactModalFocusWrap(app, '[data-stack-layer=screen]')
 })

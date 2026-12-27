@@ -52,26 +52,46 @@ public class TextRecognitionBridgeModule: Module {
 
     // Resolves recognized pages, or null when the user cancels the camera.
     AsyncFunction("scanDocument") { (options: RecognizeOptions, promise: Promise) in
-      guard VNDocumentCameraViewController.isSupported,
-        let presenter = self.appContext?.utilities?.currentViewController()
-      else {
-        promise.reject(
-          Exception(
-            name: "DocumentScannerUnavailable", description: "The document camera is unavailable",
-            code: "ERR_DOCUMENT_SCANNER_UNAVAILABLE"))
-        return
-      }
-      let scanner = DocumentScanner(languages: options.languages) { [weak self] result in
-        self?.scanner = nil
-        switch result {
-        case .success(let pages?): promise.resolve(["pages": pages])
-        case .success(nil): promise.resolve(nil as Any?)
-        case .failure(let error): promise.reject(error)
-        }
-      }
-      self.scanner = scanner
-      scanner.present(from: presenter)
+      self.scanDocument(options: options, promise: promise)
     }.runOnQueue(.main)
+
+    OnDestroy {
+      DispatchQueue.main.async {
+        self.scanner?.cancel()
+      }
+    }
+  }
+
+  private func scanDocument(options: RecognizeOptions, promise: Promise) {
+    guard scanner == nil else {
+      promise.reject(
+        Exception(
+          name: "DocumentScannerBusy", description: "A document scan is already in progress",
+          code: "ERR_DOCUMENT_SCANNER_BUSY"))
+      return
+    }
+    guard VNDocumentCameraViewController.isSupported,
+      let presenter = appContext?.utilities?.currentViewController(),
+      presenter.presentedViewController == nil
+    else {
+      promise.reject(
+        Exception(
+          name: "DocumentScannerUnavailable", description: "The document camera is unavailable",
+          code: "ERR_DOCUMENT_SCANNER_UNAVAILABLE"))
+      return
+    }
+    let scanner = DocumentScanner(languages: options.languages) { [weak self] completed, result in
+      if let self, self.scanner === completed {
+        self.scanner = nil
+      }
+      switch result {
+      case .success(let pages?): promise.resolve(["pages": pages])
+      case .success(nil): promise.resolve(nil as Any?)
+      case .failure(let error): promise.reject(error)
+      }
+    }
+    self.scanner = scanner
+    scanner.present(from: presenter)
   }
 }
 
@@ -128,40 +148,70 @@ enum Recognizer {
 
 /// Presents the VisionKit document camera and recognizes each captured page.
 private final class DocumentScanner: NSObject, VNDocumentCameraViewControllerDelegate {
-  private let languages: [String]
-  private let completion: (Result<[[String: Any]]?, Error>) -> Void
-  private var finished = false
+  private enum State {
+    case idle
+    case presenting
+    case dismissing
+    case recognizing
+    case finished
+  }
 
-  init(languages: [String], completion: @escaping (Result<[[String: Any]]?, Error>) -> Void) {
+  private let languages: [String]
+  private let completion: (DocumentScanner, Result<[[String: Any]]?, Error>) -> Void
+  private weak var camera: VNDocumentCameraViewController?
+  private var recognitionTask: Task<Void, Never>?
+  private var state: State = .idle
+
+  init(
+    languages: [String],
+    completion: @escaping (DocumentScanner, Result<[[String: Any]]?, Error>) -> Void
+  ) {
     self.languages = languages
     self.completion = completion
   }
 
   func present(from presenter: UIViewController) {
+    guard state == .idle else { return }
+    state = .presenting
     let camera = VNDocumentCameraViewController()
     camera.delegate = self
+    self.camera = camera
     presenter.present(camera, animated: true)
+  }
+
+  func cancel() {
+    guard state != .finished else { return }
+    recognitionTask?.cancel()
+    if let camera, camera.presentingViewController != nil {
+      camera.dismiss(animated: false)
+    }
+    finish(.success(nil))
   }
 
   func documentCameraViewController(
     _ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan
   ) {
+    guard state == .presenting else { return }
+    state = .recognizing
     let pages = (0..<scan.pageCount).compactMap { index -> (CGImage, CGImagePropertyOrientation)? in
       let image = scan.imageOfPage(at: index)
       guard let cgImage = image.cgImage else { return nil }
       return (cgImage, CGImagePropertyOrientation(image.imageOrientation))
     }
-    controller.dismiss(animated: true)
+    dismiss(controller)
     let languages = languages
-    Task {
+    recognitionTask = Task {
       do {
         var recognized: [[String: Any]] = []
         for (page, orientation) in pages {
+          try Task.checkCancellation()
           recognized.append(
             try await Recognizer.recognize(page, orientation: orientation, languages: languages))
         }
         let result = recognized
         await MainActor.run { self.finish(.success(result)) }
+      } catch is CancellationError {
+        await MainActor.run { self.finish(.success(nil)) }
       } catch {
         await MainActor.run { self.finish(.failure(error)) }
       }
@@ -169,21 +219,39 @@ private final class DocumentScanner: NSObject, VNDocumentCameraViewControllerDel
   }
 
   func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
-    controller.dismiss(animated: true)
-    finish(.success(nil))
+    guard state == .presenting else { return }
+    state = .dismissing
+    dismiss(controller) {
+      self.finish(.success(nil))
+    }
   }
 
   func documentCameraViewController(
     _ controller: VNDocumentCameraViewController, didFailWithError error: Error
   ) {
-    controller.dismiss(animated: true)
-    finish(.failure(error))
+    guard state == .presenting else { return }
+    state = .dismissing
+    dismiss(controller) {
+      self.finish(.failure(error))
+    }
+  }
+
+  private func dismiss(
+    _ controller: VNDocumentCameraViewController, completion: (() -> Void)? = nil
+  ) {
+    if controller.presentingViewController != nil {
+      controller.dismiss(animated: true, completion: completion)
+    } else {
+      completion?()
+    }
   }
 
   private func finish(_ result: Result<[[String: Any]]?, Error>) {
-    guard !finished else { return }
-    finished = true
-    completion(result)
+    guard state != .finished else { return }
+    state = .finished
+    recognitionTask = nil
+    camera = nil
+    completion(self, result)
   }
 }
 

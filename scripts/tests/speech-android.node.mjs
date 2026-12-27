@@ -68,3 +68,23 @@ test('the manifest asks for the microphone and nothing on the network', () => {
   assert.ok(blocked, 'app.config.ts has blockedPermissions')
   assert.doesNotMatch(stripComments(blocked[1]), /RECORD_AUDIO/)
 })
+
+test('RecognitionSupport reads API 33+ on-device language getters directly on Android 13+', () => {
+  const availability = stripComments(
+    read(
+      join(SOURCES, 'expo/modules/speechtranscription/SpeechAvailability.kt')
+    )
+  )
+  const languagesFn = availability.match(
+    /fun languages\(support: RecognitionSupport\): OnDeviceLanguages[\s\S]*?(?=\n\s*(?:private|internal|fun|\}))/
+  )
+  assert.ok(languagesFn, 'SpeechAvailability.languages exists')
+  assert.match(languagesFn[0], /support\.installedOnDeviceLanguages/)
+  assert.match(languagesFn[0], /support\.pendingOnDeviceLanguages/)
+  assert.match(languagesFn[0], /support\.supportedOnDeviceLanguages/)
+  assert.doesNotMatch(languagesFn[0], /UPSIDE_DOWN_CAKE/)
+  assert.doesNotMatch(
+    availability,
+    /getInstalledLanguages|getPendingLanguages|getSupportedLanguages|getMethod\(/
+  )
+})

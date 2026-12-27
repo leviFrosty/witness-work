@@ -38,6 +38,11 @@ class MainActivity : ComponentActivity() {
         .putExtra(EXTRA_ROUTE, if (id == null) Route.HOME.name else Route.UP_NEXT.name)
         .putExtra(EXTRA_UP_NEXT_ID, id)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+    internal fun launchFor(routeName: String?, upNextId: String?): Launch? {
+      val route = routeName?.let { name -> Route.entries.firstOrNull { it.name == name } } ?: return null
+      return Launch(route, upNextId)
+    }
   }
 
   private val launches = MutableStateFlow<Launch?>(null)
@@ -73,6 +78,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    setIntent(intent)
     handle(intent)
   }
 
@@ -92,9 +98,8 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun handle(intent: Intent?) {
-    val route = intent?.getStringExtra(EXTRA_ROUTE)?.let { name -> Route.entries.firstOrNull { it.name == name } }
-    if (route != null && route != Route.HOME) {
-      launches.value = Launch(route, intent.getStringExtra(EXTRA_UP_NEXT_ID))
+    launchFor(intent?.getStringExtra(EXTRA_ROUTE), intent?.getStringExtra(EXTRA_UP_NEXT_ID))?.let {
+      launches.value = it
     }
   }
 }

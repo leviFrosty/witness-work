@@ -394,11 +394,6 @@ final class PlaceSearchCompleter: NSObject, MKLocalSearchCompleterDelegate {
     }
   }
 
-  func cancel() {
-    completer.cancel()
-    finish(with: [])
-  }
-
   #if DEBUG
     private static func forcedFailure(_ query: String) -> NSError? {
       switch query {

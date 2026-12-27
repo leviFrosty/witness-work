@@ -158,8 +158,7 @@ test('a waiter only queues behind earlier waiters of its own class', async () =>
   )
 })
 
-test('dev servers stay out of the job cap and expire when idle', async () => {
-  const box = sandbox({ WW_VERIFY_MAX_JOBS: '1', WW_VERIFY_MAX_WEB_DEV: '1' })
+function spawnDummyServer(t) {
   const server = spawn(
     process.execPath,
     ['-e', 'setInterval(() => {}, 1000)'],
@@ -169,6 +168,22 @@ test('dev servers stay out of the job cap and expire when idle', async () => {
     }
   )
   server.unref()
+  t.after(() => {
+    if (!server.pid) return
+    try {
+      process.kill(-server.pid, 'SIGKILL')
+    } catch {
+      try {
+        process.kill(server.pid, 'SIGKILL')
+      } catch {}
+    }
+  })
+  return server
+}
+
+test('dev servers stay out of the job cap and expire when idle', async (t) => {
+  const box = sandbox({ WW_VERIFY_MAX_JOBS: '1', WW_VERIFY_MAX_WEB_DEV: '1' })
+  const server = spawnDummyServer(t)
   const result = await child(
     box,
     `const dev = J.tryAdmit({ cls: 'web-dev', worktree: '/w/a', pid: process.pid })
@@ -196,10 +211,50 @@ test('the command exit status and arguments pass through', async () => {
 })
 
 test('CI and nested jobs run directly, with no queue state', async () => {
-  for (const env of [{ CI: 'true' }, { WW_VERIFY_JOB: 'test' }]) {
+  for (const env of [
+    { CI: 'true' },
+    { WW_VERIFY_JOB: 'test' },
+    { WW_VERIFY_GATE: 'off' },
+  ]) {
     const box = sandbox({ ...env, WW_VERIFY_MAX_TESTS: '0' })
     const run = await gated(box, 'test', 'process.exit(0)')
     assert.equal(run.status, 0)
+    assert.equal(box.read('jobs.json'), null)
+  }
+})
+
+test('direct jobs still run prepare() and pass its env vars', async () => {
+  for (const env of [
+    { CI: 'true' },
+    { WW_VERIFY_JOB: 'web-test' },
+    { WW_VERIFY_GATE: 'off' },
+  ]) {
+    const box = sandbox({ ...env, WW_VERIFY_MAX_WEB_TESTS: '0' })
+    const outFile = path.join(box.home, 'env.json')
+    const result = await child(
+      box,
+      `const status = await J.runJob({
+         cls: 'web-test',
+         argv: [
+           process.execPath,
+           '-e',
+           'require("fs").writeFileSync(process.argv[1], JSON.stringify({ ext: process.env.E2E_EXTERNAL, host: process.env.E2E_HOST, port: process.env.E2E_PORT }))',
+           ${JSON.stringify(outFile)},
+         ],
+         prepare: async () => ({
+           E2E_EXTERNAL: '1',
+           E2E_HOST: 'localhost',
+           E2E_PORT: '8135',
+         }),
+       })
+       return { status, env: JSON.parse(fs.readFileSync(${JSON.stringify(outFile)}, 'utf8')) }`
+    )
+    assert.equal(result.status, 0)
+    assert.deepEqual(result.env, {
+      ext: '1',
+      host: 'localhost',
+      port: '8135',
+    })
     assert.equal(box.read('jobs.json'), null)
   }
 })
@@ -257,17 +312,9 @@ test('memory pressure queues a job only behind a running one', async () => {
   assert.match(result.b, /memory pressure/)
 })
 
-test('a web dev server over its time limit is stopped', async () => {
+test('a web dev server over its time limit is stopped', async (t) => {
   const box = sandbox({ WW_VERIFY_WEB_DEV_MAX_MIN: '1' })
-  const server = spawn(
-    process.execPath,
-    ['-e', 'setInterval(() => {}, 1000)'],
-    {
-      detached: true,
-      stdio: 'ignore',
-    }
-  )
-  server.unref()
+  const server = spawnDummyServer(t)
   fs.writeFileSync(
     path.join(box.home, 'jobs.json'),
     JSON.stringify([

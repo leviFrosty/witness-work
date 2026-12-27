@@ -14,6 +14,7 @@ import {
   killOwnBuild,
   leaseDevice,
   log,
+  parseFlags,
   readState,
   releasePlatform,
   run,
@@ -46,22 +47,6 @@ node scripts/perf/welcome.mjs compare .verify/artifacts/perf/a.json .verify/arti
   --out-dir .verify/artifacts/perf   where <name>.json and <name>.md go (gitignored)
   --rebuild             ignore the cached build
   --wait 60             minutes to wait for a build slot or a device`
-
-function parseFlags(argv) {
-  const flags = {}
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    if (!arg.startsWith('--')) continue
-    const [key, inline] = arg.slice(2).split('=')
-    const next = argv[i + 1]
-    if (inline !== undefined) flags[key] = inline
-    else if (next !== undefined && !next.startsWith('--')) {
-      flags[key] = next
-      i++
-    } else flags[key] = true
-  }
-  return flags
-}
 
 const round1 = (v) => (v == null ? null : Math.round(v * 10) / 10)
 
@@ -288,7 +273,7 @@ function startVideo(simctl, udid, file) {
 }
 
 async function main() {
-  const flags = parseFlags(process.argv.slice(2))
+  const { flags } = parseFlags(process.argv.slice(2))
   if (process.argv[2] === 'help' || flags.help) {
     console.log(HELP)
     return

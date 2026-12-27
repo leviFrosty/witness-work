@@ -70,21 +70,12 @@ public class KeychainUuidModule: Module {
         return existing
       }
 
-      var bytes = [UInt8](repeating: 0, count: 32)
-      let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-      guard status == errSecSuccess else {
-        throw self.exception(
-          code: "KEYCHAIN_RANDOM_FAILED",
-          description: "Could not create recovery token",
-          status: status
-        )
-      }
       // Base64url without padding: 32 random bytes retain all 256 bits while the
       // resulting token remains safe in JSON and HTTP bodies.
-      let created = Data(bytes).base64EncodedString()
-        .replacingOccurrences(of: "+", with: "-")
-        .replacingOccurrences(of: "/", with: "_")
-        .replacingOccurrences(of: "=", with: "")
+      let created = try self.randomBase64Url(
+        byteCount: 32,
+        errorDescription: "Could not create recovery token"
+      )
       try self.write(
         created,
         account: self.appAttestRecoveryTokenAccount,
@@ -120,22 +111,32 @@ public class KeychainUuidModule: Module {
 
       // MMKV accepts at most 16 bytes/characters. Twelve random bytes encode to
       // exactly 16 unpadded base64url characters (96 bits) without truncation.
-      var bytes = [UInt8](repeating: 0, count: 12)
-      let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-      guard status == errSecSuccess else {
-        throw self.exception(
-          code: "KEYCHAIN_RANDOM_FAILED",
-          description: "Could not create lifecycle journal key",
-          status: status
-        )
-      }
-      let created = Data(bytes).base64EncodedString()
-        .replacingOccurrences(of: "+", with: "-")
-        .replacingOccurrences(of: "/", with: "_")
-        .replacingOccurrences(of: "=", with: "")
+      let created = try self.randomBase64Url(
+        byteCount: 12,
+        errorDescription: "Could not create lifecycle journal key"
+      )
       try self.write(created, account: self.appAttestJournalKeyAccount)
       return created
     }
+  }
+
+  private func randomBase64Url(
+    byteCount: Int,
+    errorDescription: String
+  ) throws -> String {
+    var bytes = [UInt8](repeating: 0, count: byteCount)
+    let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+    guard status == errSecSuccess else {
+      throw exception(
+        code: "KEYCHAIN_RANDOM_FAILED",
+        description: errorDescription,
+        status: status
+      )
+    }
+    return Data(bytes).base64EncodedString()
+      .replacingOccurrences(of: "+", with: "-")
+      .replacingOccurrences(of: "/", with: "_")
+      .replacingOccurrences(of: "=", with: "")
   }
 
   private func baseQuery(account: String) -> [String: Any] {

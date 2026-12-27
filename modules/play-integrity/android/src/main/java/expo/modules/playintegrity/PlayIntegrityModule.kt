@@ -64,17 +64,22 @@ class PlayIntegrityModule : Module() {
         reject(promise, codeFor(it))
         return@withProvider
       }
-      tokenProvider
-        .request(StandardIntegrityTokenRequest.builder().setRequestHash(requestHash).build())
-        .addOnSuccessListener { response -> promise.resolve(response.token()) }
-        .addOnFailureListener { error ->
-          // A provider used for too long expires; Play's remedy is a new one.
-          if (codeFor(error) == PROVIDER_INVALID && retriesLeft > 0) {
-            request(project, requestHash, promise, retriesLeft - 1)
-          } else {
-            reject(promise, codeFor(error))
+      try {
+        tokenProvider
+          .request(StandardIntegrityTokenRequest.builder().setRequestHash(requestHash).build())
+          .addOnSuccessListener { response -> promise.resolve(response.token()) }
+          .addOnFailureListener { error ->
+            // A provider used for too long expires; Play's remedy is a new one.
+            if (codeFor(error) == PROVIDER_INVALID && retriesLeft > 0) {
+              request(project, requestHash, promise, retriesLeft - 1)
+            } else {
+              reject(promise, codeFor(error))
+            }
           }
-        }
+          .addOnCanceledListener { reject(promise, UNKNOWN) }
+      } catch (error: Throwable) {
+        reject(promise, codeFor(error))
+      }
     }
   }
 
@@ -87,30 +92,43 @@ class PlayIntegrityModule : Module() {
     refresh: Boolean,
     callback: (Result<StandardIntegrityTokenProvider>) -> Unit,
   ) {
-    synchronized(lock) {
+    val ready = synchronized(lock) {
       if (refresh && providerProject == project) {
         provider = null
         providerProject = null
       }
-      val ready = provider
-      if (ready != null && providerProject == project) {
-        callback(Result.success(ready))
-        return
+      val current = provider
+      if (current != null && providerProject == project) {
+        current
+      } else {
+        val waiting = pending[project]
+        if (waiting != null) {
+          waiting.add(callback)
+          return
+        }
+        pending[project] = mutableListOf(callback)
+        null
       }
-      val waiting = pending[project]
-      if (waiting != null) {
-        waiting.add(callback)
-        return
-      }
-      pending[project] = mutableListOf(callback)
     }
 
-    IntegrityManagerFactory.createStandard(context.applicationContext)
-      .prepareIntegrityToken(
-        PrepareIntegrityTokenRequest.builder().setCloudProjectNumber(project).build(),
-      )
-      .addOnSuccessListener { prepared -> settle(project, Result.success(prepared)) }
-      .addOnFailureListener { error -> settle(project, Result.failure(error)) }
+    if (ready != null) {
+      callback(Result.success(ready))
+      return
+    }
+
+    try {
+      IntegrityManagerFactory.createStandard(context.applicationContext)
+        .prepareIntegrityToken(
+          PrepareIntegrityTokenRequest.builder().setCloudProjectNumber(project).build(),
+        )
+        .addOnSuccessListener { prepared -> settle(project, Result.success(prepared)) }
+        .addOnFailureListener { error -> settle(project, Result.failure(error)) }
+        .addOnCanceledListener {
+          settle(project, Result.failure(IllegalStateException("Play Integrity prepare canceled")))
+        }
+    } catch (error: Throwable) {
+      settle(project, Result.failure(error))
+    }
   }
 
   private fun settle(project: Long, result: Result<StandardIntegrityTokenProvider>) {

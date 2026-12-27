@@ -17,7 +17,6 @@ type UploadSession = {
   existingId: string | null
   name: string
   mimeType: string
-  fields: string | null
 }
 
 const encoder = new TextEncoder()
@@ -181,7 +180,6 @@ export function createFakeGoogleDrive(
             request.headers.get('x-upload-content-type') ??
             metadata.mimeType ??
             'application/octet-stream',
-          fields: url.searchParams.get('fields'),
         })
         return new Response(null, {
           status: 200,

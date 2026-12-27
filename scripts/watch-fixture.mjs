@@ -27,6 +27,7 @@ const numberLocale = args.includes('--number-locale')
 const now = new Date()
 const pad = (n) => String(n).padStart(2, '0')
 const monthKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
+const dayKey = (d) => `${monthKey(d)}-${pad(d.getDate())}`
 const monthName = (d) => d.toLocaleString('en-US', { month: 'long' })
 const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
 const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
@@ -49,13 +50,7 @@ function timing(start, timed) {
   return {
     start: start.getTime(),
     timed,
-    day: timed
-      ? null
-      : [
-          start.getFullYear(),
-          String(start.getMonth() + 1).padStart(2, '0'),
-          String(start.getDate()).padStart(2, '0'),
-        ].join('-'),
+    day: timed ? null : dayKey(start),
     timeText: timed ? time : null,
     clockText: timed ? time.replace(/\s*[AP]M$/, '') : null,
     periodText: timed ? (time.match(/[AP]M$/)?.[0] ?? null) : null,
@@ -97,7 +92,7 @@ const plan = {
   },
 }
 const allDayPlan = {
-  id: 'fixture-plan-2:' + tomorrow.toISOString().slice(0, 10),
+  id: `fixture-plan-2:${dayKey(tomorrow)}`,
   kind: 'plan',
   ...timing(tomorrow, false),
   title: 'Field Service',

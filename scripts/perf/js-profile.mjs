@@ -86,13 +86,7 @@ let idle = 0
 for (const [id, us] of self) {
   const n = nodes.get(id)
   total += us
-  if (
-    ['(idle)', '(program)', '(garbage collector)'].includes(
-      n.callFrame.functionName
-    )
-  ) {
-    if (n.callFrame.functionName === '(idle)') idle += us
-  }
+  if (n.callFrame.functionName === '(idle)') idle += us
   const key = label(n)
   selfBy.set(key, (selfBy.get(key) ?? 0) + us)
   const seen = new Set()

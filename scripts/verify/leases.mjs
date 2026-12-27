@@ -125,7 +125,7 @@ export function pidAlive(pid) {
   }
 }
 
-function readJson(file, fallback) {
+export function readJson(file, fallback) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch {
@@ -133,14 +133,14 @@ function readJson(file, fallback) {
   }
 }
 
-function writeJsonAtomic(file, value) {
+export function writeJsonAtomic(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`
   fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`)
   fs.renameSync(tmp, file)
 }
 
-const round = (gb) => Math.round(gb * 10) / 10
+export const round = (gb) => Math.round(gb * 10) / 10
 
 let mutexDepth = 0
 
@@ -294,8 +294,10 @@ export function memoryLevel() {
           { encoding: 'utf8' }
         ).stdout
       : ''
-  const [free, pressure = 1] = (out ?? '').trim().split('\n').map(Number)
-  return Number.isFinite(free) && out.trim() ? { free, pressure } : null
+  const text = (out ?? '').trim()
+  if (!text) return null
+  const [free, pressure = 1] = text.split('\n').map(Number)
+  return Number.isFinite(free) ? { free, pressure } : null
 }
 
 function liveBlock(kind, now) {
@@ -473,7 +475,8 @@ function describeUse(leases, now = Date.now()) {
   return `held by ${all.join(', ') || 'nobody'}`
 }
 
-const fresh = (now) => (w) => pidAlive(w.pid) && now - w.seenAt < 2 * 60_000
+export const fresh = (now) => (w) =>
+  pidAlive(w.pid) && now - w.seenAt < 2 * 60_000
 const liveWaiters = (now = Date.now()) =>
   readJson(WAITERS, []).filter(fresh(now))
 const liveBuildWaiters = (now = Date.now()) =>

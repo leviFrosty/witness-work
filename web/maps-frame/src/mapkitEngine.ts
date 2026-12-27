@@ -30,6 +30,7 @@ declare global {
 }
 
 const USER_COLOR = '#0a84ff'
+const WHEEL_GESTURE_WINDOW_MS = 250
 
 function loadScript(): Promise<MapKit> {
   if (window.mapkit) return Promise.resolve(window.mapkit)
@@ -71,9 +72,33 @@ export function createMapKitEngine(element: HTMLElement): MapEngine {
   let lines: any[] = []
   let user: any = null
 
-  let pointerDown = false
+  const activePointers = new Set<number>()
+  let lastWheelAt = -Infinity
+  let programmaticDepth = 0
   let byUser = false
   let moving = false
+
+  const pointerKey = (event: Event) =>
+    'pointerId' in event && typeof event.pointerId === 'number'
+      ? event.pointerId
+      : 0
+
+  const isInteractive = () =>
+    Boolean(map && (map.isScrollEnabled || map.isZoomEnabled))
+
+  const clearPointers = () => {
+    activePointers.clear()
+  }
+
+  const runProgrammatic = (move: () => void) => {
+    lastWheelAt = -Infinity
+    programmaticDepth += 1
+    try {
+      move()
+    } finally {
+      programmaticDepth -= 1
+    }
+  }
 
   const box = () => element.getBoundingClientRect()
 
@@ -82,7 +107,10 @@ export function createMapKitEngine(element: HTMLElement): MapEngine {
     return { top, right, bottom, left }
   }
 
-  const regionMessage = (phase: 'start' | 'change' | 'end'): FrameMessage => {
+  const regionMessage = (
+    phase: 'start' | 'change' | 'end',
+    userInitiated = byUser
+  ): FrameMessage => {
     const { center, span } = map.region
     const visible = map.visibleMapRect
     const { width, height } = box()
@@ -107,7 +135,7 @@ export function createMapKitEngine(element: HTMLElement): MapEngine {
       },
       rect,
       size: { width, height },
-      byUser,
+      byUser: userInitiated,
     }
   }
 
@@ -165,21 +193,65 @@ export function createMapKitEngine(element: HTMLElement): MapEngine {
           region: coordinateRegion(mapkit, start.region),
         }),
       })
-      element.addEventListener('pointerdown', () => (pointerDown = true))
-      window.addEventListener('pointerup', () => (pointerDown = false))
-      element.addEventListener('wheel', () => (byUser = true), {
-        passive: true,
+      element.addEventListener(
+        'pointerdown',
+        (event) => {
+          activePointers.add(pointerKey(event))
+        },
+        { capture: true }
+      )
+      const releasePointer = (event: Event) => {
+        activePointers.delete(pointerKey(event))
+      }
+      window.addEventListener('pointerup', releasePointer, { capture: true })
+      window.addEventListener('pointercancel', releasePointer, {
+        capture: true,
       })
+      window.addEventListener('blur', clearPointers)
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) clearPointers()
+      })
+      window.addEventListener(
+        'pointermove',
+        (event) => {
+          if (event.pointerType === 'mouse' && event.buttons === 0)
+            clearPointers()
+        },
+        { passive: true, capture: true }
+      )
+      element.addEventListener('pointerleave', (event) => {
+        if (event.pointerType === 'mouse')
+          activePointers.delete(pointerKey(event))
+      })
+      element.addEventListener(
+        'wheel',
+        (event) => {
+          if (!isInteractive()) return
+          if (event.deltaX === 0 && event.deltaY === 0 && event.deltaZ === 0)
+            return
+          lastWheelAt = performance.now()
+        },
+        { passive: true, capture: true }
+      )
       map.addEventListener('region-change-start', () => {
-        byUser = byUser || pointerDown
+        const wheelAge = performance.now() - lastWheelAt
+        const recentWheel = wheelAge >= 0 && wheelAge <= WHEEL_GESTURE_WINDOW_MS
+        lastWheelAt = -Infinity
+        byUser =
+          programmaticDepth === 0 &&
+          isInteractive() &&
+          (activePointers.size > 0 || recentWheel)
+        const wasMoving = moving
         moving = true
         emit(regionMessage('start'))
-        requestAnimationFrame(follow)
+        if (!wasMoving) requestAnimationFrame(follow)
       })
       map.addEventListener('region-change-end', () => {
+        const wasUser = byUser
         moving = false
-        emit(regionMessage('end'))
         byUser = false
+        if (wasUser) lastWheelAt = -Infinity
+        emit(regionMessage('end', wasUser))
       })
       map.addEventListener('single-tap', (event: { pointOnPage: unknown }) =>
         emit({ type: 'press', kind: 'press', coordinate: toCoordinate(event) })
@@ -213,10 +285,10 @@ export function createMapKitEngine(element: HTMLElement): MapEngine {
           })
       })
       new ResizeObserver(() => {
-        if (map && !moving) emit(regionMessage('end'))
+        if (map && !moving) emit(regionMessage('end', false))
       }).observe(element)
       emit({ type: 'ready' })
-      emit(regionMessage('end'))
+      emit(regionMessage('end', false))
     },
     setOptions(options) {
       if (!map) return
@@ -229,14 +301,21 @@ export function createMapKitEngine(element: HTMLElement): MapEngine {
       map.showsPointsOfInterest = options.showsPointsOfInterest
       map.isScrollEnabled = options.interactive
       map.isZoomEnabled = options.interactive
+      if (!options.interactive) lastWheelAt = -Infinity
     },
     setCamera(region, duration) {
-      map?.setRegionAnimated(coordinateRegion(mapkit, region), duration > 0)
+      if (!map) return
+      runProgrammatic(() =>
+        map.setRegionAnimated(coordinateRegion(mapkit, region), duration > 0)
+      )
     },
     setCenter(center, duration) {
-      map?.setCenterAnimated(
-        new mapkit.Coordinate(center.latitude, center.longitude),
-        duration > 0
+      if (!map) return
+      runProgrammatic(() =>
+        map.setCenterAnimated(
+          new mapkit.Coordinate(center.latitude, center.longitude),
+          duration > 0
+        )
       )
     },
     fit(coordinates, edges, animated) {
@@ -245,12 +324,14 @@ export function createMapKitEngine(element: HTMLElement): MapEngine {
       const size = { width, height }
       const rect = rectFitting(coordinates, size, edges)
       if (!rect) return
-      map.setRegionAnimated(
-        coordinateRegion(
-          mapkit,
-          regionFor(paddedRect(rect, size, mapPadding()))
-        ),
-        animated
+      runProgrammatic(() =>
+        map.setRegionAnimated(
+          coordinateRegion(
+            mapkit,
+            regionFor(paddedRect(rect, size, mapPadding()))
+          ),
+          animated
+        )
       )
     },
     setPins(next) {

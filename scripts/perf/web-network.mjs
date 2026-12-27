@@ -840,6 +840,15 @@ const flag = (args, name, fallback) => {
   return index === -1 ? fallback : args[index + 1]
 }
 
+export function resolveProfile(
+  args,
+  createTemp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ww-web-network-'))
+) {
+  const configured = flag(args, 'profile')
+  if (configured) return { profile: path.resolve(configured), temporary: false }
+  return { profile: path.resolve(createTemp()), temporary: true }
+}
+
 async function capture(args) {
   const url = flag(args, 'url')
   const name = flag(args, 'name')
@@ -848,14 +857,6 @@ async function capture(args) {
   const out = path.resolve(
     flag(args, 'out', path.join(ROOT, '.verify/artifacts/web-network'))
   )
-  const temporary = !flag(args, 'profile')
-  const profile = path.resolve(
-    flag(
-      args,
-      'profile',
-      fs.mkdtempSync(path.join(os.tmpdir(), 'ww-web-network-'))
-    )
-  )
   const settleMs = Number(flag(args, 'settle', 10)) * 1000
   const maxMs = Number(flag(args, 'max', 90)) * 1000
   const phases = flag(args, 'phases', 'cold,warm').split(',')
@@ -863,13 +864,16 @@ async function capture(args) {
   const symbolicate = symbolicator(flag(args, 'maps'))
   const appOrigin = new URL(url).origin
   fs.mkdirSync(out, { recursive: true })
-  fs.mkdirSync(profile, { recursive: true })
+  const { profile, temporary } = resolveProfile(args)
 
-  const { cdp, child } = await launch({
-    profile,
-    headed: args.includes('--headed'),
-  })
+  let cdp
+  let child
   try {
+    fs.mkdirSync(profile, { recursive: true })
+    ;({ cdp, child } = await launch({
+      profile,
+      headed: args.includes('--headed'),
+    }))
     const record = recorder(cdp)
     await cdp.send('Target.setDiscoverTargets', { discover: true })
 
@@ -948,15 +952,21 @@ async function capture(args) {
       )
     console.log(path.join(out, `${name}.md`))
   } finally {
-    await cdp.send('Browser.close').catch(() => undefined)
-    cdp.close()
-    await new Promise((resolve) => {
-      child.once('exit', resolve)
-      setTimeout(() => {
-        child.kill('SIGKILL')
-        resolve()
-      }, 5000)
-    })
+    if (cdp) {
+      await cdp.send('Browser.close').catch(() => undefined)
+      cdp.close()
+    }
+    if (child && child.exitCode === null && child.signalCode === null)
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          child.kill('SIGKILL')
+          resolve()
+        }, 5000)
+        child.once('exit', () => {
+          clearTimeout(timer)
+          resolve()
+        })
+      })
     if (temporary)
       fs.rmSync(profile, {
         recursive: true,

@@ -42,6 +42,7 @@ import com.leviwilkerson.witnesswork.wear.R
 import com.leviwilkerson.witnesswork.wear.UpNext
 import com.leviwilkerson.witnesswork.wear.WatchModel
 import com.leviwilkerson.witnesswork.wear.appLanguage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -138,10 +139,13 @@ fun UpNextScreen(itemId: String) {
                 try {
                   WatchModel.setTimer(WatchTimerAction.START, WatchOrigin.UP_NEXT)
                   haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
+                } catch (error: CancellationException) {
+                  throw error
                 } catch (error: Exception) {
                   WatchModel.show(error)
+                } finally {
+                  isBusy = false
                 }
-                isBusy = false
               }
             }
           }

@@ -85,7 +85,7 @@ class WatchSessionCoordinator private constructor(context: Context) {
 
   private val handler =
     WatchRequestHandler(
-      inbox = { loadIfNeeded().takeIf { loaded } },
+      inbox = ::loadIfNeeded,
       timer = timer,
       persist = ::persist,
       notifyJS = ::notifyJS,
@@ -139,7 +139,6 @@ class WatchSessionCoordinator private constructor(context: Context) {
     val snapshot = WatchSnapshot.fromJson(JSONObject(json))
     synchronized(lock) {
       loadIfNeeded()
-      if (!loaded) return
       // Already stored and sent: launch and status pushes often repeat it.
       if (inbox.snapshot?.let { sameContent(it, snapshot) } == true) return
       inbox.snapshot = snapshot
@@ -171,7 +170,6 @@ class WatchSessionCoordinator private constructor(context: Context) {
   fun resolveEntries(ids: List<String>) {
     synchronized(lock) {
       loadIfNeeded()
-      if (!loaded) return
       val resolved = ids.toSet()
       inbox.pending.removeAll { it.draft.id in resolved }
       inbox.pendingTrips.removeAll { it.draft.id in resolved }
@@ -187,7 +185,7 @@ class WatchSessionCoordinator private constructor(context: Context) {
   fun takeEvents(): List<WatchInbox.Event> =
     synchronized(lock) {
       loadIfNeeded()
-      if (!loaded || inbox.events.isEmpty()) return emptyList()
+      if (inbox.events.isEmpty()) return emptyList()
       val events = inbox.events.toList()
       inbox.events = mutableListOf()
       persist()
@@ -243,7 +241,6 @@ class WatchSessionCoordinator private constructor(context: Context) {
     val (payload, content) =
       synchronized(lock) {
         loadIfNeeded()
-        if (!loaded) return
         val phoneContext = handler.makeContext(inbox)
         WatchProtocol.encode(phoneContext) to phoneContext.copy(sentAt = 0.0).toJson().toString()
       }

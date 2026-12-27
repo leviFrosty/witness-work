@@ -46,6 +46,16 @@ const storableOnly = {
     isStorableFile(response) ? response : null,
 }
 
+const storableCachedFile = {
+  ...storableOnly,
+  cachedResponseWillBeUsed: async ({
+    cachedResponse,
+  }: {
+    cachedResponse?: Response
+  }) =>
+    cachedResponse && isStorableFile(cachedResponse) ? cachedResponse : null,
+}
+
 async function fetchGuestShell(): Promise<Response> {
   const fetched = await fetch(SHELL_URL, { cache: 'no-cache' })
   if (fetched.status !== 200 || !isHtml(fetched)) return fetched
@@ -157,15 +167,7 @@ function appWorker() {
     new CacheFirst({
       cacheName: CHUNK_CACHE,
       plugins: [
-        {
-          cacheWillUpdate: async ({ response }) =>
-            isStorableFile(response) ? response : null,
-          cachedResponseWillBeUsed: async ({ cachedResponse }) =>
-            cachedResponse && isStorableFile(cachedResponse)
-              ? cachedResponse
-              : null,
-        },
-
+        storableCachedFile,
         new ExpirationPlugin({ maxEntries: 400, purgeOnQuotaError: true }),
       ],
     })
@@ -178,14 +180,7 @@ function appWorker() {
     new CacheFirst({
       cacheName: ASSET_CACHE,
       plugins: [
-        {
-          cacheWillUpdate: async ({ response }) =>
-            isStorableFile(response) ? response : null,
-          cachedResponseWillBeUsed: async ({ cachedResponse }) =>
-            cachedResponse && isStorableFile(cachedResponse)
-              ? cachedResponse
-              : null,
-        },
+        storableCachedFile,
         new ExpirationPlugin({ maxEntries: 200, purgeOnQuotaError: true }),
       ],
     })
@@ -195,12 +190,7 @@ function appWorker() {
     ({ url }) => isOnDemandFile(url, self.location.origin),
     new CacheFirst({
       cacheName: ON_DEMAND_CACHE,
-      plugins: [
-        {
-          cacheWillUpdate: async ({ response }) =>
-            isStorableFile(response) ? response : null,
-        },
-      ],
+      plugins: [storableOnly],
     })
   )
   self.addEventListener('activate', (event) => {

@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 
 test.use({
@@ -38,6 +39,43 @@ const PET_STORE_STATE = {
   },
 }
 
+async function instrumentRewards(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as Record<string, unknown>
+    const rates: number[] = []
+    const phases: string[] = []
+    const shownValues: number[] = []
+    w.__rates = rates
+    w.__phases = phases
+    w.__shownValues = shownValues
+
+    const origStart = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      rates.push(Number(this.playbackRate.value.toFixed(2)))
+      return origStart.apply(this, args as [])
+    }
+
+    const dev = (
+      globalThis as unknown as {
+        __WW_DEV__?: {
+          stores: {
+            rewardStack: {
+              subscribe: (
+                fn: (s: { run: Record<string, unknown> | null }) => void
+              ) => void
+            }
+          }
+        }
+      }
+    ).__WW_DEV__
+    dev?.stores.rewardStack.subscribe((state) => {
+      if (!state.run) return
+      phases.push(String(state.run.phase))
+      shownValues.push(Number(state.run.shown))
+    })
+  })
+}
+
 test.describe('add time confetti, coin counting, and reward sounds', () => {
   test.use({
     preferences: {
@@ -55,40 +93,7 @@ test.describe('add time confetti, coin counting, and reward sounds', () => {
   }) => {
     await app.waitForTimeout(1500)
 
-    await app.evaluate(() => {
-      const w = window as unknown as Record<string, unknown>
-      const rates: number[] = []
-      const phases: string[] = []
-      const shownValues: number[] = []
-      w.__rates = rates
-      w.__phases = phases
-      w.__shownValues = shownValues
-
-      const origStart = AudioBufferSourceNode.prototype.start
-      AudioBufferSourceNode.prototype.start = function (...args) {
-        rates.push(Number(this.playbackRate.value.toFixed(2)))
-        return origStart.apply(this, args as [])
-      }
-
-      const dev = (
-        globalThis as unknown as {
-          __WW_DEV__?: {
-            stores: {
-              rewardStack: {
-                subscribe: (
-                  fn: (s: { run: Record<string, unknown> | null }) => void
-                ) => void
-              }
-            }
-          }
-        }
-      ).__WW_DEV__
-      dev?.stores.rewardStack.subscribe((state) => {
-        if (!state.run) return
-        phases.push(String(state.run.phase))
-        shownValues.push(Number(state.run.shown))
-      })
-    })
+    await instrumentRewards(app)
 
     await app.getByRole('button', { name: 'Quick Action' }).click()
     await app
@@ -148,36 +153,7 @@ test.describe('add time confetti, coin counting, and reward sounds', () => {
   }) => {
     await app.waitForTimeout(1500)
 
-    await app.evaluate(() => {
-      const w = window as unknown as Record<string, unknown>
-      const rates: number[] = []
-      const phases: string[] = []
-      w.__rates = rates
-      w.__phases = phases
-
-      const origStart = AudioBufferSourceNode.prototype.start
-      AudioBufferSourceNode.prototype.start = function (...args) {
-        rates.push(Number(this.playbackRate.value.toFixed(2)))
-        return origStart.apply(this, args as [])
-      }
-
-      const dev = (
-        globalThis as unknown as {
-          __WW_DEV__?: {
-            stores: {
-              rewardStack: {
-                subscribe: (
-                  fn: (s: { run: Record<string, unknown> | null }) => void
-                ) => void
-              }
-            }
-          }
-        }
-      ).__WW_DEV__
-      dev?.stores.rewardStack.subscribe((state) => {
-        if (state.run) phases.push(String(state.run.phase))
-      })
-    })
+    await instrumentRewards(app)
 
     await app.getByRole('button', { name: 'Settings', exact: true }).click()
     await app.getByPlaceholder('Search settings').fill('Rewards')

@@ -56,7 +56,7 @@ public enum StopwatchExternalChanges {
     }
     // Siri may have started the timer while the app wasn't running.
     DispatchQueue.main.async {
-      if StopwatchStore.load().isRunning { liveActivityNeedsSync = true }
+      if StopwatchStore.load().isRunning { scheduleOrSyncLiveActivity() }
     }
   }
 
@@ -70,10 +70,15 @@ public enum StopwatchExternalChanges {
     }
     guard changed else { return }
     NotificationCenter.default.post(name: StopwatchStore.didChangeNotification, object: nil)
-    if UIApplication.shared.applicationState == .background {
-      liveActivityNeedsSync = true
-    } else {
+    scheduleOrSyncLiveActivity()
+  }
+
+  /// Main queue.
+  private static func scheduleOrSyncLiveActivity() {
+    if UIApplication.shared.applicationState == .active {
       syncLiveActivity()
+    } else {
+      liveActivityNeedsSync = true
     }
   }
 

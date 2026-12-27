@@ -45,7 +45,6 @@ test.use({
 async function inspectCanvases(page: Page) {
   return page.evaluate(() => {
     const canvases = Array.from(document.querySelectorAll('canvas'))
-    let visibleCount = 0
     let context2dCount = 0
     let webglCount = 0
     let blankVisible = 0
@@ -56,7 +55,6 @@ async function inspectCanvases(page: Page) {
         rect.height > 0 &&
         getComputedStyle(c).visibility !== 'hidden'
       if (!visible) continue
-      visibleCount++
       const ctx2d = c.getContext('2d')
       if (ctx2d) {
         context2dCount++
@@ -78,13 +76,9 @@ async function inspectCanvases(page: Page) {
       }
     }
     return {
-      totalCanvases: canvases.length,
-      visibleCount,
       context2dCount,
       webglCount,
       blankVisible,
-      canvasKitLoaded:
-        (globalThis as { CanvasKit?: unknown }).CanvasKit !== undefined,
     }
   })
 }

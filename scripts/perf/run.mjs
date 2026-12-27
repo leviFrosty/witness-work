@@ -14,6 +14,7 @@ import {
   killOwnBuild,
   leaseDevice,
   log,
+  parseFlags,
   readState,
   releasePlatform,
   run,
@@ -51,22 +52,6 @@ const HELP = `node scripts/perf/run.mjs [--ref HEAD] [--platform ios|android|bot
   --keep-build-dirs    keep DerivedData / android build output
   --keep-source        keep the commit's source checkout after building
   --wait 60            minutes to wait for a build slot or a device`
-
-function parseFlags(argv) {
-  const flags = {}
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    if (!arg.startsWith('--')) continue
-    const [key, inline] = arg.slice(2).split('=')
-    const next = argv[i + 1]
-    if (inline !== undefined) flags[key] = inline
-    else if (next !== undefined && !next.startsWith('--')) {
-      flags[key] = next
-      i++
-    } else flags[key] = true
-  }
-  return flags
-}
 
 async function profilePlatform(platform, build, sha, api, flags, state) {
   const kind = platform === 'ios' ? 'iphone' : 'emulator'
@@ -120,7 +105,7 @@ async function profilePlatform(platform, build, sha, api, flags, state) {
 }
 
 async function main() {
-  const flags = parseFlags(process.argv.slice(2))
+  const { flags } = parseFlags(process.argv.slice(2))
   if (process.argv[2] === 'help' || flags.help) {
     console.log(HELP)
     return

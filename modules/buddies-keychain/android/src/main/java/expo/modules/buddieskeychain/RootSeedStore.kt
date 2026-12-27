@@ -111,20 +111,7 @@ internal class RootSeedStore(context: Context) {
   fun delete() {
     synchronized(blockStoreLock) {
       synchronized(lock) {
-        try {
-          blockStore()?.let { client ->
-            await(
-              client.deleteBytes(
-                DeleteBytesRequest.Builder().setKeys(listOf(BLOCK_STORE_KEY)).build()
-              )
-            )
-          }
-        } catch (error: Exception) {
-          // Only a backup this install wrote or restored has to go.
-          if (!isUnsupported(error) && backupMarker.exists()) {
-            throw RootSeedException("Could not delete the backed-up root seed", error)
-          }
-        }
+        deleteBackupLocked("Could not delete the backed-up root seed")
         sealedFile.delete()
         backupMarker.delete()
         keyStore().deleteEntry(KEY_ALIAS)
@@ -148,19 +135,7 @@ internal class RootSeedStore(context: Context) {
     if (seed.size != SEED_BYTES) throw RootSeedException("Root seed must be $SEED_BYTES bytes")
     synchronized(blockStoreLock) {
       synchronized(lock) {
-        try {
-          blockStore()?.let { client ->
-            await(
-              client.deleteBytes(
-                DeleteBytesRequest.Builder().setKeys(listOf(BLOCK_STORE_KEY)).build()
-              )
-            )
-          }
-        } catch (error: Exception) {
-          if (!isUnsupported(error) && backupMarker.exists()) {
-            throw RootSeedException("Could not replace the backed-up root seed", error)
-          }
-        }
+        deleteBackupLocked("Could not replace the backed-up root seed")
         backupMarker.delete()
         // Checked again for the new seed, even if writing it fails below.
         backupChecked = false
@@ -246,6 +221,23 @@ internal class RootSeedStore(context: Context) {
       throw RootSeedException("The backed-up root seed is unreadable")
     }
     return bytes.copyOfRange(1, bytes.size)
+  }
+
+  private fun deleteBackupLocked(failureMessage: String) {
+    try {
+      blockStore()?.let { client ->
+        await(
+          client.deleteBytes(
+            DeleteBytesRequest.Builder().setKeys(listOf(BLOCK_STORE_KEY)).build()
+          )
+        )
+      }
+    } catch (error: Exception) {
+      // Only a backup this install wrote or restored has to go.
+      if (!isUnsupported(error) && backupMarker.exists()) {
+        throw RootSeedException(failureMessage, error)
+      }
+    }
   }
 
   /** Once per process, off the JS thread: failures retry at the next launch. */

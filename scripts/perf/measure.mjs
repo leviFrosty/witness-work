@@ -298,12 +298,6 @@ function androidDriver(device) {
       }).stdout
       return Number(out.match(/TOTAL RSS:\s*(\d+)/)?.[1]) || null
     },
-    pssKb() {
-      const out = shell(['dumpsys', 'meminfo', BUNDLE_ID], {
-        check: false,
-      }).stdout
-      return Number(out.match(/TOTAL PSS:\s*(\d+)/)?.[1]) || null
-    },
   }
 }
 

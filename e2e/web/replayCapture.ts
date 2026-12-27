@@ -57,39 +57,38 @@ export class Ingest {
 
   readonly everyUrl: { url: URL; resourceType: string }[] = []
 
-  snapshots(): ReplayEvent[] {
-    const events: ReplayEvent[] = []
+  private batchItems(): unknown[] {
+    const items: unknown[] = []
     for (const sent of this.requests) {
       if (sent.method !== 'POST') continue
       const parsed = unpack(parseBody(sent.body, sent.url))
       const batch = Array.isArray(parsed)
         ? parsed
         : ((parsed as { batch?: unknown[] } | null)?.batch ?? [parsed])
-      for (const item of batch) {
-        const entry = item as { event?: string; properties?: ReplayEvent }
-        if (entry?.event !== '$snapshot') continue
-        const data = entry.properties?.$snapshot_data
-        if (Array.isArray(data)) events.push(...(data as ReplayEvent[]))
-      }
+      items.push(...batch)
+    }
+    return items
+  }
+
+  snapshots(): ReplayEvent[] {
+    const events: ReplayEvent[] = []
+    for (const item of this.batchItems()) {
+      const entry = item as { event?: string; properties?: ReplayEvent }
+      if (entry?.event !== '$snapshot') continue
+      const data = entry.properties?.$snapshot_data
+      if (Array.isArray(data)) events.push(...(data as ReplayEvent[]))
     }
     return events
   }
 
   snapshotProperties(): ReplayEvent[] {
     const found: ReplayEvent[] = []
-    for (const sent of this.requests) {
-      if (sent.method !== 'POST') continue
-      const parsed = unpack(parseBody(sent.body, sent.url))
-      const batch = Array.isArray(parsed)
-        ? parsed
-        : ((parsed as { batch?: unknown[] } | null)?.batch ?? [parsed])
-      for (const item of batch) {
-        const entry = item as { event?: string; properties?: ReplayEvent }
-        if (entry?.event === '$snapshot' && entry.properties) {
-          const { $snapshot_data, ...rest } = entry.properties
-          void $snapshot_data
-          found.push(rest)
-        }
+    for (const item of this.batchItems()) {
+      const entry = item as { event?: string; properties?: ReplayEvent }
+      if (entry?.event === '$snapshot' && entry.properties) {
+        const { $snapshot_data, ...rest } = entry.properties
+        void $snapshot_data
+        found.push(rest)
       }
     }
     return found
@@ -97,16 +96,9 @@ export class Ingest {
 
   eventNames(): string[] {
     const names: string[] = []
-    for (const sent of this.requests) {
-      if (sent.method !== 'POST') continue
-      const parsed = unpack(parseBody(sent.body, sent.url))
-      const batch = Array.isArray(parsed)
-        ? parsed
-        : ((parsed as { batch?: unknown[] } | null)?.batch ?? [parsed])
-      for (const item of batch) {
-        const name = (item as { event?: unknown })?.event
-        if (typeof name === 'string') names.push(name)
-      }
+    for (const item of this.batchItems()) {
+      const name = (item as { event?: unknown })?.event
+      if (typeof name === 'string') names.push(name)
     }
     return names
   }

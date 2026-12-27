@@ -47,10 +47,7 @@ export function isStorableFile(response: {
   status: number
   headers: { get(name: string): string | null }
 }): boolean {
-  if (response.status !== 200) return false
-  return !(response.headers.get('Content-Type') ?? '')
-    .toLowerCase()
-    .startsWith('text/html')
+  return response.status === 200 && !isHtml(response)
 }
 
 export const GUEST_SCOPE_PATH = '/territories/guest'

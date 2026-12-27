@@ -27,16 +27,21 @@ final class NotificationService: UNNotificationServiceExtension {
     lock.withLock {
       self.contentHandler = contentHandler
       self.original = request.content
-    }
-    work = Task {
-      let (content, outcome) = await NamedAlert.content(for: request.content, marker: marker)
-      self.deliver(content, outcome: outcome)
+      self.work = Task {
+        let (content, outcome) = await NamedAlert.content(for: request.content, marker: marker)
+        self.deliver(content, outcome: outcome)
+      }
     }
   }
 
   override func serviceExtensionTimeWillExpire() {
-    work?.cancel()
-    if let original = lock.withLock({ self.original }) {
+    let (task, original) = lock.withLock { () -> (Task<Void, Never>?, UNNotificationContent?) in
+      let task = work
+      work = nil
+      return (task, original)
+    }
+    task?.cancel()
+    if let original {
       deliver(original, outcome: "fallback.timeout")
     }
   }
@@ -45,7 +50,11 @@ final class NotificationService: UNNotificationServiceExtension {
   /// extension as soon as it has the alert.
   private func deliver(_ content: UNNotificationContent, outcome: String) {
     guard let handler = lock.withLock({ () -> ((UNNotificationContent) -> Void)? in
-      defer { contentHandler = nil }
+      defer {
+        contentHandler = nil
+        original = nil
+        work = nil
+      }
       return contentHandler
     }) else { return }
     AlertOutcomes.record(outcome)

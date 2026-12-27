@@ -32,15 +32,24 @@ const wireGestureUnlock = () => {
   if (gestureWired || typeof window === 'undefined' || !audioContextCtor())
     return
   gestureWired = true
+  const removeListeners = () => {
+    for (const type of GESTURES)
+      window.removeEventListener(type, unlock, GESTURE_OPTIONS)
+  }
   const unlock = () => {
     const ctx = getContext()
     if (!ctx) return
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {})
-    }
     if (ctx.state === 'running') {
-      for (const type of GESTURES)
-        window.removeEventListener(type, unlock, GESTURE_OPTIONS)
+      removeListeners()
+      return
+    }
+    if (ctx.state === 'suspended') {
+      void ctx
+        .resume()
+        .then(() => {
+          if (ctx.state === 'running') removeListeners()
+        })
+        .catch(() => {})
     }
   }
   for (const type of GESTURES)

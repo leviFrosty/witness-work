@@ -214,26 +214,11 @@ internal object SpeechAvailability {
 
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun languages(support: RecognitionSupport): OnDeviceLanguages =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-      OnDeviceLanguages(
-        support.installedOnDeviceLanguages,
-        support.pendingOnDeviceLanguages,
-        support.supportedOnDeviceLanguages,
-      )
-    } else {
-      OnDeviceLanguages(
-        android13List(support, "getInstalledLanguages"),
-        android13List(support, "getPendingLanguages"),
-        android13List(support, "getSupportedLanguages"),
-      )
-    }
-
-  /** Android 13's names for the on-device lists, which newer SDKs no longer declare. */
-  private fun android13List(support: RecognitionSupport, getter: String): List<String> =
-    runCatching { support.javaClass.getMethod(getter).invoke(support) as? List<*> }
-      .getOrNull()
-      ?.filterIsInstance<String>()
-      .orEmpty()
+    OnDeviceLanguages(
+      support.installedOnDeviceLanguages,
+      support.pendingOnDeviceLanguages,
+      support.supportedOnDeviceLanguages,
+    )
 
   private fun supportIntent() =
     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

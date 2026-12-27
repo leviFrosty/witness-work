@@ -1,6 +1,7 @@
 import { HERE_API } from '../config'
 import type { Coordinate } from './contracts'
 import { decodeFlexiblePolyline } from './flexiblePolyline'
+import { fetchHereJson, formatHereCoordinate } from './here'
 
 /**
  * HERE Routing v8 (`/v8/routes`): the driving route through the points in the
@@ -27,9 +28,6 @@ export type RoutingResult =
   /** HERE failed, timed out, or answered with something we can't read. */
   | { kind: 'upstream_error'; status: number | null }
 
-const point = ({ lat, lng }: Coordinate) =>
-  `${Number(lat.toFixed(6))},${Number(lng.toFixed(6))}`
-
 export const buildRoutesRequestUrl = (
   points: Coordinate[],
   apiKey: string
@@ -37,10 +35,11 @@ export const buildRoutesRequestUrl = (
   const query = new URLSearchParams({
     transportMode: 'car',
     routingMode: 'fast',
-    origin: point(points[0]!),
-    destination: point(points[points.length - 1]!),
+    origin: formatHereCoordinate(points[0]!),
+    destination: formatHereCoordinate(points[points.length - 1]!),
   })
-  for (const via of points.slice(1, -1)) query.append('via', point(via))
+  for (const via of points.slice(1, -1))
+    query.append('via', formatHereCoordinate(via))
   query.set('return', 'polyline,summary')
   query.set('apiKey', apiKey)
   return `${HERE_API.ROUTES_URL}?${query.toString()}`
@@ -108,31 +107,18 @@ export const fetchRoute = async (
   fetchImpl: typeof fetch,
   timeoutMs: number
 ): Promise<RoutingResult> => {
-  let response: Response
-  let body: unknown
-  try {
-    response = await fetchImpl(buildRoutesRequestUrl(points, apiKey), {
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-    const text = await response.text()
-    try {
-      body = JSON.parse(text)
-    } catch {
-      // HERE sits behind Cloudflare; outages arrive as plain-text pages.
-      return { kind: 'upstream_error', status: response.status }
-    }
-  } catch {
-    return { kind: 'upstream_error', status: null }
-  }
-
-  const { status } = response
-  // Bad key, quota, or HERE-side failure: nothing the user can fix.
-  if (status === 401 || status === 403 || status === 429 || status >= 500)
-    return { kind: 'upstream_error', status }
+  const fetched = await fetchHereJson(
+    buildRoutesRequestUrl(points, apiKey),
+    {},
+    fetchImpl,
+    timeoutMs
+  )
+  if (fetched.kind !== 'ok') return fetched
+  const { ok, status, body } = fetched
   const parsed = parseRoutes(body, points.length - 1)
-  if (response.ok && parsed?.kind === 'ok') return parsed
+  if (ok && parsed?.kind === 'ok') return parsed
   // A readable refusal: no route, or a 400 about the points themselves.
-  if (response.ok ? parsed?.kind === 'none' : status === 400)
+  if (ok ? parsed?.kind === 'none' : status === 400)
     return { kind: 'no_route', status }
   return { kind: 'upstream_error', status }
 }

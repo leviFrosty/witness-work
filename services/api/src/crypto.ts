@@ -12,6 +12,16 @@ export const bytesToHex = (bytes: Uint8Array): string => {
   return out
 }
 
+export const concatBytes = (...parts: Uint8Array[]): Uint8Array => {
+  const out = new Uint8Array(parts.reduce((n, part) => n + part.byteLength, 0))
+  let offset = 0
+  for (const part of parts) {
+    out.set(part, offset)
+    offset += part.byteLength
+  }
+  return out
+}
+
 /** SHA-256 of raw bytes. */
 export const sha256Bytes = async (data: Uint8Array): Promise<Uint8Array> => {
   const digest = await crypto.subtle.digest('SHA-256', data)

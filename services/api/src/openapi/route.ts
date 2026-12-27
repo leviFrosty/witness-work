@@ -154,7 +154,6 @@ const DOCUMENTATION = {
 
 type App = Hono<AppEnv>
 
-/** The OpenAPI document for `app`. */
 /**
  * Zod's `.int()` emits JavaScript's safe-integer range as `minimum`/`maximum`,
  * which Scalar then shows as the example value. Those bounds say nothing a

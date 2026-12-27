@@ -117,7 +117,7 @@ export async function runSync(
   env: SyncEnv,
   options: SyncOptions
 ): Promise<SyncSummary> {
-  let budget = options.budget ?? DEFAULT_BUDGET
+  let budget = Math.max(0, options.budget ?? DEFAULT_BUDGET)
   let built = 0
   const summary: SyncSummary = { locales: {}, remaining: 0 }
 
@@ -217,7 +217,7 @@ export async function runSync(
       for (const { entry, hash } of hashed)
         if (!vectors.has(hash)) missing.set(hash, entry)
 
-      if (missing.size > budget && built > 0) {
+      if (missing.size > 0 && missing.size > budget && built > 0) {
         result.status = 'deferred'
         result.remaining = missing.size
         summary.remaining += missing.size
@@ -237,7 +237,7 @@ export async function runSync(
         )
         batch.forEach(([hash], i) => vectors.set(hash, embedded[i]))
       })
-      budget -= missing.size
+      budget = Math.max(0, budget - missing.size)
       built++
 
       const entries: StoredEntry[] = hashed.map(({ entry, hash }) =>

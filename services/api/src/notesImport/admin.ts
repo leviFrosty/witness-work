@@ -10,8 +10,6 @@ export const isValidMeterId = (value: string): boolean =>
   /^[A-Za-z0-9_-]{8,64}$/.test(value)
 
 export interface AdminResetIndex {
-  /** Opaque Durable Object id; safe for operational correlation. */
-  objectId: string
   resetUsage(): Promise<ResetUsageResult> | ResetUsageResult
 }
 
@@ -53,7 +51,6 @@ export const handleAdminResetRequest = async (
   const result = await index.resetUsage()
   emitNotesImportOperationalEvent(
     usageResetEvent({
-      objectId: index.objectId,
       previousUsed: result.previousCount,
       hadActiveWindow: result.hadActiveWindow,
       deletedEmptyRuns: result.deletedEmptyRuns,

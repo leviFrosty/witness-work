@@ -1,5 +1,4 @@
 import { and, asc, eq, gt, ne, sql } from 'drizzle-orm'
-import type { AppContext } from '../types'
 import { captureFailure } from '../sentry'
 import { decodeSignature } from '../buddies/contracts'
 import {

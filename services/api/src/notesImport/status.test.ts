@@ -16,7 +16,6 @@ const CONFIG: NotesImportConfig = {
   maxOutputTokens: 16_000,
   emptyWindowSeconds: 604_800,
   emptyWindowLimit: 5,
-  entitlementId: 'Supporter',
   devBypassToken: null,
   requireProduction: true,
   activeImportCap: 2,

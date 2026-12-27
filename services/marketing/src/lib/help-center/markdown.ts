@@ -274,9 +274,7 @@ function inlineText(content: RichTextInline[] = []): string {
       if (!link || link.type !== 'link') return node.text
 
       const { href } = link.attrs
-      const showsAddress =
-        node.text.includes(href.replace(/^mailto:/i, '')) ||
-        /^mailto:/i.test(href)
+      const showsAddress = node.text.includes(href) || /^mailto:/i.test(href)
       return showsAddress ? node.text : `${node.text} (${href})`
     })
     .join('')

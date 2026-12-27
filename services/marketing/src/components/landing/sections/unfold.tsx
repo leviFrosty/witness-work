@@ -39,7 +39,6 @@ export function Unfold({ t }: { t: LandingMessages }) {
               className='ww-unfold-open'
             />
           </div>
-          {}
           <div className='ww-unfold-caption'>
             <p data-step='closed' aria-hidden>
               {d.poses.closed}

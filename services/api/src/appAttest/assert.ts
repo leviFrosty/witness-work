@@ -1,4 +1,4 @@
-import { base64ToBytes, sha256Bytes } from '../crypto'
+import { base64ToBytes, concatBytes, sha256Bytes } from '../crypto'
 import {
   decodeAssertion,
   parseAssertionAuthData,
@@ -9,13 +9,6 @@ import { appIdRpHash, bytesEqual } from './appId'
 import { AppAttestError } from './errors'
 
 const ECDSA_P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const
-
-const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
-  const out = new Uint8Array(a.length + b.length)
-  out.set(a, 0)
-  out.set(b, a.length)
-  return out
-}
 
 export interface VerifyAssertionCryptographyArgs {
   /** Base64 of the CBOR assertion from `DCAppAttestService.generateAssertion`. */
@@ -67,7 +60,7 @@ export const verifyAssertionCryptography = async ({
   // digest is SHA256(nonce) = SHA256(SHA256(authData || clientDataHash)), one
   // hash layer more than WebAuthn's assertion scheme. Verified against a real
   // device capture in assertion.test.ts.
-  const nonce = await sha256Bytes(concat(asn.authenticatorData, clientDataHash))
+  const nonce = await sha256Bytes(concatBytes(asn.authenticatorData, clientDataHash))
 
   let verifyKey: CryptoKey
   try {

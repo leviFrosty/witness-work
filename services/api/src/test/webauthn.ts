@@ -1,4 +1,5 @@
 import { encode } from 'cbor2'
+import { concatBytes } from '../crypto'
 import { b64u, randomBytes } from './buddiesClient'
 
 /**
@@ -22,16 +23,6 @@ export type PasskeyAlgorithm = 'ES256' | 'EdDSA'
 const sha256 = async (bytes: Uint8Array): Promise<Uint8Array> =>
   new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 
-const concat = (...parts: Uint8Array[]): Uint8Array => {
-  const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0))
-  let offset = 0
-  for (const part of parts) {
-    out.set(part, offset)
-    offset += part.length
-  }
-  return out
-}
-
 const uint32 = (value: number): Uint8Array => {
   const out = new Uint8Array(4)
   new DataView(out.buffer).setUint32(0, value)
@@ -50,11 +41,11 @@ const derSignature = (raw: Uint8Array): Uint8Array => {
     let start = 0
     while (start < bytes.length - 1 && bytes[start] === 0) start++
     let value = bytes.slice(start)
-    if (value[0] & 0x80) value = concat(new Uint8Array([0]), value)
-    return concat(new Uint8Array([0x02, value.length]), value)
+    if (value[0] & 0x80) value = concatBytes(new Uint8Array([0]), value)
+    return concatBytes(new Uint8Array([0x02, value.length]), value)
   }
-  const body = concat(integer(raw.slice(0, 32)), integer(raw.slice(32)))
-  return concat(new Uint8Array([0x30, body.length]), body)
+  const body = concatBytes(integer(raw.slice(0, 32)), integer(raw.slice(32)))
+  return concatBytes(new Uint8Array([0x30, body.length]), body)
 }
 
 export interface CeremonyOptions {
@@ -196,7 +187,7 @@ export class SoftPasskey {
       credentialId.length >> 8,
       credentialId.length & 0xff,
     ])
-    const authData = concat(
+    const authData = concatBytes(
       await sha256(encoder.encode(rpId)),
       new Uint8Array([this.flags(ceremony, true)]),
       uint32(this.nextCounter(ceremony)),
@@ -235,12 +226,12 @@ export class SoftPasskey {
       ceremony.challenge ?? options.challenge,
       origin
     )
-    const authData = concat(
+    const authData = concatBytes(
       await sha256(encoder.encode(rpId)),
       new Uint8Array([this.flags(ceremony, false)]),
       uint32(this.nextCounter(ceremony))
     )
-    const signed = concat(authData, await sha256(clientDataJSON))
+    const signed = concatBytes(authData, await sha256(clientDataJSON))
     let signature = new Uint8Array(
       await crypto.subtle.sign(
         this.algorithm === 'ES256'
@@ -272,4 +263,4 @@ export class SoftPasskey {
 
 /** A wrap-shaped value: b64u(0x01 ‖ 72 random bytes), 98 characters. */
 export const fakeWrap = (): string =>
-  b64u(concat(new Uint8Array([1]), randomBytes(72)))
+  b64u(concatBytes(new Uint8Array([1]), randomBytes(72)))

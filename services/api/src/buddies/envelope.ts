@@ -40,6 +40,35 @@ export interface Envelope {
   signature: unknown
 }
 
+const readStreamBytes = async (
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number
+): Promise<
+  { ok: true; bytes: Uint8Array } | { ok: false; overrunSize: number }
+> => {
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined)
+      return { ok: false, overrunSize: size }
+    }
+    chunks.push(value)
+  }
+
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return { ok: true, bytes }
+}
+
 /**
  * Reads a request body as UTF-8 text under `limit` bytes without buffering
  * past it: a declared `Content-Length` over it, or a stream that overruns
@@ -59,29 +88,14 @@ export const readBodyText = async (
   }
   if (!request.body) return fail('bad_request')
 
-  const reader = request.body.getReader()
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > limit) {
-      await reader.cancel().catch(() => undefined)
-      return fail('too_large')
-    }
-    chunks.push(value)
-  }
+  const stream = await readStreamBytes(request.body, limit)
+  if (!stream.ok) return fail('too_large')
 
-  const bytes = new Uint8Array(size)
-  let offset = 0
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset)
-    offset += chunk.byteLength
-  }
   try {
     return ok(
-      new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes)
+      new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(
+        stream.bytes
+      )
     )
   } catch {
     return fail('bad_request')
@@ -261,28 +275,13 @@ export const readBlobBody = async (
   }
   if (!request.body) return fail('bad_request')
 
-  const reader = request.body.getReader()
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > expected) {
-      await reader.cancel().catch(() => undefined)
-      return fail(size > limit ? 'too_large' : 'bad_request')
-    }
-    chunks.push(value)
+  const stream = await readStreamBytes(request.body, expected)
+  if (!stream.ok) {
+    return fail(stream.overrunSize > limit ? 'too_large' : 'bad_request')
   }
-  if (size !== expected) return fail('bad_request')
+  if (stream.bytes.byteLength !== expected) return fail('bad_request')
 
-  const bytes = new Uint8Array(size)
-  let offset = 0
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return ok(bytes)
+  return ok(stream.bytes)
 }
 
 /** The exact byte string an op's Ed25519 signature covers. */

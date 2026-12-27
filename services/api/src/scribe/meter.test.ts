@@ -266,6 +266,13 @@ describe('usageSnapshot', () => {
       units: { used: 30_000, limit: 150_000 },
     })
     expect(free(first, NOW).limited).toBe(false)
+    expect(free(first, NOW + 7 * DAY).windows[0]).toEqual({
+      id: 'weekly',
+      percentUsed: 0,
+      resetsAt: null,
+      units: { used: 0, limit: 25_000 },
+    })
+    expect(free(first, NOW + 7 * DAY).limited).toBe(false)
     const second = charged(30_000, NOW + 7 * DAY, first)
     expect(free(second, NOW + 7 * DAY).windows[0].units).toEqual({ used: 30_000, limit: 25_000 })
     expect(free(second, NOW + 7 * DAY).limited).toBe(true)
@@ -417,6 +424,40 @@ describe('decideAdmission', () => {
       turnOpenedAt: null,
     })
     expect(decision).toEqual({ admitted: false })
+  })
+
+  it('uses the weekly limit once the welcome window expires, even before any week-2 charge', () => {
+    const welcomeOnly = limits({ free: { weekly: 0, welcome: 150_000, graceUnits: 15_000 } })
+    const check = (windows: WindowStates, now: number) =>
+      decideAdmission({
+        plan: 'free',
+        windows,
+        limits: welcomeOnly,
+        now,
+        step: 0,
+        turnOpenedAt: null,
+      })
+
+    expect(check(emptyWindows(), NOW)).toEqual({ admitted: true, grace: false })
+    const first = charged(30_000)
+    expect(check(first, NOW + 6 * DAY)).toEqual({ admitted: true, grace: false })
+    expect(check(first, NOW + 7 * DAY)).toEqual({ admitted: false })
+    expect(
+      usageSnapshot({
+        plan: 'free',
+        supporterCheckFailed: false,
+        windows: first,
+        limits: welcomeOnly,
+        now: NOW + 7 * DAY,
+      })
+    ).toMatchObject({
+      limited: true,
+      resetsAt: null,
+      windows: [
+        { id: 'weekly', percentUsed: 100, resetsAt: null, units: { used: 0, limit: 0 } },
+        { id: 'monthly', percentUsed: 100, resetsAt: null, units: { used: 0, limit: 0 } },
+      ],
+    })
   })
 
   it('charges an admitted overshoot in full', () => {

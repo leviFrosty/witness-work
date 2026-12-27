@@ -621,7 +621,7 @@ const clientFrame = (opcode: number, payload: Buffer): Buffer => {
   return Buffer.concat([header, mask, masked])
 }
 
-const liveConnection = (socket: Socket, head: Buffer): LiveConnection => {
+export const liveConnection = (socket: Socket, head: Buffer): LiveConnection => {
   const messages: string[] = []
   const waiters: Array<() => void> = []
   let resolveClosed: (close: { code: number; reason: string }) => void
@@ -667,20 +667,28 @@ const liveConnection = (socket: Socket, head: Buffer): LiveConnection => {
   let taken = 0
   return {
     closed,
-    next: (timeoutMs = 5_000) =>
-      new Promise((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error(`no live message within ${timeoutMs} ms`)),
-          timeoutMs
-        )
+    next: (timeoutMs = 5_000) => {
+      if (taken < messages.length) return Promise.resolve(messages[taken++])
+      return new Promise((resolve, reject) => {
+        let settled = false
         const check = () => {
+          if (settled) return
           if (taken < messages.length) {
+            settled = true
             clearTimeout(timer)
             resolve(messages[taken++])
           } else waiters.push(check)
         }
-        check()
-      }),
+        const timer = setTimeout(() => {
+          if (settled) return
+          settled = true
+          const index = waiters.indexOf(check)
+          if (index !== -1) waiters.splice(index, 1)
+          reject(new Error(`no live message within ${timeoutMs} ms`))
+        }, timeoutMs)
+        waiters.push(check)
+      })
+    },
     send: (text) => socket.write(clientFrame(1, Buffer.from(text, 'utf8'))),
     end: () => socket.destroy(),
   }

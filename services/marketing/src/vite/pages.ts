@@ -1,5 +1,5 @@
 import type { HelpCenter } from '../lib/help-center/load.ts'
-import { DEFAULT_LOCALE, HELP_LOCALES } from '../lib/help-center/locales.ts'
+import { HELP_LOCALES } from '../lib/help-center/locales.ts'
 import { helpPageUrl } from '../lib/help-center/paths.ts'
 import {
   GET_PATH,
@@ -24,5 +24,3 @@ export function sitePages(center: HelpCenter): string[] {
     ]),
   ]
 }
-
-export const DEFAULT_PAGE = landingPath(DEFAULT_LOCALE)

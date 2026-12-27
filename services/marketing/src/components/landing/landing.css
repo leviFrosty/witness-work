@@ -247,10 +247,8 @@
 [data-page='ww'] .ww-reveal[data-variant='blur'] {
   filter: blur(10px);
   transform: translate3d(0, 16px, 0);
-  transition:
-    opacity 900ms var(--ww-ease),
-    transform 1100ms var(--ww-ease),
-    filter 900ms var(--ww-ease);
+  transition-property: opacity, transform, filter;
+  transition-duration: 900ms, 1100ms, 900ms;
 }
 [data-page='ww'] .ww-reveal[data-in='true'] {
   opacity: 1;

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { accountSignedMessage, type AccountsOp } from '../accounts/contracts'
+import type { AccountsOp } from '../accounts/contracts'
 import {
   SigningKey,
   b64u,
@@ -11,11 +11,15 @@ import {
   ADMIN_TOKEN,
   DEV_BYPASS_TOKEN,
   LOCAL_LAUNCHER,
+  bearerHeaders,
   http,
   httpBytes,
   localKv,
+  openSession,
   writeTranscript,
+  type E2ESession,
 } from '../test/e2e'
+import { signedEnvelope } from '../test/passkeys'
 
 /**
  * Pseudonymous accounts: open an attested session (the dev bypass), read the
@@ -29,28 +33,6 @@ afterAll(() => {
   writeTranscript('accounts')
 })
 
-const encoder = new TextEncoder()
-
-const signedEnvelope = async (
-  op: AccountsOp,
-  key: SigningKey,
-  fields: Record<string, unknown> = {},
-  signer = key
-) => {
-  const bytes = encoder.encode(
-    JSON.stringify({
-      accountPub: key.publicKey,
-      ts: Date.now(),
-      nonce: randomId(),
-      ...fields,
-    })
-  )
-  return {
-    payload: b64u(bytes),
-    signature: b64u(await signer.sign(accountSignedMessage(op, bytes))),
-  }
-}
-
 const send = async (
   op: AccountsOp,
   key: SigningKey,
@@ -60,31 +42,6 @@ const send = async (
   http('POST', `/accounts/v1/${op}`, {
     body: await signedEnvelope(op, key, fields, signer),
   })
-
-interface Session {
-  key: SigningKey
-  accountId: string
-  sessionId: string
-  accessToken: string
-  refreshToken: string
-  accessExpiresAt: number
-  sessionExpiresAt: number
-}
-
-const openSession = async (key?: SigningKey): Promise<Session> => {
-  const signingKey = key ?? (await SigningKey.generate())
-  const res = await http('POST', '/accounts/v1/sessions', {
-    headers: { 'x-ww-dev-bypass': DEV_BYPASS_TOKEN ?? '' },
-    body: await signedEnvelope('session/open', signingKey),
-  })
-  expect(res.status).toBe(201)
-  expect(res.headers.get('location')).toBe('/accounts/v1/sessions/current')
-  return { key: signingKey, ...(res.body as Omit<Session, 'key'>) }
-}
-
-const bearer = (session: Session) => ({
-  authorization: `Bearer ${session.accessToken}`,
-})
 
 const registered = async () => {
   const key = await SigningKey.generate()
@@ -277,7 +234,14 @@ describe('POST /accounts/v1/backup/*', () => {
 
 describe.skipIf(!DEV_BYPASS_TOKEN)('/accounts/v1/sessions (dev bypass)', () => {
   it('opens a session, reads the account with it, refreshes, and closes', async () => {
-    const session = await openSession()
+    const key = await SigningKey.generate()
+    const opened = await http('POST', '/accounts/v1/sessions', {
+      headers: { 'x-ww-dev-bypass': DEV_BYPASS_TOKEN ?? '' },
+      body: await signedEnvelope('session/open', key),
+    })
+    expect(opened.status).toBe(201)
+    expect(opened.headers.get('location')).toBe('/accounts/v1/sessions/current')
+    const session: E2ESession = { key, ...(opened.body as Omit<E2ESession, 'key'>) }
     expect(session).toMatchObject({
       accountId: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
       sessionId: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
@@ -288,7 +252,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('/accounts/v1/sessions (dev bypass)', () => {
     })
     expect(session.sessionExpiresAt - session.accessExpiresAt).toBeGreaterThan(89 * 24 * 3_600_000)
 
-    const info = await http('GET', '/accounts/v1/account', { headers: bearer(session) })
+    const info = await http('GET', '/accounts/v1/account', { headers: bearerHeaders(session) })
     expect(info.status).toBe(200)
     expect(info.body).toMatchObject({
       ok: true,
@@ -298,7 +262,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('/accounts/v1/sessions (dev bypass)', () => {
     })
     // The legacy path answers bearer requests the same way.
     const legacyInfo = await http('POST', '/accounts/v1/account/info', {
-      headers: bearer(session),
+      headers: bearerHeaders(session),
     })
     expect(legacyInfo.body).toEqual(info.body)
 
@@ -311,17 +275,20 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('/accounts/v1/sessions (dev bypass)', () => {
       sessionExpiresAt: session.sessionExpiresAt,
     })
     expect(refreshed.body.refreshToken).not.toBe(session.refreshToken)
-    const next = { ...session, ...(refreshed.body as Partial<Session>) }
+    const next = { ...session, ...(refreshed.body as Partial<E2ESession>) }
     expect(
-      (await http('GET', '/accounts/v1/account', { headers: bearer(next) })).body.accountId
+      (await http('GET', '/accounts/v1/account', { headers: bearerHeaders(next) })).body.accountId
     ).toBe(session.accountId)
 
-    const closed = await http('DELETE', '/accounts/v1/sessions/current', { headers: bearer(next) })
+    const closed = await http('DELETE', '/accounts/v1/sessions/current', {
+      headers: bearerHeaders(next),
+    })
     expect(closed.status).toBe(200)
     expect(closed.body).toEqual({ ok: true })
     // Idempotent while the access token lives.
     expect(
-      (await http('DELETE', '/accounts/v1/sessions/current', { headers: bearer(next) })).status
+      (await http('DELETE', '/accounts/v1/sessions/current', { headers: bearerHeaders(next) }))
+        .status
     ).toBe(200)
     const after = await http('POST', '/accounts/v1/sessions/refresh', {
       body: { refreshToken: next.refreshToken },
@@ -415,7 +382,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('/accounts/v1/sessions (dev bypass)', () => {
     const stored = await httpBytes('/accounts/v1/backup/put', {
       bytes,
       headers: {
-        ...bearer(session),
+        ...bearerHeaders(session),
         'x-ww-slot-id': slotId,
         'x-ww-sha256': await sha256B64u(bytes),
       },
@@ -423,36 +390,42 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('/accounts/v1/sessions (dev bypass)', () => {
     expect(stored.status).toBe(200)
     const got = await httpBytes('/accounts/v1/backup/get', {
       json: { slotId },
-      headers: bearer(session),
+      headers: bearerHeaders(session),
     })
     expect(got.bytes).toEqual(bytes)
     // A token alone can't delete; the account key signs it too.
     expect(
-      (await http('POST', '/accounts/v1/backup/delete', { headers: bearer(session), body: { slotId } }))
-        .status
+      (
+        await http('POST', '/accounts/v1/backup/delete', {
+          headers: bearerHeaders(session),
+          body: { slotId },
+        })
+      ).status
     ).toBe(400)
     const deleted = await http('POST', '/accounts/v1/backup/delete', {
-      headers: bearer(session),
+      headers: bearerHeaders(session),
       body: await signedEnvelope('backup/delete', session.key, { slotId }),
     })
     expect(deleted.status).toBe(200)
-    const listed = await http('POST', '/accounts/v1/backup/list', { headers: bearer(session) })
+    const listed = await http('POST', '/accounts/v1/backup/list', {
+      headers: bearerHeaders(session),
+    })
     expect(listed.body).toEqual({ ok: true, slots: [] })
 
     const token = randomBytes(16)
     const channelId = randomId()
     const opened = await http('POST', '/accounts/v1/handoff/open', {
-      headers: bearer(session),
+      headers: bearerHeaders(session),
       body: { channelId, verifier: await sha256B64u(token) },
     })
     expect(opened.status).toBe(200)
     const status = await http('POST', '/accounts/v1/handoff/status', {
-      headers: bearer(session),
+      headers: bearerHeaders(session),
       body: { channelId },
     })
     expect(status.body).toMatchObject({ ok: true, status: 'open' })
     const cancelled = await http('POST', '/accounts/v1/handoff/cancel', {
-      headers: bearer(session),
+      headers: bearerHeaders(session),
       body: { channelId },
     })
     expect(cancelled.status).toBe(200)
@@ -472,11 +445,13 @@ describe.skipIf(!LOCAL_LAUNCHER || !DEV_BYPASS_TOKEN)('the legacy switch (local 
       expect((await send('account/register', await SigningKey.generate())).status).toBe(426)
       expect((await send('backup/list', key)).status).toBe(426)
 
-      const viaToken = await http('GET', '/accounts/v1/account', { headers: bearer(session) })
+      const viaToken = await http('GET', '/accounts/v1/account', {
+        headers: bearerHeaders(session),
+      })
       expect(viaToken.status).toBe(200)
       expect(viaToken.body.accountId).toBe(session.accountId)
       const legacyPath = await http('POST', '/accounts/v1/account/info', {
-        headers: bearer(session),
+        headers: bearerHeaders(session),
       })
       expect(legacyPath.status).toBe(200)
       // Sessions still open (they replace account/register).
@@ -525,7 +500,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('GDPR account export and deletion (dev bypass
     const session = await openSession()
 
     const exported = await http('GET', '/accounts/v1/account/export', {
-      headers: bearer(session),
+      headers: bearerHeaders(session),
     })
     expect(exported.status).toBe(200)
     expect(exported.headers.get('cache-control')).toBe('no-store')
@@ -537,7 +512,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('GDPR account export and deletion (dev bypass
     expect(Array.isArray(exported.body.activity)).toBe(true)
 
     const deleted = await http('DELETE', '/accounts/v1/account', {
-      headers: bearer(session),
+      headers: bearerHeaders(session),
       body: await signedEnvelope('account/delete', session.key),
     })
     expect(deleted.status).toBe(200)
@@ -545,7 +520,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('GDPR account export and deletion (dev bypass
 
     // Session and account are gone immediately afterwards.
     const after = await http('GET', '/accounts/v1/account', {
-      headers: bearer(session),
+      headers: bearerHeaders(session),
     })
     expect(after.status).toBe(401)
   })

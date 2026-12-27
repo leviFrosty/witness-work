@@ -2,6 +2,7 @@ import { generateText, type LanguageModelUsage } from 'ai'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import type { ScribeKv, ScribeModelTarget } from './config'
 import { billedCost } from './step'
+import { isRecord } from './validate'
 import type {
   ScribeErrorCode,
   ScribeSuggestionSlot,
@@ -204,9 +205,6 @@ const stripWrappingQuotes = (value: string): string => {
   return value
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 /**
  * Extracts and validates `{slot}` tokens in a template string. Returns `null`
  * if any `{...}` token is unknown or braces are unbalanced.
@@ -383,6 +381,7 @@ interface StoredCatalog {
 interface IsolateCatalogEntry {
   catalog: StoredCatalog
   checkedAt: number
+  status: 'hit' | 'stale'
 }
 
 // Only completed catalogs cross requests: Workers I/O promises (fetch, kv.put)
@@ -524,16 +523,19 @@ export const resolveSharedSuggestions = async (args: {
   if (
     mem &&
     mem.catalog.model === args.target.model &&
-    now - mem.checkedAt < SUGGESTIONS_ISOLATE_TTL_MS &&
-    now - mem.catalog.generatedAt < SUGGESTIONS_FRESH_MS
+    now - mem.checkedAt < SUGGESTIONS_ISOLATE_TTL_MS
   ) {
-    return {
-      ok: true,
-      cacheStatus: 'hit',
-      locale: mem.catalog.locale,
-      templates: mem.catalog.templates,
-      generatedAt: mem.catalog.generatedAt,
-      metrics: null,
+    const maxAge =
+      mem.status === 'stale' ? SUGGESTIONS_STALE_MAX_MS : SUGGESTIONS_FRESH_MS
+    if (now - mem.catalog.generatedAt < maxAge) {
+      return {
+        ok: true,
+        cacheStatus: mem.status,
+        locale: mem.catalog.locale,
+        templates: mem.catalog.templates,
+        generatedAt: mem.catalog.generatedAt,
+        metrics: null,
+      }
     }
   }
 
@@ -598,7 +600,7 @@ export const resolveSharedSuggestions = async (args: {
       templates: parsed.templates,
       generatedAt,
     }
-    isolateCache.set(key, { catalog, checkedAt: generatedAt })
+    isolateCache.set(key, { catalog, checkedAt: generatedAt, status: 'hit' })
     if (args.kv) {
       await args.kv
         .put(key, JSON.stringify(catalog), {
@@ -612,7 +614,7 @@ export const resolveSharedSuggestions = async (args: {
   if (stored) {
     const age = now - stored.generatedAt
     if (age < SUGGESTIONS_FRESH_MS) {
-      isolateCache.set(key, { catalog: stored, checkedAt: now })
+      isolateCache.set(key, { catalog: stored, checkedAt: now, status: 'hit' })
       return {
         ok: true,
         cacheStatus: 'hit',
@@ -623,7 +625,7 @@ export const resolveSharedSuggestions = async (args: {
       }
     }
     if (age < SUGGESTIONS_STALE_MAX_MS) {
-      isolateCache.set(key, { catalog: stored, checkedAt: now })
+      isolateCache.set(key, { catalog: stored, checkedAt: now, status: 'stale' })
       const bg = refresh().then((outcome) => {
         args.onBackgroundRefresh?.(outcome)
       })

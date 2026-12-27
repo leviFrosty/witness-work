@@ -1,4 +1,4 @@
-import { bytesToBase64Url, sha256Hex } from '../crypto'
+import { bytesToBase64Url, concatBytes, sha256Hex } from '../crypto'
 import {
   BUDDIES_ID_PATTERN,
   decodeB64u,
@@ -141,13 +141,6 @@ export const backupPrefix = (accountId: string): string => `v1/${accountId}/`
 const SIGNING_CONTEXT = 'ww-account/v1\n'
 const encoder = new TextEncoder()
 
-const concat = (prefix: Uint8Array, rest: Uint8Array): Uint8Array => {
-  const message = new Uint8Array(prefix.byteLength + rest.byteLength)
-  message.set(prefix, 0)
-  message.set(rest, prefix.byteLength)
-  return message
-}
-
 /**
  * What the new key signs on `account/rekey` (`newSignature`): the same
  * payload under its own op line, so neither signature passes for the other.
@@ -156,14 +149,14 @@ export const REKEY_NEW_KEY_OP = 'account/rekey/new'
 
 /** The bytes `newSignature` covers. */
 export const rekeyNewKeyMessage = (payloadBytes: Uint8Array): Uint8Array =>
-  concat(encoder.encode(`${SIGNING_CONTEXT}${REKEY_NEW_KEY_OP}\n`), payloadBytes)
+  concatBytes(encoder.encode(`${SIGNING_CONTEXT}${REKEY_NEW_KEY_OP}\n`), payloadBytes)
 
 /** The bytes an account op's signature covers: context, op, then `payload` decoded. */
 export const accountSignedMessage = (
   op: AccountsOp,
   payloadBytes: Uint8Array
 ): Uint8Array =>
-  concat(encoder.encode(`${SIGNING_CONTEXT}${op}\n`), payloadBytes)
+  concatBytes(encoder.encode(`${SIGNING_CONTEXT}${op}\n`), payloadBytes)
 
 /**
  * What the account signing key signs to claim an inbox. `inbox/register`

@@ -1949,32 +1949,9 @@ describe('revoked sessions and pre-rekey tokens on Buddies inboxes', () => {
     ).toBe(200)
 
     const blob = await photoBlob()
-    const putBlobOn = async (
-      inboxId: string,
-      b: PhotoBlob,
-      headers: Record<string, string>
-    ) => {
-      const response = await h.request('/blob/put', {
-        method: 'POST',
-        headers: {
-          'cf-connecting-ip': IP,
-          'content-type': 'application/octet-stream',
-          'content-length': String(b.bytes.byteLength),
-          'x-buddies-payload': encodeFields({
-            inboxId,
-            blobId: b.blobId,
-            bytes: b.bytes.byteLength,
-            expiresAt: Date.now() + 30 * DAY_MS,
-            readTokenHash: b.readTokenHash,
-          }),
-          ...headers,
-        },
-        body: b.bytes,
-        ...({ duplex: 'half' } as object),
-      })
-      return { status: response.status, body: await response.json() }
-    }
-    expect((await putBlobOn(next.inboxId, blob, postAuth)).status).toBe(200)
+    expect(
+      (await owner.putBlob(blob, postAuth, { inboxId: next.inboxId })).status
+    ).toBe(200)
 
     const keyChanged = {
       status: 401,
@@ -2013,9 +1990,11 @@ describe('revoked sessions and pre-rekey tokens on Buddies inboxes', () => {
         staleAuth
       )
     ).toEqual(keyChanged)
-    expect(await putBlobOn(next.inboxId, await photoBlob(), staleAuth)).toEqual(
-      keyChanged
-    )
+    expect(
+      await owner.putBlob(await photoBlob(), staleAuth, {
+        inboxId: next.inboxId,
+      })
+    ).toEqual(keyChanged)
     expect(
       await h.live({
         upgrade: 'websocket',
@@ -2207,7 +2186,7 @@ describe('revoked sessions and pre-rekey tokens on Buddies inboxes', () => {
 
     // Nothing was deleted or modified; the active session still has full access.
     expect((await owner.sync()).body.slots).toHaveLength(1)
-    expect((await getBlob(owner.inboxId, blob)).status).toBe(200)
+    expect((await getBlob(owner.inboxId, blob, owner.auth)).status).toBe(200)
     expect(
       h.inboxes
         .storage(owner.inboxId)

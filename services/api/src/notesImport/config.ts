@@ -42,11 +42,6 @@ export interface NotesImportConfig {
   emptyWindowSeconds: number
   /** Free Empty Imports allowed per {@link emptyWindowSeconds} before soft degrade. Default 5. */
   emptyWindowLimit: number
-  /**
-   * @deprecated Ignored by `isSupporter` (witness-work ADR 0014). Remove once
-   * no caller passes it.
-   */
-  entitlementId: string
   devBypassToken: string | null
   /** Reject development App Attest attestations in the production Worker. */
   requireProduction: boolean
@@ -98,7 +93,6 @@ const DEFAULTS = {
   maxOutputTokens: 32_000,
   emptyWindowSeconds: 7 * 24 * 60 * 60,
   emptyWindowLimit: 5,
-  entitlementId: 'Supporter',
   activeImportCap: 2,
   activeImportCapSupporter: 5,
   resultRetentionSeconds: 3_600,
@@ -447,8 +441,6 @@ export const getNotesImportConfig = (env: Environment): NotesImportConfig => ({
     env.NOTES_IMPORT_EMPTY_WINDOW_LIMIT,
     DEFAULTS.emptyWindowLimit
   ),
-  entitlementId:
-    env.REVENUECAT_ENTITLEMENT_ID?.trim() || DEFAULTS.entitlementId,
   ...appAttestConfig(env),
   activeImportCap: intOr(env.NOTES_IMPORT_ACTIVE_CAP, DEFAULTS.activeImportCap),
   activeImportCapSupporter: intOr(

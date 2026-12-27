@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { accessTokenKeys, signAccessToken } from '../accounts/tokens'
+import { mintIosToken } from './iosToken'
 import {
   ACCOUNT_TOKEN_SECRET,
   ARTIFACTS_DIR,
@@ -60,18 +60,7 @@ describe.skipIf(!PAID)('Territory notes on the real model', { timeout: 300_000 }
   let token: string
 
   beforeAll(async () => {
-    const session = await openSession()
-    const keys = await accessTokenKeys({
-      ACCOUNT_TOKEN_SECRET: ACCOUNT_TOKEN_SECRET!,
-      APP_ATTEST_ENVIRONMENT: 'development',
-    })
-    token = (
-      await signAccessToken(keys!, {
-        accountId: session.accountId,
-        sessionId: session.sessionId,
-        platform: 'ios',
-      })
-    ).accessToken
+    token = await mintIosToken(ACCOUNT_TOKEN_SECRET!, await openSession())
   })
 
   it.each(NOTES_FIXTURES.map((fixture) => [fixture.name, fixture] as const))(

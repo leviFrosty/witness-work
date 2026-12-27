@@ -27,7 +27,7 @@ const readTlv = (buf: Uint8Array, offset: number): Tlv => {
     if (numBytes === 0 || numBytes > 4) throw new DerError('unsupported length')
     if (cursor + numBytes > buf.length) throw new DerError('truncated length')
     length = 0
-    for (let i = 0; i < numBytes; i++) length = (length << 8) | buf[cursor++]
+    for (let i = 0; i < numBytes; i++) length = length * 256 + buf[cursor++]
   }
   const contentStart = cursor
   const contentEnd = contentStart + length

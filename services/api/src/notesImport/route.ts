@@ -83,32 +83,14 @@ import {
 } from './contracts'
 import type { NotesImportSuccess } from './events'
 import { resolveTerminalSupporter } from './settlement'
-import {
-  ANALYTICS_OPT_OUT_HEADER,
-  analyticsDistinctId,
-  analyticsEnabled,
-  analyticsOptedOut,
-  captureAnalyticsEvent,
-  type AnalyticsEvent,
-} from '../analytics'
+import { analyticsDistinctId } from '../analytics'
+import { trackAnalyticsEvent } from '../trackAnalytics'
 import {
   notesImportFinishedEvent,
   notesImportLimitReachedEvent,
   notesImportStartedEvent,
   type NotesImportAnalyticsContext,
 } from './analytics'
-
-/** Send a usage event after the response, without delaying it. */
-const track = (ctx: AppContext, event: AnalyticsEvent) => {
-  if (!analyticsEnabled(ctx.env)) return
-  if (analyticsOptedOut(ctx.req.header(ANALYTICS_OPT_OUT_HEADER))) return
-  const delivery = captureAnalyticsEvent(ctx.env, event)
-  try {
-    ctx.executionCtx.waitUntil(delivery)
-  } catch {
-    // No ExecutionContext (unit tests): the capture still runs unawaited.
-  }
-}
 
 /** The request's `waitUntil`, or undefined without an ExecutionContext (unit tests). */
 const waitUntilOf = (
@@ -347,6 +329,114 @@ async function resolveMeterAllowances(
   }
 }
 
+async function ensureAvailableAndParseBody(
+  ctx: AppContext,
+  config: NotesImportConfig
+): Promise<{ record: Record<string, unknown> } | { response: Response }> {
+  const status = await getNotesImportStatus({
+    kv: ctx.env.NOTES_KV,
+    env: ctx.env,
+    apiKey: ctx.env.OPENROUTER_API_KEY,
+    config,
+    includeLimits: false,
+    waitUntil: waitUntilOf(ctx),
+  })
+  if (!status.available) {
+    return {
+      response: err(
+        ctx,
+        HTTP_STATUS.SERVICE_UNAVAILABLE,
+        'Notes Import is temporarily unavailable',
+        'unavailable',
+        status.reason,
+        undefined,
+        undefined,
+        undefined,
+        KILL_SWITCH_RETRY_AFTER_SECONDS
+      ),
+    }
+  }
+
+  let parsed: unknown
+  try {
+    parsed = await ctx.req.json()
+  } catch {
+    return {
+      response: err(ctx, HTTP_STATUS.BAD_REQUEST, 'Invalid JSON', 'bad_request'),
+    }
+  }
+  const record = asRecord(parsed)
+  if (!record) {
+    return {
+      response: err(
+        ctx,
+        HTTP_STATUS.BAD_REQUEST,
+        'Invalid JSON body',
+        'bad_request'
+      ),
+    }
+  }
+  return { record }
+}
+
+async function preflightMeterCredit(
+  ctx: AppContext,
+  args: {
+    accountId: string | null
+    meterId: string
+    devBypass: boolean
+    contentHash: string
+    isRefinement: boolean
+  }
+) {
+  const { supporter } = args.accountId
+    ? await resolveAccountSupporter(ctx, args.accountId, args.devBypass)
+    : await checkSupporter(args.devBypass, () =>
+        isSupporter({
+          apiKey: ctx.env.REVENUECAT_API_KEY,
+          appUserId: args.meterId,
+          countWebSandbox: countsWebSandboxSubscriptions(ctx.env),
+        })
+      )
+  const { allowances, windowDurationMs } = await resolveMeterAllowances(
+    ctx,
+    supporter,
+    args.devBypass
+  )
+  const idx = ctx.env.NOTES_IMPORT_INDEX.get(
+    ctx.env.NOTES_IMPORT_INDEX.idFromName(args.meterId)
+  )
+  const checked = await idx.checkCredit({
+    hash: args.contentHash,
+    isSupporter: supporter,
+    isRefinement: args.isRefinement,
+    importLimit: allowances.imports,
+    refinementLimit: allowances.refinements,
+    windowDurationMs,
+  })
+  if (!checked.decision.allowed) {
+    const reason = checked.decision.reason!
+    const denial = buildAllowanceDenial(reason, checked.credits)
+    // No Retry-After: neither denial frees with a short wait (the import
+    // window resets at `credits.resetsAt`; refinements never reset).
+    return {
+      ok: false as const,
+      supporter,
+      reason,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      response: ctx.json({ ok: false, ...denial.body }, denial.status as any),
+    }
+  }
+  return {
+    ok: true as const,
+    idx,
+    supporter,
+    allowances,
+    windowDurationMs,
+    decision: checked.decision,
+  }
+}
+
 /**
  * GET /notes-import/usage — the bearer token's account's Notes Import
  * allowance right now, so every device shows the same balance (an import on
@@ -509,52 +599,11 @@ async function authenticateAndGate(
   // first, then the cached provider probe) and fail-open by design. Internal
   // enforcement needs availability only; allowance resolution happens once
   // below after the real entitlement is known.
-  const status = await getNotesImportStatus({
-    kv: ctx.env.NOTES_KV,
-    env: ctx.env,
-    apiKey: ctx.env.OPENROUTER_API_KEY,
-    config,
-    includeLimits: false,
-    waitUntil: waitUntilOf(ctx),
-  })
-  if (!status.available) {
-    return {
-      ok: false,
-      response: err(
-        ctx,
-        HTTP_STATUS.SERVICE_UNAVAILABLE,
-        'Notes Import is temporarily unavailable',
-        'unavailable',
-        status.reason,
-        undefined,
-        undefined,
-        undefined,
-        KILL_SWITCH_RETRY_AFTER_SECONDS
-      ),
-    }
+  const availableBody = await ensureAvailableAndParseBody(ctx, config)
+  if ('response' in availableBody) {
+    return { ok: false, response: availableBody.response }
   }
-
-  let parsed: unknown
-  try {
-    parsed = await ctx.req.json()
-  } catch {
-    return {
-      ok: false,
-      response: err(ctx, HTTP_STATUS.BAD_REQUEST, 'Invalid JSON', 'bad_request'),
-    }
-  }
-  const record = asRecord(parsed)
-  if (!record) {
-    return {
-      ok: false,
-      response: err(
-        ctx,
-        HTTP_STATUS.BAD_REQUEST,
-        'Invalid JSON body',
-        'bad_request'
-      ),
-    }
-  }
+  const { record } = availableBody
   const body = record as unknown as NotesImportBody
   const notesText = typeof body.notesText === 'string' ? body.notesText : null
   const badRequest = (message: string): GateResult => ({
@@ -637,18 +686,18 @@ async function authenticateAndGate(
       }
     : null
 
-  const { supporter } = gateAccount
-    ? await resolveAccountSupporter(ctx, gateAccount.accountId, devBypass)
-    : await checkSupporter(devBypass, () =>
-        isSupporter({
-          apiKey: ctx.env.REVENUECAT_API_KEY,
-          appUserId: meterId,
-          entitlementId: config.entitlementId,
-          countWebSandbox: countsWebSandboxSubscriptions(ctx.env),
-        })
-      )
-  const supporterConcurrency = supporter || devBypass
   const isRefinement = !!body.refinement
+
+  // Pre-flight the credit gate in the per-user index DO (single-threaded →
+  // strongly consistent, unlike the old KV read). The commit after a successful
+  // run goes through the same DO, so check and charge can't race.
+  const preflight = await preflightMeterCredit(ctx, {
+    accountId: gateAccount?.accountId ?? null,
+    meterId,
+    devBypass,
+    contentHash,
+    isRefinement,
+  })
   const analytics: GateOk['analytics'] = {
     distinctId: await analyticsDistinctId(meterId),
     platform: account
@@ -660,49 +709,19 @@ async function authenticateAndGate(
           : 'ios',
     transport: assertionPurpose == null ? 'legacy' : 'stream',
     refinement: isRefinement,
-    supporter,
+    supporter: preflight.supporter,
     hasAccount: account != null || accountId != null,
     notesChars: notesText.length,
   }
-  const { allowances, windowDurationMs } = await resolveMeterAllowances(
-    ctx,
-    supporter,
-    devBypass
-  )
-
-  // Pre-flight the credit gate in the per-user index DO (single-threaded →
-  // strongly consistent, unlike the old KV read). The commit after a successful
-  // run goes through the same DO, so check and charge can't race.
-  const idxId = ctx.env.NOTES_IMPORT_INDEX.idFromName(meterId)
-  const checked = await ctx.env.NOTES_IMPORT_INDEX.get(idxId).checkCredit({
-    hash: contentHash,
-    isSupporter: supporter,
-    isRefinement,
-    importLimit: allowances.imports,
-    refinementLimit: allowances.refinements,
-    windowDurationMs,
-  })
-  if (!checked.decision.allowed) {
-    const denial = buildAllowanceDenial(
-      checked.decision.reason!,
-      checked.credits
-    )
-    track(
+  if (!preflight.ok) {
+    trackAnalyticsEvent(
       ctx,
       notesImportLimitReachedEvent(
         analytics,
-        checked.decision.reason === 'refinement_limit'
-          ? 'refinements'
-          : 'imports'
+        preflight.reason === 'refinement_limit' ? 'refinements' : 'imports'
       )
     )
-    // No Retry-After: neither denial frees with a short wait (the import
-    // window resets at `credits.resetsAt`; refinements never reset).
-    return {
-      ok: false,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      response: ctx.json({ ok: false, ...denial.body }, denial.status as any),
-    }
+    return { ok: false, response: preflight.response }
   }
 
   return {
@@ -712,12 +731,12 @@ async function authenticateAndGate(
     account: gateAccount,
     notesText,
     contentHash,
-    supporter,
-    supporterConcurrency,
-    importLimit: allowances.imports,
-    refinementLimit: allowances.refinements,
-    windowDurationMs,
-    decision: checked.decision,
+    supporter: preflight.supporter,
+    supporterConcurrency: preflight.supporter || devBypass,
+    importLimit: preflight.allowances.imports,
+    refinementLimit: preflight.allowances.refinements,
+    windowDurationMs: preflight.windowDurationMs,
+    decision: preflight.decision,
     isRefinement,
     devBypass,
     analytics,
@@ -976,7 +995,7 @@ export async function handleNotesImportKickoffRequest(ctx: AppContext) {
     cap
   )
   if (!acquired.ok) {
-    track(ctx, notesImportLimitReachedEvent(gate.analytics, 'active_cap'))
+    trackAnalyticsEvent(ctx, notesImportLimitReachedEvent(gate.analytics, 'active_cap'))
     return err(
       ctx,
       HTTP_STATUS.TOO_MANY_REQUESTS,
@@ -1038,7 +1057,7 @@ export async function handleNotesImportKickoffRequest(ctx: AppContext) {
   }
   // Only a fresh run counts; the run DO reports how it finishes.
   if (outcome === 'started') {
-    track(ctx, notesImportStartedEvent(analytics, decision))
+    trackAnalyticsEvent(ctx, notesImportStartedEvent(analytics, decision))
   }
 
   // Short-lived capability for the stream. App Attest can't sign a long-lived
@@ -1217,7 +1236,6 @@ export function handleNotesImportAdminResetRequest(ctx: AppContext) {
       const id = ctx.env.NOTES_IMPORT_INDEX.idFromName(meterId)
       const stub = ctx.env.NOTES_IMPORT_INDEX.get(id)
       return {
-        objectId: id.toString(),
         resetUsage: () => stub.resetUsage(),
       }
     },
@@ -1299,7 +1317,7 @@ export async function handleNotesImportRequest(ctx: AppContext) {
   const idx = ctx.env.NOTES_IMPORT_INDEX.get(idxId)
   const acquired = await idx.acquireSync(cap)
   if (!acquired.ok) {
-    track(ctx, notesImportLimitReachedEvent(gate.analytics, 'active_cap'))
+    trackAnalyticsEvent(ctx, notesImportLimitReachedEvent(gate.analytics, 'active_cap'))
     return err(
       ctx,
       HTTP_STATUS.TOO_MANY_REQUESTS,
@@ -1317,7 +1335,7 @@ export async function handleNotesImportRequest(ctx: AppContext) {
     ...gate.analytics,
     startedAt: Date.now(),
   }
-  track(ctx, notesImportStartedEvent(analytics, decision))
+  trackAnalyticsEvent(ctx, notesImportStartedEvent(analytics, decision))
 
   try {
     let output
@@ -1334,7 +1352,7 @@ export async function handleNotesImportRequest(ctx: AppContext) {
       // is charged, and the slot is released below.
       Sentry.captureException(e)
       console.error('notes-import model_error', errorDetail(e))
-      track(
+      trackAnalyticsEvent(
         ctx,
         notesImportFinishedEvent(analytics, 'model_error', Date.now())
       )
@@ -1354,7 +1372,6 @@ export async function handleNotesImportRequest(ctx: AppContext) {
       devBypass: gate.devBypass,
       apiKey: ctx.env.REVENUECAT_API_KEY,
       appUserId: meterId,
-      entitlementId: config.entitlementId,
       countWebSandbox: countsWebSandboxSubscriptions(ctx.env),
       account: gate.account
         ? { accountId: gate.account.accountId, env: ctx.env }
@@ -1381,7 +1398,7 @@ export async function handleNotesImportRequest(ctx: AppContext) {
       emptyWindowLimit: config.emptyWindowLimit,
     })
 
-    track(
+    trackAnalyticsEvent(
       ctx,
       notesImportFinishedEvent(analytics, 'success', Date.now(), {
         result: output.result,
@@ -1421,38 +1438,9 @@ export async function handleNotesImportTranscribeRequest(ctx: AppContext) {
   if ('response' in caller) return caller.response
   const { account } = caller
   const config = getNotesImportConfig(ctx.env)
-  const status = await getNotesImportStatus({
-    kv: ctx.env.NOTES_KV,
-    env: ctx.env,
-    apiKey: ctx.env.OPENROUTER_API_KEY,
-    config,
-    includeLimits: false,
-    waitUntil: waitUntilOf(ctx),
-  })
-  if (!status.available) {
-    return err(
-      ctx,
-      HTTP_STATUS.SERVICE_UNAVAILABLE,
-      'Notes Import is temporarily unavailable',
-      'unavailable',
-      status.reason,
-      undefined,
-      undefined,
-      undefined,
-      KILL_SWITCH_RETRY_AFTER_SECONDS
-    )
-  }
-
-  let parsed: unknown
-  try {
-    parsed = await ctx.req.json()
-  } catch {
-    return err(ctx, HTTP_STATUS.BAD_REQUEST, 'Invalid JSON', 'bad_request')
-  }
-  const record = asRecord(parsed)
-  if (!record) {
-    return err(ctx, HTTP_STATUS.BAD_REQUEST, 'Invalid JSON body', 'bad_request')
-  }
+  const availableBody = await ensureAvailableAndParseBody(ctx, config)
+  if ('response' in availableBody) return availableBody.response
+  const { record } = availableBody
 
   const image = asString(record.image)
   const mimeType = record.mimeType
@@ -1544,45 +1532,18 @@ export async function handleNotesImportTranscribeRequest(ctx: AppContext) {
 
   // --- Entitlement, import allowance, and page limit --------------------
   const meterId = account ? account.accountId : (accountId ?? uuid!)
-  let supporter = false
-  if (!devBypass) {
-    try {
-      supporter = account
-        ? await isAccountSupporter(ctx.env, account.accountId)
-        : await isSupporter({
-            apiKey: ctx.env.REVENUECAT_API_KEY,
-            appUserId: meterId,
-            entitlementId: config.entitlementId,
-            countWebSandbox: countsWebSandboxSubscriptions(ctx.env),
-          })
-    } catch (e) {
-      if (!(e instanceof RevenueCatError)) Sentry.captureException(e)
-      supporter = false
-    }
-  }
-  const limits = await resolveNotesImportLimits(ctx.env, ctx.env.NOTES_KV)
-  const allowances = selectEffectiveAllowances(limits, supporter, devBypass)
-  const idx = ctx.env.NOTES_IMPORT_INDEX.get(
-    ctx.env.NOTES_IMPORT_INDEX.idFromName(meterId)
-  )
   // Read-only pre-flight: the transcript can only be imported with a credit,
   // so don't read pages for someone who can't import them.
-  const checked = await idx.checkCredit({
-    hash: contentHash,
-    isSupporter: supporter,
+  const preflight = await preflightMeterCredit(ctx, {
+    accountId: account?.accountId ?? null,
+    meterId,
+    devBypass,
+    contentHash,
     isRefinement: false,
-    importLimit: allowances.imports,
-    refinementLimit: allowances.refinements,
-    windowDurationMs: limitsWindowDurationMs(limits),
   })
-  if (!checked.decision.allowed) {
-    const denial = buildAllowanceDenial(
-      checked.decision.reason!,
-      checked.credits
-    )
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return ctx.json({ ok: false, ...denial.body }, denial.status as any)
-  }
+  if (!preflight.ok) return preflight.response
+
+  const { idx, supporter } = preflight
   const pageLimit =
     supporter || devBypass
       ? config.transcribePagesPerDaySupporter

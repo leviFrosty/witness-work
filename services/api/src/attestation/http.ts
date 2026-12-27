@@ -4,10 +4,13 @@ import { Sentry } from '../sentry'
 import { retryAfterHeaders } from '../errors'
 import { PLAY_INTEGRITY_CHALLENGE_TTL_SECONDS } from '../playIntegrity/protocol'
 import {
+  appAttestLifecycle,
   appAttestProtocolVersion,
   AppAttestError,
   type AppAttestAction,
   type AppAttestReason,
+  type V2AssertionResponse,
+  type V2ChallengeResponse,
 } from '../appAttest'
 import { appAttestHttpCode } from '../appAttest/errors'
 import {
@@ -222,47 +225,25 @@ export const parseV2AssertionFinalRequest = (
   return { ...challengeRequest, challenge, assertion }
 }
 
-const storageUnavailable = (cause: unknown): AppAttestError =>
-  new AppAttestError('App Attest storage is temporarily unavailable', {
-    reason: 'storage_unavailable',
-    action: 'retry',
-    status: 503,
-    cause,
-  })
-
-export const issueV2AssertionChallenge = async (
+export const issueV2AssertionChallenge = (
   ctx: AppContext,
   request: V2AssertionChallengeRequest
-) => {
-  try {
-    const id = ctx.env.APP_ATTEST_IDENTITY.idFromName(request.uuid)
-    const result = await ctx.env.APP_ATTEST_IDENTITY.get(id).issueChallenge(
-      request
-    )
-    if (!result.ok) throw AppAttestError.fromFailure(result.error)
-    return result.value
-  } catch (error) {
-    if (error instanceof AppAttestError) throw error
-    throw storageUnavailable(error)
-  }
-}
+): Promise<V2ChallengeResponse> =>
+  appAttestLifecycle(ctx.env).issueChallenge(
+    request
+  ) as Promise<V2ChallengeResponse>
 
-export const verifyV2Assertion = async (
+export const verifyV2Assertion = (
   ctx: AppContext,
   request: V2AssertionFinalRequest
-) => {
-  try {
-    const id = ctx.env.APP_ATTEST_IDENTITY.idFromName(request.uuid)
-    const result = await ctx.env.APP_ATTEST_IDENTITY.get(id).verifyAssertion(
-      request
-    )
-    if (!result.ok) throw AppAttestError.fromFailure(result.error)
-    return result.value
-  } catch (error) {
-    if (error instanceof AppAttestError) throw error
-    throw storageUnavailable(error)
-  }
-}
+): Promise<V2AssertionResponse> =>
+  appAttestLifecycle(ctx.env).verifyAssertion(request, {
+    uuid: request.uuid,
+    accountId: request.accountId,
+    contentHash: request.contentHash,
+    requestHash: request.requestHash,
+    purpose: request.purpose,
+  }) as Promise<V2AssertionResponse>
 
 const playIntegrityDependencies = {
   fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init),

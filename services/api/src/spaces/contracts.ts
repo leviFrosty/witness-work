@@ -2,7 +2,6 @@ import { bytesToBase64Url, sha256Bytes } from '../crypto'
 import { apiError } from '../errors'
 import {
   BUDDIES_ERROR_STATUS,
-  BUDDIES_ID_PATTERN,
   decodeB64u,
   decodedLength,
   isB64u,
@@ -330,8 +329,6 @@ export const SPACES_LIVE_CLOSE = {
 
 // --- Parsing ----------------------------------------------------------------
 
-/** `spaceId`, `memberId`, and `inviteId`: 16 random bytes, 22 b64u characters. */
-export const SPACES_ID_PATTERN = BUDDIES_ID_PATTERN
 /** `recordId`: mileage records use their UUIDs; `m.`, `i.`, and `k.` prefix others. */
 export const SPACES_RECORD_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/
 

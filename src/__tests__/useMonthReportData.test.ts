@@ -26,18 +26,30 @@ vi.mock('@/stores/preferences', () => ({
   }),
 }))
 vi.mock('@/stores/serviceReport', () => ({
-  default: () => ({ serviceReports: { 2026: { 7: fixture.entries } } }),
+  default: (select?: (s: unknown) => unknown) => {
+    const state = { serviceReports: { 2026: { 7: fixture.entries } } }
+    return select ? select(state) : state
+  },
 }))
 vi.mock('@/stores/categories', () => ({
-  default: () => ({
-    categories: [{ id: 'bethel', name: 'Bethel', isCredit: true }],
-  }),
+  default: (select?: (s: unknown) => unknown) => {
+    const state = {
+      categories: [{ id: 'bethel', name: 'Bethel', isCredit: true }],
+    }
+    return select ? select(state) : state
+  },
 }))
 vi.mock('@/stores/conversationStore', () => ({
-  default: () => ({ conversations: [] }),
+  default: (select?: (s: unknown) => unknown) => {
+    const state = { conversations: [] }
+    return select ? select(state) : state
+  },
 }))
 vi.mock('@/stores/contactsStore', () => ({
-  default: () => ({ contacts: [] }),
+  default: (select?: (s: unknown) => unknown) => {
+    const state = { contacts: [] }
+    return select ? select(state) : state
+  },
 }))
 vi.mock('@/lib/locales', async () => {
   const { I18n } = await import('i18n-js')

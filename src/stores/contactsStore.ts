@@ -259,6 +259,10 @@ export const useContacts = create(
       },
 
       removeCustomFieldDefForUndo: (id: string) => {
+        useContacts.getState().removeCustomFieldDefsForUndo([id])
+      },
+      removeCustomFieldDefsForUndo: (ids: string[]) => {
+        if (!ids.length) return
         set(
           ({
             contacts,
@@ -266,20 +270,28 @@ export const useContacts = create(
             customFieldDefs,
             deletedCustomFieldDefs,
           }) => {
-            const removed = customFieldDefs.some((d) => d.id === id)
-            if (!removed) return { customFieldDefs, deletedCustomFieldDefs }
+            const targetIds = new Set(ids)
+            const matched = customFieldDefs.filter((d) => targetIds.has(d.id))
+            if (!matched.length)
+              return { customFieldDefs, deletedCustomFieldDefs }
+            const matchedIds = new Set(matched.map((d) => d.id))
             const updatedAt = syncTimestamp()
-            const rollbackTombstone = { id, deletedAt: updatedAt }
+            const rollbackTombstones = matched.map((d) => ({
+              id: d.id,
+              deletedAt: updatedAt,
+            }))
             return {
-              customFieldDefs: customFieldDefs.filter((d) => d.id !== id),
+              customFieldDefs: customFieldDefs.filter(
+                (d) => !matchedIds.has(d.id)
+              ),
               deletedCustomFieldDefs: deletedCustomFieldDefs.filter(
-                (tombstone) => tombstone.id !== id
+                (tombstone) => !matchedIds.has(tombstone.id)
               ),
               contacts: contacts.map((c) =>
-                stripTombstonedCustomFields(c, [rollbackTombstone], updatedAt)
+                stripTombstonedCustomFields(c, rollbackTombstones, updatedAt)
               ),
               deletedContacts: deletedContacts.map((c) =>
-                stripTombstonedCustomFields(c, [rollbackTombstone], updatedAt)
+                stripTombstonedCustomFields(c, rollbackTombstones, updatedAt)
               ),
             }
           }

@@ -19,6 +19,7 @@ import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 import { cardPlanLabel } from '@/features/buddies/lib/cardPlanLabel'
 import { tracking } from '@/lib/tracking'
+import { useShallow } from 'zustand/react/shallow'
 
 export default function BuddyPlansForDay({
   date,
@@ -33,7 +34,12 @@ export default function BuddyPlansForDay({
   const planSameTime = usePlanSameTime('buddy_plans_for_day')
   const askToJoin = useAskToJoin('buddy_plans_for_day')
   const enabled = useBuddiesEnabled()
-  const { timeDisplayFormat, dataProtectionMode } = usePreferences()
+  const { timeDisplayFormat, dataProtectionMode } = usePreferences(
+    useShallow((s) => ({
+      timeDisplayFormat: s.timeDisplayFormat,
+      dataProtectionMode: s.dataProtectionMode,
+    }))
+  )
   const buddies = useBuddies((state) => state.buddies)
   const cards = useBuddies((state) => state.cards)
   const incomingShares = useBuddies((state) => state.incomingShares)

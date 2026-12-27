@@ -12,6 +12,7 @@ import Haptics from '@/lib/haptics'
 import i18n, { TranslationKey } from '@/lib/locales'
 import { orderedWeekdays } from '@/lib/monthPlanner'
 import { usePreferences } from '@/stores/preferences'
+import { useShallow } from 'zustand/react/shallow'
 
 type Props = {
   open: boolean
@@ -42,7 +43,15 @@ const AvailabilityOnboardingSheet = ({
     setOffDays,
     setMeetingDays,
     setHasSeenAvailabilityOnboarding,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      offDays: s.offDays,
+      meetingDays: s.meetingDays,
+      setOffDays: s.setOffDays,
+      setMeetingDays: s.setMeetingDays,
+      setHasSeenAvailabilityOnboarding: s.setHasSeenAvailabilityOnboarding,
+    }))
+  )
 
   const [selected, setSelected] = useState<number[]>(offDays)
   const [meetings, setMeetings] = useState<number[]>(meetingDays)

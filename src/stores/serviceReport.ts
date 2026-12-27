@@ -175,6 +175,158 @@ const withAddedServiceReports = (
   }
 }
 
+const withDeletedServiceReports = (
+  {
+    serviceReports,
+    deletedServiceReports,
+  }: Pick<typeof initialState, 'serviceReports' | 'deletedServiceReports'>,
+  targets: readonly TimeEntry[]
+): Partial<typeof initialState> => {
+  if (!targets.length) return {}
+  const targetIds = new Set(targets.map((entry) => entry.id))
+  const reports: TimeEntriesByYear = { ...serviceReports }
+  const removed: TimeEntry[] = []
+
+  for (const yearKey of Object.keys(serviceReports)) {
+    const months = serviceReports[yearKey]
+    let yearCopied = false
+    for (const monthKey of Object.keys(months)) {
+      const entries = months[monthKey]
+      let monthChanged = false
+      for (const entry of entries) {
+        if (targetIds.has(entry.id)) {
+          monthChanged = true
+          break
+        }
+      }
+      if (!monthChanged) continue
+      const kept = entries.filter((entry) => {
+        if (targetIds.has(entry.id)) {
+          removed.push(entry)
+          return false
+        }
+        return true
+      })
+      if (!yearCopied) {
+        reports[yearKey] = { ...months }
+        yearCopied = true
+      }
+      if (kept.length === 0) {
+        delete reports[yearKey][monthKey]
+      } else {
+        reports[yearKey][monthKey] = kept
+      }
+    }
+  }
+
+  if (!removed.length) return {}
+  const removedIds = new Set(removed.map((entry) => entry.id))
+  return {
+    serviceReports: reports,
+    deletedServiceReports: [
+      ...deletedServiceReports.filter((t) => !removedIds.has(t.id)),
+      ...removed.map((entry) => ({
+        id: entry.id,
+        deletedAt: syncTimestamp(entry.updatedAt),
+      })),
+    ],
+  }
+}
+
+export type DayPlanBatchChanges = {
+  add?: readonly { plan: DayPlan; options?: PlanSaveOptions }[]
+  update?: readonly { plan: Partial<DayPlan>; options?: PlanSaveOptions }[]
+  remove?: readonly string[]
+}
+
+const withDayPlanChanges = (
+  {
+    dayPlans,
+    deletedDayPlans,
+  }: Pick<typeof initialState, 'dayPlans' | 'deletedDayPlans'>,
+  { add = [], update = [], remove = [] }: DayPlanBatchChanges
+): Partial<typeof initialState> => {
+  if (!add.length && !update.length && !remove.length) return {}
+  let nextPlans = dayPlans
+  let nextDeleted = deletedDayPlans
+  let changed = false
+
+  if (add.length) {
+    const existingIds = new Set(nextPlans.map((p) => p.id))
+    const toAdd: DayPlan[] = []
+    const restoredIds = new Set<string>()
+    for (const { plan, options } of add) {
+      if (existingIds.has(plan.id)) continue
+      existingIds.add(plan.id)
+      restoredIds.add(plan.id)
+      toAdd.push({
+        ...plan,
+        date: normalizeDateForStorage(plan.date),
+        ...savedOnStamp(options),
+        updatedAt: stampPastTombstone(nextDeleted, plan.id),
+      })
+    }
+    if (toAdd.length) {
+      nextPlans = [...nextPlans, ...toAdd]
+      nextDeleted = withoutTombstones(nextDeleted, restoredIds)
+      changed = true
+    }
+  }
+
+  if (update.length) {
+    const updatesById = new Map<
+      string,
+      { plan: Partial<DayPlan>; options?: PlanSaveOptions }
+    >()
+    for (const item of update) {
+      if (item.plan.id !== undefined) updatesById.set(item.plan.id, item)
+    }
+    if (updatesById.size) {
+      const updatedIds = new Set<string>()
+      nextPlans = nextPlans.map((c) => {
+        const entry = updatesById.get(c.id)
+        if (!entry) return c
+        updatedIds.add(c.id)
+        const normalized: Partial<DayPlan> = entry.plan.date
+          ? {
+              ...entry.plan,
+              date: normalizeDateForUpdate(entry.plan.date, c.date),
+            }
+          : entry.plan
+        return {
+          ...c,
+          ...normalized,
+          ...savedOnStamp(entry.options, c.savedOn),
+          updatedAt: syncTimestamp(c.updatedAt),
+        }
+      })
+      if (updatedIds.size) {
+        nextDeleted = withoutTombstones(nextDeleted, updatedIds)
+        changed = true
+      }
+    }
+  }
+
+  if (remove.length) {
+    const removeIds = new Set(remove)
+    const removed: DayPlan[] = []
+    const kept: DayPlan[] = []
+    for (const plan of nextPlans) {
+      if (removeIds.has(plan.id)) removed.push(plan)
+      else kept.push(plan)
+    }
+    if (removed.length) {
+      nextPlans = kept
+      for (const plan of removed) {
+        nextDeleted = withPlanTombstone(nextDeleted, plan)
+      }
+      changed = true
+    }
+  }
+
+  return changed ? { dayPlans: nextPlans, deletedDayPlans: nextDeleted } : {}
+}
+
 export const useServiceReport = create(
   persist(
     combine(initialState, (set) => ({
@@ -184,6 +336,8 @@ export const useServiceReport = create(
 
       addServiceReports: (reports: TimeEntry[]) =>
         set((state) => withAddedServiceReports(state, reports)),
+      applyDayPlanChanges: (changes: DayPlanBatchChanges) =>
+        set((state) => withDayPlanChanges(state, changes)),
       addDayPlan: (dayPlan: DayPlan, options?: PlanSaveOptions) =>
         set(({ dayPlans, deletedDayPlans }) => {
           const normalized: DayPlan = {
@@ -536,38 +690,10 @@ export const useServiceReport = create(
             ),
           }
         }),
-      deleteServiceReport: (_report: TimeEntry) =>
-        set(({ serviceReports, deletedServiceReports }) => {
-          const reports = { ...serviceReports }
-          const foundReport = getReport(reports, _report)
-
-          if (!foundReport) {
-            return {}
-          }
-
-          const { month, year, report } = foundReport
-          const monthWithRemovedReport = reports[year][month].filter(
-            (r) => r.id !== report.id
-          )
-
-          reports[year] = { ...reports[year] }
-          if (!monthWithRemovedReport.length) {
-            delete reports[year][month]
-          } else {
-            reports[year][month] = monthWithRemovedReport
-          }
-
-          return {
-            serviceReports: reports,
-            deletedServiceReports: [
-              ...deletedServiceReports.filter((t) => t.id !== report.id),
-              {
-                id: report.id,
-                deletedAt: syncTimestamp(report.updatedAt),
-              },
-            ],
-          }
-        }),
+      deleteServiceReport: (report: TimeEntry) =>
+        set((state) => withDeletedServiceReports(state, [report])),
+      deleteServiceReports: (reports: TimeEntry[]) =>
+        set((state) => withDeletedServiceReports(state, reports)),
       deleteRolloverPair: (_report: TimeEntry) =>
         set(({ serviceReports, deletedServiceReports }) => {
           const groupId = _report.rolloverGroupId

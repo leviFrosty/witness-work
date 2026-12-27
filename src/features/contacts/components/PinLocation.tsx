@@ -19,6 +19,7 @@ import IconButton from '@/components/ui/IconButton'
 import InfoPopover from '@/components/ui/InfoPopover'
 import useReverseGeocodePin from '@/hooks/useReverseGeocodePin'
 import { hasAddressContent } from '@/lib/reverseGeocode'
+import { useShallow } from 'zustand/react/shallow'
 import useContacts from '@/stores/contactsStore'
 import { usePreferences } from '@/stores/preferences'
 import { ltrIsolate } from '@/lib/direction'
@@ -29,11 +30,20 @@ export default function PinLocation(props: {
   onAddressFilled?: (address: Address) => void
 }) {
   const { contact, setContact, onAddressFilled } = props
-  const { contacts } = useContacts()
-  const preferences = usePreferences()
-  const autoLookupPinAddress = preferences.autoLookupPinAddress ?? true
-  const dataProtectionMode = preferences.dataProtectionMode ?? false
-  const setPreferences = preferences.set
+  const contacts = useContacts((s) => s.contacts)
+  const {
+    autoLookupPinAddress: storedAutoLookupPinAddress,
+    dataProtectionMode: storedDataProtectionMode,
+    set: setPreferences,
+  } = usePreferences(
+    useShallow((s) => ({
+      autoLookupPinAddress: s.autoLookupPinAddress,
+      dataProtectionMode: s.dataProtectionMode,
+      set: s.set,
+    }))
+  )
+  const autoLookupPinAddress = storedAutoLookupPinAddress ?? true
+  const dataProtectionMode = storedDataProtectionMode ?? false
   const insets = useSafeAreaInsets()
   const [open, setOpen] = useState(false)
   const initialRegion: Region | undefined = contact.coordinate

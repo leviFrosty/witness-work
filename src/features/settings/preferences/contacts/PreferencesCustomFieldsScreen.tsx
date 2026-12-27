@@ -16,6 +16,7 @@ import { moveItem } from '@/lib/reorder'
 import i18n from '@/lib/locales'
 import confirmDestructive from '@/lib/confirmDestructive'
 import useContacts from '@/stores/contactsStore'
+import { useShallow } from 'zustand/react/shallow'
 
 const FIELD_NAME_MAX_LENGTH = 14
 
@@ -28,7 +29,17 @@ const PreferencesCustomFieldsScreen = () => {
     archiveCustomFieldDef,
     restoreCustomFieldDef,
     purgeCustomFieldDef,
-  } = useContacts()
+  } = useContacts(
+    useShallow((s) => ({
+      customFieldDefs: s.customFieldDefs,
+      addCustomFieldDef: s.addCustomFieldDef,
+      renameCustomFieldDef: s.renameCustomFieldDef,
+      reorderCustomFieldDefs: s.reorderCustomFieldDefs,
+      archiveCustomFieldDef: s.archiveCustomFieldDef,
+      restoreCustomFieldDef: s.restoreCustomFieldDef,
+      purgeCustomFieldDef: s.purgeCustomFieldDef,
+    }))
+  )
 
   const [newFieldName, setNewFieldName] = useState('')
   const validation = useFormValidation(
@@ -39,7 +50,14 @@ const PreferencesCustomFieldsScreen = () => {
   const [edits, setEdits] = useState<Record<string, string>>({})
 
   const { contactInformationOrder, showContactPhone, showContactEmail, set } =
-    usePreferences()
+    usePreferences(
+      useShallow((s) => ({
+        contactInformationOrder: s.contactInformationOrder,
+        showContactPhone: s.showContactPhone,
+        showContactEmail: s.showContactEmail,
+        set: s.set,
+      }))
+    )
   const activeFields = getContactInformationFields(
     customFieldDefs,
     contactInformationOrder

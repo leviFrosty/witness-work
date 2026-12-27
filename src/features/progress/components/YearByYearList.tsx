@@ -35,7 +35,7 @@ import { tracking } from '@/lib/tracking'
 const EARLIER_YEAR_FLOOR_YEARS_BACK = 100
 
 const useFlatServiceReports = (): TimeEntry[] => {
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   return useMemo(() => {
     const flat: TimeEntry[] = []
     for (const year in serviceReports) {
@@ -57,7 +57,7 @@ const YearByYearList = ({ onYearPress }: YearByYearListProps) => {
   const theme = useTheme()
   const reports = useFlatServiceReports()
   const { annualGoalHours } = usePublisher()
-  const { timeDisplayFormat } = usePreferences()
+  const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
 
   const endYears = useMemo(() => getServiceYearEndYearsSpan(reports), [reports])
 

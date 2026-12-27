@@ -36,7 +36,7 @@ const Month = ({
   const isCurrentMonth = current.isSame(toDisplay, 'month')
   const monthHasPassed = current.isAfter(toDisplay)
   const monthInFuture = current.isBefore(toDisplay)
-  const { serviceReports } = useServiceReport()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
   const monthReports = useMemo(
     () => getMonthsReports(serviceReports, month, year),
     [month, serviceReports, year]

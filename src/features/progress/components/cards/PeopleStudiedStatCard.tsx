@@ -25,8 +25,8 @@ export default function PeopleStudiedStatCard({
   info: string
   size: ProgressCardSize
 }) {
-  const { contacts } = useContacts()
-  const { conversations } = useConversations()
+  const contacts = useContacts((s) => s.contacts)
+  const conversations = useConversations((s) => s.conversations)
   const stats = studyStats({ contacts, conversations, inRange })
   const names = contacts
     .filter((c) => stats.contactIds.has(c.id))

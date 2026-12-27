@@ -33,10 +33,10 @@ const useMonthReportData = (
   const { type: publisher, entryMode } = usePublisher(
     month !== undefined && year !== undefined ? { month, year } : undefined
   )
-  const { serviceReports } = useServiceReport()
-  const { categories } = useCategories()
-  const { conversations } = useConversations()
-  const { contacts } = useContacts()
+  const serviceReports = useServiceReport((s) => s.serviceReports)
+  const categories = useCategories((s) => s.categories)
+  const conversations = useConversations((s) => s.conversations)
+  const contacts = useContacts((s) => s.contacts)
 
   return buildMonthReportData({
     month,

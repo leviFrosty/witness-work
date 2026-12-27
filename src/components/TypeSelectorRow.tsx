@@ -35,6 +35,7 @@ import {
   LDC_BUILTIN_CATEGORY_ID,
   STANDARD_CATEGORY_ID,
 } from '@/constants/categories'
+import { useShallow } from 'zustand/react/shallow'
 
 export const STANDARD_TYPE_VALUE = STANDARD_CATEGORY_ID
 export const CUSTOM_TYPE_VALUE = '__custom__'
@@ -72,7 +73,14 @@ const TypeSelectorRow = ({
 }: Props) => {
   const theme = useTheme()
   const { categories, addCategory, updateCategory, deleteCategory } =
-    useCategories()
+    useCategories(
+      useShallow((s) => ({
+        categories: s.categories,
+        addCategory: s.addCategory,
+        updateCategory: s.updateCategory,
+        deleteCategory: s.deleteCategory,
+      }))
+    )
   const setServiceReportStore = useServiceReport((s) => s.set)
 
   const [customCategoryName, setCustomCategoryName] = useState<string>('')

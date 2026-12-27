@@ -14,6 +14,7 @@ import i18n from '@/lib/locales'
 import confirmDestructive from '@/lib/confirmDestructive'
 import useConversations from '@/stores/conversationStore'
 import { activeCustomFieldDefs } from '@/lib/customFields'
+import { useShallow } from 'zustand/react/shallow'
 
 const FIELD_NAME_MAX_LENGTH = 14
 
@@ -26,7 +27,17 @@ const PreferencesConversationFieldsScreen = () => {
     archiveConversationFieldDef,
     restoreConversationFieldDef,
     purgeConversationFieldDef,
-  } = useConversations()
+  } = useConversations(
+    useShallow((s) => ({
+      conversationFieldDefs: s.conversationFieldDefs,
+      addConversationFieldDef: s.addConversationFieldDef,
+      renameConversationFieldDef: s.renameConversationFieldDef,
+      reorderConversationFieldDefs: s.reorderConversationFieldDefs,
+      archiveConversationFieldDef: s.archiveConversationFieldDef,
+      restoreConversationFieldDef: s.restoreConversationFieldDef,
+      purgeConversationFieldDef: s.purgeConversationFieldDef,
+    }))
+  )
 
   const [newFieldName, setNewFieldName] = useState('')
   const validation = useFormValidation(

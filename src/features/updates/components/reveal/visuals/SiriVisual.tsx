@@ -90,7 +90,7 @@ const presence = (l: number) => {
 
 const SiriVisual = ({ palette, active, reduceMotion }: RevealVisualProps) => {
   const theme = useTheme()
-  const { timeDisplayFormat } = usePreferences()
+  const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
   const { intro, loop } = useVisualClock({
     active,
     reduceMotion,

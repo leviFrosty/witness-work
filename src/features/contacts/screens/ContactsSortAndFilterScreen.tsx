@@ -124,7 +124,7 @@ const ContactsSortAndFilterScreen = () => {
   const theme = useTheme()
   const navigation = useNavigation<RootStackNavigation>()
 
-  const { customFieldDefs } = useContacts()
+  const customFieldDefs = useContacts((s) => s.customFieldDefs)
   const {
     query: {
       filters: contactsFilters,

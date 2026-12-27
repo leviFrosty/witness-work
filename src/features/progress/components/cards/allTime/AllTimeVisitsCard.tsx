@@ -8,8 +8,8 @@ import StatCard from '@/features/progress/components/cards/StatCard'
 import type { AllTimeCardProps } from '@/features/progress/components/cards/types'
 
 export default function AllTimeVisitsCard({ size }: AllTimeCardProps) {
-  const { contacts } = useContacts()
-  const { conversations } = useConversations()
+  const contacts = useContacts((s) => s.contacts)
+  const conversations = useConversations((s) => s.conversations)
   const stats = visitStats({ contacts, conversations })
 
   return (

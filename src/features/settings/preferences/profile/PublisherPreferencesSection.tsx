@@ -40,6 +40,7 @@ import { getStartDateLabels } from '@/constants/publisher'
 import SettingsSearchTarget from '@/features/settings/components/search/SettingsSearchTarget'
 import useSettingsSearchTarget from '@/features/settings/stores/settingsSearchTarget'
 import type { SettingsSearchItemId } from '@/features/settings/lib/settingsSearch'
+import { useShallow } from 'zustand/react/shallow'
 
 const ADVANCED_SEARCH_TARGETS: ReadonlySet<string> =
   new Set<SettingsSearchItemId>([
@@ -60,9 +61,27 @@ const PublisherPreferencesSection = () => {
     setAutoRolloverEnabled,
     setRolloverIncludesCredit,
     set,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      role: s.role,
+      tenureStartDate: s.tenureStartDate,
+      autoRolloverEnabled: s.autoRolloverEnabled,
+      rolloverIncludesCredit: s.rolloverIncludesCredit,
+      logsHours: s.logsHours,
+      mileageTrackingEnabled: s.mileageTrackingEnabled,
+      publisherHours: s.publisherHours,
+      setAutoRolloverEnabled: s.setAutoRolloverEnabled,
+      setRolloverIncludesCredit: s.setRolloverIncludesCredit,
+      set: s.set,
+    }))
+  )
 
-  const { hasCompletedProfileSetup, set: setProfile } = useProfile()
+  const { hasCompletedProfileSetup, set: setProfile } = useProfile(
+    useShallow((s) => ({
+      hasCompletedProfileSetup: s.hasCompletedProfileSetup,
+      set: s.set,
+    }))
+  )
   const {
     type: publisherType,
     entryMode,

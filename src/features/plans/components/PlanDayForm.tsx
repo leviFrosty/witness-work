@@ -93,6 +93,7 @@ import { richTextImages } from '@/lib/richText/inspect'
 import { getNoteDoc, hasNote, noteFields } from '@/lib/richText/notes'
 import type { NoteFields } from '@/types/richText'
 import { useReloadState } from '@/lib/reloadRestore'
+import { useShallow } from 'zustand/react/shallow'
 
 type NotifyMeOffset = {
   amount: number
@@ -428,7 +429,21 @@ const PlanDayForm = ({
     removeRecurringPlanOverride,
     getRecurringPlanForDate,
     deleteSingleEventFromRecurringPlan,
-  } = useServiceReport()
+  } = useServiceReport(
+    useShallow((s) => ({
+      dayPlans: s.dayPlans,
+      recurringPlans: s.recurringPlans,
+      addDayPlan: s.addDayPlan,
+      addRecurringPlan: s.addRecurringPlan,
+      updateDayPlan: s.updateDayPlan,
+      updateRecurringPlan: s.updateRecurringPlan,
+      addRecurringPlanOverride: s.addRecurringPlanOverride,
+      updateRecurringPlanOverride: s.updateRecurringPlanOverride,
+      removeRecurringPlanOverride: s.removeRecurringPlanOverride,
+      getRecurringPlanForDate: s.getRecurringPlanForDate,
+      deleteSingleEventFromRecurringPlan: s.deleteSingleEventFromRecurringPlan,
+    }))
+  )
 
   const existingDayPlan = params.existingDayPlanId
     ? dayPlans.find((p) => p.id === params.existingDayPlanId)
@@ -531,7 +546,7 @@ const PlanDayForm = ({
   const [selectedSaveScope, setSelectedSaveScope] =
     useState<RecurringSaveScope | null>(null)
 
-  const { categories } = useCategories()
+  const categories = useCategories((s) => s.categories)
 
   const resolveInitialTypeValue = (): string => {
     const categoryId =
@@ -673,7 +688,14 @@ const PlanDayForm = ({
     planAlwaysNotify,
     planTimeMode,
     set: setPreferences,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      planNotificationOffset: s.planNotificationOffset,
+      planAlwaysNotify: s.planAlwaysNotify,
+      planTimeMode: s.planTimeMode,
+      set: s.set,
+    }))
+  )
 
   const initialAnytime = existingDayPlan
     ? !!existingDayPlan.anytime

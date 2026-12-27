@@ -9,8 +9,8 @@ import StatCard from '@/features/progress/components/cards/StatCard'
 import type { YearCardProps } from '@/features/progress/components/cards/types'
 
 export default function YearVisitsCard({ serviceYear, size }: YearCardProps) {
-  const { contacts } = useContacts()
-  const { conversations } = useConversations()
+  const contacts = useContacts((s) => s.contacts)
+  const conversations = useConversations((s) => s.conversations)
   const stats = visitStats({
     contacts,
     conversations,

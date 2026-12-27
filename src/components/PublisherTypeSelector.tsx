@@ -22,6 +22,7 @@ import LucideIcon from '@/components/ui/LucideIcon'
 import PointerHover, { HoverTint } from '@/components/ui/PointerHover'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
+import { useShallow } from 'zustand/react/shallow'
 
 const MAX_START_MONTHS = 36
 
@@ -60,7 +61,15 @@ const PublisherTypeSelector = ({
   const theme = useTheme()
   const cardStyle = useCardStyle()
   const { publisherHours, role, monthlyGoalOverrides, setRole, set } =
-    usePreferences()
+    usePreferences(
+      useShallow((s) => ({
+        publisherHours: s.publisherHours,
+        role: s.role,
+        monthlyGoalOverrides: s.monthlyGoalOverrides,
+        setRole: s.setRole,
+        set: s.set,
+      }))
+    )
   const serviceReports = useServiceReport((s) => s.serviceReports)
   const customHours = useGoalHoursInput({
     hours: publisherHours.custom,

@@ -12,11 +12,14 @@ import { syncLayoutDirection } from '@/lib/rtl'
 import { usePreferences } from '@/stores/preferences'
 import useUserLocalePrefs from '@/features/settings/hooks/useLocale'
 import { getLocales } from 'expo-localization'
+import { useShallow } from 'zustand/react/shallow'
 
 const DEVICE_DEFAULT = 'device'
 
 export default function LanguageSelector() {
-  const { set, locale } = usePreferences()
+  const { set, locale } = usePreferences(
+    useShallow((s) => ({ set: s.set, locale: s.locale }))
+  )
   const languageOptions = [
     { label: i18n.t('deviceDefault'), value: DEVICE_DEFAULT },
     ...translatedLocales.map((locale) => ({

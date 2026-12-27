@@ -6,6 +6,7 @@ import {
   type MonthStatus,
 } from '@/lib/monthStatus'
 import { roleForMonth } from '@/lib/roleHistory'
+import { useShallow } from 'zustand/react/shallow'
 import { usePreferences } from '@/stores/preferences'
 
 export type MonthStatusSource = 'month_card' | 'year_tab' | 'history_editor'
@@ -17,7 +18,15 @@ const useMonthStatus = (target: CalendarMonth) => {
     monthlyGoalOverrides,
     publisherHours,
     setMonthStatus,
-  } = usePreferences()
+  } = usePreferences(
+    useShallow((s) => ({
+      role: s.role,
+      roleHistory: s.roleHistory,
+      monthlyGoalOverrides: s.monthlyGoalOverrides,
+      publisherHours: s.publisherHours,
+      setMonthStatus: s.setMonthStatus,
+    }))
+  )
   const monthRole = roleForMonth(roleHistory, role, target)
   const status = monthStatusOf(
     monthRole,

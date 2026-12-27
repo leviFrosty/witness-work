@@ -31,7 +31,7 @@ type Props = {
 
 const ServiceYearPaceCard = ({ data, milestones }: Props) => {
   const theme = useTheme()
-  const { timeDisplayFormat } = usePreferences()
+  const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
   const [scrubbed, setScrubbed] = useState<PacePoint | null>(null)
   const { pace, projection } = data
   const format = (minutes: number) =>

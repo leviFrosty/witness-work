@@ -18,7 +18,7 @@ const SupporterNote = ({ source }: Props) => {
   const theme = useTheme()
   const navigation = useNavigation<RootStackNavigation>()
   const { isSupporter } = useIsSupporter()
-  const { hideDonateHeart } = usePreferences()
+  const hideDonateHeart = usePreferences((s) => s.hideDonateHeart)
 
   if (isSupporter || hideDonateHeart) return null
 

@@ -130,6 +130,3 @@ export const appAttestAuthorizer = createAppAttestAuthorizer({
   baseUrl: attestationBaseUrl,
   now: Date.now,
 })
-
-export const prepareAppAttestRecovery = (): Promise<void> =>
-  appAttestAuthorizer.prepareRecovery()

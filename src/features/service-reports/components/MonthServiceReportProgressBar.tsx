@@ -20,10 +20,6 @@ interface ProgressBarProps {
   month: number
   year: number
   minimal?: boolean
-
-  animated?: boolean
-
-  pulseDuration?: number
   style?: StyleProp<ViewStyle>
 }
 

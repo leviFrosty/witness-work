@@ -1,13 +1,4 @@
-import {
-  CalendarClock as CalendarClockIcon,
-  History as HistoryIcon,
-  NotebookPen as NotebookPenIcon,
-  Phone as PhoneIcon,
-} from 'lucide-react-native'
-import {
-  SharedScopedSelectRow,
-  SharedScopedSwitchRow,
-} from '@/components/ui/scoped/ScopedSettingRows'
+import { renderContactAccessRows } from '@/components/ContactAccessRows'
 import type {
   ScopedSettingModel,
   ScopedSubject,
@@ -18,7 +9,6 @@ import { resolveScopedSettings } from '@/lib/scopedSettings'
 import useSharedContactsStore from '@/stores/sharedContactsStore'
 import {
   type ContactAccessSettings,
-  type ContactFollowUpChangesAccess,
   DEFAULT_CONTACT_ACCESS,
 } from '@/types/contact'
 import BuddiesSection from '@/features/buddies/components/BuddiesSection'
@@ -133,75 +123,21 @@ export default function BuddiesContactsSharingSection() {
   if (!labOn) return null
 
   const subject = buddy ? toSubject(buddy) : null
-  const changeChoices: {
-    value: ContactFollowUpChangesAccess
-    label: string
-  }[] = [
-    {
-      value: 'edit',
-      label: i18n.t('sharedContacts.accessChangesEdit'),
-    },
-    {
-      value: 'suggest',
-      label: i18n.t('sharedContacts.accessChangesSuggest'),
-    },
-    {
-      value: 'view',
-      label: i18n.t('sharedContacts.accessChangesView'),
-    },
-  ]
 
   return (
     <BuddiesSection title={i18n.t('sharedContacts.accessSectionTitle')}>
-      <SharedScopedSwitchRow
-        setting={history}
-        subject={subject}
-        onSelectSubject={select}
-        leftIcon={HistoryIcon}
-        label={i18n.t('sharedContacts.accessPastVisits')}
-        info={i18n.t('sharedContacts.accessPastVisitsInfo')}
-      />
-      {history.value ? (
-        <SharedScopedSwitchRow
-          setting={historyNotes}
-          subject={subject}
-          onSelectSubject={select}
-          indented
-          label={i18n.t('sharedContacts.accessPastNotes')}
-        />
-      ) : null}
-      <SharedScopedSwitchRow
-        setting={logVisits}
-        subject={subject}
-        onSelectSubject={select}
-        leftIcon={NotebookPenIcon}
-        label={i18n.t('sharedContacts.accessLogVisits')}
-      />
-      <SharedScopedSwitchRow
-        setting={followUps}
-        subject={subject}
-        onSelectSubject={select}
-        leftIcon={CalendarClockIcon}
-        label={i18n.t('sharedContacts.accessFollowUps')}
-      />
-      {followUps.value ? (
-        <SharedScopedSelectRow
-          setting={followUpChanges}
-          subject={subject}
-          onSelectSubject={select}
-          indented
-          label={i18n.t('sharedContacts.accessFollowUpChanges')}
-          choices={changeChoices}
-        />
-      ) : null}
-      <SharedScopedSwitchRow
-        setting={contactChannels}
-        subject={subject}
-        onSelectSubject={select}
-        leftIcon={PhoneIcon}
-        label={i18n.t('sharedContacts.accessPhoneEmail')}
-        lastInSection
-      />
+      {renderContactAccessRows({
+        settings: {
+          history,
+          historyNotes,
+          logVisits,
+          followUps,
+          followUpChanges,
+          contactChannels,
+        },
+        subject,
+        onSelectSubject: select,
+      })}
     </BuddiesSection>
   )
 }

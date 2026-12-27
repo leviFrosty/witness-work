@@ -1,5 +1,13 @@
 import type { CustomerInfo } from 'react-native-purchases'
+import type { PostHog, Survey } from 'posthog-react-native'
 import { supporterSinceDate } from '@/lib/supporterSince'
+
+export function loadSupporterSurveys(client: PostHog): Promise<Survey[]> {
+  return client
+    .ready()
+    .then(() => client._onSurveysReady())
+    .then(() => client.getSurveys())
+}
 
 export const SUPPORTER_SURVEY_ID = '01a0ad7e-5095-0000-99f0-c5fdd5692070'
 export const LAPSE_SURVEY_ID = '01a0ad7e-6441-0000-1968-9330c879dd5f'

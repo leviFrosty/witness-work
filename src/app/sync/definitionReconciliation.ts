@@ -86,7 +86,6 @@ function reconcile<T extends Definition>(
         (canonicalJson(a) < canonicalJson(b) ? 1 : -1)
     )[0]
     if (!canCombine(allIds)) {
-      for (const id of allIds) aliases.delete(id)
       for (const record of group) {
         const { legacyIds: _aliases, ...preserved } = record
         result.push(preserved as T)

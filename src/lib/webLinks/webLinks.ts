@@ -98,8 +98,6 @@ export function createWebLinks({ kept, onOpened }: Deps) {
   }
 }
 
-export type WebLinks = ReturnType<typeof createWebLinks>
-
 export const webLinks = createWebLinks({
   kept: createKeptWebLink({ secrets: sealedSecrets }),
 

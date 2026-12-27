@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { busiestWeekday } from '@/features/profile/lib/profileStats'
 import {
-  busiestWeekday,
   ContributionCell,
   contributionColumnAt,
   contributionGrid,
   contributionMonthLabels,
   contributionSummary,
   fittingMonthLabels,
-} from '@/features/profile/lib/profileStats'
+} from '@/lib/contributionGrid'
 
 const now = new Date(2026, 9, 7, 12)
 const SUNDAY = 0

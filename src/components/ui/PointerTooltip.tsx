@@ -54,10 +54,12 @@ export default function PointerTooltip({
   const anchorRef = useRef<View>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const shownId = useRef<number>(undefined)
+  const requestSeq = useRef(0)
 
   const undescribe = useRef<() => void>(undefined)
 
   const hide = () => {
+    requestSeq.current += 1
     clearTimeout(timer.current)
     undescribe.current?.()
     undescribe.current = undefined
@@ -70,7 +72,9 @@ export default function PointerTooltip({
   }
 
   const show = () => {
+    const seq = ++requestSeq.current
     anchorRef.current?.measureInWindow((x, y, width, height) => {
+      if (requestSeq.current !== seq) return
       if (!width && !height) return
       const id = ++nextId
       shownId.current = id
@@ -108,6 +112,7 @@ export default function PointerTooltip({
         enabled
           ? (hovered) => {
               if (!hovered) return hide()
+              clearTimeout(timer.current)
               const warm = Date.now() - lastHiddenAt < WARM_MS
               timer.current = setTimeout(show, warm ? 0 : SHOW_DELAY_MS)
             }

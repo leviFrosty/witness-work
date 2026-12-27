@@ -4,7 +4,6 @@ import { deriveRecordKey } from '@/lib/sharedSpaces/crypto'
 import {
   checkHandoffCreate,
   checkHandoffEnd,
-  checkInviteDelete,
   checkLeave,
   checkLinkCreate,
   checkLinkEnd,
@@ -493,13 +492,6 @@ describe('who may run which op', () => {
     expect(checkMemberRemove(view, W, P)).toBe('forbidden')
     expect(checkMemberRemove(view, O, O)).toBe('bad_request')
     expect(checkMemberRemove(view, H, X)).toBe('ok')
-  })
-
-  it('invites are deleted by the owner or their inviter', () => {
-    expect(checkInviteDelete(view, O, I2)).toBe('ok')
-    expect(checkInviteDelete(view, H, I2)).toBe('ok')
-    expect(checkInviteDelete(view, H, I1)).toBe('forbidden')
-    expect(checkInviteDelete(view, W, I1)).toBe('forbidden')
   })
 
   it('links: the owner on unheld streets, a holder on their streets', () => {

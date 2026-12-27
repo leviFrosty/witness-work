@@ -141,7 +141,6 @@ export function OwnPlanDetailsBody({
           </>
         }
       />
-      {}
       <PlanDetailsBuddies
         item={item}
         now={now}

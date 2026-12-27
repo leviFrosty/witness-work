@@ -126,6 +126,9 @@ const coordinateData = (point: Coordinate | undefined) =>
 const optional = <T>(field: string, value: T | undefined) =>
   value === undefined ? {} : { [field]: value }
 
+const optionalText = (value: unknown, max: number) =>
+  isText(value) && value ? clip(value, max) : undefined
+
 function noteDataFields(fields: NoteFields): Data {
   const { note, noteDoc } = noteFields(getNoteDoc(fields))
   const clipped = note ? clip(note, TERRITORY_LIMITS.note) : undefined
@@ -194,14 +197,8 @@ export function territoryData(
   return {
     id: territory.id,
     number: clip(territory.number, TERRITORY_LIMITS.number),
-    ...optional(
-      'name',
-      territory.name && clip(territory.name, TERRITORY_LIMITS.name)
-    ),
-    ...optional(
-      'link',
-      territory.link && clip(territory.link, TERRITORY_LIMITS.link)
-    ),
+    ...optional('name', optionalText(territory.name, TERRITORY_LIMITS.name)),
+    ...optional('link', optionalText(territory.link, TERRITORY_LIMITS.link)),
     ...optional('coordinate', coordinateData(territory.coordinate)),
     ...optional('outline', outline && outline.length > 0 ? outline : undefined),
     checkedOutAt: territory.checkedOutAt,
@@ -229,14 +226,8 @@ export function readTerritoryData(data: Data): TerritoryHeader | null {
   return {
     id,
     number: clip(number, TERRITORY_LIMITS.number),
-    ...optional(
-      'name',
-      isText(name) && name ? clip(name, TERRITORY_LIMITS.name) : undefined
-    ),
-    ...optional(
-      'link',
-      isText(link) && link ? clip(link, TERRITORY_LIMITS.link) : undefined
-    ),
+    ...optional('name', optionalText(name, TERRITORY_LIMITS.name)),
+    ...optional('link', optionalText(link, TERRITORY_LIMITS.link)),
     ...optional('coordinate', readCoordinate(data.coordinate)),
     ...optional('outline', outline && outline.length > 0 ? outline : undefined),
     checkedOutAt,
@@ -305,7 +296,7 @@ export const workedData = (
 ): Data => ({
   ...optional('at', at),
   by,
-  ...optional('byName', byName && clip(byName, TERRITORY_LIMITS.personName)),
+  ...optional('byName', optionalText(byName, TERRITORY_LIMITS.personName)),
 })
 
 export function readWorkedData(data: Data): WorkedFields {
@@ -314,9 +305,7 @@ export function readWorkedData(data: Data): WorkedFields {
     ...optional('by', isText(data.by) ? data.by : undefined),
     ...optional(
       'byName',
-      isText(data.byName)
-        ? clip(data.byName, TERRITORY_LIMITS.personName)
-        : undefined
+      optionalText(data.byName, TERRITORY_LIMITS.personName)
     ),
   }
 }
@@ -340,11 +329,11 @@ export function doorData(
     ),
     ...optional(
       'description',
-      door.description && clip(door.description, TERRITORY_LIMITS.description)
+      optionalText(door.description, TERRITORY_LIMITS.description)
     ),
     ...(door.outcome === 'doNotCall' ? noteDataFields(door) : {}),
     by,
-    ...optional('byName', byName && clip(byName, TERRITORY_LIMITS.personName)),
+    ...optional('byName', optionalText(byName, TERRITORY_LIMITS.personName)),
     ...optional('untimed', door.untimed ? true : undefined),
     ...optional('hist', historyData(door.history)),
   }
@@ -410,17 +399,13 @@ export function readDoorData(data: Data): DoorFields | null {
     ),
     ...optional(
       'description',
-      isText(description) && description
-        ? clip(description, TERRITORY_LIMITS.description)
-        : undefined
+      optionalText(description, TERRITORY_LIMITS.description)
     ),
     ...(outcome === 'doNotCall' ? readNoteDataFields(data) : {}),
     ...optional('by', isText(by) ? by : undefined),
     ...optional(
       'byName',
-      isText(data.byName)
-        ? clip(data.byName, TERRITORY_LIMITS.personName)
-        : undefined
+      optionalText(data.byName, TERRITORY_LIMITS.personName)
     ),
     ...optional('untimed', data.untimed === true ? true : undefined),
     ...optional('history', readHistory(data.hist)),
@@ -432,10 +417,7 @@ export function doNotCallData(entry: TerritoryDoNotCall): Data {
     address: clip(entry.address, TERRITORY_LIMITS.address),
     at: entry.at,
     ...optional('coordinate', coordinateData(entry.coordinate)),
-    ...optional(
-      'label',
-      entry.label && clip(entry.label, TERRITORY_LIMITS.doorLabel)
-    ),
+    ...optional('label', optionalText(entry.label, TERRITORY_LIMITS.doorLabel)),
     ...noteDataFields(entry),
   }
 }
@@ -449,12 +431,7 @@ export function readDoNotCallData(
     address: clip(address, TERRITORY_LIMITS.address),
     at,
     ...optional('coordinate', readCoordinate(data.coordinate)),
-    ...optional(
-      'label',
-      isText(label) && label
-        ? clip(label, TERRITORY_LIMITS.doorLabel)
-        : undefined
-    ),
+    ...optional('label', optionalText(label, TERRITORY_LIMITS.doorLabel)),
     ...readNoteDataFields(data),
   }
 }

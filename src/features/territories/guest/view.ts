@@ -5,15 +5,17 @@ import type { NoteFields } from '@/types/richText'
 import { sortedScopeIds, streetIdForScope } from '@/lib/sharedSpaces/scopes'
 import {
   type GuestKeysData,
-  readDoNotCall,
-  readDoor,
-  readGuest,
-  readStreet,
-  readWorked,
   type RecordData,
 } from '@/features/territories/guest/codecs'
 import type { GuestRecord } from '@/features/territories/guest/session'
 import { nextUnrecorded, startNumber } from '@/features/territories/lib/doors'
+import {
+  readDoNotCallData,
+  readDoorData,
+  readGuestData,
+  readStreetData,
+  readWorkedData,
+} from '@/features/territories/lib/shared/territoryRecords'
 import { mergeDoor } from '@/features/territories/lib/sharing'
 import type {
   Territory,
@@ -38,8 +40,8 @@ export type GuestView = {
 
 type StreetParts = {
   scopeId: string
-  street: ReturnType<typeof readStreet>
-  worked: ReturnType<typeof readWorked>
+  street: ReturnType<typeof readStreetData>
+  worked: ReturnType<typeof readWorkedData> | null
   doors: Map<
     string,
     { recordId: string; id: string; door: TerritoryDoor; protected: boolean }
@@ -118,9 +120,9 @@ export function projectGuestView(
     if (!part || record.deleted || !record.data) continue
     raw.set(record.recordId, record.data)
     if (parsed.class === 'street' && record.kind === 'street')
-      part.street = readStreet(record.data)
+      part.street = readStreetData(record.data)
     else if (parsed.class === 'worked' && record.kind === 'worked') {
-      part.worked = readWorked(record.data)
+      part.worked = readWorkedData(record.data)
       if (part.worked?.by && part.worked.byName)
         byNames.set(part.worked.by, part.worked.byName)
     } else if (
@@ -129,7 +131,7 @@ export function projectGuestView(
     ) {
       const isProtected = parsed.class === 'streetDoNotCall'
       if (record.kind === 'door') {
-        const door = readDoor(record.data)
+        const door = readDoorData(record.data)
         if (!door) continue
         if (door.by && door.byName) byNames.set(door.by, door.byName)
         if (isProtected || !part.doors.get(parsed.id)?.protected)
@@ -151,7 +153,7 @@ export function projectGuestView(
             protected: isProtected,
           })
       } else if (record.kind === 'doNotCall') {
-        const entry = readDoNotCall(record.data)
+        const entry = readDoNotCallData(record.data)
         if (
           entry &&
           (isProtected || !part.doNotCalls.get(parsed.id)?.protected)
@@ -168,7 +170,7 @@ export function projectGuestView(
             protected: isProtected,
           })
       } else if (!isProtected && record.kind === 'guest') {
-        const guest = readGuest(record.data)
+        const guest = readGuestData(record.data)
         if (guest)
           people.set(parsed.id, {
             id: parsed.id,

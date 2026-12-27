@@ -90,4 +90,103 @@ describe('claimTab', () => {
       })
     ).toBe(true)
   })
+
+  it('resolves false and does not leak the writer lock when stolen while waiting for the previous writer', async () => {
+    const name = lockName()
+    let firstTakenOver!: () => void
+    const firstNotified = new Promise<void>(
+      (resolve) => (firstTakenOver = resolve)
+    )
+    let finishFirst!: () => void
+    const firstSaving = new Promise<void>((resolve) => (finishFirst = resolve))
+    const first = vi.fn(() => {
+      firstTakenOver()
+      return firstSaving
+    })
+    await claimTab({ locks: navigator.locks, name, onTakenOver: first })
+
+    const secondTakenOver = vi.fn()
+    const second = claimTab({
+      locks: navigator.locks,
+      name,
+      takeOver: true,
+      onTakenOver: secondTakenOver,
+      writerTimeoutMs: 40,
+    })
+    await firstNotified
+
+    const thirdTakenOver = vi.fn()
+    const third = claimTab({
+      locks: navigator.locks,
+      name,
+      takeOver: true,
+      onTakenOver: thirdTakenOver,
+      writerTimeoutMs: 500,
+    })
+
+    expect(await second).toBe(false)
+    expect(secondTakenOver).not.toHaveBeenCalled()
+
+    finishFirst()
+    expect(await third).toBe(true)
+
+    await new Promise((resolve) => setTimeout(resolve, 60))
+
+    let fourthActive = false
+    const fourth = claimTab({
+      locks: navigator.locks,
+      name,
+      takeOver: true,
+      onTakenOver: vi.fn(),
+      writerTimeoutMs: 500,
+    }).then((result) => (fourthActive = result))
+
+    await vi.waitFor(() => expect(thirdTakenOver).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(fourthActive).toBe(true), { timeout: 200 })
+    await fourth
+  })
+
+  it('releases a late writer grant if the tab lock was already stolen', async () => {
+    const name = lockName()
+    let abortMain!: (error: unknown) => void
+    let grantWriter!: () => Promise<void> | void
+    let writerHeld = false
+
+    const locks = {
+      request(
+        lockName: string,
+        _options: LockOptions,
+        callback: (lock: Lock | null) => Promise<unknown> | unknown
+      ) {
+        if (lockName === name) {
+          void callback({ name, mode: 'exclusive' } as Lock)
+          return new Promise<void>((_, reject) => {
+            abortMain = reject
+          })
+        }
+        return new Promise<void>((resolve) => {
+          grantWriter = () => {
+            writerHeld = true
+            return Promise.resolve(
+              callback({ name: lockName, mode: 'exclusive' } as Lock)
+            ).then(() => {
+              writerHeld = false
+              resolve()
+            })
+          }
+        })
+      },
+    } as unknown as LockManager
+
+    const onTakenOver = vi.fn()
+    const claim = claimTab({ locks, name, takeOver: true, onTakenOver })
+    await Promise.resolve()
+
+    abortMain(new DOMException('stolen', 'AbortError'))
+    expect(await claim).toBe(false)
+    expect(onTakenOver).not.toHaveBeenCalled()
+
+    await grantWriter()
+    expect(writerHeld).toBe(false)
+  })
 })

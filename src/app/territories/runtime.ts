@@ -13,9 +13,13 @@ import {
   type SharedMark,
 } from '@/features/territories/lib/personalSync'
 import type { TerritoriesState } from '@/features/territories/stores/territories'
+import {
+  createKeyedDebouncer,
+  LOCAL_CHANGE_SYNC_DELAY_MS,
+} from '@/app/sharedSpaces/keyedDebouncer'
 import type { TerritoryEngine } from '@/app/territories/engine'
 
-export const LOCAL_CHANGE_SYNC_DELAY_MS = 2000
+export { LOCAL_CHANGE_SYNC_DELAY_MS }
 
 const logFailure = (error: unknown) =>
   logger.warn(
@@ -56,12 +60,14 @@ export function startTerritoriesRuntime({
   setRunning,
 }: TerritoriesRuntimeDeps): () => void {
   const lives = new Map<string, LiveSignal>()
-  const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const automatic = { automatic: true } as const
 
   const syncAll = () => void engine.syncAll(automatic).catch(logFailure)
   const syncSpace = (spaceId: string) =>
     engine.syncSpace(spaceId, automatic).catch(logFailure)
+  const localChanges = createKeyedDebouncer(
+    (spaceId) => void syncSpace(spaceId)
+  )
 
   const liveFor = (spaceId: string) =>
     createSpaceLive({
@@ -90,17 +96,6 @@ export function startTerritoriesRuntime({
   const stopLive = () => {
     for (const live of lives.values()) live.stop()
     lives.clear()
-  }
-
-  const schedule = (spaceId: string) => {
-    clearTimeout(timers.get(spaceId))
-    timers.set(
-      spaceId,
-      setTimeout(() => {
-        timers.delete(spaceId)
-        void syncSpace(spaceId)
-      }, LOCAL_CHANGE_SYNC_DELAY_MS)
-    )
   }
 
   const tried = new Set<string>()
@@ -147,7 +142,7 @@ export function startTerritoriesRuntime({
         space.pending !== before.pending &&
         space.pending.some((id) => !before.pending.includes(id))
       )
-        schedule(spaceId)
+        localChanges.schedule(spaceId)
     }
     if (added || Object.keys(previous.spaces).some((id) => !state.spaces[id]))
       reconcileLive()
@@ -168,8 +163,7 @@ export function startTerritoriesRuntime({
     spaces()
     privacy()
     readiness()
-    for (const timer of timers.values()) clearTimeout(timer)
-    timers.clear()
+    localChanges.clear()
     stopLive()
     engine.cancel()
     setRunning(false)

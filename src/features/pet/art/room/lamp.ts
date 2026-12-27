@@ -173,17 +173,6 @@ const lantern: LampDefinition = {
   stool: true,
   spec(L, tick, fl) {
     const g = mix(GLASS_DARK, GLASS_LIT, L / 5)
-    const rect = (
-      x0: number,
-      y0: number,
-      x1: number,
-      y1: number
-    ): [number, number][] => [
-      [x0, y0],
-      [x1, y0],
-      [x1, y1],
-      [x0, y1],
-    ]
     return {
       shapes: [
         {

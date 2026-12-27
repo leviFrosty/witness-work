@@ -26,7 +26,6 @@ function stripCacheBuster(value: string): string {
 export function collectLocalAvatarSources(args: {
   contacts: Contact[]
   profileAvatar: ProfileAvatar | undefined
-  profileUpdatedAt?: number
   documentDirectory: string
 }): AvatarSource[] {
   const sources: AvatarSource[] = []

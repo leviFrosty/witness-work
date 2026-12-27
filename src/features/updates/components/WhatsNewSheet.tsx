@@ -43,6 +43,7 @@ export const WhatsNewContent = ({
   showTourCard?: boolean
 }) => {
   const theme = useTheme()
+  const installedVersion = semver.valid(Constants.expoConfig?.version ?? null)
 
   const notes = useMemo(
     () =>
@@ -126,19 +127,17 @@ export const WhatsNewContent = ({
                     </Text>
                   </View>
                 )}
-                {semver.eq(
-                  item.version,
-                  Constants.expoConfig?.version || ''
-                ) && (
-                  <Text
-                    style={{
-                      color: theme.colors.textAlt,
-                      fontSize: theme.fontSize('sm'),
-                    }}
-                  >
-                    {i18n.t('installed')}
-                  </Text>
-                )}
+                {installedVersion !== null &&
+                  semver.eq(item.version, installedVersion) && (
+                    <Text
+                      style={{
+                        color: theme.colors.textAlt,
+                        fontSize: theme.fontSize('sm'),
+                      }}
+                    >
+                      {i18n.t('installed')}
+                    </Text>
+                  )}
               </View>
               <Text
                 style={{

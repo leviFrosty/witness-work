@@ -1,16 +1,16 @@
 import { makeMutable } from 'react-native-reanimated'
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets'
 import { counters, now, perf } from '@/lib/perf'
 import { reportPerf } from '@/lib/perfProbe'
+import {
+  type FrameTrace,
+  heap,
+  recordJsFrames,
+  recordUiFrames,
+} from '@/app/dev-harness/perfFrames'
 
 const AFTER_INTRO_MS = 26_000
 const MAX_MS = 75_000
 const POLL_MS = 100
-
-type FrameTrace = {
-  start: number
-  deltas: number[]
-}
 
 export type WelcomePerfResult = {
   marks: Record<string, number>
@@ -18,53 +18,6 @@ export type WelcomePerfResult = {
   js: FrameTrace
   counters: Record<string, number>
   heap: { heapSize: number; numGCs: number } | null
-}
-
-function recordUiFrames(until: { value: number }): Promise<FrameTrace> {
-  return new Promise((resolve) => {
-    const finish = (trace: FrameTrace) => resolve(trace)
-    scheduleOnUI(() => {
-      'worklet'
-      const deltas: number[] = []
-      let last = -1
-      let begin = -1
-      const tick = (timestamp: number) => {
-        const nowWall = Date.now()
-        if (begin < 0) begin = nowWall
-        if (last >= 0) deltas.push(Math.round((timestamp - last) * 100))
-        last = timestamp
-        if (nowWall < until.value) requestAnimationFrame(tick)
-        else scheduleOnRN(finish, { start: begin, deltas })
-      }
-      requestAnimationFrame(tick)
-    })
-  })
-}
-
-function recordJsFrames(until: { value: number }): Promise<FrameTrace> {
-  return new Promise((resolve) => {
-    const deltas: number[] = []
-    let last = -1
-    let begin = -1
-    const tick = (timestamp: number) => {
-      const nowWall = Date.now()
-      if (begin < 0) begin = nowWall
-      if (last >= 0) deltas.push(Math.round((timestamp - last) * 100))
-      last = timestamp
-      if (nowWall < until.value) requestAnimationFrame(tick)
-      else resolve({ start: begin, deltas })
-    }
-    requestAnimationFrame(tick)
-  })
-}
-
-function heap() {
-  const stats = (
-    globalThis as {
-      HermesInternal?: { getInstrumentedStats?: () => Record<string, number> }
-    }
-  ).HermesInternal?.getInstrumentedStats?.()
-  return stats ? { heapSize: stats.js_heapSize, numGCs: stats.js_numGCs } : null
 }
 
 export function runPerfWelcome() {

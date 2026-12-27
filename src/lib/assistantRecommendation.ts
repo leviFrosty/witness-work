@@ -240,7 +240,11 @@ const buildDistributed = (ctx: BuildContext): Recommendation | null => {
       a.m.isBefore(b.m) ? -1 : 1
     )
     const nSlots = chosen.length
-    const totalNonMeeting = chosenNonMeeting.length * stretchCapMinutes
+    const nonMeetingMinutes =
+      meetingDaysNeeded === 0
+        ? Math.min(stretchCapMinutes, gapMinutes)
+        : stretchCapMinutes
+    const totalNonMeeting = chosenNonMeeting.length * nonMeetingMinutes
     const remainderOnMeeting = Math.max(0, gapMinutes - totalNonMeeting)
     const baseMeetingMinutes =
       meetingDaysNeeded > 0
@@ -255,7 +259,7 @@ const buildDistributed = (ctx: BuildContext): Recommendation | null => {
     )
     const plans: ProposedDayPlan[] = chosen.map((d, i) => {
       if (!d.isMeetingDay) {
-        return { date: d.m.toDate(), minutes: stretchCapMinutes }
+        return { date: d.m.toDate(), minutes: nonMeetingMinutes }
       }
       if (i === lastMeetingIdx) {
         const meetingTotalAllocatedSoFar =
@@ -309,67 +313,64 @@ const buildDistributed = (ctx: BuildContext): Recommendation | null => {
   }
 }
 
+const pickDaysPreferringConversations = (
+  pool: EligibleDay[],
+  nSlots: number,
+  conversationDayKeys: Set<string>
+): EligibleDay[] => {
+  const conversationDays: EligibleDay[] = []
+  const nonConversationDays: EligibleDay[] = []
+  for (const d of pool) {
+    if (conversationDayKeys.has(d.m.format('YYYY-MM-DD'))) {
+      conversationDays.push(d)
+    } else {
+      nonConversationDays.push(d)
+    }
+  }
+  const picked =
+    nSlots < pool.length && conversationDays.length > 0
+      ? conversationDays.length >= nSlots
+        ? conversationDays.slice(-nSlots)
+        : [
+            ...conversationDays,
+            ...pickEvenlySpacedDays(
+              nonConversationDays,
+              nSlots - conversationDays.length,
+              true
+            ),
+          ]
+      : pickEvenlySpacedDays(pool, nSlots, true)
+  return picked.slice().sort((a, b) => (a.m.isBefore(b.m) ? -1 : 1))
+}
+
 const distributeAcrossNonMeetingPool = (
   pool: EligibleDay[],
   gapMinutes: number,
   stretchCapMinutes: number,
   conversationDayKeys: Set<string>
-): Recommendation | null => {
-  if (pool.length === 0) return null
-
-  const minDaysAtStretch = Math.max(
-    2,
-    Math.ceil(gapMinutes / stretchCapMinutes)
-  )
-  const fitsAtStretch = minDaysAtStretch <= pool.length
-  const nSlots = fitsAtStretch ? minDaysAtStretch : pool.length
-
-  const baseSlotMinutes = fitsAtStretch
-    ? Math.ceil(gapMinutes / nSlots / 60) * 60
-    : stretchCapMinutes
+): Recommendation => {
+  const nSlots = Math.max(2, Math.ceil(gapMinutes / stretchCapMinutes))
+  const baseSlotMinutes = Math.ceil(gapMinutes / nSlots / 60) * 60
   const hoursPerSlot = baseSlotMinutes / 60
 
-  const conversationDays = pool.filter((d) =>
+  const chosen = pickDaysPreferringConversations(
+    pool,
+    nSlots,
+    conversationDayKeys
+  )
+  const layeredOnConversation = chosen.some((d) =>
     conversationDayKeys.has(d.m.format('YYYY-MM-DD'))
   )
-  const nonConversationDays = pool.filter(
-    (d) => !conversationDayKeys.has(d.m.format('YYYY-MM-DD'))
-  )
-
-  const layered =
-    fitsAtStretch &&
-    conversationDays.length > 0 &&
-    conversationDays.length < nSlots
-      ? [
-          ...conversationDays.slice(0, nSlots),
-          ...pickEvenlySpacedDays(
-            nonConversationDays,
-            nSlots - Math.min(conversationDays.length, nSlots),
-            true
-          ),
-        ]
-      : fitsAtStretch && conversationDays.length >= nSlots
-        ? conversationDays.slice(-nSlots)
-        : pickEvenlySpacedDays(pool, nSlots, true)
-  const chosen = layered.slice().sort((a, b) => (a.m.isBefore(b.m) ? -1 : 1))
-
-  const layeredOnConversation =
-    fitsAtStretch &&
-    chosen.some((d) => conversationDayKeys.has(d.m.format('YYYY-MM-DD')))
 
   const plans = chosen.map((d, i) => {
-    if (!fitsAtStretch)
-      return { date: d.m.toDate(), minutes: stretchCapMinutes }
     if (i < nSlots - 1) return { date: d.m.toDate(), minutes: baseSlotMinutes }
     const remainder = gapMinutes - baseSlotMinutes * (nSlots - 1)
     return { date: d.m.toDate(), minutes: Math.max(60, remainder) }
   })
 
-  const rationaleCode: ReasonCode = !fitsAtStretch
-    ? 'best_effort_unreachable_goal'
-    : layeredOnConversation
-      ? 'layered_on_conversation_days'
-      : 'spread_to_sustainable_pace'
+  const rationaleCode: ReasonCode = layeredOnConversation
+    ? 'layered_on_conversation_days'
+    : 'spread_to_sustainable_pace'
 
   return {
     shape: 'distributed',
@@ -404,26 +405,11 @@ const buildEvenSpread = (ctx: BuildContext): Recommendation | null => {
       Math.floor(gapMinutes / (params.evenSpreadMinSessionHours * 60))
     )
   )
-  const conversationDays = pool.filter((d) =>
-    conversationDayKeys.has(d.m.format('YYYY-MM-DD'))
+  const chosen = pickDaysPreferringConversations(
+    pool,
+    nSlots,
+    conversationDayKeys
   )
-  const nonConversationDays = pool.filter(
-    (d) => !conversationDayKeys.has(d.m.format('YYYY-MM-DD'))
-  )
-  const picked =
-    nSlots < pool.length && conversationDays.length > 0
-      ? conversationDays.length >= nSlots
-        ? conversationDays.slice(-nSlots)
-        : [
-            ...conversationDays,
-            ...pickEvenlySpacedDays(
-              nonConversationDays,
-              nSlots - conversationDays.length,
-              true
-            ),
-          ]
-      : pickEvenlySpacedDays(pool, nSlots, true)
-  const chosen = picked.slice().sort((a, b) => (a.m.isBefore(b.m) ? -1 : 1))
 
   const runningTotal = (i: number) =>
     i === nSlots ? gapMinutes : Math.round((gapMinutes * i) / nSlots / 60) * 60

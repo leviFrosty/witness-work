@@ -16,6 +16,52 @@ type StoredEvent = {
   createdAt: number
 }
 
+type DeviceRegistration = {
+  inboxId: string
+  deviceId: string
+  templates: Record<string, unknown>
+  [key: string]: unknown
+}
+
+type OpPayloads = {
+  'invite/fetch': { inviteId: string }
+  'invite/claim': { inviteId: string; claimSecret: string; blob: string }
+  'blob/get': { inboxId: string; blobId: string; token: string }
+  'inbox/register': {
+    inboxId: string
+    ownerPub: string
+    account?: { accountId: string; signature: string }
+  }
+  'inbox/successor': { inboxId: string }
+  'inbox/delete': { inboxId: string; successor?: string }
+  'card/put': { inboxId: string; slotId: string; blob: string }
+  'event/put': {
+    inboxId: string
+    slotId: string
+    eventId: string
+    kind: string
+    blob: string
+    push?: boolean
+  }
+  'slot/leave': { inboxId: string; slotId: string }
+  'slot/seal': { inboxId: string; slotId: string }
+  'inbox/sync': { inboxId: string; since: number }
+  'blob/delete': { inboxId: string; blobIds: string[] }
+  'device/register': DeviceRegistration
+  'device/unregister': { inboxId: string; deviceId: string }
+  'slot/add': { inboxId: string; slotId: string; writerPub: string }
+  'slot/remove': { inboxId: string; slotId: string }
+  'roster/put': { inboxId: string; blob: string }
+  'invite/create': {
+    inboxId: string
+    inviteId: string
+    claimVerifier: string
+    blob: string
+    expiresAt: number
+  }
+  'invite/delete': { inboxId: string; inviteId: string }
+}
+
 type Inbox = {
   ownerPub: string
   seq: number
@@ -23,7 +69,7 @@ type Inbox = {
   slots: Map<string, { writerPub: string; createdAt: number; sealed?: true }>
   cards: Map<string, { blob: string; seq: number; updatedAt: number }>
   events: StoredEvent[]
-  devices: Map<string, unknown>
+  devices: Map<string, DeviceRegistration>
   roster: { blob: string; seq: number } | null
   openInvites: Set<string>
 }
@@ -319,13 +365,13 @@ export function createFakeRelay(
     if (op === 'blob/put') return putBlob(init, headers, accountId)
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>
 
-    const enveloped = typeof body.payload === 'string'
-    const bytes = enveloped ? fromB64u(body.payload as string) : null
+    const bytes =
+      typeof body.payload === 'string' ? fromB64u(body.payload) : null
+    const enveloped = bytes !== null
 
-    const payload = (bytes ? JSON.parse(fromUtf8(bytes)) : body) as Record<
-      string,
-      never
-    >
+    const rawPayload: unknown = bytes ? JSON.parse(fromUtf8(bytes)) : body
+    const payloadFor = <K extends keyof OpPayloads>(): OpPayloads[K] =>
+      rawPayload as OpPayloads[K]
     const signedBy = (publicKey: string) =>
       bytes !== null &&
       typeof body.signature === 'string' &&
@@ -342,7 +388,8 @@ export function createFakeRelay(
       return fail(403, 'suspended')
 
     if (op === 'invite/fetch' || op === 'invite/claim') {
-      const invite = invites.get(payload.inviteId)
+      const { inviteId } = payloadFor<'invite/fetch'>()
+      const invite = invites.get(inviteId)
       if (!invite || invite.expiresAt <= now()) return fail(404, 'not_found')
       if (op === 'invite/fetch')
         return ok({
@@ -350,6 +397,7 @@ export function createFakeRelay(
           expiresAt: invite.expiresAt,
           status: invite.status,
         })
+      const payload = payloadFor<'invite/claim'>()
       if (invite.status === 'claimed') return fail(409, 'conflict')
       if (
         toB64u(sha256(fromB64u(payload.claimSecret))) !== invite.claimVerifier
@@ -386,12 +434,12 @@ export function createFakeRelay(
 
     if (op === 'blob/get') {
       if (!capabilities.photos) return fail(503, 'photos_disabled')
+      const payload = payloadFor<'blob/get'>()
       const blob = blobs.get(`${payload.inboxId}|${payload.blobId}`)
-      const token = payload.token as string
       if (
         !blob ||
         blob.expiresAt <= now() ||
-        toB64u(sha256(fromB64u(token))) !== blob.tokenHash
+        toB64u(sha256(fromB64u(payload.token))) !== blob.tokenHash
       )
         return fail(404, 'not_found')
       return new Response(blob.data as BodyInit, {
@@ -401,14 +449,13 @@ export function createFakeRelay(
     }
 
     if (op === 'inbox/register') {
+      const payload = payloadFor<'inbox/register'>()
       if (!signedBy(payload.ownerPub)) return fail(401, 'bad_signature')
 
       if (replaced(payload.inboxId)) return fail(409, 'conflict')
       if (suspended(payload.inboxId)) return fail(403, 'suspended')
 
-      const proof = payload.account as
-        | { accountId: string; signature: string }
-        | undefined
+      const proof = payload.account
       if (!proof) return fail(400, 'bad_request')
       if (proof.accountId !== accountId) return fail(403, 'forbidden')
       const account = accounts.get(proof.accountId)
@@ -444,6 +491,7 @@ export function createFakeRelay(
     }
 
     if (op === 'inbox/successor') {
+      const payload = payloadFor<'inbox/successor'>()
       const recorded = successors.get(payload.inboxId)
       return ok({
         successor:
@@ -456,19 +504,29 @@ export function createFakeRelay(
       })
     }
 
-    if (
-      op === 'inbox/delete' &&
-      payload.successor !== undefined &&
-      !inboxes.has(payload.inboxId) &&
-      successors.get(payload.inboxId)?.successor === payload.successor
-    )
-      return ok()
+    const { inboxId } = rawPayload as { inboxId: string }
 
-    const inbox = inboxes.get(payload.inboxId)
+    if (op === 'inbox/delete') {
+      const payload = payloadFor<'inbox/delete'>()
+      if (
+        payload.successor !== undefined &&
+        !inboxes.has(payload.inboxId) &&
+        successors.get(payload.inboxId)?.successor === payload.successor
+      )
+        return ok()
+    }
+
+    const inbox = inboxes.get(inboxId)
     if (!inbox) return op === 'slot/leave' ? ok() : fail(404, 'not_found')
 
-    if (['card/put', 'event/put', 'slot/leave', 'slot/seal'].includes(op)) {
-      const slot = inbox.slots.get(payload.slotId)
+    if (
+      op === 'card/put' ||
+      op === 'event/put' ||
+      op === 'slot/leave' ||
+      op === 'slot/seal'
+    ) {
+      const { slotId } = payloadFor<'slot/leave'>()
+      const slot = inbox.slots.get(slotId)
       if (!slot) return op === 'slot/leave' ? ok() : fail(410, 'gone')
       if (!signedBy(slot.writerPub)) return fail(401, 'bad_signature')
       if (op === 'slot/seal') {
@@ -477,14 +535,15 @@ export function createFakeRelay(
       }
       if (op === 'slot/leave') {
         if (slot.sealed) {
-          inbox.slots.delete(payload.slotId)
-          inbox.cards.delete(payload.slotId)
-        } else clearSlot(inbox, payload.slotId)
+          inbox.slots.delete(slotId)
+          inbox.cards.delete(slotId)
+        } else clearSlot(inbox, slotId)
         return ok()
       }
 
       if (slot.sealed) return fail(403, 'sealed')
       if (op === 'card/put') {
+        const payload = payloadFor<'card/put'>()
         if (fromB64u(payload.blob).length > 16 * 1024)
           return fail(400, 'bad_request')
         if (!withinWriteLimit(payload.inboxId, payload.slotId))
@@ -497,6 +556,7 @@ export function createFakeRelay(
         })
         return ok({ seq: inbox.seq })
       }
+      const payload = payloadFor<'event/put'>()
       const duplicate = inbox.events.find((e) => e.eventId === payload.eventId)
       if (duplicate) return ok({ seq: duplicate.seq })
       if (fromB64u(payload.blob).length > 8 * 1024)
@@ -524,8 +584,7 @@ export function createFakeRelay(
           },
         })
         for (const [deviceId, device] of inbox.devices) {
-          const { templates } = device as { templates: Record<string, unknown> }
-          if (templates[payload.kind])
+          if (device.templates[payload.kind])
             alerts.push({
               inboxId: payload.inboxId,
               deviceId,
@@ -540,21 +599,17 @@ export function createFakeRelay(
 
     if (
       op === 'inbox/delete' &&
-      payload.successor !== undefined &&
-      inboxAccounts.get(payload.inboxId) === undefined
+      payloadFor<'inbox/delete'>().successor !== undefined &&
+      inboxAccounts.get(inboxId) === undefined
     )
       return fail(403, 'forbidden')
-    const refused = notOwner(payload.inboxId, accountId)
+    const refused = notOwner(inboxId, accountId)
     if (refused) return refused
-    if (
-      suspended(payload.inboxId) &&
-      op !== 'inbox/delete' &&
-      op !== 'slot/remove'
-    )
+    if (suspended(inboxId) && op !== 'inbox/delete' && op !== 'slot/remove')
       return fail(403, 'suspended')
     switch (op) {
       case 'inbox/sync': {
-        const since = payload.since as number
+        const { since } = payloadFor<'inbox/sync'>()
         return ok({
           seq: inbox.seq,
           slots: [...inbox.slots].map(([slotId, slot]) => ({
@@ -571,34 +626,45 @@ export function createFakeRelay(
           capabilities: { ...capabilities },
         })
       }
-      case 'blob/delete':
-        for (const blobId of payload.blobIds as string[])
+      case 'blob/delete': {
+        const payload = payloadFor<'blob/delete'>()
+        for (const blobId of payload.blobIds)
           blobs.delete(`${payload.inboxId}|${blobId}`)
         return ok()
+      }
       case 'inbox/delete': {
-        const successor = payload.successor as string | undefined
-        if (successor !== undefined) {
+        const payload = payloadFor<'inbox/delete'>()
+        if (payload.successor !== undefined) {
           if (accounts.get(accountId)?.status === 'suspended')
             return fail(403, 'suspended')
           if (
-            !currentLink(successor, accountId) ||
-            !inboxes.has(successor) ||
-            successors.has(successor)
+            !currentLink(payload.successor, accountId) ||
+            !inboxes.has(payload.successor) ||
+            successors.has(payload.successor)
           )
             return fail(409, 'conflict')
-          successors.set(payload.inboxId, { successor, at: now(), accountId })
+          successors.set(payload.inboxId, {
+            successor: payload.successor,
+            at: now(),
+            accountId,
+          })
         }
         for (const inviteId of inbox.openInvites) invites.delete(inviteId)
         inboxes.delete(payload.inboxId)
         return ok()
       }
-      case 'device/register':
+      case 'device/register': {
+        const payload = payloadFor<'device/register'>()
         inbox.devices.set(payload.deviceId, payload)
         return ok()
-      case 'device/unregister':
+      }
+      case 'device/unregister': {
+        const payload = payloadFor<'device/unregister'>()
         inbox.devices.delete(payload.deviceId)
         return ok()
-      case 'slot/add':
+      }
+      case 'slot/add': {
+        const payload = payloadFor<'slot/add'>()
         if (
           !inbox.slots.has(payload.slotId) &&
           inbox.slots.size + inbox.openInvites.size >=
@@ -610,14 +676,20 @@ export function createFakeRelay(
           createdAt: now(),
         })
         return ok()
-      case 'slot/remove':
+      }
+      case 'slot/remove': {
+        const payload = payloadFor<'slot/remove'>()
         clearSlot(inbox, payload.slotId)
         return ok()
-      case 'roster/put':
+      }
+      case 'roster/put': {
+        const payload = payloadFor<'roster/put'>()
         inbox.seq += 1
         inbox.roster = { blob: payload.blob, seq: inbox.seq }
         return ok({ seq: inbox.seq })
-      case 'invite/create':
+      }
+      case 'invite/create': {
+        const payload = payloadFor<'invite/create'>()
         if (
           inbox.openInvites.size >= limits.openInvites ||
           inbox.slots.size + inbox.openInvites.size >=
@@ -634,10 +706,13 @@ export function createFakeRelay(
         })
         inbox.openInvites.add(payload.inviteId)
         return ok()
-      case 'invite/delete':
+      }
+      case 'invite/delete': {
+        const payload = payloadFor<'invite/delete'>()
         if (invites.get(payload.inviteId)?.inboxId === payload.inboxId)
           deleteInvite(payload.inviteId)
         return ok()
+      }
       default:
         return fail(400, 'bad_request')
     }

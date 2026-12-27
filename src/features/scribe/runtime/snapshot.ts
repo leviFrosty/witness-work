@@ -83,6 +83,31 @@ export interface ScribeStores {
   memory: { enabled: boolean; text: string }
 }
 
+export function pickScribePreferences(
+  prefs: ScribePreferences
+): ScribePreferences {
+  return {
+    role: prefs.role,
+    roleHistory: prefs.roleHistory,
+    publisherHours: prefs.publisherHours,
+    userSpecifiedHasAnnualGoal: prefs.userSpecifiedHasAnnualGoal,
+    milestoneOverrides: prefs.milestoneOverrides,
+    overrideCreditLimit: prefs.overrideCreditLimit,
+    customCreditLimitHours: prefs.customCreditLimitHours,
+    logsHours: prefs.logsHours,
+    monthlyGoalOverrides: prefs.monthlyGoalOverrides,
+    dataProtectionMode: prefs.dataProtectionMode,
+    startOfWeek: prefs.startOfWeek,
+    timeFormat: prefs.timeFormat,
+    formatRegion: prefs.formatRegion,
+    planAlwaysNotify: prefs.planAlwaysNotify,
+    planNotificationOffset: prefs.planNotificationOffset,
+    returnVisitAlwaysNotify: prefs.returnVisitAlwaysNotify,
+    returnVisitNotificationOffset: prefs.returnVisitNotificationOffset,
+    onboardingComplete: prefs.onboardingComplete,
+  }
+}
+
 export function readScribeStores(): ScribeStores {
   const prefs = usePreferences.getState()
   const reports = useServiceReport.getState()
@@ -97,26 +122,7 @@ export function readScribeStores(): ScribeStores {
     categories: useCategories.getState().categories,
     buddies: buddies.buddies,
     buddyCards: buddies.cards,
-    preferences: {
-      role: prefs.role,
-      roleHistory: prefs.roleHistory,
-      publisherHours: prefs.publisherHours,
-      userSpecifiedHasAnnualGoal: prefs.userSpecifiedHasAnnualGoal,
-      milestoneOverrides: prefs.milestoneOverrides,
-      overrideCreditLimit: prefs.overrideCreditLimit,
-      customCreditLimitHours: prefs.customCreditLimitHours,
-      logsHours: prefs.logsHours,
-      monthlyGoalOverrides: prefs.monthlyGoalOverrides,
-      dataProtectionMode: prefs.dataProtectionMode,
-      startOfWeek: prefs.startOfWeek,
-      timeFormat: prefs.timeFormat,
-      formatRegion: prefs.formatRegion,
-      planAlwaysNotify: prefs.planAlwaysNotify,
-      planNotificationOffset: prefs.planNotificationOffset,
-      returnVisitAlwaysNotify: prefs.returnVisitAlwaysNotify,
-      returnVisitNotificationOffset: prefs.returnVisitNotificationOffset,
-      onboardingComplete: prefs.onboardingComplete,
-    },
+    preferences: pickScribePreferences(prefs),
     memory: { enabled: memory.enabled, text: memory.text },
   }
 }

@@ -8,9 +8,9 @@ export default function useFullBrightness() {
     let previous: number | null = null
     let closed = false
     const raise = async () => {
+      if (closed || AppState.currentState !== 'active') return
       const level = await Brightness.getBrightnessAsync()
-
-      if (closed || AppState.currentState === 'background') return
+      if (closed || AppState.currentState !== 'active') return
       previous ??= level
       await Brightness.setBrightnessAsync(1)
     }

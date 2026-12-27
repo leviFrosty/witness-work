@@ -85,6 +85,21 @@ let cancelActivePopoverPreparation: (() => void) | null = null
 
 const UNMOUNT_DELAY_MS = 250
 
+const clearPendingOpen = (
+  keyboardDidHideSubscription: React.RefObject<ReturnType<
+    typeof Keyboard.addListener
+  > | null>,
+  keyboardFallback: React.RefObject<ReturnType<typeof setTimeout> | null>,
+  openFrame: React.RefObject<number | null>
+) => {
+  keyboardDidHideSubscription.current?.remove()
+  keyboardDidHideSubscription.current = null
+  if (keyboardFallback.current != null) clearTimeout(keyboardFallback.current)
+  keyboardFallback.current = null
+  if (openFrame.current != null) cancelAnimationFrame(openFrame.current)
+  openFrame.current = null
+}
+
 const defaultResolvePosition: ResolveAnchorPosition = ({
   anchor,
   windowWidth,
@@ -170,13 +185,7 @@ const AnchoredPopover = ({
       subscriptions.forEach((subscription) => subscription.remove())
       pendingOpenCancellation.current?.()
       openRequest.current += 1
-      keyboardDidHideSubscription.current?.remove()
-      keyboardDidHideSubscription.current = null
-      if (keyboardFallback.current != null)
-        clearTimeout(keyboardFallback.current)
-      keyboardFallback.current = null
-      if (openFrame.current != null) cancelAnimationFrame(openFrame.current)
-      openFrame.current = null
+      clearPendingOpen(keyboardDidHideSubscription, keyboardFallback, openFrame)
     }
   }, [])
 
@@ -184,13 +193,7 @@ const AnchoredPopover = ({
     const unsubscribe = navigation.addListener('blur', () => {
       pendingOpenCancellation.current?.()
       openRequest.current += 1
-      keyboardDidHideSubscription.current?.remove()
-      keyboardDidHideSubscription.current = null
-      if (keyboardFallback.current != null)
-        clearTimeout(keyboardFallback.current)
-      keyboardFallback.current = null
-      if (openFrame.current != null) cancelAnimationFrame(openFrame.current)
-      openFrame.current = null
+      clearPendingOpen(keyboardDidHideSubscription, keyboardFallback, openFrame)
       setOpen(false)
     })
     return unsubscribe
@@ -198,10 +201,7 @@ const AnchoredPopover = ({
 
   const measureAndOpen = (requestId: number, skipKeyboardWait = false) => {
     if (requestId !== openRequest.current) return
-    keyboardDidHideSubscription.current?.remove()
-    keyboardDidHideSubscription.current = null
-    if (keyboardFallback.current != null) clearTimeout(keyboardFallback.current)
-    keyboardFallback.current = null
+    clearPendingOpen(keyboardDidHideSubscription, keyboardFallback, openFrame)
 
     const keyboardIsRaised = keyboardRaised.current || Keyboard.isVisible()
     if (keyboardIsRaised && !skipKeyboardWait) {
@@ -265,23 +265,16 @@ const AnchoredPopover = ({
     afterDismiss.current = null
     cancelActivePopoverPreparation?.()
     const requestId = ++openRequest.current
-    keyboardDidHideSubscription.current?.remove()
-    keyboardDidHideSubscription.current = null
-    if (keyboardFallback.current != null) clearTimeout(keyboardFallback.current)
-    keyboardFallback.current = null
-    if (openFrame.current != null) cancelAnimationFrame(openFrame.current)
-    openFrame.current = null
+    clearPendingOpen(keyboardDidHideSubscription, keyboardFallback, openFrame)
 
     const cancelRequest = () => {
       if (requestId === openRequest.current) {
         openRequest.current += 1
-        keyboardDidHideSubscription.current?.remove()
-        keyboardDidHideSubscription.current = null
-        if (keyboardFallback.current != null)
-          clearTimeout(keyboardFallback.current)
-        keyboardFallback.current = null
-        if (openFrame.current != null) cancelAnimationFrame(openFrame.current)
-        openFrame.current = null
+        clearPendingOpen(
+          keyboardDidHideSubscription,
+          keyboardFallback,
+          openFrame
+        )
       }
       if (cancelActivePopoverPreparation === cancelRequest)
         cancelActivePopoverPreparation = null

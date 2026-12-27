@@ -22,6 +22,7 @@ import Header from '@/components/ui/layout/Header'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import PullDownMenu from '@/components/ui/PullDownMenu'
+import type { ContextMenuEntries } from '@/components/ui/ContextMenu.types'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import { useSharedContacts } from '@/contexts/sharedContacts'
 import useTheme from '@/contexts/theme'
@@ -49,6 +50,73 @@ import {
 } from '@/features/contacts/lib/visitTimeline'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ShareContact'>
+
+function SharedPersonRow({
+  name,
+  avatar,
+  color,
+  subtitle,
+  menuTestID,
+  menuActions,
+  last,
+}: {
+  name: string
+  avatar?: string
+  color?: string
+  subtitle: string
+  menuTestID?: string
+  menuActions?: ContextMenuEntries
+  last: boolean
+}) {
+  const theme = useTheme()
+  return (
+    <View>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: inputLayout.labelGap,
+          minHeight: inputLayout.rowMinHeight,
+          paddingVertical: 10,
+          paddingHorizontal: inputLayout.horizontalPadding,
+        }}
+      >
+        <SharedPersonAvatar
+          name={name}
+          avatar={avatar}
+          color={color}
+          size={36}
+        />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontFamily: theme.fonts.semiBold }}>{name}</Text>
+          <Text
+            style={{
+              color: theme.colors.textAlt,
+              fontSize: theme.fontSize('sm'),
+            }}
+          >
+            {subtitle}
+          </Text>
+        </View>
+        {menuActions ? (
+          <PullDownMenu
+            testID={menuTestID}
+            accessibilityLabel={name}
+            style={{
+              width: MIN_TOUCH_TARGET,
+              height: MIN_TOUCH_TARGET,
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginEnd: -10,
+            }}
+            actions={menuActions}
+          />
+        ) : null}
+      </View>
+      {!last ? <RowSeparator /> : null}
+    </View>
+  )
+}
 
 export default function ShareContactScreen({ route, navigation }: Props) {
   const theme = useTheme()
@@ -445,50 +513,17 @@ export default function ShareContactScreen({ route, navigation }: Props) {
                             )
                           : member
                       return (
-                        <View key={member.memberId}>
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: inputLayout.labelGap,
-                              minHeight: inputLayout.rowMinHeight,
-                              paddingVertical: 10,
-                              paddingHorizontal: inputLayout.horizontalPadding,
-                            }}
-                          >
-                            <SharedPersonAvatar
-                              name={member.name}
-                              avatar={member.avatar}
-                              color={member.color}
-                              size={36}
-                            />
-                            <View style={{ flex: 1, gap: 2 }}>
-                              <Text
-                                style={{ fontFamily: theme.fonts.semiBold }}
-                              >
-                                {member.name}
-                              </Text>
-                              <Text
-                                style={{
-                                  color: theme.colors.textAlt,
-                                  fontSize: theme.fontSize('sm'),
-                                }}
-                              >
-                                {roleLabel}
-                              </Text>
-                            </View>
-                            {canManage ? (
-                              <PullDownMenu
-                                testID={`share-contact-stop-${member.memberId}`}
-                                accessibilityLabel={member.name}
-                                style={{
-                                  width: MIN_TOUCH_TARGET,
-                                  height: MIN_TOUCH_TARGET,
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  marginEnd: -10,
-                                }}
-                                actions={[
+                        <SharedPersonRow
+                          key={member.memberId}
+                          name={member.name}
+                          avatar={member.avatar}
+                          color={member.color}
+                          subtitle={roleLabel}
+                          last={isLast}
+                          menuTestID={`share-contact-stop-${member.memberId}`}
+                          menuActions={
+                            canManage
+                              ? [
                                   contactLevelMember
                                     ? [
                                         {
@@ -524,12 +559,10 @@ export default function ShareContactScreen({ route, navigation }: Props) {
                                         ),
                                     },
                                   ],
-                                ]}
-                              />
-                            ) : null}
-                          </View>
-                          {!isLast ? <RowSeparator /> : null}
-                        </View>
+                                ]
+                              : undefined
+                          }
+                        />
                       )
                     })}
 
@@ -539,49 +572,16 @@ export default function ShareContactScreen({ route, navigation }: Props) {
                         extraFollowUpBuddies.length === 0 &&
                         availableBuddies.length === 0
                       return (
-                        <View key={invite.inviteId}>
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: inputLayout.labelGap,
-                              minHeight: inputLayout.rowMinHeight,
-                              paddingVertical: 10,
-                              paddingHorizontal: inputLayout.horizontalPadding,
-                            }}
-                          >
-                            <SharedPersonAvatar
-                              name={invite.name}
-                              color={invite.color}
-                              size={36}
-                            />
-                            <View style={{ flex: 1, gap: 2 }}>
-                              <Text
-                                style={{ fontFamily: theme.fonts.semiBold }}
-                              >
-                                {invite.name}
-                              </Text>
-                              <Text
-                                style={{
-                                  color: theme.colors.textAlt,
-                                  fontSize: theme.fontSize('sm'),
-                                }}
-                              >
-                                {i18n.t('sharedContacts.invited')}
-                              </Text>
-                            </View>
-                            {isOwner ? (
-                              <PullDownMenu
-                                testID={`share-contact-stop-invite-${invite.inviteId}`}
-                                accessibilityLabel={invite.name}
-                                style={{
-                                  width: MIN_TOUCH_TARGET,
-                                  height: MIN_TOUCH_TARGET,
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  marginEnd: -10,
-                                }}
-                                actions={[
+                        <SharedPersonRow
+                          key={invite.inviteId}
+                          name={invite.name}
+                          color={invite.color}
+                          subtitle={i18n.t('sharedContacts.invited')}
+                          last={isLast}
+                          menuTestID={`share-contact-stop-invite-${invite.inviteId}`}
+                          menuActions={
+                            isOwner
+                              ? [
                                   [
                                     {
                                       id: 'cancel-invite',
@@ -595,12 +595,10 @@ export default function ShareContactScreen({ route, navigation }: Props) {
                                         ),
                                     },
                                   ],
-                                ]}
-                              />
-                            ) : null}
-                          </View>
-                          {!isLast ? <RowSeparator /> : null}
-                        </View>
+                                ]
+                              : undefined
+                          }
+                        />
                       )
                     })}
 
@@ -609,67 +607,30 @@ export default function ShareContactScreen({ route, navigation }: Props) {
                         index === extraFollowUpBuddies.length - 1 &&
                         availableBuddies.length === 0
                       return (
-                        <View key={`followup-buddy-${item.inboxId}`}>
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: inputLayout.labelGap,
-                              minHeight: inputLayout.rowMinHeight,
-                              paddingVertical: 10,
-                              paddingHorizontal: inputLayout.horizontalPadding,
-                            }}
-                          >
-                            <SharedPersonAvatar
-                              name={item.name}
-                              avatar={item.avatar}
-                              color={item.color}
-                              size={36}
-                            />
-                            <View style={{ flex: 1, gap: 2 }}>
-                              <Text
-                                style={{ fontFamily: theme.fonts.semiBold }}
-                              >
-                                {item.name}
-                              </Text>
-                              <Text
-                                style={{
-                                  color: theme.colors.textAlt,
-                                  fontSize: theme.fontSize('sm'),
-                                }}
-                              >
-                                {i18n.t('sharedContacts.invited')}
-                              </Text>
-                            </View>
-                            <PullDownMenu
-                              testID={`share-contact-remove-buddy-${item.inboxId}`}
-                              accessibilityLabel={item.name}
-                              style={{
-                                width: MIN_TOUCH_TARGET,
-                                height: MIN_TOUCH_TARGET,
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                marginEnd: -10,
-                              }}
-                              actions={[
-                                [
-                                  {
-                                    id: 'stop-followup-buddy',
-                                    title: i18n.t('sharedContacts.stopConfirm'),
-                                    systemImage: 'person.badge.minus',
-                                    destructive: true,
-                                    onPress: () =>
-                                      handleStopFollowUpBuddy(
-                                        item.inboxId,
-                                        item.name
-                                      ),
-                                  },
-                                ],
-                              ]}
-                            />
-                          </View>
-                          {!isLast ? <RowSeparator /> : null}
-                        </View>
+                        <SharedPersonRow
+                          key={`followup-buddy-${item.inboxId}`}
+                          name={item.name}
+                          avatar={item.avatar}
+                          color={item.color}
+                          subtitle={i18n.t('sharedContacts.invited')}
+                          last={isLast}
+                          menuTestID={`share-contact-remove-buddy-${item.inboxId}`}
+                          menuActions={[
+                            [
+                              {
+                                id: 'stop-followup-buddy',
+                                title: i18n.t('sharedContacts.stopConfirm'),
+                                systemImage: 'person.badge.minus',
+                                destructive: true,
+                                onPress: () =>
+                                  handleStopFollowUpBuddy(
+                                    item.inboxId,
+                                    item.name
+                                  ),
+                              },
+                            ],
+                          ]}
+                        />
                       )
                     })}
 

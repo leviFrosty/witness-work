@@ -192,12 +192,11 @@ describe('mergePayload — photos kept on this device', () => {
         value: DATA_URL,
         revision: 'r1',
       })
-      if (avatar)
-        expect(result.profileValues.avatar).toEqual({
-          type: 'image',
-          value: BLOB_URL,
-          revision: 'p1',
-        })
+      expect(result.profileValues.avatar).toEqual({
+        type: 'image',
+        value: BLOB_URL,
+        revision: 'p1',
+      })
     })
 
     it('takes a removal of a phone’s own photo', () => {

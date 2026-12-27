@@ -1,13 +1,11 @@
-import { View } from 'react-native'
-import InputRowContainer from '@/components/ui/inputs/InputRowContainer'
 import InputRowSwitch from '@/components/ui/inputs/InputRowSwitch'
-import DateTimePicker from '@/components/ui/DateTimePicker'
 import useNotifications from '@/hooks/notifications'
 import usePublisher from '@/hooks/usePublisher'
 import { analytics } from '@/lib/analytics'
 import i18n from '@/lib/locales'
 import { usePreferences } from '@/stores/preferences'
 import SettingsSearchTarget from '@/features/settings/components/search/SettingsSearchTarget'
+import ReminderTimeRow from '@/features/settings/preferences/notifications/ReminderTimeRow'
 
 const UnloggedDayReminderRows = () => {
   const { showsTimeEntry } = usePublisher()
@@ -17,7 +15,6 @@ const UnloggedDayReminderRows = () => {
   const notifications = useNotifications()
 
   if (!showsTimeEntry) return null
-  const today = new Date()
 
   const handleChange = async (next: boolean) => {
     if (next && !notifications.allowed && !(await notifications.turnOn()))
@@ -44,29 +41,11 @@ const UnloggedDayReminderRows = () => {
         />
       </SettingsSearchTarget>
       {enabled && (
-        <InputRowContainer label={i18n.t('unloggedDayReminderTime')}>
-          <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            <DateTimePicker
-              value={
-                new Date(
-                  today.getFullYear(),
-                  today.getMonth(),
-                  today.getDate(),
-                  0,
-                  remindAt
-                )
-              }
-              onChange={(_event, date) => {
-                if (date)
-                  set({
-                    unloggedDayReminderTime:
-                      date.getHours() * 60 + date.getMinutes(),
-                  })
-              }}
-              iOSMode='time'
-            />
-          </View>
-        </InputRowContainer>
+        <ReminderTimeRow
+          label={i18n.t('unloggedDayReminderTime')}
+          minutes={remindAt}
+          onChange={(minutes) => set({ unloggedDayReminderTime: minutes })}
+        />
       )}
     </>
   )

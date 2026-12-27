@@ -121,16 +121,18 @@ export default function BuddiesFeedbackScreen({ route }: Props) {
       diagnostics: opened.diagnostics,
     })
     if (opened.diagnostics) {
-      void sendFeedbackAttachments(client, opened.survey, opened.feedbackId)
-        .then(() => undefined)
-        .catch((error) => {
-          analytics.capture('buddies_feedback_attachment_failed', { source })
-          errorTracking.captureException(error)
-          Alert.alert(
-            i18n.t('buddies_feedbackTitle'),
-            i18n.t('buddies_feedbackAttachmentFailed')
-          )
-        })
+      void sendFeedbackAttachments(
+        client,
+        opened.survey,
+        opened.feedbackId
+      ).catch((error) => {
+        analytics.capture('buddies_feedback_attachment_failed', { source })
+        errorTracking.captureException(error)
+        Alert.alert(
+          i18n.t('buddies_feedbackTitle'),
+          i18n.t('buddies_feedbackAttachmentFailed')
+        )
+      })
     }
     navigation.goBack()
   }
@@ -151,7 +153,6 @@ export default function BuddiesFeedbackScreen({ route }: Props) {
         ]}
       >
         <View style={{ gap: 10 }}>
-          {}
           <View
             style={{
               flexDirection: 'row',

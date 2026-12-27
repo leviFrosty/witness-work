@@ -9,7 +9,6 @@ import {
   ViewStyle,
 } from 'react-native'
 import useTheme from '@/contexts/theme'
-import { Errors } from '@/types/textInput'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import { alignInput, alignText, type FlowAlign } from '@/lib/direction'
 import { inputFontSize } from '@/lib/inputFontSize'
@@ -24,8 +23,6 @@ export interface TextInputProps
   surface?: 'section' | 'screen'
   invalid?: boolean
   error?: string
-  errors?: Errors
-  setErrors?: React.Dispatch<React.SetStateAction<Errors>>
   placeholderTextColor?: InputProps['placeholderTextColor'] | (string & {})
   selectionColor?: InputProps['selectionColor'] | (string & {})
 }
@@ -101,8 +98,6 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
   const {
     error,
     invalid,
-    setErrors,
-    errors,
     style,
     fontSize,
     fontFamily,
@@ -262,7 +257,6 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
       placeholderTextColor={
         theme.colors.textAlt as InputProps['placeholderTextColor']
       }
-      onChangeText={() => setErrors?.({ ...errors, id: '' })}
       hitSlop={{ top: 20, bottom: 20 }}
       clearButtonMode='while-editing'
       enterKeyHint='next'
@@ -312,8 +306,7 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
           rest.accessibilityHint ?? (isEmpty ? rest.placeholder : undefined),
         onChangeText: (text: string) => {
           setUncontrolledText(text)
-          if (rest.onChangeText) rest.onChangeText(text)
-          else setErrors?.({ ...errors, id: '' })
+          rest.onChangeText?.(text)
         },
       })}
     />

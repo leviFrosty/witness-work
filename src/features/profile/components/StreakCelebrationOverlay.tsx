@@ -183,7 +183,6 @@ export default function StreakCelebrationOverlay({
     flame,
     flicker,
     headline,
-    onDone,
     reduceMotion,
     roll,
     title,

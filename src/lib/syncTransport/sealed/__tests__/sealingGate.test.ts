@@ -13,7 +13,6 @@ const snapshot = (over: Partial<ObservedSnapshot>): ObservedSnapshot => ({
   modifiedAt: NOW - 60_000,
   sealedKey: null,
   advert: { key: 'K' },
-  hasPlain: true,
   ...over,
 })
 const view = (

@@ -81,7 +81,6 @@ const RootStackComponent = () => {
               : 'onboarding'
         }
       >
-        {}
         {onboardingComplete ? (
           <RootStack.Screen
             options={{ header: () => undefined }}
@@ -239,13 +238,7 @@ const RootStackComponent = () => {
             name={screen.name}
             getComponent={screen.getComponent}
             options={{
-              header: () => (
-                <Header
-                  buttonType='back'
-                  title={screen.title()}
-                  rightElement={screen.headerRight && <screen.headerRight />}
-                />
-              ),
+              header: () => <Header buttonType='back' title={screen.title()} />,
             }}
           />
         ))}

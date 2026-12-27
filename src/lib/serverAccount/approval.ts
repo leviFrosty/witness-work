@@ -67,8 +67,6 @@ const OFFER_CHARS = 86
 
 export const APPROVAL_TEXT_MAX = 64
 
-export const APPROVAL_BLOB_MAX = 1024
-
 const LABEL = 'ww-account/v1/approval'
 
 export type ApprovalOffer = {

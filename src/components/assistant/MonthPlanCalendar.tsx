@@ -8,7 +8,7 @@ import GoalBar from '@/components/GoalBar'
 import useTheme from '@/contexts/theme'
 import { formatDisplay, formatWeekdayMonthDayCompact } from '@/lib/dates'
 import Haptics from '@/lib/haptics'
-import i18n, { TranslationKey } from '@/lib/locales'
+import i18n from '@/lib/locales'
 import { formatMinutes, formatMinutesCompact } from '@/lib/minutes'
 import { formatPlainNumber } from '@/lib/numbers'
 import { segmentBoldMarkup } from '@/lib/projectedTotalCopy'
@@ -17,16 +17,7 @@ import { usePreferences } from '@/stores/preferences'
 import type { MonthPlanModel } from '@/hooks/useMonthPlan'
 import { monthWeeks, orderedWeekdays } from '@/lib/monthPlanner'
 import PlanDaySlider from '@/components/assistant/PlanDaySlider'
-
-const WEEKDAY_KEYS: readonly TranslationKey[] = [
-  'availability.weekday.sun',
-  'availability.weekday.mon',
-  'availability.weekday.tue',
-  'availability.weekday.wed',
-  'availability.weekday.thu',
-  'availability.weekday.fri',
-  'availability.weekday.sat',
-]
+import { WEEKDAY_KEYS } from '@/components/assistant/weekdayKeys'
 
 const CELL_HEIGHT = 36
 

@@ -176,7 +176,6 @@ export const buddyCardSchema = z.object({
 
   pet: buddyPetSchema.optional().catch(undefined),
 })
-export type BuddyCard = z.infer<typeof buddyCardSchema>
 
 export const pairConfirmedSchema = z.object({
   v: z.literal(1),
@@ -321,7 +320,6 @@ export const joinRequestSchema = z.object({
 
   expiresAt: z.number(),
 })
-export type JoinRequest = z.infer<typeof joinRequestSchema>
 
 export const badgeNewSchema = z.object({
   v: z.literal(1),
@@ -334,7 +332,6 @@ export const badgeReactionSchema = z.object({
   e: z.enum(BADGE_REACTION_IDS),
   rev: z.number(),
 })
-export type BadgeReactionEvent = z.infer<typeof badgeReactionSchema>
 
 export const carInviteEventSchema = z.object({
   v: z.literal(1),
@@ -408,7 +405,6 @@ export const contactInviteEventSchema = z.object({
   people: z.number().int().min(0).safe().default(1),
   expiresAt: z.number(),
 })
-export type ContactInviteEvent = z.infer<typeof contactInviteEventSchema>
 
 export const contactCancelEventSchema = z.object({
   v: z.literal(1),
@@ -416,7 +412,6 @@ export const contactCancelEventSchema = z.object({
   inviteId: relayId,
   rev: z.number(),
 })
-export type ContactCancelEvent = z.infer<typeof contactCancelEventSchema>
 
 export const contactReplyEventSchema = z.object({
   v: z.literal(1),
@@ -425,7 +420,6 @@ export const contactReplyEventSchema = z.object({
   status: z.enum(['joined', 'declined']),
   rev: z.number(),
 })
-export type ContactReplyEvent = z.infer<typeof contactReplyEventSchema>
 
 export const contactTransferEventSchema = z.object({
   v: z.literal(1),
@@ -443,7 +437,6 @@ export const contactTransferEventSchema = z.object({
   guestNames: z.array(z.string().max(80)).max(20).default([]),
   expiresAt: z.number(),
 })
-export type ContactTransferEvent = z.infer<typeof contactTransferEventSchema>
 
 export const contactTransferReplyEventSchema = z.object({
   v: z.literal(1),
@@ -453,9 +446,6 @@ export const contactTransferReplyEventSchema = z.object({
   contactName: z.string().max(120).optional(),
   rev: z.number(),
 })
-export type ContactTransferReplyEvent = z.infer<
-  typeof contactTransferReplyEventSchema
->
 
 export const followUpProposalEventSchema = z.object({
   v: z.literal(1),
@@ -469,7 +459,6 @@ export const followUpProposalEventSchema = z.object({
   note: z.string().max(240).optional(),
   createdAt: z.number(),
 })
-export type FollowUpProposalEvent = z.infer<typeof followUpProposalEventSchema>
 
 export const followUpProposalReplyEventSchema = z.object({
   v: z.literal(1),
@@ -480,9 +469,6 @@ export const followUpProposalReplyEventSchema = z.object({
   decision: z.enum(['accepted', 'declined']),
   createdAt: z.number(),
 })
-export type FollowUpProposalReplyEvent = z.infer<
-  typeof followUpProposalReplyEventSchema
->
 
 export const followUpGuestCancelEventSchema = z.object({
   v: z.literal(1),
@@ -492,9 +478,6 @@ export const followUpGuestCancelEventSchema = z.object({
   reason: z.string().max(120).optional(),
   createdAt: z.number(),
 })
-export type FollowUpGuestCancelEvent = z.infer<
-  typeof followUpGuestCancelEventSchema
->
 
 const b64uSecret = z.string().regex(/^[A-Za-z0-9_-]{22}$/)
 

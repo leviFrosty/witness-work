@@ -258,7 +258,8 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
   const { visitId, contactId } = route.params
   const { contacts } = useContacts()
   const { conversations, updateConversation } = useConversations()
-  const { returnVisitNotificationOffset } = usePreferences()
+  const { returnVisitNotificationOffset, returnVisitAlwaysNotify } =
+    usePreferences()
 
   const contact = useMemo(
     () => contacts.find((c) => c.id === contactId),
@@ -271,16 +272,17 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
 
   const originalDate = conversation?.followUp?.date
     ? new Date(conversation.followUp.date)
-    : new Date()
-  const [newDate, setNewDate] = useState(() =>
-    moment()
+    : null
+  const [newDate, setNewDate] = useState(() => {
+    const baseTime = originalDate ?? new Date()
+    return moment()
       .add(1, 'day')
-      .hours(originalDate.getHours())
-      .minutes(originalDate.getMinutes())
+      .hours(baseTime.getHours())
+      .minutes(baseTime.getMinutes())
       .seconds(0)
       .milliseconds(0)
       .toDate()
-  )
+  })
 
   const phoneFormatted = useMemo(() => {
     if (!contact?.phone) return null
@@ -299,7 +301,7 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
     onAddVisit: (notAtHome) => {
       if (!contact) return
       dismiss()
-      ;(navigation as unknown as RootStackNavigation).navigate('Visit Form', {
+      navigation.navigate('Visit Form', {
         contactId: contact.id,
         notAtHome,
       })
@@ -307,12 +309,20 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
     onRemoved: () => dismiss(),
   })
 
-  const handleReschedule = useCallback(async () => {
+  const handleReschedule = useCallback(() => {
     if (!conversation) return
 
-    const followUp = conversation.followUp!
-    const offsetMinutes = followUp.notifyMe
-      ? (savedReminderOffsetMinutes(new Date(followUp.date), followUp) ??
+    const existingFollowUp = conversation.followUp
+    const notifyMe = existingFollowUp
+      ? existingFollowUp.notifyMe
+      : returnVisitAlwaysNotify
+    const offsetMinutes = notifyMe
+      ? ((existingFollowUp
+          ? savedReminderOffsetMinutes(
+              new Date(existingFollowUp.date),
+              existingFollowUp
+            )
+          : null) ??
         offsetToMinutes({
           ...DEFAULT_RETURN_VISIT_NOTIFICATION_OFFSET,
           ...returnVisitNotificationOffset,
@@ -324,7 +334,9 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
     updateConversation({
       ...conversation,
       followUp: {
-        ...clearAutoRescheduleMetadata(followUp),
+        ...(existingFollowUp
+          ? clearAutoRescheduleMetadata(existingFollowUp)
+          : { notifyMe }),
         date: newDate,
         reminderOffsetMinutes: offsetMinutes ?? undefined,
 
@@ -337,13 +349,14 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
     })
 
     analytics.capture('follow_up_rescheduled', {
-      was_dismissed: !!conversation.followUp?.dismissed,
+      was_dismissed: !!existingFollowUp?.dismissed,
       reminder_scheduled: !!fireAt && fireAt.getTime() > Date.now(),
     })
     dismiss()
   }, [
     conversation,
     newDate,
+    returnVisitAlwaysNotify,
     returnVisitNotificationOffset,
     updateConversation,
     dismiss,
@@ -353,7 +366,7 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
     if (!contact) return
 
     dismiss()
-    ;(navigation as unknown as RootStackNavigation).navigate('Visit Form', {
+    navigation.navigate('Visit Form', {
       contactId: contact.id,
       followUpVisitId: conversation?.id,
     })
@@ -378,12 +391,16 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
     )
   }
 
-  const isOverdue = moment(originalDate).isBefore(moment())
-  const dueLabel = isOverdue
-    ? i18n.t('overdueBy', {
-        time: formatRelative(originalDate, { withoutSuffix: true }),
-      })
-    : formatRelative(originalDate)
+  const isOverdue = originalDate
+    ? moment(originalDate).isBefore(moment())
+    : false
+  const dueLabel = originalDate
+    ? isOverdue
+      ? i18n.t('overdueBy', {
+          time: formatRelative(originalDate, { withoutSuffix: true }),
+        })
+      : formatRelative(originalDate)
+    : null
 
   return (
     <Wrapper insets='bottom'>
@@ -395,7 +412,6 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
           gap: 20,
         }}
       >
-        {}
         <View
           style={{
             backgroundColor: theme.colors.backgroundLighter,
@@ -416,43 +432,49 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
             }
           >
             <View style={{ gap: 6 }}>
-              <View
-                style={{
-                  alignSelf: 'flex-start',
-                  backgroundColor: isOverdue
-                    ? theme.colors.warnTranslucent
-                    : theme.colors.accentTranslucent,
-                  borderRadius: 999,
-                  paddingHorizontal: 8,
-                  paddingVertical: 3,
-                }}
-              >
-                <Text
+              {dueLabel ? (
+                <View
                   style={{
-                    fontSize: 11,
-                    fontFamily: theme.fonts.bold,
-                    color: isOverdue ? theme.colors.warn : theme.colors.accent,
-                    letterSpacing: tracking(1),
+                    alignSelf: 'flex-start',
+                    backgroundColor: isOverdue
+                      ? theme.colors.warnTranslucent
+                      : theme.colors.accentTranslucent,
+                    borderRadius: 999,
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
                   }}
                 >
-                  {dueLabel.toUpperCase()}
-                </Text>
-              </View>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontFamily: theme.fonts.bold,
+                      color: isOverdue
+                        ? theme.colors.warn
+                        : theme.colors.accent,
+                      letterSpacing: tracking(1),
+                    }}
+                  >
+                    {dueLabel.toUpperCase()}
+                  </Text>
+                </View>
+              ) : null}
               <Text
                 style={{ fontSize: 22, fontFamily: theme.fonts.bold }}
                 numberOfLines={1}
               >
                 {contact.name}
               </Text>
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: theme.colors.textAlt,
-                  fontFamily: theme.fonts.semiBold,
-                }}
-              >
-                {formatDateTime(originalDate)}
-              </Text>
+              {originalDate ? (
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: theme.colors.textAlt,
+                    fontFamily: theme.fonts.semiBold,
+                  }}
+                >
+                  {formatDateTime(originalDate)}
+                </Text>
+              ) : null}
               {conversation.note ? (
                 <View style={{ marginTop: 8, gap: 2 }}>
                   <Text
@@ -520,7 +542,6 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
           ) : null}
         </View>
 
-        {}
         <View>
           <ChoiceCard
             icon={Calendar1Icon}
@@ -557,31 +578,33 @@ const RescheduleVisitScreen = ({ route, navigation }: Props) => {
           />
         </View>
 
-        <Button
-          onPress={() => dismissFollowUp(conversation, dismiss)}
-          style={{
-            alignSelf: 'center',
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            paddingVertical: 8,
-            paddingHorizontal: 12,
-          }}
-        >
-          <IconButton
-            icon={BellOffIcon}
-            size={12}
-            iconStyle={{ color: theme.colors.textAlt }}
-          />
-          <Text
+        {conversation.followUp ? (
+          <Button
+            onPress={() => dismissFollowUp(conversation, dismiss)}
             style={{
-              color: theme.colors.textAlt,
-              fontSize: 13,
+              alignSelf: 'center',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingVertical: 8,
+              paddingHorizontal: 12,
             }}
           >
-            {i18n.t('dismissFollowUp')}
-          </Text>
-        </Button>
+            <IconButton
+              icon={BellOffIcon}
+              size={12}
+              iconStyle={{ color: theme.colors.textAlt }}
+            />
+            <Text
+              style={{
+                color: theme.colors.textAlt,
+                fontSize: 13,
+              }}
+            >
+              {i18n.t('dismissFollowUp')}
+            </Text>
+          </Button>
+        ) : null}
       </View>
     </Wrapper>
   )

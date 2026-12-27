@@ -434,5 +434,3 @@ export function createBackupScheduler(deps: BackupSchedulerDeps) {
     isRunning: () => inFlight !== null,
   }
 }
-
-export type BackupScheduler = ReturnType<typeof createBackupScheduler>

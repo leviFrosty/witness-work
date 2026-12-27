@@ -79,8 +79,3 @@ export const bookIndex = (id: BibleBookId): number =>
   BIBLE_BOOKS.findIndex(([book]) => book === id)
 
 export type Chapter = { book: number; chapter: number }
-
-export const BIBLE_CHAPTER_COUNT = BIBLE_BOOKS.reduce(
-  (total, [, chapters]) => total + chapters,
-  0
-)

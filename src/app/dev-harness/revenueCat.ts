@@ -27,6 +27,7 @@ import {
 } from '@/lib/serverAccount/revenueCatLinkRuntime'
 import { useServerSupporter } from '@/stores/serverSupporter'
 import { useSupporter } from '@/stores/supporterStatus'
+import { createTrackedRunner } from '@/app/dev-harness/tracked'
 
 const fingerprint = (id: string) => bytesToHex(sha256(utf8(id))).slice(0, 12)
 
@@ -43,7 +44,7 @@ const claim = (c: AccountClaim) => ({
 const accountOf = (account: string | null) =>
   account === 'bound' ? boundSupporterAccount() : account
 
-let revenueCatLast: unknown = null
+const tracker = createTrackedRunner()
 
 export const revenueCatHarness = {
   state: () => {
@@ -91,9 +92,8 @@ export const revenueCatHarness = {
     }
   },
 
-  readRevenueCat: () => {
-    revenueCatLast = null
-    void (async () => {
+  readRevenueCat: () =>
+    tracker.run(async () => {
       if (!(await Purchases.isConfigured())) return { configured: false }
       const info = await Purchases.getCustomerInfo()
       return {
@@ -101,28 +101,16 @@ export const revenueCatHarness = {
         appUserId: fingerprint(await Purchases.getAppUserID()),
         entitlements: Object.keys(info.entitlements.active),
       }
-    })().then(
-      (value) => (revenueCatLast = value),
-      (error: unknown) => (revenueCatLast = { error: String(error) })
-    )
-    return 'started'
-  },
+    }),
 
-  refreshServer: () => {
-    revenueCatLast = null
-    void serverSupporter
-      .refresh({ force: true, reason: 'tools' })
-      .then(() => (revenueCatLast = revenueCatHarness.state().server))
-    return 'started'
-  },
+  refreshServer: () =>
+    tracker.run(async () => {
+      await serverSupporter.refresh({ force: true, reason: 'tools' })
+      return revenueCatHarness.state().server
+    }),
 
-  relink: () => {
-    revenueCatLast = null
-    void ensureRevenueCatLinked({ force: true, reason: 'tools' }).then(
-      (outcome) => (revenueCatLast = outcome)
-    )
-    return 'started'
-  },
+  relink: () =>
+    tracker.run(() => ensureRevenueCatLinked({ force: true, reason: 'tools' })),
 
   peerClaim: (
     appUserId: string,
@@ -174,6 +162,6 @@ export const revenueCatHarness = {
     return 'ok'
   },
   get last() {
-    return revenueCatLast
+    return tracker.last()
   },
 }

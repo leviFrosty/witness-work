@@ -118,6 +118,7 @@ export default function StepUpSheet() {
     result: StepUpResult
     signInAgain?: SensitiveAction
   } | null>(null)
+  const confirmingId = useRef<number | null>(null)
 
   const end = (result: StepUpResult, signInAgain?: SensitiveAction) => {
     if (request?.kind !== 'stepUp' || ending.current) return
@@ -140,6 +141,7 @@ export default function StepUpSheet() {
   useEffect(() => {
     if (!request) return
     ending.current = null
+    confirmingId.current = null
     setOpen(true)
     if (request.kind === 'continue') setView({ kind: 'continue' })
     else run(request.id, request.action)
@@ -152,11 +154,17 @@ export default function StepUpSheet() {
     return () => window.removeEventListener('online', online)
   }, [request, view.kind])
 
-  const staleAt = view.kind === 'ready' ? view.ready.staleAt : null
+  const staleAt =
+    open && view.kind === 'ready' && !view.confirming
+      ? view.ready.staleAt
+      : null
   useEffect(() => {
     if (request?.kind !== 'stepUp' || staleAt === null) return
     const timer = setTimeout(
-      () => run(request.id, request.action),
+      () => {
+        if (confirmingId.current === request.id) return
+        run(request.id, request.action)
+      },
       Math.max(0, staleAt - pageClock())
     )
     return () => clearTimeout(timer)
@@ -178,19 +186,25 @@ export default function StepUpSheet() {
   const confirm = async () => {
     const current = view
     if (request?.kind !== 'stepUp' || current.kind !== 'ready') return
-    if (current.confirming) return
+    if (current.confirming || confirmingId.current === request.id) return
 
     if (webStepUp().isStale(current.ready)) {
       run(request.id, request.action)
       return
     }
+    confirmingId.current = request.id
     setView({ ...current, confirming: true })
-    const result = await webStepUp()
-      .complete(current.ready)
-      .catch((error: unknown) => {
-        logger.warn('[step-up] complete threw', error)
-        return { status: 'failed', reason: 'failed' } as const
-      })
+    let result: StepUpResult
+    try {
+      result = await webStepUp()
+        .complete(current.ready)
+        .catch((error: unknown) => {
+          logger.warn('[step-up] complete threw', error)
+          return { status: 'failed', reason: 'failed' } as const
+        })
+    } finally {
+      if (confirmingId.current === request.id) confirmingId.current = null
+    }
     if (useStepUpPrompt.getState().request?.id !== request.id) return
     if (result.status === 'offline') setView({ kind: 'offline' })
     else if (result.status === 'cancelled') setView({ kind: 'stopped' })

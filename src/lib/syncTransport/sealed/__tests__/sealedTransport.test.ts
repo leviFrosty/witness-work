@@ -539,4 +539,70 @@ describe('photos', () => {
     await changed.transport.readBinary(filename, 'file:///docs/d.jpg')
     expect(changed.local.get('file:///docs/d.jpg')).toEqual(photo)
   })
+
+  it('delete copies sealed under older keys with or without a prior listing', async () => {
+    const phone = await sealedPhone()
+    phone.local.set('file:///docs/a.jpg', photo)
+    await phone.transport.writeBinary(filename, 'file:///docs/a.jpg')
+    expect(folder.photoNames()).toHaveLength(1)
+
+    const cold = device('cold', { key: 2, older: [1] })
+    await cold.transport.deleteBinaryFile(filename)
+    expect(folder.photoNames()).toEqual([])
+
+    await phone.transport.writeBinary(filename, 'file:///docs/a.jpg')
+    const rotated = device('rotated', { key: 2, older: [1] })
+    await rotated.pull()
+    await rotated.push([])
+    rotated.local.set('file:///docs/b.jpg', photo)
+    await rotated.transport.writeBinary(filename, 'file:///docs/b.jpg')
+    expect(folder.photoNames()).toHaveLength(2)
+
+    await rotated.transport.listBinaryFiles()
+    await rotated.transport.deleteBinaryFile(filename)
+    expect(folder.photoNames()).toEqual([])
+  })
+
+  it('ignores stale photoIndex entries from a previous identity on delete', async () => {
+    const phone = await sealedPhone()
+    phone.local.set('file:///docs/a.jpg', photo)
+    await phone.transport.writeBinary(filename, 'file:///docs/a.jpg')
+    const [oldSealedName] = folder.photoNames()
+
+    let currentIdentity = 'acct-1'
+    let currentKey = 1
+    const deleted: string[] = []
+    const base = memoryTransport(folder, new Map())
+    const inner = {
+      ...base,
+      identityToken: () => currentIdentity,
+      identityTokenMatches: (stored: string) => stored === currentIdentity,
+      deleteBinaryFile: async (name: string) => {
+        deleted.push(name)
+        await base.deleteBinaryFile(name)
+      },
+    }
+    const transport = createSealedTransport(inner, {
+      keyring: async () => ({ current: keysFor(currentKey), older: [] }),
+      sealingSwitch: () => true,
+      remembered: { has: () => true, add: () => {} },
+      files: {
+        read: async () => new Uint8Array(),
+        write: async () => {},
+        remove: async () => {},
+        tempPath: () => 'scratch/tmp',
+      },
+      randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+      now: folder.now,
+      deviceName: () => 'switcher',
+      platform: 'ios',
+      ownFilename: () => 'witness-work-switcher.json',
+    })
+
+    await transport.listBinaryFiles()
+    currentIdentity = 'acct-2'
+    currentKey = 2
+    await transport.deleteBinaryFile(filename)
+    expect(deleted).not.toContain(oldSealedName)
+  })
 })

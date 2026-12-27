@@ -12,7 +12,7 @@ interface Props extends ViewProps {
 const Divider = ({
   marginVertical,
   marginHorizontal,
-  borderWidth,
+  borderWidth = 1,
   borderStyle,
   vertical,
   style,
@@ -23,20 +23,17 @@ const Divider = ({
   return (
     <View
       style={[
-        [
-          {
-            width: vertical ? 1 : '100%',
-            height: vertical ? '100%' : 1,
-            borderColor: theme.colors.border,
-            borderWidth: borderWidth ? 1 : undefined,
-            borderTopWidth: !borderStyle ? 1 : undefined,
-            borderStartWidth: vertical ? 1 : undefined,
-            borderStyle,
-            marginVertical,
-            marginHorizontal,
-          },
-        ],
-        [style],
+        {
+          width: vertical ? borderWidth : '100%',
+          height: vertical ? '100%' : borderWidth,
+          borderColor: theme.colors.border,
+          borderTopWidth: vertical ? undefined : borderWidth,
+          borderStartWidth: vertical ? borderWidth : undefined,
+          borderStyle,
+          marginVertical,
+          marginHorizontal,
+        },
+        style,
       ]}
       {...rest}
     />

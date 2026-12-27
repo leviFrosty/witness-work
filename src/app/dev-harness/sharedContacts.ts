@@ -4,23 +4,10 @@ import type { ContactAccessSettings, ContactShareScope } from '@/types/contact'
 import type { RichText } from '@/types/richText'
 import type { NoteVisibility } from '@/types/visit'
 import { sharedContactsEngine } from '@/app/sharedContacts/sharedContactsService'
+import { createTrackedPromise } from '@/app/dev-harness/tracked'
 
-let last: unknown = null
-
-function tracked<T>(work: () => Promise<T>): Promise<T> {
-  last = { pending: true }
-  const run = work()
-  run.then(
-    (value) => {
-      last = value ?? { done: true }
-    },
-    (error: unknown) => {
-      const code = (error as { code?: unknown } | null)?.code
-      last = { error: typeof code === 'string' ? code : String(error) }
-    }
-  )
-  return run
-}
+const tracker = createTrackedPromise()
+const tracked = tracker.track
 
 export const sharedContactsHarness = {
   state: () => {
@@ -204,5 +191,5 @@ export const sharedContactsHarness = {
     decision: 'accepted' | 'declined'
   }) => tracked(() => sharedContactsEngine.answerFollowUpProposal(input)),
 
-  last: () => last,
+  last: tracker.last,
 }

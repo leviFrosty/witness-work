@@ -14,8 +14,6 @@ export type ObservedSnapshot = {
   sealedKey: string | null
 
   advert: SealingAdvert | null
-
-  hasPlain: boolean
 }
 
 export type FolderView = {

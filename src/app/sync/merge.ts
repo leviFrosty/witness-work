@@ -163,7 +163,7 @@ export function mergePayload(
   const local = translateSyncTimestamps(originalLocal, 0, now + 5 * 60_000)
   remote = translateSyncTimestamps(remote, 0, now + 5 * 60_000)
 
-  const { merged: mergedContacts } = mergeById(
+  const mergedContacts = mergeById(
     local.contacts,
     remote.contactStore.contacts as Contact[]
   )
@@ -175,13 +175,12 @@ export function mergePayload(
 
   const remoteDefs = (remote.contactStore.customFieldDefs ??
     []) as CustomFieldDefinition[]
-  const { merged: mergedDefs } = mergeById(local.customFieldDefs, remoteDefs)
+  const mergedDefs = mergeById(local.customFieldDefs, remoteDefs)
   const mergedCustomFieldTombstones = expandDefinitionTombstones(
     [...local.customFieldDefs, ...remoteDefs],
     mergeTombstones(
       local.deletedCustomFieldDefs,
-      remote.contactStore.deletedCustomFieldDefs ?? [],
-      now
+      remote.contactStore.deletedCustomFieldDefs ?? []
     )
   )
   const deletedCustomFieldIds = new Set(
@@ -216,8 +215,7 @@ export function mergePayload(
     .conversationFieldDefs ?? []) as CustomFieldDefinition[]
   const mergedConversationFieldTombstones = mergeTombstones(
     local.deletedConversationFieldDefs,
-    remote.conversationStore.deletedConversationFieldDefs ?? [],
-    now
+    remote.conversationStore.deletedConversationFieldDefs ?? []
   )
 
   const deletedConversationFieldIds = new Set(
@@ -226,16 +224,15 @@ export function mergePayload(
   const conversationFieldDefsAfterTombstones = mergeById(
     local.conversationFieldDefs,
     remoteConversationFieldDefs
-  ).merged.filter((def) => !deletedConversationFieldIds.has(def.id))
+  ).filter((def) => !deletedConversationFieldIds.has(def.id))
 
-  const { merged: mergedConversations } = mergeById(
+  const mergedConversations = mergeById(
     local.conversations,
     remote.conversationStore.conversations as Visit[]
   )
   const mergedConversationTombstones = mergeTombstones(
     local.deletedConversations,
-    remote.conversationStore.deletedConversations ?? [],
-    now
+    remote.conversationStore.deletedConversations ?? []
   )
 
   const conversationsAfterTombstones = applyTombstones(
@@ -249,14 +246,13 @@ export function mergePayload(
     )
   )
 
-  const { reports: mergedReports } = mergeServiceReports(
+  const mergedReports = mergeServiceReports(
     local.serviceReports,
     remote.serviceReportStore.serviceReports
   )
   const mergedReportTombstones = mergeTombstones(
     local.deletedServiceReports,
-    remote.serviceReportStore.deletedServiceReports ?? [],
-    now
+    remote.serviceReportStore.deletedServiceReports ?? []
   )
   const reportsAfterTombstones = applyServiceReportTombstones(
     mergedReports,
@@ -265,24 +261,21 @@ export function mergePayload(
 
   const mergedDayPlanTombstones = mergeTombstones(
     local.deletedDayPlans,
-    remote.serviceReportStore.deletedDayPlans ?? [],
-    now
+    remote.serviceReportStore.deletedDayPlans ?? []
   )
   const dayPlansAfterTombstones = applyTombstones(
-    mergeById(local.dayPlans, remote.serviceReportStore.dayPlans as DayPlan[])
-      .merged,
+    mergeById(local.dayPlans, remote.serviceReportStore.dayPlans as DayPlan[]),
     mergedDayPlanTombstones
   )
   const mergedRecurringPlanTombstones = mergeTombstones(
     local.deletedRecurringPlans,
-    remote.serviceReportStore.deletedRecurringPlans ?? [],
-    now
+    remote.serviceReportStore.deletedRecurringPlans ?? []
   )
   const recurringPlansAfterTombstones = applyTombstones(
     mergeById(
       local.recurringPlans,
       remote.serviceReportStore.recurringPlans as RecurringPlan[]
-    ).merged,
+    ),
     mergedRecurringPlanTombstones
   )
 
@@ -290,7 +283,7 @@ export function mergePayload(
     categories: [] as Category[],
     deletedCategories: [] as CategoryTombstone[],
   }
-  const { merged: mergedCategories } = mergeById(
+  const mergedCategories = mergeById(
     local.categories,
     (remoteCategoryStore.categories ?? []) as Category[]
   )
@@ -298,8 +291,7 @@ export function mergePayload(
     [...local.categories, ...remoteCategoryStore.categories],
     mergeTombstones(
       local.deletedCategories,
-      remoteCategoryStore.deletedCategories ?? [],
-      now
+      remoteCategoryStore.deletedCategories ?? []
     )
   )
   const categoriesAfterTombstones = applyTombstones(
@@ -310,12 +302,11 @@ export function mergePayload(
   const remoteMileage = remote.mileageStore
   const mergedMileageTombstones = mergeTombstones(
     local.deletedMileageRecords,
-    remoteMileage?.deletedMileageRecords ?? [],
-    now
+    remoteMileage?.deletedMileageRecords ?? []
   )
   const mergeMileage = <T extends WithId>(localRecords: T[], remote?: T[]) =>
     applyTombstones(
-      mergeById(localRecords, remote ?? []).merged,
+      mergeById(localRecords, remote ?? []),
       mergedMileageTombstones
     )
   const mergedVehicles = mergeMileage(
@@ -342,14 +333,10 @@ export function mergePayload(
   const remotePet = remote.petStore
   const mergedPetTombstones = mergeTombstones(
     local.deletedPetRecords,
-    remotePet?.deletedPetRecords ?? [],
-    now
+    remotePet?.deletedPetRecords ?? []
   )
   const mergePet = <T extends WithId>(localRecords: T[], remote?: T[]) =>
-    applyTombstones(
-      mergeById(localRecords, remote ?? []).merged,
-      mergedPetTombstones
-    )
+    applyTombstones(mergeById(localRecords, remote ?? []), mergedPetTombstones)
   const remotePets = (remotePet?.pets ?? []) as PetRecord[]
   const mergedPets = mergePetHistory(
     mergePet(local.pets, remotePets),
@@ -364,12 +351,11 @@ export function mergePayload(
   const remoteRoutine = remote.routineStore
   const mergedRoutineTombstones = mergeTombstones(
     local.deletedRoutineRecords,
-    remoteRoutine?.deletedRoutineRecords ?? [],
-    now
+    remoteRoutine?.deletedRoutineRecords ?? []
   )
   const mergeRoutine = <T extends WithId>(localRecords: T[], remote?: T[]) =>
     applyTombstones(
-      mergeById(localRecords, remote ?? []).merged,
+      mergeById(localRecords, remote ?? []),
       mergedRoutineTombstones
     )
   const mergedRoutineEntries = mergeRoutine(
@@ -477,19 +463,14 @@ function recordKey(record: WithId): string {
   return canonicalJson(value)
 }
 
-function mergeById<T extends WithId>(
-  local: T[],
-  remote: T[]
-): { merged: T[]; changed: boolean } {
+function mergeById<T extends WithId>(local: T[], remote: T[]): T[] {
   const byId = new Map<string, T>()
   for (const r of local) byId.set(r.id, r)
 
-  let changed = false
   for (const r of remote) {
     let existing = byId.get(r.id)
     if (!existing) {
       byId.set(r.id, r)
-      changed = true
       continue
     }
     const localTs = existing.updatedAt ?? 0
@@ -522,17 +503,14 @@ function mergeById<T extends WithId>(
         r.id,
         aliases.length ? { ...winner, legacyIds: aliases } : winner
       )
-      changed = true
     }
   }
 
-  if (!changed && byId.size !== local.length) changed = true
-
-  return { merged: Array.from(byId.values()), changed }
+  return Array.from(byId.values())
 }
 
 function mergeDeletedContacts(local: Contact[], remote: Contact[]): Contact[] {
-  const { merged } = mergeById(local, remote)
+  const merged = mergeById(local, remote)
   const marked = (contact: Contact) =>
     contact.redacted || contact.readdedAt !== undefined
   if (!local.some(marked) && !remote.some(marked)) return merged
@@ -595,8 +573,7 @@ function reconcileActiveAndDeletedContacts(
 
 function mergeTombstones<T extends { id: string; deletedAt: number }>(
   local: T[],
-  remote: T[],
-  _now: number
+  remote: T[]
 ): T[] {
   const byId = new Map<string, T>()
   for (const t of [...local, ...remote]) {
@@ -705,7 +682,7 @@ function applyTombstones<T extends WithId>(
 function mergeServiceReports(
   local: TimeEntriesByYear,
   remote: TimeEntriesByYear
-): { reports: TimeEntriesByYear; changed: boolean } {
+): TimeEntriesByYear {
   const flatLocal: TimeEntry[] = []
   for (const year of Object.values(local)) {
     for (const month of Object.values(year)) {
@@ -718,7 +695,7 @@ function mergeServiceReports(
       flatRemote.push(...month)
     }
   }
-  const { merged, changed } = mergeById(flatLocal, flatRemote)
+  const merged = mergeById(flatLocal, flatRemote)
 
   const rebuilt: TimeEntriesByYear = {}
   for (const r of merged) {
@@ -729,7 +706,7 @@ function mergeServiceReports(
     if (!rebuilt[year][month]) rebuilt[year][month] = []
     rebuilt[year][month].push(r)
   }
-  return { reports: rebuilt, changed }
+  return rebuilt
 }
 
 function applyServiceReportTombstones(

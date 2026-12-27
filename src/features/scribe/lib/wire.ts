@@ -292,24 +292,3 @@ export interface ScribeSuggestionsResponseWire {
   templates: ScribeSuggestionTemplateWire[]
   generatedAt: number
 }
-
-export type ScribeServerCode =
-  | 'bad_request'
-  | 'invalid_tools'
-  | 'step_limit'
-  | 'unauthorized'
-  | 'limit_reached'
-  | 'suspended'
-  | 'step_in_progress'
-  | 'step_retry_limit'
-  | 'too_large'
-  | 'context_full'
-  | 'upgrade_required'
-  | 'rate_limited'
-  | 'active_cap'
-  | 'transcribe_limit'
-  | 'server_error'
-  | 'model_error'
-  | 'model_timeout'
-  | 'disabled'
-  | 'unavailable'

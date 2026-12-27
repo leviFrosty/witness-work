@@ -12,22 +12,14 @@ import Text from '@/components/ui/MyText'
 import XView from '@/components/ui/layout/XView'
 import links from '@/constants/links'
 import useTheme from '@/contexts/theme'
-import { fetchWebSignupConfig } from '@/lib/appUpdate'
 import { openURL } from '@/lib/links'
 import i18n from '@/lib/locales'
 import type { WebSignUpState } from '@/lib/serverAccount/webSignUp'
+import SecurityCheckField from '@/app/web-sign-in/components/SecurityCheckField'
 import SignInButton from '@/app/web-sign-in/components/SignInButton'
 import SignInPage from '@/app/web-sign-in/components/SignInPage'
-import SecurityCheck from '@/app/web-sign-in/components/SecurityCheck'
 import { signUpProblemText } from '@/app/web-sign-in/signInCopy'
-
-const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
-
-type Config =
-  | { status: 'loading' }
-  | { status: 'ready'; siteKey: string }
-  | { status: 'paused' }
-  | { status: 'failed' }
+import { useWebSignupConfig } from '@/app/web-sign-in/useWebSignupConfig'
 
 export default function SignUpPage({
   state,
@@ -48,31 +40,13 @@ export default function SignUpPage({
   onBack?: () => void
 }) {
   const theme = useTheme()
-  const [config, setConfig] = useState<Config>({ status: 'loading' })
-  const [loadTry, setLoadTry] = useState(0)
+  const { config, retry: retryConfig } = useWebSignupConfig({
+    enabled: !state.finishing,
+    respectPaused: true,
+  })
   const [token, setToken] = useState<string | null>(null)
   const [resetKey, setResetKey] = useState(0)
   const problem = state.problem ? signUpProblemText(state.problem) : null
-
-  useEffect(() => {
-    if (state.finishing) return
-    let cancelled = false
-    setConfig({ status: 'loading' })
-    fetchWebSignupConfig()
-      .then((read) => {
-        if (cancelled) return
-        if (read?.enabled === false) return setConfig({ status: 'paused' })
-        const siteKey =
-          read?.turnstileSiteKey ?? (__DEV__ ? TURNSTILE_TEST_SITE_KEY : null)
-        setConfig(siteKey ? { status: 'ready', siteKey } : { status: 'failed' })
-      })
-      .catch(() => {
-        if (!cancelled) setConfig({ status: 'failed' })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [state.finishing, loadTry])
 
   const offline = () =>
     typeof navigator !== 'undefined' && navigator.onLine === false
@@ -84,11 +58,11 @@ export default function SignUpPage({
     if (typeof window === 'undefined') return
     const online = () => {
       if (connectionProblem) onOnline()
-      if (failedConfig) setLoadTry((n) => n + 1)
+      if (failedConfig) retryConfig()
     }
     window.addEventListener('online', online)
     return () => window.removeEventListener('online', online)
-  }, [connectionProblem, failedConfig, onOnline])
+  }, [connectionProblem, failedConfig, onOnline, retryConfig])
 
   const tried = useRef(false)
   useEffect(() => {
@@ -171,47 +145,21 @@ export default function SignUpPage({
           centered
         />
       </XView>
-      <View style={{ gap: 6 }}>
-        <XView style={{ alignItems: 'center' }}>
-          <Text
-            style={{
-              fontSize: theme.fontSize('sm'),
-              color: theme.colors.textAlt,
-            }}
-          >
-            {i18n.t('webSignIn_recoveryCheckLabel')}
-          </Text>
-          <InfoPopover
-            title={i18n.t('webSignIn_recoveryCheckLabel')}
-            description={i18n.t('webSignUp_checkInfo')}
-            inline
-          />
-        </XView>
-        {config.status === 'ready' ? (
-          <SecurityCheck
-            siteKey={config.siteKey}
-            action='web-signup'
-            resetKey={resetKey}
-            onToken={setToken}
-            testID='web-sign-up'
-          />
-        ) : config.status === 'loading' ? (
-          <Text style={{ color: theme.colors.textAlt }}>
-            {i18n.t('webSignIn_recoveryCheckLoading')}
-          </Text>
-        ) : (
-          <View testID='web-sign-up-config-failed'>
-            <InlineNotice
-              message={i18n.t(
-                offline()
-                  ? 'webSignIn_problemOffline'
-                  : 'webSignUp_problemUnreachable'
-              )}
-              onRetry={() => setLoadTry((n) => n + 1)}
-            />
-          </View>
+      <SecurityCheckField
+        config={config}
+        action='web-signup'
+        infoDescription={i18n.t('webSignUp_checkInfo')}
+        resetKey={resetKey}
+        onToken={setToken}
+        onRetry={retryConfig}
+        failedMessage={i18n.t(
+          offline()
+            ? 'webSignIn_problemOffline'
+            : 'webSignUp_problemUnreachable'
         )}
-      </View>
+        failedTestID='web-sign-up-config-failed'
+        testID='web-sign-up'
+      />
       {problem && (
         <InlineNotice
           tone='error'

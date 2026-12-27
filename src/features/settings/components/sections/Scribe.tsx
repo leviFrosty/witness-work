@@ -97,7 +97,6 @@ const ScribeSection = ({
           trackScribeTurnedOnOff(value)
         }}
       />
-      {}
       {turnedOn && (
         <GroupedListRow
           icon={GaugeIcon}

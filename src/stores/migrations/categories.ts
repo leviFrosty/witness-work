@@ -64,5 +64,5 @@ export function runLdcCategoryMigration() {
 
   usePreferences.setState({
     hasCollapsedLdcIntoCategory: true,
-  } as never)
+  })
 }

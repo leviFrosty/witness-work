@@ -44,7 +44,6 @@ const SettingsSplitLayout = ({
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      {}
       <FoldSplit
         style={{
           flex: 1,
@@ -164,7 +163,6 @@ export default function SettingsSplitScreen() {
                 <Header
                   buttonType={isRoot ? 'none' : 'back'}
                   title={screen.title()}
-                  rightElement={screen.headerRight && <screen.headerRight />}
                 />
               ),
             }

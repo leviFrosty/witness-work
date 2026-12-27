@@ -1,4 +1,4 @@
-import React, { useContext, useEffect } from 'react'
+import React, { StrictMode, useContext, useEffect } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -52,10 +52,21 @@ vi.mock('@/lib/http/online', () => ({
   },
 }))
 
-import Purchases from 'react-native-purchases'
+vi.mock('@/lib/purchasesModule', async () => {
+  const mod = await import('react-native-purchases')
+  return {
+    getPurchasesSync: vi.fn(() => mod),
+    loadPurchases: vi.fn(() => Promise.resolve(mod)),
+  }
+})
+
+import * as PurchasesModule from 'react-native-purchases'
+import { getPurchasesSync, loadPurchases } from '@/lib/purchasesModule'
 import { errorTracking } from '@/lib/errorTracking'
 import { CustomerContext } from '@/contexts/customer'
 import CustomerProvider from '@/providers/CustomerProvider'
+
+const Purchases = PurchasesModule.default
 
 const supporter = { entitlements: { active: { pro: {} } } }
 const lapsed = { entitlements: { active: {} } }
@@ -77,6 +88,10 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getPurchasesSync).mockImplementation(() => PurchasesModule)
+  vi.mocked(loadPurchases).mockImplementation(() =>
+    Promise.resolve(PurchasesModule)
+  )
   vi.stubEnv('EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY', 'appl_test')
   vi.stubGlobal('__DEV__', false)
   runtime.reconnect.clear()
@@ -194,4 +209,103 @@ it('leaves a web build without the key unavailable, without reporting it', async
   expect(Purchases.configure).not.toHaveBeenCalled()
   expect(errorTracking.captureException).not.toHaveBeenCalled()
   expect(runtime.context).toEqual({ ready: false, unavailable: true })
+})
+
+it('initializes RevenueCat on async cold start after a cancelled StrictMode mount', async () => {
+  runtime.os = 'web'
+  vi.stubEnv('EXPO_PUBLIC_REVENUECAT_WEB_API_KEY', 'rcb_sb_test')
+  vi.mocked(getPurchasesSync).mockReturnValue(null)
+  vi.mocked(Purchases.getCustomerInfo).mockResolvedValue(lapsed as never)
+
+  let nextFrameId = 1
+  const frames = new Map<number, (time: number) => void>()
+  const cancelAnimationFrame = vi.fn((id: number) => {
+    frames.delete(id)
+  })
+  const requestAnimationFrame = vi.fn((cb: (time: number) => void) => {
+    const id = nextFrameId++
+    frames.set(id, cb)
+    return id
+  })
+  vi.stubGlobal('requestAnimationFrame', requestAnimationFrame)
+  vi.stubGlobal('cancelAnimationFrame', cancelAnimationFrame)
+
+  await act(async () => {
+    renderer = create(
+      <StrictMode>
+        <CustomerProvider>
+          <Reader />
+        </CustomerProvider>
+      </StrictMode>
+    )
+  })
+
+  expect(requestAnimationFrame).toHaveBeenCalledTimes(2)
+  expect(cancelAnimationFrame).toHaveBeenCalledWith(1)
+  expect(frames.size).toBe(1)
+
+  await act(async () => {
+    for (const cb of [...frames.values()]) cb(0)
+  })
+  await settle()
+
+  expect(Purchases.configure).toHaveBeenCalledTimes(1)
+  expect(Purchases.configure).toHaveBeenCalledWith({
+    apiKey: 'rcb_sb_test',
+    appUserID: 'install-a',
+  })
+  expect(runtime.context).toEqual({ ready: true, unavailable: false })
+})
+
+it('marks RevenueCat unavailable when async module loading fails after a cancelled StrictMode mount', async () => {
+  runtime.os = 'web'
+  vi.stubEnv('EXPO_PUBLIC_REVENUECAT_WEB_API_KEY', 'rcb_sb_test')
+  vi.mocked(getPurchasesSync).mockReturnValue(null)
+  vi.mocked(loadPurchases).mockRejectedValue(new Error('chunk load failed'))
+
+  let nextFrameId = 1
+  const frames = new Map<number, (time: number) => void>()
+  vi.stubGlobal('requestAnimationFrame', (cb: (time: number) => void) => {
+    const id = nextFrameId++
+    frames.set(id, cb)
+    return id
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    frames.delete(id)
+  })
+
+  await act(async () => {
+    renderer = create(
+      <StrictMode>
+        <CustomerProvider>
+          <Reader />
+        </CustomerProvider>
+      </StrictMode>
+    )
+  })
+
+  await act(async () => {
+    for (const cb of [...frames.values()]) cb(0)
+  })
+  await settle()
+
+  expect(Purchases.configure).not.toHaveBeenCalled()
+  expect(runtime.context).toEqual({ ready: false, unavailable: true })
+})
+
+it('only configures RevenueCat once on sync mount under StrictMode', async () => {
+  vi.mocked(Purchases.getCustomerInfo).mockResolvedValue(lapsed as never)
+  await act(async () => {
+    renderer = create(
+      <StrictMode>
+        <CustomerProvider>
+          <Reader />
+        </CustomerProvider>
+      </StrictMode>
+    )
+  })
+  await settle()
+
+  expect(Purchases.configure).toHaveBeenCalledTimes(1)
+  expect(runtime.context).toEqual({ ready: true, unavailable: false })
 })

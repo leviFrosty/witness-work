@@ -14,7 +14,7 @@ import {
 import {
   writeMappedDataToStores,
   type PublisherImportMode,
-} from '@/features/mytime-import/lib/importMytime'
+} from '@/lib/import/writeMappedData'
 import type { Publisher } from '@/types/publisher'
 import { entryMinutes } from '@/lib/entryMinutes'
 import { recordImport } from '@/stores/importSession'

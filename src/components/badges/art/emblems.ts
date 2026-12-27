@@ -13,8 +13,6 @@ export type EmblemPart =
   | ({ type: 'path'; d: string } & PartStyle)
   | ({ type: 'circle'; cx: number; cy: number; r: number } & PartStyle)
 
-export const EMBLEM_BOX = 64
-
 const S = 4
 
 const D = 3

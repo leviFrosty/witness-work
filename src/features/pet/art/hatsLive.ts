@@ -341,20 +341,24 @@ const flyPath = (t: number): readonly [number, number] => [
   8 + 3 * Math.sin(t * 0.0083),
 ]
 
-const idleSnatchMs = (t: number): number =>
-  t < FROG_SNATCH_AT_MS
-    ? NOT_YET
-    : t - ((t - FROG_SNATCH_AT_MS) % FROG_CYCLE_MS)
+const cycleStartMs = (t: number, firstMs: number, cycleMs: number): number =>
+  t < firstMs ? NOT_YET : t - ((t - firstMs) % cycleMs)
 
-function frogSnatchMs(t: number, patMs: number): number {
-  const idle = idleSnatchMs(t)
+function patCycleStartMs(
+  t: number,
+  patMs: number,
+  firstMs: number,
+  cycleMs: number,
+  durationMs: number
+): number {
+  const idle = cycleStartMs(t, firstMs, cycleMs)
   if (
     !Number.isFinite(patMs) ||
     patMs > t ||
-    patMs - idleSnatchMs(patMs) < FLY_OUT_MS
+    patMs - cycleStartMs(patMs, firstMs, cycleMs) < durationMs
   )
     return idle
-  return idle > patMs && idle - patMs >= FLY_OUT_MS ? idle : patMs
+  return idle > patMs && idle - patMs >= durationMs ? idle : patMs
 }
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
@@ -366,7 +370,15 @@ export interface FrogShot {
 
 export function frogShot(m: HatMoment): FrogShot {
   const t = m.tMs
-  const since = t - frogSnatchMs(t, m.patRunMs ?? m.patMs)
+  const since =
+    t -
+    patCycleStartMs(
+      t,
+      m.patRunMs ?? m.patMs,
+      FROG_SNATCH_AT_MS,
+      FROG_CYCLE_MS,
+      FLY_OUT_MS
+    )
   const mouthU = FROG_MOUTH[1] + hatHop(t - m.patMs)
   const [d, u] = flyPath(t)
   if (since < TONGUE_OUT_MS) {
@@ -470,21 +482,6 @@ const hash01 = (n: number): number => {
   return (x >>> 0) / 4294967296
 }
 
-const cycleStartMs = (t: number, firstMs: number, cycleMs: number): number =>
-  t < firstMs ? NOT_YET : t - ((t - firstMs) % cycleMs)
-
-function nestVisitMs(t: number, patMs: number): number {
-  const idle = cycleStartMs(t, NEST_FIRST_VISIT_MS, NEST_CYCLE_MS)
-  if (
-    !Number.isFinite(patMs) ||
-    patMs > t ||
-    patMs - cycleStartMs(patMs, NEST_FIRST_VISIT_MS, NEST_CYCLE_MS) <
-      NEST_VISIT.endMs
-  )
-    return idle
-  return idle > patMs && idle - patMs >= NEST_VISIT.endMs ? idle : patMs
-}
-
 type ParentKey = 'up' | 'down' | 'perch' | 'feed'
 
 export interface NestParent {
@@ -577,7 +574,13 @@ export function nestShot(m: HatMoment): NestShot {
       }),
     }
   }
-  const visit = nestVisitMs(t, m.patRunMs ?? m.patMs)
+  const visit = patCycleStartMs(
+    t,
+    m.patRunMs ?? m.patMs,
+    NEST_FIRST_VISIT_MS,
+    NEST_CYCLE_MS,
+    NEST_VISIT.endMs
+  )
   const s = t - visit
   const side: -1 | 1 = hash01(Math.floor(visit / 100)) < 0.5 ? -1 : 1
   const parent = parentAt(s, side, t)

@@ -214,12 +214,14 @@ export function addressFromGeocodedPlace(
 export function addressFromHereReverseGeocode(
   raw: HereReverseGeocodeAddress | null | undefined
 ): ReverseGeocodeResult | null {
-  if (!raw || typeof raw.label !== 'string' || !raw.label.trim()) return null
+  if (!raw || typeof raw.label !== 'string') return null
+  const label = clean(raw.label)
+  if (!label) return null
 
   const line1 = formatStreetLine({
     street: raw.street,
     streetNumber: raw.houseNumber,
-    hint: raw.label,
+    hint: label,
   })
   const city = clean(raw.city)
   const state = clean(raw.state)
@@ -237,7 +239,7 @@ export function addressFromHereReverseGeocode(
 
   return {
     address,
-    formattedAddress: clean(raw.label) ?? buildFormattedAddress(address),
+    formattedAddress: label,
   }
 }
 

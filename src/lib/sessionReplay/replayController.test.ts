@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createReplayController } from '@/lib/sessionReplay/replayController'
+import {
+  createReplayController,
+  type ReplayRecorder,
+} from '@/lib/sessionReplay/replayController'
 import type { ReplayGateInput } from '@/lib/sessionReplay/replayGate'
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -103,12 +106,26 @@ describe('createReplayController', () => {
 
   it('does not throw when the recorder fails to load', async () => {
     const state = { ...base }
+    const recorder = { start: vi.fn(), stop: vi.fn() }
+    const load = vi
+      .fn<() => Promise<ReplayRecorder>>()
+      .mockRejectedValueOnce(new Error('chunk'))
+      .mockResolvedValueOnce(recorder)
     const controller = createReplayController({
       inputs: () => state,
-      load: () => Promise.reject(new Error('chunk')),
+      load,
     })
+    expect(() => controller.evaluate()).not.toThrow()
+    await flush()
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(recorder.start).not.toHaveBeenCalled()
+    expect(controller.isRunning()).toBe(false)
+
     controller.evaluate()
     await flush()
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(recorder.start).toHaveBeenCalledTimes(1)
     expect(controller.isRunning()).toBe(true)
+    expect(recorder.stop).not.toHaveBeenCalled()
   })
 })

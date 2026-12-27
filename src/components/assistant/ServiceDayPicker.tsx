@@ -2,18 +2,9 @@ import { Pressable, View } from 'react-native'
 import Text from '@/components/ui/MyText'
 import PointerHover from '@/components/ui/PointerHover'
 import useTheme from '@/contexts/theme'
-import i18n, { TranslationKey } from '@/lib/locales'
+import i18n from '@/lib/locales'
 import { orderedWeekdays } from '@/lib/monthPlanner'
-
-const WEEKDAY_KEYS: readonly TranslationKey[] = [
-  'availability.weekday.sun',
-  'availability.weekday.mon',
-  'availability.weekday.tue',
-  'availability.weekday.wed',
-  'availability.weekday.thu',
-  'availability.weekday.fri',
-  'availability.weekday.sat',
-]
+import { WEEKDAY_KEYS } from '@/components/assistant/weekdayKeys'
 
 type Props = {
   selected: readonly number[]

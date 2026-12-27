@@ -25,10 +25,6 @@ type OfferCheck = { account: string; at: number; offer: PasskeyOffer }
 let lastCheck: OfferCheck | null = null
 const recheckListeners = new Set<() => void>()
 
-export const forgetPasskeyOfferCheck = () => {
-  lastCheck = null
-}
-
 export const recheckPasskeyOffer = () => {
   recheckListeners.forEach((listener) => listener())
 }

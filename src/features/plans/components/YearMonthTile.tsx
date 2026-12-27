@@ -156,7 +156,6 @@ export default function YearMonthTile({
             </Text>
           ) : null}
         </View>
-        {}
         <View
           style={{ gap: CELL_GAP }}
           onLayout={(e) => onGridLayout({ year, month }, e.nativeEvent.layout)}
@@ -184,7 +183,6 @@ export default function YearMonthTile({
             </View>
           ))}
         </View>
-        {}
         {weeks.length < 6 ? (
           <View style={{ gap: CELL_GAP, marginTop: CELL_GAP - SECTION_GAP }}>
             {Array.from({ length: 6 - weeks.length }, (_, w) => (

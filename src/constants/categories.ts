@@ -6,7 +6,7 @@ export const STANDARD_CATEGORY_ID = '__standard__'
 
 export const LDC_BUILTIN_CATEGORY_NAME = 'LDC'
 
-export const makeLdcBuiltinCategory = (_now: number): Category => ({
+export const makeLdcBuiltinCategory = (_now?: number): Category => ({
   id: LDC_BUILTIN_CATEGORY_ID,
   name: LDC_BUILTIN_CATEGORY_NAME,
   isCredit: true,
@@ -15,7 +15,7 @@ export const makeLdcBuiltinCategory = (_now: number): Category => ({
 })
 
 export const isSeededBuiltinCategory = (category: Category) => {
-  const seed = makeLdcBuiltinCategory(0)
+  const seed = makeLdcBuiltinCategory()
   return (
     category.id === seed.id &&
     category.name === seed.name &&

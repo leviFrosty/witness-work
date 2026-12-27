@@ -1,16 +1,5 @@
 import { type ReactNode, createElement, useEffect, useRef } from 'react'
-
-const sidewaysScroller = (node: Element | null, within: Element) => {
-  for (let el = node; el && within.contains(el); el = el.parentElement) {
-    const { overflowX } = getComputedStyle(el)
-    if (
-      (overflowX === 'auto' || overflowX === 'scroll') &&
-      el.scrollWidth > el.clientWidth
-    )
-      return el
-  }
-  return null
-}
+import { sidewaysScroller } from '@/components/ui/sidewaysScroller.web'
 
 export default function HorizontalWheel({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)

@@ -180,7 +180,6 @@ const WeekStripTeaser = ({
             key={dateString}
             style={{ flex: 1, alignItems: 'center', gap: 6 }}
           >
-            {}
             <Text
               accessibilityElementsHidden
               importantForAccessibility='no'

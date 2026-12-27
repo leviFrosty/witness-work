@@ -1,5 +1,4 @@
 import { Platform } from 'react-native'
-import * as FileSystem from 'expo-file-system/legacy'
 import * as ImageManipulator from 'expo-image-manipulator'
 import {
   ensureNoteImageDirectory,
@@ -15,6 +14,8 @@ const SHARED_SIDE = 1600
 
 const MAX_SHARED_BYTES = 1024 * 1024 - 64
 const QUALITIES = [0.75, 0.6, 0.45]
+
+const fileSystem = () => import('expo-file-system')
 
 export const base64ToBytes = (base64: string) =>
   fromB64u(base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''))
@@ -35,13 +36,17 @@ export async function readSharedPhoto(
         ? { width: SHARED_SIDE }
         : { height: SHARED_SIDE }
       : null
+  const { File } = await fileSystem()
   for (const compress of QUALITIES) {
     const result = await ImageManipulator.manipulateAsync(
       noteImagePath(image.id),
       resize ? [{ resize }] : [],
       { compress, format: ImageManipulator.SaveFormat.JPEG, base64: true }
     )
-    void FileSystem.deleteAsync(result.uri, { idempotent: true })
+    try {
+      const temp = new File(result.uri)
+      if (temp.exists) temp.delete()
+    } catch {}
     if (!result.base64) return null
     const bytes = base64ToBytes(result.base64)
     if (bytes.length <= MAX_SHARED_BYTES) {
@@ -83,10 +88,7 @@ export async function saveSharedPhoto(
     return
   }
   await ensureNoteImageDirectory()
-  await FileSystem.writeAsStringAsync(
-    noteImagePath(localId),
-    bytesToBase64(bytes),
-    { encoding: FileSystem.EncodingType.Base64 }
-  )
+  const { File } = await fileSystem()
+  await new File(noteImagePath(localId)).write(bytes)
   markNoteImagesLocal([localId])
 }

@@ -41,22 +41,6 @@ describe('generateRecommendation', () => {
     ).toBeNull()
   })
 
-  it('returns null when the projection (logged + planned) already meets the goal', () => {
-    expect(
-      generateRecommendation({
-        ...baseInput,
-        standardGapMinutes: 0,
-        dayPlans: [
-          {
-            id: 'p1',
-            date: normalizeDateForStorage('2026-05-10'),
-            minutes: 20 * 60,
-          },
-        ],
-      })
-    ).toBeNull()
-  })
-
   describe('shape selection', () => {
     it("emits 'distributed' with the fewest days needed at stretchCap and totals the gap exactly", () => {
       const rec = generateRecommendation({
@@ -239,6 +223,28 @@ describe('generateRecommendation', () => {
 
       expect(rec).not.toBeNull()
       expect(rec!.shape).not.toBe('distributed')
+    })
+
+    it('allocates exact gapMinutes when distributed fallback has one non-meeting day and gap fits under stretch cap', () => {
+      const now = Date.now()
+      const dismissed = (i: number) => ({
+        shape: 'concentrated' as const,
+        action: 'dismissed' as const,
+        at: now - i,
+      })
+      const rec = generateRecommendation({
+        ...baseInput,
+        today: normalizeDateForStorage('2026-05-31'),
+        standardGapMinutes: 3 * 60,
+        assistantHistory: [dismissed(1), dismissed(2), dismissed(3)],
+      })
+
+      expect(rec).not.toBeNull()
+      expect(rec!.shape).toBe('distributed')
+      expect(rec!.plans).toHaveLength(1)
+      expect(rec!.plans[0].minutes).toBe(3 * 60)
+      expect(rec!.headline.values.hours).toBe(3)
+      expect(rec!.headline.values.days).toBe(1)
     })
 
     it('falls through to best-effort distributed at stretch cap when the goal is unreachable', () => {

@@ -78,6 +78,55 @@ describe('points and coordinates in a view', () => {
     const east = pointFor({ latitude: -17, longitude: -179.9 }, fiji, size)
     expect(east.x).toBeGreaterThan(200)
     expect(east.x).toBeLessThan(400)
+
+    const samoa = rectFor(
+      { latitude: -17, longitude: -179.9, latitudeDelta: 1, longitudeDelta: 1 },
+      size
+    )
+    const westCoord = { latitude: -17, longitude: 179.9 }
+    const west = pointFor(westCoord, samoa, size)
+    expect(west.x).toBeGreaterThan(0)
+    expect(west.x).toBeLessThan(200)
+    close(west.x + east.x, size.width, 6)
+
+    const back = coordinateFor(west, samoa, size)
+    close(back.latitude, westCoord.latitude)
+    close(back.longitude, westCoord.longitude)
+  })
+
+  it('wraps a pin west of the antimeridian when left padding pushes rect.x negative', () => {
+    const paddedSize = { width: 1000, height: 800 }
+    const rect = viewRect(
+      { x: 0.001, y: 0.5, width: 0.01, height: 0.01 },
+      paddedSize,
+      { top: 0, right: 0, bottom: 0, left: 400 }
+    )
+    expect(rect.x).toBeLessThan(0)
+    const pin = pointFor({ latitude: 0, longitude: 179 }, rect, paddedSize)
+    expect(pin.x).toBeGreaterThan(0)
+    expect(pin.x).toBeLessThan(400)
+  })
+
+  it('wraps relative to the view center on wide views', () => {
+    const worldWide = rectFor(
+      { latitude: 0, longitude: 0, latitudeDelta: 40, longitudeDelta: 288 },
+      size
+    )
+    const tokyo = pointFor({ latitude: 0, longitude: 140 }, worldWide, size)
+    expect(tokyo.x).toBeGreaterThan(350)
+    expect(tokyo.x).toBeLessThan(400)
+
+    const pacific = rectFor(
+      { latitude: 0, longitude: -175, latitudeDelta: 40, longitudeDelta: 288 },
+      size
+    )
+    const tokyoPacific = pointFor(
+      { latitude: 0, longitude: 140 },
+      pacific,
+      size
+    )
+    expect(tokyoPacific.x).toBeGreaterThan(100)
+    expect(tokyoPacific.x).toBeLessThan(200)
   })
 })
 

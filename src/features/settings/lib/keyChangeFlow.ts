@@ -136,6 +136,7 @@ export function createKeyChangeFlow(
 
   async function continueChange(ownerChecked: boolean): Promise<boolean> {
     const current = await deps.engine.current()
+    if (left) return true
     if (!current) return false
     if (current.stage !== 'pending' && current.stage !== 'confirmed') {
       await commit()
@@ -143,6 +144,7 @@ export function createKeyChangeFlow(
     }
     if (!ownerChecked) {
       const owner = await deps.confirmOwner()
+      if (left) return true
       if (owner === 'cancelled') return (set({ step: 'intro' }), true)
       if (owner === 'failed')
         return (set({ step: 'intro', ownerFailed: true }), true)
@@ -152,9 +154,14 @@ export function createKeyChangeFlow(
       return true
     }
     const key = await deps.engine.pendingKey()
+    if (left) return true
     if (key) showRecoveryKey(key)
-    else if (!(await deps.engine.current())) return false
-    else await commit()
+    else {
+      const stillCurrent = await deps.engine.current()
+      if (left) return true
+      if (!stillCurrent) return false
+      await commit()
+    }
     return true
   }
 
@@ -164,12 +171,13 @@ export function createKeyChangeFlow(
       const { newKey } = await deps.engine.start()
       if (!left) showRecoveryKey(newKey)
     } catch (error) {
+      if (left) return
       if (
         deps.failureReason(error) === 'in_progress' &&
         (await continueChange(true).catch(() => false))
       )
         return
-      showProblem(error, 'start')
+      if (!left) showProblem(error, 'start')
     }
   }
 
@@ -188,15 +196,18 @@ export function createKeyChangeFlow(
     },
 
     async begin(): Promise<void> {
-      if (state.step !== 'intro' && state.step !== 'problem') return
+      if (left || (state.step !== 'intro' && state.step !== 'problem')) return
       try {
         const owner = await deps.confirmOwner()
+        if (left) return
         if (owner === 'cancelled') return set({ step: 'intro' })
         if (owner === 'failed') return set({ step: 'intro', ownerFailed: true })
 
         if (await continueChange(true)) return
+        if (left) return
       } catch {
-        return set({ step: 'problem', problem: 'server', at: 'start' })
+        if (!left) set({ step: 'problem', problem: 'server', at: 'start' })
+        return
       }
       starting = start()
       await starting
@@ -219,6 +230,7 @@ export function createKeyChangeFlow(
     },
 
     async retry(): Promise<void> {
+      if (left) return
       if (state.step === 'problem' && state.at === 'commit') await commit()
       else if (state.step === 'problem') {
         set({ step: 'intro' })
@@ -238,11 +250,12 @@ export function createKeyChangeFlow(
     },
 
     async resume(): Promise<void> {
+      if (left) return
       set({ step: 'loading' })
       try {
-        if (!(await continueChange(false))) set({ step: 'intro' })
+        if (!(await continueChange(false)) && !left) set({ step: 'intro' })
       } catch {
-        set({ step: 'problem', problem: 'server', at: 'start' })
+        if (!left) set({ step: 'problem', problem: 'server', at: 'start' })
       }
     },
 

@@ -6,10 +6,8 @@ import {
   newPasskeyWrapId,
   openPasskeyWraps,
   PASSKEY_PRF_SALT,
-  PASSKEY_PRF_SALT_B64U,
   passkeyName,
   passkeyTag,
-  prfOutputOf,
   unwrapAccountKey,
   withoutPrfResults,
   wrapAccountKey,
@@ -25,8 +23,7 @@ const fromHex = (value: string) => new Uint8Array(Buffer.from(value, 'hex'))
 describe('passkey PRF salt', () => {
   it('is the UTF-8 of the versioned label', () => {
     expect(fromUtf8(PASSKEY_PRF_SALT)).toBe('ww-account/v1/passkey-prf')
-    expect(PASSKEY_PRF_SALT_B64U).toBe(toB64u(PASSKEY_PRF_SALT))
-    expect(vectors.prfSalt.b64u).toBe(PASSKEY_PRF_SALT_B64U)
+    expect(vectors.prfSalt.b64u).toBe(toB64u(PASSKEY_PRF_SALT))
   })
 })
 
@@ -260,17 +257,6 @@ describe('openPasskeyWraps', () => {
 
 describe('PRF results', () => {
   const output = bytes(32, 5)
-
-  it('reads b64u, bytes or ArrayBuffer output', () => {
-    const of = (first: unknown) =>
-      prfOutputOf({ clientExtensionResults: { prf: { results: { first } } } })
-    expect(of(toB64u(output))).toEqual(output)
-    expect(of(output)).toEqual(output)
-    expect(of(output.slice().buffer)).toEqual(output)
-    expect(of(toB64u(bytes(16)))).toBeNull()
-    expect(of(undefined)).toBeNull()
-    expect(prfOutputOf({})).toBeNull()
-  })
 
   it('drops PRF results before a response is posted', () => {
     const response = {

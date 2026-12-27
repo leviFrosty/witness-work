@@ -75,8 +75,17 @@ export function readSnapshot(locale: HelpLocale): HelpBundle {
   return bundle
 }
 
-export const loadSnapshot = (locale: HelpLocale) =>
-  Promise.all([fetchSnapshot(DEFAULT_HELP_LOCALE), fetchSnapshot(locale)])
+export async function loadSnapshot(locale: HelpLocale): Promise<void> {
+  const fetches =
+    locale === DEFAULT_HELP_LOCALE
+      ? [fetchSnapshot(DEFAULT_HELP_LOCALE)]
+      : [fetchSnapshot(DEFAULT_HELP_LOCALE), fetchSnapshot(locale)]
+  const results = await Promise.allSettled(fetches)
+  const rejected = results.find(
+    (result): result is PromiseRejectedResult => result.status === 'rejected'
+  )
+  if (rejected) throw rejected.reason
+}
 
 function readSnapshotFor(locale: HelpLocale): HelpBundle | null {
   if (!parsed.has(locale)) {

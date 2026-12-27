@@ -5,7 +5,6 @@ import {
   focusLast,
   getTabbableElements,
   redirectFromGuard,
-  trapTab,
 } from '@/components/ui/web/focusTrap'
 
 type MockEl = {
@@ -231,60 +230,6 @@ describe('focusTrap', () => {
     expect(doc.activeElement).toBe(first)
 
     redirectFromGuard('end', container as unknown as Element, null)
-    expect(doc.activeElement).toBe(last)
-  })
-
-  it('trapTab wraps Tab at last and Shift+Tab at first or container, and ignores non-Tab or prevented events', () => {
-    const { doc, makeEl } = makeDoc()
-    const first = makeEl('BUTTON')
-    const last = makeEl('INPUT')
-    const dialog = makeEl('DIALOG', { children: [first, last] })
-
-    let prevented = false
-    doc.activeElement = last
-    trapTab(
-      {
-        key: 'Tab',
-        shiftKey: false,
-        currentTarget: dialog as unknown as Element,
-        preventDefault: () => {
-          prevented = true
-        },
-      },
-      dialog as unknown as Element
-    )
-    expect(prevented).toBe(true)
-    expect(doc.activeElement).toBe(first)
-
-    prevented = false
-    trapTab(
-      {
-        key: 'Tab',
-        shiftKey: true,
-        currentTarget: dialog as unknown as Element,
-        preventDefault: () => {
-          prevented = true
-        },
-      },
-      dialog as unknown as Element
-    )
-    expect(prevented).toBe(true)
-    expect(doc.activeElement).toBe(last)
-
-    prevented = false
-    trapTab(
-      {
-        key: 'Tab',
-        shiftKey: false,
-        defaultPrevented: true,
-        currentTarget: dialog as unknown as Element,
-        preventDefault: () => {
-          prevented = true
-        },
-      },
-      dialog as unknown as Element
-    )
-    expect(prevented).toBe(false)
     expect(doc.activeElement).toBe(last)
   })
 })

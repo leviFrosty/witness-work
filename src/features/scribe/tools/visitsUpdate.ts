@@ -95,25 +95,39 @@ export default defineWriteTool({
         error:
           'Send followUpDate when adding a follow-up to a visit that has none.',
       }
-    if (input.followUpDate !== null) {
-      if (input.followUpDate < nextDate)
-        return {
-          ok: false,
-          error: 'The follow-up date must be on or after the visit date.',
-        }
-      if (input.followUpDate > addDays(ctx.today, FOLLOW_UP_MAX_DAYS))
-        return {
-          ok: false,
-          error: 'The follow-up is too far ahead; plan it within a year.',
-        }
-    }
+    const currentFollowUpDate = activeFollowUp
+      ? localDayKey(activeFollowUp.date)
+      : null
+    const nextFollowUpDate = input.dismissFollowUp
+      ? null
+      : (input.followUpDate ?? currentFollowUpDate)
+    if (
+      (input.date !== null || input.followUpDate !== null) &&
+      nextFollowUpDate !== null &&
+      nextFollowUpDate < nextDate
+    )
+      return {
+        ok: false,
+        error:
+          input.followUpDate === null
+            ? `The active follow-up (${currentFollowUpDate}) would be before the visit date (${nextDate}). Update followUpDate or set dismissFollowUp true.`
+            : 'The follow-up date must be on or after the visit date.',
+      }
+    if (
+      input.followUpDate !== null &&
+      input.followUpDate > addDays(ctx.today, FOLLOW_UP_MAX_DAYS)
+    )
+      return {
+        ok: false,
+        error: 'The follow-up is too far ahead; plan it within a year.',
+      }
 
     const current: Required<VisitFields> = {
       date: currentDate,
       notAtHome: !!visit.notAtHome,
       bibleStudy: !!visit.isBibleStudy,
       note: visit.note ?? null,
-      followUpDate: activeFollowUp ? localDayKey(activeFollowUp.date) : null,
+      followUpDate: currentFollowUpDate,
       followUpTopic: activeFollowUp?.topic ?? null,
       dismissFollowUp: false,
     }

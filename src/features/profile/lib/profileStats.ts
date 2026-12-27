@@ -109,5 +109,3 @@ export const daysLogged = (daily: Map<string, number>): number => {
   for (const m of daily.values()) if (m > 0) n++
   return n
 }
-
-export * from '@/lib/contributionGrid'

@@ -230,7 +230,6 @@ export default function RouteBuilderScreen({
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      {}
       <View
         style={{ flex: 1, flexDirection: isWide ? 'row-reverse' : 'column' }}
         onLayout={(e) => setSplitWidth(e.nativeEvent.layout.width)}

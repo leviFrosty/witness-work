@@ -1,14 +1,12 @@
-import { View } from 'react-native'
 import moment from 'moment'
-import InputRowContainer from '@/components/ui/inputs/InputRowContainer'
 import InputRowSelect from '@/components/ui/inputs/InputRowSelect'
 import InputRowSwitch from '@/components/ui/inputs/InputRowSwitch'
-import DateTimePicker from '@/components/ui/DateTimePicker'
 import useNotifications from '@/hooks/notifications'
 import { analytics } from '@/lib/analytics'
 import i18n from '@/lib/locales'
 import { usePreferences } from '@/stores/preferences'
 import SettingsSearchTarget from '@/features/settings/components/search/SettingsSearchTarget'
+import ReminderTimeRow from '@/features/settings/preferences/notifications/ReminderTimeRow'
 
 const WeekPlanReminderRows = () => {
   const enabled = usePreferences((s) => s.weekPlanReminder)
@@ -16,7 +14,6 @@ const WeekPlanReminderRows = () => {
   const remindAt = usePreferences((s) => s.weekPlanReminderTime)
   const set = usePreferences((s) => s.set)
   const notifications = useNotifications()
-  const today = new Date()
 
   const handleChange = async (next: boolean) => {
     if (next && !notifications.allowed && !(await notifications.turnOn()))
@@ -57,29 +54,11 @@ const WeekPlanReminderRows = () => {
         />
       )}
       {enabled && (
-        <InputRowContainer label={i18n.t('weekPlanReminderTime')}>
-          <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            <DateTimePicker
-              value={
-                new Date(
-                  today.getFullYear(),
-                  today.getMonth(),
-                  today.getDate(),
-                  0,
-                  remindAt
-                )
-              }
-              onChange={(_event, date) => {
-                if (date)
-                  set({
-                    weekPlanReminderTime:
-                      date.getHours() * 60 + date.getMinutes(),
-                  })
-              }}
-              iOSMode='time'
-            />
-          </View>
-        </InputRowContainer>
+        <ReminderTimeRow
+          label={i18n.t('weekPlanReminderTime')}
+          minutes={remindAt}
+          onChange={(minutes) => set({ weekPlanReminderTime: minutes })}
+        />
       )}
     </>
   )

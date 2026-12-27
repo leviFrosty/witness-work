@@ -10,6 +10,7 @@ import {
 } from '@/lib/serverAccount/revenueCatLinkRuntime'
 import { AccountSessionError } from '@/lib/serverAccount/session'
 import type { Coordinate } from '@/types/contact'
+import { routePoint } from '@/features/route-planning/lib/routePoint'
 
 export type RouteOptimization = {
   order: number[]
@@ -52,11 +53,6 @@ const SERVER_ERRORS = new Set<RoutePlanningError>([
 ])
 
 const OPTIMIZE_TIMEOUT_MS = 30_000
-
-const point = ({ latitude, longitude }: Coordinate) => ({
-  lat: latitude,
-  lng: longitude,
-})
 
 const isOrder = (value: unknown, count: number): value is number[] =>
   Array.isArray(value) &&
@@ -113,7 +109,7 @@ export const optimizeRoute = async ({
       accountSessions.request<Record<string, unknown> | null>({
         url: apis.routePlanningOptimize,
         method: 'POST',
-        json: { start: point(start), stops: stops.map(point) },
+        json: { start: routePoint(start), stops: stops.map(routePoint) },
         timeoutMs: OPTIMIZE_TIMEOUT_MS,
         signal,
       })

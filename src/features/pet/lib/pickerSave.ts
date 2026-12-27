@@ -6,8 +6,6 @@ import {
   type PetSpecies,
 } from '@/types/pet'
 
-export type PetPickerMode = 'adopt' | 'change'
-
 export type PetChoice = { species: PetSpecies; coat: string }
 
 export type PetPickerSave =

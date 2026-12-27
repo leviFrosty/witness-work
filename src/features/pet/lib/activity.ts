@@ -1,16 +1,11 @@
-import { isCountableEntry } from '@/lib/serviceReport'
+import { isDayKey, monthOfDayKey } from '@/lib/dayKeys'
 import type {
   DayPlan,
   RecurringPlan,
   TimeEntriesByYear,
 } from '@/types/timeEntry'
 import type { Visit } from '@/types/visit'
-import {
-  isDayKey,
-  localDayKey,
-  monthOfDayKey,
-  recordDayKey,
-} from '@/features/pet/lib/dayKeys'
+import { petDaysOut } from '@/features/pet/lib/currency'
 
 export type PetActivityRecords = {
   serviceReports: TimeEntriesByYear
@@ -25,16 +20,7 @@ export function petActiveDays({
   dayPlans,
   recurringPlans,
 }: PetActivityRecords): Set<string> {
-  const days = new Set<string>()
-  for (const year of Object.values(serviceReports))
-    for (const month of Object.values(year))
-      for (const entry of month)
-        if (isCountableEntry(entry)) days.add(recordDayKey(entry.date))
-  for (const visit of visits) {
-    if (visit.receivedAt !== undefined) continue
-    const key = localDayKey(visit.date)
-    if (key !== 'Invalid date') days.add(key)
-  }
+  const days = new Set(petDaysOut({ serviceReports, visits }).days)
   for (const plan of dayPlans)
     if (isDayKey(plan.savedOn)) days.add(plan.savedOn)
   for (const plan of recurringPlans)

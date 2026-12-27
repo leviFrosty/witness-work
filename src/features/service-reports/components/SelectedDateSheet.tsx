@@ -238,9 +238,7 @@ const SelectedDateSheet: React.FC<Props> = ({
   return (
     <SplitSheet
       minRatio={
-        timeFormUnfolded && !form && !planDetailsSlot
-          ? INLINE_TIME_FORM_MIN_RATIO
-          : undefined
+        timeFormUnfolded && !form ? INLINE_TIME_FORM_MIN_RATIO : undefined
       }
       open={sheet.open}
       hidden={!focused}

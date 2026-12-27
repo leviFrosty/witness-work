@@ -34,12 +34,6 @@ export const GLYPHS: Readonly<Record<string, Glyph>> = {
   '٫': ['00', '00', '00', '01', '10'],
 }
 
-export const GLYPH_HEIGHT = 5
-
-export function hasGlyph(ch: string): boolean {
-  return GLYPHS[ch] !== undefined
-}
-
 export function textWidth(text: string, scale = 1): number {
   let w = 0
   for (const ch of text) {

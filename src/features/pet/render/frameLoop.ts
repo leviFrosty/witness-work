@@ -100,5 +100,3 @@ export function createFrameLoop({
     },
   }
 }
-
-export type FrameLoop = ReturnType<typeof createFrameLoop>

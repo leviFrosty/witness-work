@@ -272,7 +272,6 @@ describe('takeover arbiter properties', () => {
       fc.property(fc.array(op, { maxLength: 80 }), (ops) => {
         let state = initialArbiterState()
         let now = 1_000_000
-        const granted = new Set<string>()
         const groupGrants = new Map<string, string>()
 
         const step = (next: ArbiterState, seeded: boolean) => {
@@ -301,7 +300,6 @@ describe('takeover arbiter properties', () => {
               expect(groupGrants.has(fresh.group)).toBe(false)
               groupGrants.set(fresh.group, fresh.id)
             }
-            granted.add(fresh.id)
           }
 
           for (const queued of next.queue)

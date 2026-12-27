@@ -168,9 +168,11 @@ export function computeMonthFollowThrough({
     if (!hasPlan) continue
 
     const plannedMinutes = plannedMinutesForDay(localDay, dp, rp)
-    const dayReports = reportsByDay.get(key) ?? []
-    const hasEntries = dayReports.some(isCountableEntry)
-    const loggedMinutes = dayReports.reduce(
+    const countableReports = (reportsByDay.get(key) ?? []).filter(
+      isCountableEntry
+    )
+    const hasEntries = countableReports.length > 0
+    const loggedMinutes = countableReports.reduce(
       (sum, r) => sum + entryMinutes(r),
       0
     )
@@ -443,7 +445,6 @@ export function computeMonthRecurringSummary({
   let totalMonthlyMinutes = 0
   const plans: RecurringPlanSummaryItem[] = []
   for (const { plan, monthlyMinutes, occurrences } of stats.values()) {
-    if (occurrences === 0) continue
     totalMonthlyMinutes += monthlyMinutes
     plans.push({
       id: plan.id,

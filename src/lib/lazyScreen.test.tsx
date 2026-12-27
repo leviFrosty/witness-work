@@ -43,11 +43,7 @@ vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn() },
 }))
 
-import {
-  isLazyScreenLoaded,
-  lazyScreen,
-  preloadLazyScreen,
-} from '@/lib/lazyScreen'
+import { lazyScreen, preloadLazyScreen } from '@/lib/lazyScreen'
 
 function ReadyScreen({ label }: { label: string }) {
   return <div data-ready={label}>{label}</div>
@@ -65,9 +61,9 @@ describe('lazyScreen', () => {
     const load = vi.fn(async () => ReadyScreen)
     const Screen = lazyScreen(load)
 
-    expect(isLazyScreenLoaded(Screen)).toBe(false)
+    expect(Screen.isLoaded()).toBe(false)
     expect(await preloadLazyScreen(Screen)).toBe(true)
-    expect(isLazyScreenLoaded(Screen)).toBe(true)
+    expect(Screen.isLoaded()).toBe(true)
     expect(load).toHaveBeenCalledTimes(1)
 
     act(() => {
@@ -144,7 +140,6 @@ describe('lazyScreen', () => {
   })
 
   it('treats non-lazy components as already loaded', async () => {
-    expect(isLazyScreenLoaded(ReadyScreen)).toBe(true)
     expect(await preloadLazyScreen(ReadyScreen)).toBe(true)
   })
 })

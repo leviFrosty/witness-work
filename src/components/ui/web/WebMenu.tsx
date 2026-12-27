@@ -44,8 +44,11 @@ const ICON_SIZE = 18
 const iconFor = (systemImage: ContextMenuItem['systemImage']) =>
   systemImage ? webMenuIcons[systemImage] : undefined
 
-const itemNodes = (list: HTMLElement | null) =>
-  list ? [...list.querySelectorAll<HTMLElement>('[data-menu-item]')] : []
+const allItemNodes = (list: HTMLElement | null) =>
+  list ? [...list.querySelectorAll<HTMLButtonElement>('[data-menu-item]')] : []
+
+const enabledItemNodes = (list: HTMLElement | null) =>
+  allItemNodes(list).filter((node) => !node.disabled)
 
 export default function WebMenu({ groups, onSelect }: Props) {
   const theme = useTheme()
@@ -60,42 +63,47 @@ export default function WebMenu({ groups, onSelect }: Props) {
 
   const shownGroups = submenu ? [submenu.actions] : groups
 
+  const focusNode = (node: HTMLButtonElement | undefined) => {
+    if (!node || node.disabled) return
+    const rowIndex = allItemNodes(listRef.current).indexOf(node)
+    node.focus()
+    if (rowIndex >= 0) setActive(rowIndex)
+  }
+
   const opened = useRef(false)
   useEffect(() => {
     if (!opened.current) {
       opened.current = true
       return
     }
-    const nodes = itemNodes(listRef.current)
-    const parent = nodes.findIndex(
-      (node) => node.dataset.testid === `menu-item-${parentKey.current}`
-    )
-    const index = submenu ? 1 : Math.max(parent, 0)
-    nodes[index]?.focus()
-    setActive(index)
+    const nodes = enabledItemNodes(listRef.current)
+    const target = submenu
+      ? (nodes.find((node) => node.dataset.testid !== 'menu-item-back') ??
+        nodes[0])
+      : (nodes.find(
+          (node) => node.dataset.testid === `menu-item-${parentKey.current}`
+        ) ?? nodes[0])
+    if (!target) {
+      setActive(-1)
+      return
+    }
+    focusNode(target)
   }, [submenu])
-
-  const move = (index: number) => {
-    const node = itemNodes(listRef.current)[index]
-    if (!node) return
-    node.focus()
-    setActive(index)
-  }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') keyPressed.current = true
-    const nodes = itemNodes(listRef.current)
-    const current = nodes.indexOf(document.activeElement as HTMLElement)
     const back = rtl ? 'ArrowRight' : 'ArrowLeft'
     if (event.key === back && submenu) {
       event.preventDefault()
       setSubmenu(null)
       return
     }
+    const nodes = enabledItemNodes(listRef.current)
+    const current = nodes.indexOf(document.activeElement as HTMLButtonElement)
     const target = nextMenuIndex(event.key, current, nodes.length)
     if (target !== null) {
       event.preventDefault()
-      move(target)
+      focusNode(nodes[target])
       return
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return
@@ -103,7 +111,7 @@ export default function WebMenu({ groups, onSelect }: Props) {
     const jump = typeaheadIndex(labels, current, event.key)
     if (jump !== null) {
       event.preventDefault()
-      move(jump)
+      focusNode(nodes[jump])
     }
   }
 
@@ -155,8 +163,25 @@ export default function WebMenu({ groups, onSelect }: Props) {
 
   const indent = rows.some((row) => iconFor(row.systemImage))
 
-  const checkedRow = rows.findIndex((row) => row.entry?.checked)
-  const initialRow = submenu ? 1 : Math.max(checkedRow, 0)
+  const checkedRow = rows.findIndex(
+    (row) => row.entry?.checked && !row.entry?.disabled
+  )
+  const firstSubmenuAction = rows.findIndex(
+    (row, index) => index > 0 && !row.entry?.disabled
+  )
+  const firstEnabledRow = rows.findIndex((row) => !row.entry?.disabled)
+  const initialRow = submenu
+    ? firstSubmenuAction >= 0
+      ? firstSubmenuAction
+      : firstEnabledRow
+    : checkedRow >= 0
+      ? checkedRow
+      : firstEnabledRow
+  const activeRow =
+    active >= 0 && active < rows.length && !rows[active]!.entry?.disabled
+      ? active
+      : -1
+  const tabStopRow = activeRow >= 0 ? activeRow : initialRow
 
   return (
     <div
@@ -185,7 +210,7 @@ export default function WebMenu({ groups, onSelect }: Props) {
           border: 'none',
           borderRadius: theme.numbers.borderRadiusSm + 2,
           background:
-            active === index && !disabled
+            activeRow === index
               ? `color-mix(in srgb, ${theme.colors.text} 9%, transparent)`
               : 'transparent',
           color,
@@ -213,9 +238,7 @@ export default function WebMenu({ groups, onSelect }: Props) {
               data-initial-focus={index === initialRow ? '' : undefined}
               data-checked={checked === undefined ? undefined : String(checked)}
               data-testid={`menu-item-${key}`}
-              tabIndex={
-                index === active || (active < 0 && index === 0) ? 0 : -1
-              }
+              tabIndex={!disabled && index === tabStopRow ? 0 : -1}
               style={style}
               onClick={disabled ? undefined : pressed(activate)}
               onFocus={() => setActive(index)}
@@ -223,9 +246,11 @@ export default function WebMenu({ groups, onSelect }: Props) {
                 if (
                   !disabled &&
                   event.pointerType !== 'touch' &&
-                  active !== index
-                )
-                  move(index)
+                  activeRow !== index
+                ) {
+                  event.currentTarget.focus()
+                  setActive(index)
+                }
               }}
               onKeyDown={(event) => {
                 if (

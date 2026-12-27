@@ -288,7 +288,6 @@ const ApproachingConversations = ({
   return (
     <Card style={{ paddingHorizontal: 0, paddingVertical: 16, gap: 14 }}>
       <View style={{ paddingHorizontal: 20, gap: 10 }}>
-        {}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <HomeSectionMenu
             accessibilityLabel={title}

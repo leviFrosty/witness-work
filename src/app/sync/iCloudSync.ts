@@ -367,10 +367,6 @@ function filenameForDevice(deviceId: string): string {
   return `${SYNC_FILE_PREFIX}-${deviceId}${SYNC_FILE_EXT}`
 }
 
-function isLegacyFilename(filename: string): boolean {
-  return !filename.startsWith(`${SYNC_FILE_PREFIX}-`)
-}
-
 function isPayloadFilename(filename: string): boolean {
   return !isAccountFilename(filename)
 }
@@ -437,10 +433,6 @@ function countReports(
   return total
 }
 
-function ensureDeviceId(): string {
-  return ensureSyncDeviceId()
-}
-
 function tag(): string {
   const model = Device.modelName
   if (model) return `[iCloudSync/${model}]`
@@ -455,6 +447,15 @@ function setPrefsIfChanged(partial: Partial<PreferencesState>): void {
   const keys = Object.keys(partial) as (keyof PreferencesState)[]
   if (keys.every((key) => Object.is(state[key], partial[key]))) return
   usePreferences.setState(partial)
+}
+
+function pruneImageSyncBookkeeping(filenames: readonly string[]): void {
+  if (filenames.length === 0) return
+  const next: ImageSyncBookkeeping = {
+    ...(usePreferences.getState().iCloudImageSync ?? {}),
+  }
+  for (const filename of filenames) delete next[filename]
+  setPrefsIfChanged({ iCloudImageSync: next })
 }
 
 export function canSync(): boolean {
@@ -626,7 +627,9 @@ export function replaceLocalWithRemote(remote: SyncPayload): void {
 
 function writeRemoteSettings(remote: SyncPayload): void {
   setPrefsIfChanged({
-    ...(syncableValues(remote.preferencesStore.values) as any),
+    ...(syncableValues(
+      remote.preferencesStore.values
+    ) as Partial<PreferencesState>),
     preferenceUpdatedAt: remote.preferencesStore.updatedAt ?? {},
   })
 
@@ -677,7 +680,7 @@ async function overwriteRemoteWithLocalInner(): Promise<void> {
     await Promise.allSettled([pushInFlight, pullInFlight])
   if (!confirmICloudAccount(account, source))
     throw new Error('Apple Account changed')
-  const deviceId = ensureDeviceId()
+  const deviceId = ensureSyncDeviceId()
   const epoch = createResetEpoch({
     now: syncNow(),
 
@@ -770,11 +773,7 @@ function deleteUnreferencedCloudPhotos(): Promise<void> {
       deleted.push(filename)
     }
     if (deleted.length === 0) return
-    const next: ImageSyncBookkeeping = {
-      ...(usePreferences.getState().iCloudImageSync ?? {}),
-    }
-    for (const filename of deleted) delete next[filename]
-    setPrefsIfChanged({ iCloudImageSync: next })
+    pruneImageSyncBookkeeping(deleted)
     logger.log(`${tag()} reset cleanup: photos`, { deleted: deleted.length })
   })
 }
@@ -846,7 +845,7 @@ async function readRemotePeek(account: ICloudAccount): Promise<RemotePeek> {
       const { files, pending } = await syncTransport().readFiles(
         (filename) =>
           isPayloadFilename(filename) &&
-          filename !== filenameForDevice(ensureDeviceId())
+          filename !== filenameForDevice(ensureSyncDeviceId())
       )
       const payloads: SyncPayload[] = []
       let unreadable:
@@ -1168,11 +1167,7 @@ function deletePendingPhotos(): void {
     }
     photoDeletesDone(done)
     if (!deleted.length) return
-    const next: ImageSyncBookkeeping = {
-      ...(usePreferences.getState().iCloudImageSync ?? {}),
-    }
-    for (const filename of deleted) delete next[filename]
-    setPrefsIfChanged({ iCloudImageSync: next })
+    pruneImageSyncBookkeeping(deleted)
     logger.log(`${tag()} replaced photos deleted`, { deleted: deleted.length })
   })
 }
@@ -1311,7 +1306,6 @@ async function pushImagesInner(
       collectLocalAvatarSources({
         contacts: useContacts.getState().contacts,
         profileAvatar: useProfile.getState().avatar,
-        profileUpdatedAt: useProfile.getState().profileUpdatedAt.avatar,
         documentDirectory: DOCUMENT_DIR,
       })
     if (sources.length === 0) return
@@ -1554,11 +1548,7 @@ async function gcImages(): Promise<void> {
         })
     const deletedFiles = [...result.deleted, ...notes.deleted]
     if (deletedFiles.length > 0 && epoch === photoEpoch()) {
-      const next: ImageSyncBookkeeping = {
-        ...(usePreferences.getState().iCloudImageSync ?? {}),
-      }
-      for (const filename of deletedFiles) delete next[filename]
-      setPrefsIfChanged({ iCloudImageSync: next })
+      pruneImageSyncBookkeeping(deletedFiles)
       logger.log(`${tag()} image gc`, {
         deleted: result.deleted.length,
         notePhotos: notes.deleted.length,
@@ -1627,7 +1617,7 @@ async function pushInner(reason: string, ifChanged: boolean): Promise<boolean> {
     const generation = editGeneration
 
     const prunePlan = mergedForPrune
-    const deviceId = ensureDeviceId()
+    const deviceId = ensureSyncDeviceId()
     const filename = filenameForDevice(deviceId)
     const imageSources = collectLocalAvatarSources({
       contacts: useContacts.getState().contacts,
@@ -1908,7 +1898,7 @@ async function checkUploadInner(): Promise<UploadVerdict | null> {
   let status: UploadStatus | null
   try {
     status = await syncTransport().uploadStatus(
-      filenameForDevice(ensureDeviceId())
+      filenameForDevice(ensureSyncDeviceId())
     )
   } catch (e) {
     logger.warn(`${tag()} upload status unavailable`, e)
@@ -2161,7 +2151,7 @@ async function pullAndMergeInner(
 
   logger.log(`${tag()} pullAndMerge start`, { reason })
 
-  const deviceId = ensureDeviceId()
+  const deviceId = ensureSyncDeviceId()
   const ownFilename = filenameForDevice(deviceId)
 
   const seenAt = nextReadStamp()
@@ -2242,7 +2232,6 @@ async function pullAndMergeInner(
     filename: string
     modifiedAt: number
   }> = []
-  const legacyFilenames: string[] = []
   const unparsed: SyncDeviceFiles = {}
 
   const partlyRead = new Set<string>()
@@ -2292,9 +2281,6 @@ async function pullAndMergeInner(
       filename: file.filename,
       modifiedAt: file.modifiedAt,
     })
-    if (isLegacyFilename(file.filename)) {
-      legacyFilenames.push(file.filename)
-    }
   }
 
   setPeerClaims(
@@ -2412,7 +2398,6 @@ async function pullAndMergeInner(
     reason,
     changed: anyChanged,
     remoteFiles: remotePayloads.length,
-    legacyFiles: legacyFilenames.length,
     contacts: acc.contacts.length,
     deletedContacts: acc.deletedContacts.length,
     conversations: acc.conversations.length,
@@ -2536,7 +2521,7 @@ export async function removeSyncDevice(filename: string): Promise<{
 }> {
   if (!canSync()) return { outcome: 'unavailable', entry: null }
   if (
-    filename === filenameForDevice(ensureDeviceId()) ||
+    filename === filenameForDevice(ensureSyncDeviceId()) ||
     !isPayloadFilename(filename) ||
     !filename.startsWith(SYNC_FILE_PREFIX) ||
     !filename.endsWith(SYNC_FILE_EXT)
@@ -2964,11 +2949,7 @@ export function deleteCloudPhotosNotInUse(
       freed += size ?? 0
     }
     if (deleted.length === 0) return 0
-    const next: ImageSyncBookkeeping = {
-      ...(usePreferences.getState().iCloudImageSync ?? {}),
-    }
-    for (const filename of deleted) delete next[filename]
-    setPrefsIfChanged({ iCloudImageSync: next })
+    pruneImageSyncBookkeeping(deleted)
     logger.log(`${tag()} photo storage cleanup`, { deleted: deleted.length })
     return freed
   })

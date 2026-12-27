@@ -2,12 +2,10 @@ import { xchacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { concatBytes, fromB64u, toB64u, utf8 } from '@/lib/bytes'
-import { PRF_SALT, prfFirst } from '@/lib/passkeys/prf'
+import { PRF_SALT } from '@/lib/passkeys/prf'
 import { deriveAccountSigningKey } from '@/lib/serverAccount/keys'
 
 export const PASSKEY_PRF_SALT = PRF_SALT
-
-export const PASSKEY_PRF_SALT_B64U = toB64u(PASSKEY_PRF_SALT)
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const TAG_LABEL = 'ww-account/v1/passkey-tag\n'
@@ -16,10 +14,6 @@ const WRAP_VERSION = 1
 const NONCE_BYTES = 24
 const KEY_BYTES = 32
 const TAG_BYTES = 16
-
-export const PASSKEY_WRAP_CHARS = 98
-
-export const PASSKEY_WRAPS_MAX = 4
 
 export function passkeyTag(userHandle: string): string {
   const handle = fromB64u(userHandle)
@@ -148,12 +142,6 @@ export function openPasskeyWraps(input: {
 }
 
 type WithExtensions = { clientExtensionResults?: unknown }
-
-export function prfOutputOf(response: WithExtensions): Uint8Array | null {
-  const prf = (response.clientExtensionResults as { prf?: unknown } | undefined)
-    ?.prf as { results?: { first?: unknown } } | undefined
-  return prfFirst(prf)
-}
 
 export function withoutPrfResults<T extends WithExtensions>(response: T): T {
   const results = response.clientExtensionResults

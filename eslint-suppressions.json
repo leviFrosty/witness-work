@@ -29,11 +29,6 @@
       "count": 10
     }
   },
-  "src/app/sync/iCloudSync.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/app/sync/mergeIntoLocal.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
@@ -45,11 +40,6 @@
     }
   },
   "src/app/sync/payloadFieldRenames.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "src/app/sync/useBackupImport.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
     }
@@ -111,7 +101,7 @@
   },
   "src/stores/preferences.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 13
+      "count": 11
     }
   },
   "src/stores/profile.ts": {

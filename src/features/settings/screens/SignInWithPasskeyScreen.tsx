@@ -5,25 +5,22 @@ import {
   useNavigation,
   useRoute,
 } from '@react-navigation/native'
-import {
-  CircleAlert as CircleAlertIcon,
-  CircleCheckBig as CircleCheckIcon,
-} from 'lucide-react-native'
+import { CircleCheckBig as CircleCheckIcon } from 'lucide-react-native'
 import ContentColumn from '@/components/ui/layout/ContentColumn'
 import Wrapper from '@/components/ui/layout/Wrapper'
-import { platformKey } from '@/app/account/attestationCopy'
 import { useKeyChangeStatus } from '@/app/account/keyChange/status'
 import i18n from '@/lib/locales'
-import { usePreferences } from '@/stores/preferences'
 import type { RootStackNavigation, RootStackParamList } from '@/types/rootStack'
 import HandoffStatus from '@/features/settings/components/account/handoff/HandoffStatus'
 import SignedInStatus from '@/features/settings/components/account/handoff/SignedInStatus'
 import PasskeySignInCantUnlock from '@/features/settings/components/account/passkeySignIn/PasskeySignInCantUnlock'
 import PasskeySignInChoices from '@/features/settings/components/account/passkeySignIn/PasskeySignInChoices'
-import UseRecoveryKeySheet from '@/features/settings/components/account/UseRecoveryKeySheet'
 import useAttestationSupport from '@/features/settings/hooks/useAttestationSupport'
 import usePasskeySignIn from '@/features/settings/hooks/usePasskeySignIn'
-import { completeOnboardingFromRestore } from '@/features/settings/lib/completeOnboardingFromRestore'
+import {
+  SignInGuardStatus,
+  SignInRecoveryKeySheet,
+} from '@/features/settings/screens/signInShared'
 
 const OPEN_AFTER_MS = 400
 
@@ -54,56 +51,20 @@ const SignInWithPasskeyScreen = () => {
   const recoveryKey = () => setRecovering(true)
 
   const content = () => {
-    if (
+    const unverified =
       unverifiable ||
       (typeof outcome === 'object' &&
         outcome.status === 'failed' &&
         outcome.reason === 'unverified')
-    )
+    if (unverified || keyChangeStage !== null)
       return (
-        <HandoffStatus
-          icon={CircleAlertIcon}
-          tone='error'
-          title={i18n.t('account_unverifiedTitle')}
-          body={i18n.t(
-            platformKey(
-              'handoff_signInUnverified',
-              'handoff_signInUnverifiedAndroid'
-            )
-          )}
-          primary={{
-            label: i18n.t('done'),
-            onPress: () => navigation.goBack(),
-            testID: 'passkey-sign-in-unverified-done',
-          }}
-          testID='passkey-sign-in-unverified'
+        <SignInGuardStatus
+          unverified={unverified}
+          keyChangeStage={keyChangeStage}
+          onDone={() => navigation.goBack()}
+          testIDPrefix='passkey-sign-in'
         />
       )
-    if (keyChangeStage !== null) {
-      const committed =
-        keyChangeStage !== 'pending' && keyChangeStage !== 'confirmed'
-      return (
-        <HandoffStatus
-          icon={CircleAlertIcon}
-          title={i18n.t(
-            committed
-              ? 'accountKeyChange_finishing'
-              : 'accountKeyChange_resumeTitle'
-          )}
-          body={i18n.t(
-            committed
-              ? 'accountKeyChange_finishingBody'
-              : 'accountKeyChange_unfinishedSwitchBody'
-          )}
-          primary={{
-            label: i18n.t('done'),
-            onPress: () => navigation.goBack(),
-            testID: 'passkey-sign-in-key-change-done',
-          }}
-          testID='passkey-sign-in-key-change-unfinished'
-        />
-      )
-    }
     if (outcome === 'running' || support === null)
       return (
         <HandoffStatus
@@ -190,17 +151,12 @@ const SignInWithPasskeyScreen = () => {
           paddingBottom: 40,
         }}
       >
-        {}
         <ContentColumn>{content()}</ContentColumn>
       </ScrollView>
-      <UseRecoveryKeySheet
+      <SignInRecoveryKeySheet
         open={recovering}
         onClose={() => setRecovering(false)}
         onDone={() => navigation.goBack()}
-        onRestored={() => {
-          if (!usePreferences.getState().onboardingComplete)
-            completeOnboardingFromRestore('account_backup')
-        }}
       />
     </Wrapper>
   )

@@ -191,15 +191,15 @@ function captureErrors() {
 
 type OpenAlert = { title: string; buttons: string[]; cancel?: string }
 
-const openAlerts: OpenAlert[] = []
+export const openAlerts: OpenAlert[] = []
 
-function trackAlerts() {
+export function trackAlerts() {
   const show = Alert.alert
   Alert.alert = (title, message, buttons, options) => {
-    const list: AlertButton[] = buttons ?? []
+    const list: AlertButton[] = buttons?.length ? buttons : [{ text: 'OK' }]
     const entry: OpenAlert = {
       title,
-      buttons: list.length ? list.map((button) => button.text ?? '') : ['OK'],
+      buttons: list.map((button) => button.text ?? ''),
       cancel: list.find((button) => button.style === 'cancel')?.text,
     }
     openAlerts.push(entry)
@@ -210,7 +210,7 @@ function trackAlerts() {
     show(
       title,
       message,
-      buttons?.map((button) => ({
+      list.map((button) => ({
         ...button,
         onPress: (value?: string) => {
           close()

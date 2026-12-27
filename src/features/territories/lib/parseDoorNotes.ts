@@ -221,13 +221,23 @@ const streetKeys = (streets: readonly NoteStreet[]): StreetKey[] => {
     .sort((a, b) => b.key.length - a.key.length)
 }
 
+const STREET_TOKEN = /[^\s,;:.'’]+/g
+const TRAILING_STREET_PUNCT = /[.'’]/
+const WORD_CHAR = /[\p{L}\p{N}]/u
+
 const matchStreetAt = (text: string, keys: readonly StreetKey[]) => {
-  const tokens = [...text.matchAll(/[^\s,;:]+/g)]
+  const tokens = [...text.matchAll(STREET_TOKEN)]
   for (const { key, streetId } of keys) {
     const size = key.split(' ').length
     if (tokens.length < size) continue
     const end = tokens[size - 1]
-    const candidate = text.slice(0, (end.index ?? 0) + end[0].length)
+    const rawEnd = (end.index ?? 0) + end[0].length
+    let finish = rawEnd
+    while (finish < text.length && TRAILING_STREET_PUNCT.test(text[finish]))
+      finish++
+    if (finish > rawEnd && finish < text.length && WORD_CHAR.test(text[finish]))
+      continue
+    const candidate = text.slice(0, finish)
     if (normaliseStreetName(candidate) === key)
       return { streetId, length: candidate.length }
   }

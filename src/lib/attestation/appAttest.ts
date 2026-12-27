@@ -1,3 +1,5 @@
+import { isRecord } from '@/lib/isRecord'
+
 export type AttestationEndpoint = 'challenge' | 'registration' | 'verify'
 
 export type AppAttestNativeFailureCode =
@@ -416,9 +418,6 @@ type ProtectedAttempt<T> =
   | { kind: 'retryWithCurrentKey'; keyId: string }
   | { kind: 'retryWithFreshOperation' }
   | { kind: 'recover' }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0

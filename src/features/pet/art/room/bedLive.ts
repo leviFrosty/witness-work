@@ -542,6 +542,7 @@ function drawFlutters(layer: PixelBuffer, m: RoomMoment): void {
 
 const BLOOM_MS = 3000
 const BLOOM_GAP_MS = 130
+const BLOOM_WINDOW_MS = BLOOM_MS + GARDEN_BUDS.length * BLOOM_GAP_MS
 
 function bloomStage(since: number, i: number): 0 | 1 | 2 {
   const age = since - i * BLOOM_GAP_MS
@@ -551,7 +552,7 @@ function bloomStage(since: number, i: number): 0 | 1 | 2 {
 
 function drawBlooms(target: PixelBuffer, m: RoomMoment, front: boolean): void {
   const since = sinceCoins(m)
-  if (!within(since, BLOOM_MS + GARDEN_BUDS.length * BLOOM_GAP_MS)) return
+  if (!within(since, BLOOM_WINDOW_MS)) return
   GARDEN_BUDS.forEach(([x, y, inFront], i) => {
     if (inFront !== front) return
     const stage = bloomStage(since, i)
@@ -579,7 +580,7 @@ const POLLEN_MS = 1500
 
 function drawPollen(buf: PixelBuffer, m: RoomMoment): void {
   const since = sinceCoins(m)
-  if (!within(since, BLOOM_MS)) return
+  if (!within(since, BLOOM_WINDOW_MS)) return
   GARDEN_BUDS.forEach(([bx, by], i) => {
     const open = since - i * BLOOM_GAP_MS
     if (open < 0) return

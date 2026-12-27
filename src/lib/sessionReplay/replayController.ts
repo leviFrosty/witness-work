@@ -43,7 +43,11 @@ export function createReplayController({ inputs, load }: Deps) {
       return
     }
     void recorderReady().then((ready) => {
-      if (!ready || !running || started || !isOpen()) return
+      if (!ready) {
+        running = false
+        return
+      }
+      if (!running || started || !isOpen()) return
       started = true
       ready.start()
     })

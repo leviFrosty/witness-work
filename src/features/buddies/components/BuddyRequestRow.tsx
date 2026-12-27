@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Alert } from 'react-native'
+import { useRef, useState } from 'react'
 import { X as XIcon } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
@@ -10,10 +9,12 @@ import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import BuddyAvatar from '@/features/buddies/components/BuddyAvatar'
 import BuddyListRow from '@/features/buddies/components/BuddyListRow'
-import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
 import { alertBuddiesError } from '@/features/buddies/lib/buddiesErrorAlert'
+import {
+  confirmBuddyClaim,
+  promptRejectBuddyClaim,
+} from '@/features/buddies/lib/claimActions'
 import type { IncomingClaim } from '@/features/buddies/lib/state'
-import { noteUserAction } from '@/lib/userAction'
 import { formatRelative } from '@/lib/dates'
 
 export default function BuddyRequestRow({
@@ -25,37 +26,32 @@ export default function BuddyRequestRow({
 }) {
   const theme = useTheme()
   const [busy, setBusy] = useState(false)
+  const inFlight = useRef(false)
 
   const run = async (action: () => Promise<void>) => {
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     try {
       await action()
     } catch (error) {
       alertBuddiesError(i18n.t('buddies_errorRequestTitle'), error)
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
 
-  const confirm = () =>
-    run(async () => {
-      await buddiesEngine.confirmClaim(claim.inviteId)
-      noteUserAction('buddy')
-    })
+  const confirm = () => run(() => confirmBuddyClaim(claim.inviteId))
 
-  const decline = () =>
-    Alert.alert(
-      i18n.t('buddies_requestTitle', { name: claim.name }),
-      i18n.t('buddies_requestBody', { name: claim.name }),
-      [
-        { text: i18n.t('cancel'), style: 'cancel' },
-        {
-          text: i18n.t('buddies_notWhoIInvited'),
-          style: 'destructive',
-          onPress: () => run(() => buddiesEngine.rejectClaim(claim.inviteId)),
-        },
-      ]
-    )
+  const decline = () => {
+    if (inFlight.current) return
+    promptRejectBuddyClaim({
+      inviteId: claim.inviteId,
+      name: claim.name,
+      run,
+    })
+  }
 
   return (
     <BuddyListRow
@@ -111,7 +107,7 @@ export default function BuddyRequestRow({
           <IconButton
             icon={XIcon}
             frame
-            onPress={decline}
+            onPress={busy ? undefined : decline}
             accessibilityLabel={i18n.t('buddies_decline')}
             color={theme.colors.textAlt}
           />

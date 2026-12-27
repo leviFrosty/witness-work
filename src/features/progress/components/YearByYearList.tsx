@@ -8,7 +8,6 @@ import moment from 'moment'
 import round from 'lodash/round'
 
 import useTheme from '@/contexts/theme'
-import useServiceReport from '@/stores/serviceReport'
 import usePublisher from '@/hooks/usePublisher'
 import { useNavigation } from '@react-navigation/native'
 import type { RootStackNavigation } from '@/types/rootStack'
@@ -18,7 +17,6 @@ import {
   getAvailableEarlierEndYears,
 } from '@/lib/serviceReport'
 import { getServiceYearFromDate } from '@/lib/serviceYear'
-import { TimeEntry } from '@/types/timeEntry'
 import i18n from '@/lib/locales'
 import { formatMinutes } from '@/lib/minutes'
 import { formatPlainNumber, localizeAppDigits } from '@/lib/numbers'
@@ -29,25 +27,11 @@ import ContextMenu from '@/components/ui/ContextMenu'
 import useConfirmDeleteServiceYear from '@/features/service-reports/hooks/useConfirmDeleteServiceYear'
 import YearSummaryPreview from '@/features/progress/components/YearSummaryPreview'
 import AddEarlierYearSheet from '@/features/progress/components/AddEarlierYearSheet'
+import { useAllTimeEntries } from '@/features/progress/hooks/usePeriodCardData'
 import { alignText } from '@/lib/direction'
 import { tracking } from '@/lib/tracking'
 
 const EARLIER_YEAR_FLOOR_YEARS_BACK = 100
-
-const useFlatServiceReports = (): TimeEntry[] => {
-  const { serviceReports } = useServiceReport()
-  return useMemo(() => {
-    const flat: TimeEntry[] = []
-    for (const year in serviceReports) {
-      const months = serviceReports[year]
-      for (const month in months) {
-        const reports = months[month]
-        if (reports) flat.push(...reports)
-      }
-    }
-    return flat
-  }, [serviceReports])
-}
 
 interface YearByYearListProps {
   onYearPress: (endYear: number) => void
@@ -55,7 +39,7 @@ interface YearByYearListProps {
 
 const YearByYearList = ({ onYearPress }: YearByYearListProps) => {
   const theme = useTheme()
-  const reports = useFlatServiceReports()
+  const reports = useAllTimeEntries()
   const { annualGoalHours } = usePublisher()
   const { timeDisplayFormat } = usePreferences()
 

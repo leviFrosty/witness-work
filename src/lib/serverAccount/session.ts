@@ -577,6 +577,10 @@ export function createAccountSessions(deps: AccountSessionDeps) {
 
   let keyChange: Promise<void> | null = null
 
+  let keyChangeTarget: string | null = null
+
+  let keyChangeRetiring: Set<string> | null = null
+
   let keyChanges = 0
 
   const retired = new Set<string>()
@@ -1100,6 +1104,14 @@ export function createAccountSessions(deps: AccountSessionDeps) {
     session.sessionExpiresAt - deps.now() <=
       (deps.renewWindowMs?.() ?? SESSION_RENEW_WINDOW_MS)
 
+  function trackFlight(pub: string, promise: Promise<Live>) {
+    flight = { pub, promise }
+    const clear = () => {
+      if (flight?.promise === promise) flight = null
+    }
+    void promise.then(clear, clear)
+  }
+
   function renewAfter(
     accountKey: Uint8Array,
     key: AccountSigningKey,
@@ -1148,12 +1160,7 @@ export function createAccountSessions(deps: AccountSessionDeps) {
     const promise = (flight?.promise ?? Promise.resolve())
       .catch(() => undefined)
       .then(run)
-    flight = { pub, promise }
-    void promise
-      .catch(() => undefined)
-      .finally(() => {
-        if (flight?.promise === promise) flight = null
-      })
+    trackFlight(pub, promise)
   }
 
   async function acquire(
@@ -1167,16 +1174,27 @@ export function createAccountSessions(deps: AccountSessionDeps) {
     }
   ): Promise<Live> {
     const pub = key.publicKey
-    refuseWhilePaused()
 
-    do {
-      await keySettled()
-      if (retired.has(pub)) throw new AccountSessionError('cancelled')
-      await load()
-    } while (keyChange)
-    if (live?.accountPub === pub && accessUsable(live, call.rejected))
-      return live
-    if (flight?.pub === pub) return raceSignal(flight.promise, call.signal)
+    while (true) {
+      refuseWhilePaused()
+
+      do {
+        await keySettled()
+        if (retired.has(pub)) throw new AccountSessionError('cancelled')
+        await load()
+      } while (keyChange)
+      if (live?.accountPub === pub && accessUsable(live, call.rejected))
+        return live
+      if (flight?.pub === pub) {
+        const pending = flight.promise
+        const joined = await raceSignal(pending, call.signal)
+        if (flight?.promise === pending) flight = null
+        if (joined.accountPub === pub && accessUsable(joined, call.rejected))
+          return joined
+        continue
+      }
+      break
+    }
 
     const startedAt = generation
     const unchanged = () => startedAt === generation
@@ -1294,14 +1312,8 @@ export function createAccountSessions(deps: AccountSessionDeps) {
     const previous = flight?.promise
     const promise = (previous ?? Promise.resolve())
       .catch(() => undefined)
-
       .then(() => (deps.backgroundTime ? deps.backgroundTime(run) : run()))
-    flight = { pub, promise }
-    void promise
-      .catch(() => undefined)
-      .finally(() => {
-        if (flight?.promise === promise) flight = null
-      })
+    trackFlight(pub, promise)
     return raceSignal(promise, call.signal)
   }
 
@@ -1403,6 +1415,12 @@ export function createAccountSessions(deps: AccountSessionDeps) {
     )
   }
 
+  const isRetiredForAdopt = (pub: string) =>
+    !deps.web &&
+    (retiredByServer.has(pub) ||
+      (pub !== keyChangeTarget &&
+        (retired.has(pub) || keyChangeRetiring?.has(pub) === true)))
+
   async function adopt(
     accountKey: Uint8Array,
     opened: OpenedSession,
@@ -1410,6 +1428,11 @@ export function createAccountSessions(deps: AccountSessionDeps) {
   ): Promise<'saved' | 'skipped' | 'failed'> {
     const pub = deriveAccountSigningKey(accountKey).publicKey
     await load()
+    if (isRetiredForAdopt(pub)) {
+      if (live?.sessionId !== opened.sessionId)
+        void closeTokens({ ...opened, accessUsable: true })
+      return 'skipped'
+    }
     let previous = replace ? live : null
 
     if (deps.web && previous) {
@@ -1513,9 +1536,19 @@ export function createAccountSessions(deps: AccountSessionDeps) {
       done = resolve
     })
     keyChanges++
+    const toPub = keys.to ? deriveAccountSigningKey(keys.to).publicKey : null
+    const fromPub = keys.from
+      ? deriveAccountSigningKey(keys.from).publicKey
+      : null
+    const retiring = new Set<string>()
+    if (fromPub && fromPub !== toPub) retiring.add(fromPub)
+    keyChangeTarget = toPub
+    keyChangeRetiring = retiring
     try {
       await load()
       const current = live
+      if (current && current.accountPub !== toPub)
+        retiring.add(current.accountPub)
       generation++
       flight = null
       lastFailure = null
@@ -1526,12 +1559,13 @@ export function createAccountSessions(deps: AccountSessionDeps) {
       await save(null)
       await settleWithin(closing, KEY_CHANGE_CLOSE_WAIT_MS)
       const result = await swap()
-      const toPub = keys.to ? deriveAccountSigningKey(keys.to).publicKey : null
       if (current) retired.add(current.accountPub)
-      if (keys.from) retired.add(deriveAccountSigningKey(keys.from).publicKey)
+      if (fromPub) retired.add(fromPub)
       if (toPub) retired.delete(toPub)
       return result
     } finally {
+      keyChangeTarget = null
+      keyChangeRetiring = null
       keyChange = null
       done()
     }
@@ -1548,6 +1582,8 @@ export function createAccountSessions(deps: AccountSessionDeps) {
       done = resolve
     })
     keyChanges++
+    keyChangeTarget = toPub
+    keyChangeRetiring = fromPub !== toPub ? new Set([fromPub]) : null
     try {
       await load()
       while (flight) await flight.promise.catch(() => undefined)
@@ -1570,6 +1606,8 @@ export function createAccountSessions(deps: AccountSessionDeps) {
       await save(stored(next), () => live === next)
       return true
     } finally {
+      keyChangeTarget = null
+      keyChangeRetiring = null
       keyChange = null
       done()
     }

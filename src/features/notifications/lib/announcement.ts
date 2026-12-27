@@ -1,3 +1,4 @@
+import { isRecord } from '@/lib/isRecord'
 import type { NotificationTone } from '@/types/notifications'
 
 export type Announcement = {
@@ -9,9 +10,6 @@ export type Announcement = {
 }
 
 const TONES: NotificationTone[] = ['accent', 'warn', 'error']
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export function localizedText(
   text: unknown,

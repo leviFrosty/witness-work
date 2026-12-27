@@ -1,5 +1,5 @@
 import { Platform } from 'react-native'
-import * as FileSystem from 'expo-file-system/legacy'
+import { File } from 'expo-file-system'
 import * as ImageManipulator from 'expo-image-manipulator'
 import { randomUUID } from 'expo-crypto'
 import {
@@ -27,7 +27,7 @@ export async function saveNoteImage(
     { compress: quality, format: ImageManipulator.SaveFormat.JPEG }
   )
   const id = randomUUID()
-  await FileSystem.moveAsync({ from: result.uri, to: noteImagePath(id) })
+  await new File(result.uri).move(new File(noteImagePath(id)))
   markNoteImagesLocal([id])
   return { id, width: result.width, height: result.height }
 }

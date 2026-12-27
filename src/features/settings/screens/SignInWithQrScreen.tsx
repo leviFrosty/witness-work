@@ -12,7 +12,6 @@ import {
 import Wrapper from '@/components/ui/layout/Wrapper'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
-import { platformKey } from '@/app/account/attestationCopy'
 import { useKeyChangeStatus } from '@/app/account/keyChange/status'
 import { holdPasskeySignIn } from '@/app/account/passkeySignIn'
 import { analytics } from '@/lib/analytics'
@@ -26,11 +25,12 @@ import HandoffStatus, {
 } from '@/features/settings/components/account/handoff/HandoffStatus'
 import { handoffFailureMessage } from '@/features/settings/components/account/handoff/handoffCopy'
 import SignedInStatus from '@/features/settings/components/account/handoff/SignedInStatus'
-import UseRecoveryKeySheet from '@/features/settings/components/account/UseRecoveryKeySheet'
 import useAttestationSupport from '@/features/settings/hooks/useAttestationSupport'
 import useClaimHandoff from '@/features/settings/hooks/useClaimHandoff'
-import { completeOnboardingFromRestore } from '@/features/settings/lib/completeOnboardingFromRestore'
-import { usePreferences } from '@/stores/preferences'
+import {
+  SignInGuardStatus,
+  SignInRecoveryKeySheet,
+} from '@/features/settings/screens/signInShared'
 import { buddiesErrorMessage } from '@/features/buddies/lib/buddiesErrors'
 
 const LINK_PROBLEM = {
@@ -92,51 +92,15 @@ const SignInWithQrScreen = () => {
       : { primary: scanAgain, secondary: recoveryKeyAction }
 
   const content = () => {
-    if (unverifiable)
+    if (unverifiable || keyChangeStage !== null)
       return (
-        <HandoffStatus
-          icon={CircleAlertIcon}
-          tone='error'
-          title={i18n.t('account_unverifiedTitle')}
-          body={i18n.t(
-            platformKey(
-              'handoff_signInUnverified',
-              'handoff_signInUnverifiedAndroid'
-            )
-          )}
-          primary={{
-            label: i18n.t('done'),
-            onPress: () => navigation.goBack(),
-            testID: 'handoff-unverified-done',
-          }}
-          testID='handoff-unverified'
+        <SignInGuardStatus
+          unverified={unverifiable}
+          keyChangeStage={keyChangeStage}
+          onDone={() => navigation.goBack()}
+          testIDPrefix='handoff'
         />
       )
-    if (keyChangeStage !== null) {
-      const committed =
-        keyChangeStage !== 'pending' && keyChangeStage !== 'confirmed'
-      return (
-        <HandoffStatus
-          icon={CircleAlertIcon}
-          title={i18n.t(
-            committed
-              ? 'accountKeyChange_finishing'
-              : 'accountKeyChange_resumeTitle'
-          )}
-          body={i18n.t(
-            committed
-              ? 'accountKeyChange_finishingBody'
-              : 'accountKeyChange_unfinishedSwitchBody'
-          )}
-          primary={{
-            label: i18n.t('done'),
-            onPress: () => navigation.goBack(),
-            testID: 'handoff-key-change-done',
-          }}
-          testID='handoff-key-change-unfinished'
-        />
-      )
-    }
     if (support === null && route.params?.link)
       return <HandoffStatus loading body={i18n.t('handoff_connecting')} />
     if (completion !== 'idle' && completion !== 'running') {
@@ -287,14 +251,10 @@ const SignInWithQrScreen = () => {
       >
         {content()}
       </ScrollView>
-      <UseRecoveryKeySheet
+      <SignInRecoveryKeySheet
         open={recovering}
         onClose={() => setRecovering(false)}
         onDone={() => navigation.goBack()}
-        onRestored={() => {
-          if (!usePreferences.getState().onboardingComplete)
-            completeOnboardingFromRestore('account_backup')
-        }}
       />
     </Wrapper>
   )

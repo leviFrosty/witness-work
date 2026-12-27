@@ -5,17 +5,13 @@ import { formatDisplay } from '@/lib/dates'
 import { momentStoredDate } from '@/lib/normalizeDate'
 import { getEarliestReportDate, getLifetimeMinutes } from '@/lib/serviceReport'
 import { usePreferences } from '@/stores/preferences'
-import useServiceReport from '@/stores/serviceReport'
 import StatCard from '@/features/progress/components/cards/StatCard'
 import type { ProgressCardProps } from '@/features/progress/components/cards/types'
-import type { TimeEntry } from '@/types/timeEntry'
+import { useAllTimeEntries } from '@/features/progress/hooks/usePeriodCardData'
 
 export default function LifetimeCard({ size }: ProgressCardProps) {
   const timeDisplayFormat = usePreferences((s) => s.timeDisplayFormat)
-  const serviceReports = useServiceReport((s) => s.serviceReports)
-  const entries: TimeEntry[] = Object.values(serviceReports).flatMap((months) =>
-    Object.values(months).flat()
-  )
+  const entries = useAllTimeEntries()
   const minutes = getLifetimeMinutes(entries)
   const since = getEarliestReportDate(entries)
 

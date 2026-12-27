@@ -135,9 +135,6 @@ vi.mock('@/stores/contactsStore', () => ({
 vi.mock('@/stores/categories', () => ({
   default: storeMock({ categories: [] }),
 }))
-vi.mock('expo-localization', () => ({
-  getLocales: () => [{ regionCode: 'US', currencyCode: 'USD' }],
-}))
 vi.mock('@/lib/locales', () => ({
   default: { t: (key: string) => key },
   _i18n: { locale: 'en-us' },

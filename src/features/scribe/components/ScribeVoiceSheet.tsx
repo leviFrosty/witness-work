@@ -469,7 +469,6 @@ const ScribeVoiceSheet = ({
         navigationBarTranslucent
         onRequestClose={() => (canMinimize ? minimize() : requestDiscard())}
       >
-        {}
         <GestureHandlerRootView style={{ flex: 1 }}>
           {sheet}
         </GestureHandlerRootView>

@@ -467,65 +467,59 @@ const PlanDayForm = ({
   const planMinutes = usePreferences((s) => s.planMinutes)
   const newPlanMinutes = isEditMode ? 0 : (prefill?.minutes ?? planMinutes)
 
-  const [oneTime, setOneTime] = useReloadState('oneTime', initialOneTime)
-  const [date, setDate] = useReloadState(
-    'date',
-    existingDayPlan
+  const initialDate = existingDayPlan
+    ? combineDateAndStartTime(
+        existingDayPlan.date,
+        existingDayPlan.startTimeInMinutes
+      )
+    : existingRecurringPlan
       ? combineDateAndStartTime(
-          existingDayPlan.date,
-          existingDayPlan.startTimeInMinutes
+          editingStoredDate,
+          recurringPlanData?.startTimeInMinutes
         )
-      : existingRecurringPlan
-        ? combineDateAndStartTime(
-            editingStoredDate,
-            recurringPlanData?.startTimeInMinutes
-          )
-        : combineDateAndStartTime(defaultStoredDate, prefillStartTime)
-  )
+      : combineDateAndStartTime(defaultStoredDate, prefillStartTime)
+  const initialDurationMinutes =
+    (existingDayPlan ?? recurringPlanData)?.minutes ?? newPlanMinutes
+  const initialHours = Math.floor(initialDurationMinutes / 60)
+  const initialMinutes = initialDurationMinutes % 60
+  const initialInterval =
+    existingRecurringPlan?.recurrence.interval ??
+    prefillRecurrence?.interval ??
+    1
+  const initialFrequency =
+    existingRecurringPlan?.recurrence.frequency ??
+    prefillRecurrence?.frequency ??
+    RecurringPlanFrequencies.WEEKLY
+  const initialWeekday =
+    existingRecurringPlan?.recurrence.monthlyByWeekdayConfig?.weekday ??
+    prefillRecurrence?.weekday ??
+    0
+  const initialWeekOfMonth =
+    existingRecurringPlan?.recurrence.monthlyByWeekdayConfig?.weekOfMonth ??
+    prefillRecurrence?.weekOfMonth ??
+    1
+
+  const [oneTime, setOneTime] = useReloadState('oneTime', initialOneTime)
+  const [date, setDate] = useReloadState('date', initialDate)
   const [endDate, setEndDate] = useReloadState<Date | null>(
     'endDate',
     initialEndDate
   )
   const [willEnd, setWillEnd] = useReloadState('willEnd', !!initialEndDate)
-  const [hours, setHours] = useReloadState(
-    'hours',
-    existingDayPlan
-      ? Math.floor(existingDayPlan.minutes / 60)
-      : recurringPlanData
-        ? Math.floor(recurringPlanData.minutes / 60)
-        : Math.floor(newPlanMinutes / 60)
-  )
-  const [minutes, setMinutes] = useReloadState(
-    'minutes',
-    existingDayPlan
-      ? existingDayPlan.minutes % 60
-      : recurringPlanData
-        ? recurringPlanData.minutes % 60
-        : newPlanMinutes % 60
-  )
+  const [hours, setHours] = useReloadState('hours', initialHours)
+  const [minutes, setMinutes] = useReloadState('minutes', initialMinutes)
   const [interval, setInterval] = useReloadState<number>(
     'interval',
-    existingRecurringPlan?.recurrence.interval ??
-      prefillRecurrence?.interval ??
-      1
+    initialInterval
   )
   const [frequency, setFrequency] = useReloadState<RecurringPlanFrequencies>(
     'frequency',
-    existingRecurringPlan?.recurrence.frequency ??
-      prefillRecurrence?.frequency ??
-      RecurringPlanFrequencies.WEEKLY
+    initialFrequency
   )
-  const [weekday, setWeekday] = useReloadState(
-    'weekday',
-    existingRecurringPlan?.recurrence.monthlyByWeekdayConfig?.weekday ??
-      prefillRecurrence?.weekday ??
-      0
-  )
+  const [weekday, setWeekday] = useReloadState('weekday', initialWeekday)
   const [weekOfMonth, setWeekOfMonth] = useReloadState(
     'weekOfMonth',
-    existingRecurringPlan?.recurrence.monthlyByWeekdayConfig?.weekOfMonth ??
-      prefillRecurrence?.weekOfMonth ??
-      1
+    initialWeekOfMonth
   )
   const [saveScopeModalOpen, setSaveScopeModalOpen] = useState(false)
   const [selectedSaveScope, setSelectedSaveScope] =
@@ -582,7 +576,7 @@ const PlanDayForm = ({
     const occurrence = weeksBetween + 1
     const lastDayOfMonth = momentDate.clone().endOf('month')
     const daysFromEnd = lastDayOfMonth.date() - targetDateNum
-    const isLastWeek = daysFromEnd < 7 && targetWeekday === momentDate.day()
+    const isLastWeek = daysFromEnd < 7
 
     return isLastWeek ? -1 : occurrence
   }
@@ -622,18 +616,19 @@ const PlanDayForm = ({
   const [note, setNote] = useReloadState<NoteFields>('note', initialNote)
 
   const savedNote = noteFields(getNoteDoc(note))
-  const [title, setTitle] = useReloadState(
-    'title',
+  const initialTitle =
     existingDayPlan?.title ??
-      existingRecurringPlan?.title ??
-      prefill?.title ??
-      ''
-  )
+    existingRecurringPlan?.title ??
+    prefill?.title ??
+    ''
+  const [title, setTitle] = useReloadState('title', initialTitle)
+  const initialLocation =
+    existingDayPlan?.location ??
+    existingRecurringPlan?.location ??
+    prefill?.location
   const [location, setLocation] = useReloadState<PlanLocation | undefined>(
     'location',
-    existingDayPlan?.location ??
-      existingRecurringPlan?.location ??
-      prefill?.location
+    initialLocation
   )
   const initialInvitedBuddies =
     existingDayPlan?.buddies ?? prefill?.buddies ?? []
@@ -764,67 +759,18 @@ const PlanDayForm = ({
     filledFor.current = editingContext
     setOneTime(initialOneTime)
     setAnytime(initialAnytime)
-    setDate(
-      existingDayPlan
-        ? combineDateAndStartTime(
-            existingDayPlan.date,
-            existingDayPlan.startTimeInMinutes
-          )
-        : existingRecurringPlan
-          ? combineDateAndStartTime(
-              editingStoredDate,
-              recurringPlanData?.startTimeInMinutes
-            )
-          : combineDateAndStartTime(defaultStoredDate, prefillStartTime)
-    )
+    setDate(initialDate)
     setEndDate(initialEndDate)
     setWillEnd(!!initialEndDate)
-    setHours(
-      existingDayPlan
-        ? Math.floor(existingDayPlan.minutes / 60)
-        : recurringPlanData
-          ? Math.floor(recurringPlanData.minutes / 60)
-          : Math.floor(newPlanMinutes / 60)
-    )
-    setMinutes(
-      existingDayPlan
-        ? existingDayPlan.minutes % 60
-        : recurringPlanData
-          ? recurringPlanData.minutes % 60
-          : newPlanMinutes % 60
-    )
-    setInterval(
-      existingRecurringPlan?.recurrence.interval ??
-        prefillRecurrence?.interval ??
-        1
-    )
-    setFrequency(
-      existingRecurringPlan?.recurrence.frequency ??
-        prefillRecurrence?.frequency ??
-        RecurringPlanFrequencies.WEEKLY
-    )
-    setWeekday(
-      existingRecurringPlan?.recurrence.monthlyByWeekdayConfig?.weekday ??
-        prefillRecurrence?.weekday ??
-        0
-    )
-    setWeekOfMonth(
-      existingRecurringPlan?.recurrence.monthlyByWeekdayConfig?.weekOfMonth ??
-        prefillRecurrence?.weekOfMonth ??
-        1
-    )
+    setHours(initialHours)
+    setMinutes(initialMinutes)
+    setInterval(initialInterval)
+    setFrequency(initialFrequency)
+    setWeekday(initialWeekday)
+    setWeekOfMonth(initialWeekOfMonth)
     setNote(initialNote())
-    setTitle(
-      existingDayPlan?.title ??
-        existingRecurringPlan?.title ??
-        prefill?.title ??
-        ''
-    )
-    setLocation(
-      existingDayPlan?.location ??
-        existingRecurringPlan?.location ??
-        prefill?.location
-    )
+    setTitle(initialTitle)
+    setLocation(initialLocation)
     setInvitedBuddies(initialInvitedBuddies)
     setNotifyMe(initialNotifyMe)
     setNotifyMeOffset(initialNotifyOffset())
@@ -1041,7 +987,7 @@ const PlanDayForm = ({
     'plan'
   )
 
-  const savePlan = async (scope?: RecurringSaveScope) => {
+  const savePlan = (scope?: RecurringSaveScope) => {
     if (!validation.validate()) return
     noteUserAction('plan')
     const { planDate, startTimeInMinutes } = splitPickedDate()

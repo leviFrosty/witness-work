@@ -59,6 +59,8 @@ import type { RootStackNavigation } from '@/types/rootStack'
 import type { MileagePeriodKind } from '@/types/mileage'
 import { useFoldColumn } from '@/components/ui/layout/FoldPane'
 
+const CONTENT_MAX_WIDTH = 720
+
 export default function MileageScreen() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
@@ -135,7 +137,7 @@ export default function MileageScreen() {
     setAnchor(bucket.start)
   }
 
-  const foldColumn = useFoldColumn(720)
+  const foldColumn = useFoldColumn(CONTENT_MAX_WIDTH)
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
       <Header
@@ -235,7 +237,7 @@ export default function MileageScreen() {
               gap: 16,
               paddingBottom: insets.bottom + Math.max(100, logTripHeight + 31),
               width: '100%',
-              maxWidth: 720,
+              maxWidth: CONTENT_MAX_WIDTH,
               alignSelf: 'center',
             },
             foldColumn,
@@ -312,20 +314,33 @@ export default function MileageScreen() {
       </SwipeMonthNavigator>
       {vehicles.length > 0 && (
         <View
-          onLayout={(e) => setLogTripHeight(e.nativeEvent.layout.height)}
+          pointerEvents='box-none'
           style={{
             position: 'absolute',
-            left: 15,
-            right: 15,
+            left: 0,
+            right: 0,
             bottom: insets.bottom + 15,
-            alignItems: 'center',
           }}
         >
-          <LogTripButton
-            onPress={logTrip}
-            icon={PlusIcon}
-            style={{ width: '100%', maxWidth: 690 }}
-          />
+          <View
+            pointerEvents='box-none'
+            onLayout={(e) => setLogTripHeight(e.nativeEvent.layout.height)}
+            style={[
+              {
+                paddingHorizontal: 15,
+                width: '100%',
+                maxWidth: CONTENT_MAX_WIDTH,
+                alignSelf: 'center',
+              },
+              foldColumn,
+            ]}
+          >
+            <LogTripButton
+              onPress={logTrip}
+              icon={PlusIcon}
+              style={{ width: '100%' }}
+            />
+          </View>
         </View>
       )}
     </View>

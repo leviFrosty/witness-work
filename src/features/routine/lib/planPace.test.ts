@@ -36,8 +36,23 @@ describe('planPace', () => {
     expect(
       planPace({ finishBy: '2026-11-13' }, progress(0, 10), TODAY, false)
     ).toEqual({ kind: 'faster', perDay: 2, extra: 5 })
+    expect(
+      planPace({ finishBy: TODAY }, progress(6, 10), TODAY, false)
+    ).toEqual({ kind: 'faster', perDay: 4, extra: 3 })
     expect(planPace({ finishBy: TODAY }, progress(7, 10), TODAY, true)).toEqual(
-      { kind: 'faster', perDay: 3, extra: 2 }
+      { kind: 'faster', perDay: 3, extra: 3 }
+    )
+  })
+
+  it('requires extra readings when finishBy is today and today is already read', () => {
+    expect(
+      planPace({ finishBy: TODAY }, progress(9, 10), TODAY, false)
+    ).toEqual({ kind: 'onPace' })
+    expect(
+      planPace({ finishBy: TODAY }, progress(8, 10), TODAY, false)
+    ).toEqual({ kind: 'faster', perDay: 2, extra: 1 })
+    expect(planPace({ finishBy: TODAY }, progress(9, 10), TODAY, true)).toEqual(
+      { kind: 'faster', perDay: 1, extra: 1 }
     )
   })
 

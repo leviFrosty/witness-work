@@ -7,15 +7,12 @@ import {
   type TextProps,
   type ViewStyle,
 } from 'react-native'
-import * as Clipboard from 'expo-clipboard'
-import { toast } from '@/stores/toasts'
-
 import ContextMenu, {
   type ContextMenuAction,
   type ContextMenuEntries,
 } from '@/components/ui/ContextMenu'
+import { copyToClipboard } from '@/components/ui/CopyButton'
 import Text from '@/components/ui/MyText'
-import Haptics from '@/lib/haptics'
 import i18n from '@/lib/locales'
 
 export function useCopyAction() {
@@ -30,15 +27,7 @@ export function useCopyAction() {
     title,
     systemImage: 'doc.on.doc',
     onPress: () => {
-      void Clipboard.setStringAsync(text).then(
-        () => {
-          Haptics.success().catch(() => {})
-          toast.success(i18n.t('copied'), { durationMs: 2000 })
-        },
-        () => {
-          Haptics.error().catch(() => {})
-        }
-      )
+      void copyToClipboard(text, { toastMessage: i18n.t('copied') })
     },
   })
 }

@@ -29,7 +29,6 @@ const FX = rgbPalette({
   starWarm: '#ffe7b0',
   white: '#ffffff',
   water: '#c6ecff',
-  splash: '#a8dcf5',
   drop: '#3f94c8',
   smoke: '#d9d3c7',
   steam: '#eee9dd',

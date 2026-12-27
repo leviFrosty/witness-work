@@ -3,7 +3,6 @@ import { Alert, Platform, View } from 'react-native'
 import { KeyRound as KeyRoundIcon } from 'lucide-react-native'
 import * as Clipboard from 'expo-clipboard'
 import { getRandomBytes } from 'expo-crypto'
-import moment from 'moment'
 import { toast } from '@/stores/toasts'
 import * as BuddiesKeychain from '../../../../modules/buddies-keychain'
 import TextInput from '@/components/ui/TextInput'
@@ -11,6 +10,9 @@ import useTheme from '@/contexts/theme'
 import apis from '@/constants/apis'
 import { accountKey, replaceAccountKey } from '@/app/account/accountKey'
 import {
+  describeToolError,
+  formatToolTimestamp as when,
+  shortId,
   ToolJson,
   ToolList,
   ToolRow,
@@ -22,7 +24,6 @@ import {
   encodeRecoveryKey,
   parseRecoveryKey,
 } from '@/lib/accountKey/recoveryKey'
-import { HttpError } from '@/lib/http/request'
 import {
   cachedServerAccount,
   fetchServerAccountInfo,
@@ -38,19 +39,8 @@ import PasskeyTools from '@/app/navigation/tools/PasskeyTools'
 import { deriveIdentity } from '@/features/buddies/lib/keys'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 
-const shortId = (value: string | null | undefined) =>
-  value ? `${value.slice(0, 6)}…${value.slice(-4)}` : '—'
-
 const sameBytes = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, i) => byte === b[i])
-
-const describeError = (error: unknown) =>
-  error instanceof HttpError
-    ? `${error.serverCode ?? error.kind}${error.status ? ` (${error.status})` : ''}`
-    : String(error)
-
-const when = (at: number | null | undefined) =>
-  at ? moment(at).format('YYYY-MM-DD HH:mm:ss') : '—'
 
 type Lookup =
   | { state: 'idle' }
@@ -84,7 +74,7 @@ export default function AccountTools() {
       .then((key) => live && setFacts({ key, error: null }))
       .catch(
         (error: unknown) =>
-          live && setFacts({ key: null, error: describeError(error) })
+          live && setFacts({ key: null, error: describeToolError(error) })
       )
     return () => {
       live = false
@@ -104,7 +94,7 @@ export default function AccountTools() {
     try {
       await action()
     } catch (error) {
-      say(`${label} failed`, describeError(error))
+      say(`${label} failed`, describeToolError(error))
     } finally {
       setBusy(null)
       reload()
@@ -122,7 +112,7 @@ export default function AccountTools() {
       } catch (error) {
         setLookup({
           state: 'failed',
-          reason: describeError(error),
+          reason: describeToolError(error),
           at: Date.now(),
         })
         throw error

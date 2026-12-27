@@ -237,7 +237,7 @@ function retryDelay(
   return Math.random() * ceiling
 }
 
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new HttpError('cancelled'))
     const timer = setTimeout(() => {

@@ -25,12 +25,7 @@ import { FeatureFlagsRuntime } from '@/lib/featureFlags'
 import { webRuntime } from '@/lib/serverAccount/webRuntime'
 import { useSessionReplay } from '@/lib/sessionReplay/useSessionReplay'
 
-let webBootWired = false
-
 function wireWebPostLaunchServices() {
-  if (webBootWired) return
-  webBootWired = true
-
   installKeyChange()
 
   if (webRuntime) {
@@ -59,10 +54,6 @@ function WebLaunchWork() {
   useTimeEntryCreditNormalization(afterIdle)
   useAccountBackup(afterIdle)
   useSessionReplay(afterIdle)
-
-  useEffect(() => {
-    wireWebPostLaunchServices()
-  }, [])
 
   useEffect(() => {
     let active = true

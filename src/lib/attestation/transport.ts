@@ -1,6 +1,7 @@
 import apis from '@/constants/apis'
 import { apiDevBypass } from '@/lib/http/devBypass'
 import { HttpError, request } from '@/lib/http/request'
+import { isRecord } from '@/lib/isRecord'
 import { perf } from '@/lib/perf'
 import {
   AttestationHttpError,
@@ -32,9 +33,6 @@ const endpointUrl = (endpoint: AttestationEndpoint): string => {
       return apis.attestationVerify
   }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export const toAttestationHttpError = (
   error: unknown

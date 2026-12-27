@@ -1,3 +1,4 @@
+import { isRecord } from '@/lib/isRecord'
 import {
   expandRange,
   normaliseStreetName,
@@ -83,9 +84,6 @@ const SIDES = ['all', 'odd', 'even'] as const
 const DOOR_LABEL = /^[\p{L}\p{N}][\p{L}\p{N} ./#-]*$/u
 const MAX_DOOR_CHARS = 24
 const MAX_STREET_CHARS = 120
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const numbersIn = (text: string) =>
   new Set((text.match(/\d+/g) ?? []).map((run) => String(Number(run))))

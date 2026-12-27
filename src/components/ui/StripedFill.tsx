@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg'
 
@@ -15,6 +15,7 @@ const StripedFill = ({
   strokeWidth = 2,
   opacity = 0.6,
 }: StripedFillProps) => {
+  const patternId = `stripedFill${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const [box, setBox] = useState<{ width: number; height: number } | null>(null)
   return (
     <View
@@ -38,7 +39,7 @@ const StripedFill = ({
         >
           <Defs>
             <Pattern
-              id='striped-fill'
+              id={patternId}
               width={size}
               height={size}
               patternUnits='userSpaceOnUse'
@@ -59,7 +60,7 @@ const StripedFill = ({
           <Rect
             width={box.width}
             height={box.height}
-            fill='url(#striped-fill)'
+            fill={`url(#${patternId})`}
           />
         </Svg>
       )}

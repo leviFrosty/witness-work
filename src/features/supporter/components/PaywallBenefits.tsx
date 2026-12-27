@@ -25,8 +25,6 @@ import { tracking } from '@/lib/tracking'
 
 const FEATURE_ROWS: ReadonlyArray<{
   labelKey: TranslationKey
-
-  androidLabelKey?: TranslationKey
   iosOnly?: boolean
 
   free: boolean | TranslationKey | (() => string)
@@ -261,11 +259,7 @@ export const ComparisonChart = ({
   }> = FEATURE_ROWS.filter((row) => !row.iosOnly || Platform.OS === 'ios').map(
     (row) => ({
       key: row.labelKey,
-      label: i18n.t(
-        Platform.OS === 'android' && row.androidLabelKey
-          ? row.androidLabelKey
-          : row.labelKey
-      ),
+      label: i18n.t(row.labelKey),
       free: resolveCell(row.free),
       supporter: resolveCell(row.supporter),
     })

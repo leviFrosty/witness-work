@@ -94,7 +94,7 @@ const FOLD = new Keyframe({
   },
 }).duration(200)
 
-let lastTotal: Rect | null = null
+let lastTotal: { runId: number; rect: Rect } | null = null
 
 export default function RewardStackLayer({
   slot,
@@ -153,6 +153,17 @@ function RunView({
     shake.value = withDelay(SLAM_HIT_MS, shakeSequence(5))
     collapse.value = withDelay(520, withTiming(1, { duration: 230 }))
   }, [run.phase, shake, collapse])
+  useEffect(
+    () => () => {
+      if (
+        lastTotal?.runId === run.id &&
+        useRewardStack.getState().run?.id !== run.id
+      ) {
+        lastTotal = null
+      }
+    },
+    [run.id]
+  )
 
   const shakeStyle = useAnimatedStyle(() => {
     const a = shake.value
@@ -212,6 +223,7 @@ function RunView({
           {showsTotal && (
             <Total
               ref={totalRef}
+              runId={run.id}
               amount={total}
               compact={compact}
               slam={run.phase === 'slam'}
@@ -346,6 +358,7 @@ function Line({
 
 function Total({
   ref,
+  runId,
   amount,
   compact,
   slam,
@@ -353,6 +366,7 @@ function Total({
   icon,
 }: {
   ref: React.RefObject<View | null>
+  runId: number
   amount: number
   compact: boolean
   slam: boolean
@@ -387,9 +401,10 @@ function Total({
       entering={animate ? STOMP : undefined}
       layout={LinearTransition.duration(200)}
       onLayout={() =>
-        ref.current?.measureInWindow(
-          (x, y, width, height) => (lastTotal = { x, y, width, height })
-        )
+        ref.current?.measureInWindow((x, y, width, height) => {
+          if (width && useRewardStack.getState().run?.id === runId)
+            lastTotal = { runId, rect: { x, y, width, height } }
+        })
       }
     >
       <Animated.View style={[styles.total, pulseStyle]}>
@@ -436,10 +451,11 @@ function Landing({
     )
   }, [run.home])
   const amount = run.count.to - run.count.from
+  const totalRect = lastTotal?.runId === run.id ? lastTotal.rect : null
   if (target === null) return null
-  if (target === 'none' || !lastTotal)
+  if (target === 'none' || !totalRect)
     return <Tally run={run} anchor={anchor} compact={compact} />
-  const from = { x: lastTotal.x - origin.x, y: lastTotal.y - origin.y }
+  const from = { x: totalRect.x - origin.x, y: totalRect.y - origin.y }
   const to = {
     x: target.x - origin.x + target.width / 2,
     y: target.y - origin.y + target.height / 2,

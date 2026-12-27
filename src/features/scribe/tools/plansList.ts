@@ -32,7 +32,7 @@ export default defineReadTool({
     const plans: PlanOnDay[] = []
     for (
       let cursor = parseDay(from);
-      span >= 0 && cursor.format('YYYY-MM-DD') <= to;
+      cursor.format('YYYY-MM-DD') <= to;
       cursor.add(1, 'day')
     )
       plans.push(...plansOnDay(ctx.stores, ctx.refs, cursor))

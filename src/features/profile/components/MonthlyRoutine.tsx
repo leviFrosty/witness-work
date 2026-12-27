@@ -18,6 +18,45 @@ import Button from '@/components/ui/Button'
 import { getMonthsReports, isCountableEntry } from '@/lib/serviceReport'
 import { HomeTabStackNavigation } from '@/types/homeStack'
 
+export interface MonthRoutineState {
+  isCurrentMonth: boolean
+  monthHasPassed: boolean
+  monthInFuture: boolean
+  monthWasBeforeInstalled: boolean
+  didNotGoOutInService: boolean
+  hasNotGoneOutTheCurrentMonth: boolean
+}
+
+export const getMonthRoutineState = ({
+  month,
+  year,
+  installedOn,
+  shared,
+  now = new Date(),
+}: {
+  month: number
+  year: number
+  installedOn: moment.MomentInput
+  shared: boolean
+  now?: moment.MomentInput
+}): MonthRoutineState => {
+  const current = moment(now)
+  const toDisplay = moment({ year, month })
+  const isCurrentMonth = current.isSame(toDisplay, 'month')
+  const monthHasPassed = current.isAfter(toDisplay, 'month')
+  const monthInFuture = current.isBefore(toDisplay, 'month')
+  const monthWasBeforeInstalled = toDisplay.isBefore(installedOn, 'month')
+
+  return {
+    isCurrentMonth,
+    monthHasPassed,
+    monthInFuture,
+    monthWasBeforeInstalled,
+    didNotGoOutInService: monthHasPassed && !shared,
+    hasNotGoneOutTheCurrentMonth: isCurrentMonth && !shared,
+  }
+}
+
 const Month = ({
   month,
   year,
@@ -31,22 +70,26 @@ const Month = ({
   const navigation = useNavigation<HomeTabStackNavigation>()
   const installedOn = usePreferences((s) => s.installedOn)
   const { showsYearTabs } = usePublisher()
-  const current = moment()
-  const toDisplay = moment().month(month).year(year)
-  const isCurrentMonth = current.isSame(toDisplay, 'month')
-  const monthHasPassed = current.isAfter(toDisplay)
-  const monthInFuture = current.isBefore(toDisplay)
   const { serviceReports } = useServiceReport()
   const monthReports = useMemo(
     () => getMonthsReports(serviceReports, month, year),
     [month, serviceReports, year]
   )
 
-  const monthWasBeforeInstalled = toDisplay.isBefore(installedOn)
-
   const shared = monthReports.some(isCountableEntry)
-  const didNotGoOutInService = monthHasPassed && !shared
-  const hasNotGoneOutTheCurrentMonth = isCurrentMonth && !shared
+  const {
+    isCurrentMonth,
+    monthInFuture,
+    monthWasBeforeInstalled,
+    didNotGoOutInService,
+    hasNotGoneOutTheCurrentMonth,
+  } = getMonthRoutineState({
+    month,
+    year,
+    installedOn,
+    shared,
+  })
+  const monthLabel = moment({ year, month }).format('MMM')
 
   return (
     <Button
@@ -104,7 +147,7 @@ const Month = ({
             : theme.colors.textAlt,
         }}
       >
-        {moment().month(month).format('MMM')}
+        {monthLabel}
       </Text>
     </Button>
   )
@@ -116,15 +159,12 @@ interface MonthlyRoutineProps {
 
 const MonthlyRoutine = ({ onBeforeNavigate }: MonthlyRoutineProps = {}) => {
   const surroundingMonths = useCallback(() => {
-    const now = moment()
-    const currentMonth = now.month()
+    const currentMonth = moment().startOf('month')
 
-    const months = [now]
+    const months = [currentMonth]
     for (let i = 1; i < 6; i++) {
-      const nextMonth = moment().month(currentMonth + i)
-      const previousMonth = moment().month(currentMonth - i)
-      months.push(nextMonth)
-      months.unshift(previousMonth)
+      months.push(currentMonth.clone().add(i, 'months'))
+      months.unshift(currentMonth.clone().subtract(i, 'months'))
     }
     return months
   }, [])

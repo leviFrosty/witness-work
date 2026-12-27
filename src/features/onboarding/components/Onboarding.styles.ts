@@ -1,25 +1,6 @@
 import { StyleSheet } from 'react-native'
 
 export const styles = StyleSheet.create({
-  onboardingTitleWrapper: {
-    flexDirection: 'column',
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
-  textContainer: {
-    marginBottom: 200,
-  },
-  subTitle: {
-    fontSize: 25,
-  },
-  actionButton: {
-    backgroundColor: '#1BD15D',
-    borderRadius: 15,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   navContainer: {
     flexDirection: 'column',
     alignItems: 'stretch',
@@ -59,22 +40,11 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  chevronLeft: {
-    color: '#9B9B9B',
-    fontSize: 15,
-  },
   navTitle: {
     fontSize: 24,
   },
   navSkip: {
     textDecorationLine: 'underline',
-  },
-  stepContainer: {
-    flexGrow: 1,
-    position: 'relative',
-    flexDirection: 'column',
-    justifyContent: 'space-between',
-    marginBottom: 80,
   },
   stepTitle: {
     fontSize: 32,
@@ -85,17 +55,5 @@ export const styles = StyleSheet.create({
   },
   description: {
     fontSize: 12,
-  },
-  dropDownPicker: {
-    backgroundColor: '#F8F8F6',
-    borderColor: '#e2e2e1',
-    marginBottom: 15,
-  },
-  dropDownOptionsContainer: {
-    backgroundColor: '#F8F8F6',
-    borderColor: '#e2e2e1',
-  },
-  dropDownSeparatorStyles: {
-    backgroundColor: '#e2e2e1',
   },
 })

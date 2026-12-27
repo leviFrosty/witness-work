@@ -626,7 +626,6 @@ export function createSealedTransport(
           modifiedAt,
           sealedKey: group.sealed ? (sealedCopy.key ?? '') : null,
           advert: plain && !listOnly ? readAdvert(plain.json) : null,
-          hasPlain: !!plain,
         })
         if (
           plain &&
@@ -775,14 +774,17 @@ export function createSealedTransport(
     },
 
     async deleteBinaryFile(filename) {
+      forIdentity()
       const keyring = await keyringOrNull()
       const names = new Set<string>([filename])
       const known = photoIndex?.get(filename)?.sealed?.name
       if (known) names.add(known)
       if (keyring && photoMiddle(filename)) {
-        try {
-          names.add(sealedPhotoName(keyring.current, filename))
-        } catch {}
+        for (const keys of [keyring.current, ...keyring.older]) {
+          try {
+            names.add(sealedPhotoName(keys, filename))
+          } catch {}
+        }
       }
       for (const name of names) await inner.deleteBinaryFile(name)
       photoIndex?.delete(filename)

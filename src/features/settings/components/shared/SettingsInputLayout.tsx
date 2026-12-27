@@ -25,7 +25,6 @@ const SettingsInputLayout = ({ children }: PropsWithChildren) => {
         side,
       ]}
     >
-      {}
       <DisplayRegionsView
         style={StyleSheet.absoluteFill}
         onRegionsChange={onRegionsChange}

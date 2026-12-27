@@ -22,7 +22,7 @@ import { usePreferences } from '@/stores/preferences'
 import { showCloudSyncTrayOffer } from '@/app/notifications/devNotifications'
 import type { CloudSyncTrayOfferVariant } from '@/app/sync/cloudSyncTrayOffer'
 import useContacts from '@/stores/contactsStore'
-import * as FileSystem from 'expo-file-system/legacy'
+import { File, Paths } from 'expo-file-system'
 import { photoFiles } from '@/lib/syncTransport/server/photoFiles'
 import {
   derivePhotoKeys,
@@ -33,8 +33,10 @@ import { completedPullThisLaunch } from '@/lib/cloudSyncPullSettled'
 import { refreshCloudSyncPhotoUsage } from '@/app/sync/cloudSync'
 import { localAvatarPathForContact } from '@/app/sync/imageSources'
 import { fromB64u } from '@/lib/bytes'
+import { createTrackedRunner } from '@/app/dev-harness/tracked'
 
-let cloudSyncLast: unknown = null
+const tracker = createTrackedRunner()
+const tracked = tracker.run
 
 const SAMPLE_PHOTO =
   '/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAMKADAAQAAAABAAAAMAAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgAMAAwAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMACQkJCQkJEAkJEBYQEBAWHhYWFhYeJh4eHh4eJi4mJiYmJiYuLi4uLi4uLjc3Nzc3N0BAQEBASEhISEhISEhISP/bAEMBCwwMEhESHxERH0szKjNLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS//dAAQAA//aAAwDAQACEQMRAD8AwljqysdSLHVhY696UzzKNQjWOrKx1IsdWFjrnlM9ejUI1jqysdSLHVhY655TPXo1D//QjWOrKx1IsdWFjr0pTPnaNQjWOrKx1IsdWFjrnlM9ejUI1jqysdSLHVhY6wlM9ijUP//R1VjqysdSLHVhY63lM+Po1CNY6srHUix1YWOueUz16NQjWOrKx1IsdWFjrnlM9ejUP//Z'
@@ -43,18 +45,6 @@ const peekAccountKey = async () => {
   const key = await accountKey.peek()
   if (!key) throw new Error('No account key on this device')
   return key
-}
-
-const tracked = (work: () => Promise<unknown>) => {
-  cloudSyncLast = null
-  void work()
-    .then((value) => {
-      cloudSyncLast = value ?? { done: true }
-    })
-    .catch((error: unknown) => {
-      cloudSyncLast = { error: String(error) }
-    })
-  return 'started'
 }
 
 export const cloudSyncHarness = {
@@ -173,15 +163,17 @@ export const cloudSyncHarness = {
   setContactPhoto: (id: string, megabytes?: number) =>
     tracked(async () => {
       const revision = Date.now().toString(36)
-      const value = `${FileSystem.documentDirectory}contact-${id}-avatar-picked-${revision}.jpg`
+      const file = new File(
+        Paths.document,
+        `contact-${id}-avatar-picked-${revision}.jpg`
+      )
+      const value = file.uri
       if (megabytes) {
         const bytes = new Uint8Array(megabytes * 1024 * 1024)
         for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 31) & 0xff
         await photoFiles.write(value, bytes)
       } else {
-        await FileSystem.writeAsStringAsync(value, SAMPLE_PHOTO, {
-          encoding: FileSystem.EncodingType.Base64,
-        })
+        await file.write(SAMPLE_PHOTO, { encoding: 'base64' })
       }
       useContacts
         .getState()
@@ -207,7 +199,8 @@ export const cloudSyncHarness = {
   photoBenchmark: (megabytes = 10) =>
     tracked(async () => {
       const filename = 'witness-work-note-benchmark-photo.jpg'
-      const path = `${FileSystem.cacheDirectory}${filename}`
+      const file = new File(Paths.cache, filename)
+      const path = file.uri
       const bytes = new Uint8Array(megabytes * 1024 * 1024)
       for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 31) & 0xff
       await photoFiles.write(path, bytes)
@@ -237,13 +230,14 @@ export const cloudSyncHarness = {
       uploadMs = Date.now() - uploadMs
 
       await cloudSyncTransport.listBinaryFiles()
-      const downloadPath = `${path}.download`
+      const downloadFile = new File(Paths.cache, `${filename}.download`)
+      const downloadPath = downloadFile.uri
       let downloadMs = Date.now()
       await cloudSyncTransport.readBinary(filename, downloadPath)
       downloadMs = Date.now() - downloadMs
       await cloudSyncTransport.deleteBinaryFile(filename)
-      await FileSystem.deleteAsync(path, { idempotent: true })
-      await FileSystem.deleteAsync(downloadPath, { idempotent: true })
+      if (file.exists) file.delete()
+      if (downloadFile.exists) downloadFile.delete()
       return { megabytes, readMs, sealMs, longestMs, uploadMs, downloadMs }
     }),
 
@@ -259,7 +253,8 @@ export const cloudSyncHarness = {
 
   addContactPhotos: (count = 2) =>
     tracked(async () => {
-      const directory = FileSystem.documentDirectory ?? ''
+      const docUri = Paths.document.uri ?? ''
+      const directory = docUri && !docUri.endsWith('/') ? `${docUri}/` : docUri
       const contacts = useContacts.getState().contacts.slice(0, count)
       for (const contact of contacts) {
         const path = localAvatarPathForContact(directory, contact.id)
@@ -279,6 +274,6 @@ export const cloudSyncHarness = {
       return contacts.map(({ id }) => id)
     }),
   get last() {
-    return cloudSyncLast
+    return tracker.last()
   },
 }

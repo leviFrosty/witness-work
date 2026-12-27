@@ -4,7 +4,7 @@ import { createBuffer, pixelAt } from './buffer'
 import { fillEllipse, fillRect } from './draw'
 import { createLru } from './lru'
 import { createRng, hashString, seedFrom } from './rng'
-import { stamp, stampPixels, stampWidth } from './stamp'
+import { stamp } from './stamp'
 
 describe('stamps', () => {
   it('maps characters to colours, dots stay transparent, clip applies', () => {
@@ -15,11 +15,6 @@ describe('stamps', () => {
     expect(pixelAt(buf, 2, 2)).toBe(0x00ff00)
     stamp(buf, ['b'], 4, 4, { b: 0x0000ff }, () => false)
     expect(pixelAt(buf, 4, 4)).toBeNull()
-    expect(stampPixels(['x.x'], 0, 0, { x: 1 })).toEqual([
-      [0, 0, 1],
-      [2, 0, 1],
-    ])
-    expect(stampWidth(['ab', 'abcd'])).toBe(4)
   })
 })
 

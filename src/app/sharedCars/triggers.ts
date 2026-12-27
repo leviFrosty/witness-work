@@ -1,6 +1,10 @@
 import type { SharedCarsStore } from '@/stores/sharedCars'
+import {
+  createKeyedDebouncer,
+  LOCAL_CHANGE_SYNC_DELAY_MS,
+} from '@/app/sharedSpaces/keyedDebouncer'
 
-export const LOCAL_CHANGE_SYNC_DELAY_MS = 2000
+export { LOCAL_CHANGE_SYNC_DELAY_MS }
 
 export type LocalChangeOptions = {
   delayMs?: number
@@ -13,18 +17,7 @@ export function watchLocalChanges(
   onChange: (spaceId: string) => void,
   { delayMs = LOCAL_CHANGE_SYNC_DELAY_MS, isEngineWrite }: LocalChangeOptions
 ): () => void {
-  const timers = new Map<string, ReturnType<typeof setTimeout>>()
-  const schedule = (spaceId: string) => {
-    const waiting = timers.get(spaceId)
-    if (waiting) clearTimeout(waiting)
-    timers.set(
-      spaceId,
-      setTimeout(() => {
-        timers.delete(spaceId)
-        onChange(spaceId)
-      }, delayMs)
-    )
-  }
+  const debouncer = createKeyedDebouncer(onChange, delayMs)
   const unsubscribe = store.subscribe((state, previous) => {
     if (state.cars === previous.cars || isEngineWrite()) return
     for (const [spaceId, car] of Object.entries(state.cars)) {
@@ -34,12 +27,11 @@ export function watchLocalChanges(
         car.pendingPuts.length > 0 &&
         car.pendingPuts !== before?.pendingPuts
       )
-        schedule(spaceId)
+        debouncer.schedule(spaceId)
     }
   })
   return () => {
     unsubscribe()
-    for (const timer of timers.values()) clearTimeout(timer)
-    timers.clear()
+    debouncer.clear()
   }
 }

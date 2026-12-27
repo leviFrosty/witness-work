@@ -32,7 +32,7 @@ import useConversations from '@/stores/conversationStore'
 import useServiceReport from '@/stores/serviceReport'
 import useCategories from '@/stores/categories'
 import { usePreferences, PREFERENCE_DEFAULTS } from '@/stores/preferences'
-import { writeMappedDataToStores } from '@/features/mytime-import/lib/importMytime'
+import { writeMappedDataToStores } from '@/lib/import/writeMappedData'
 import type { MappedImport } from '@/features/mytime-import/lib/mapMytimeData'
 
 const emptyMapped = (): MappedImport => ({

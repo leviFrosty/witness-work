@@ -295,12 +295,3 @@ export function startToolCalls(deps: ToolRunDeps): ToolCallRun {
 
   return { add, finish }
 }
-
-export async function runToolCalls(
-  calls: readonly ToolCallBlock[],
-  deps: ToolRunDeps
-): Promise<ToolRunOutcome> {
-  const run = startToolCalls(deps)
-  for (const call of calls) run.add(call)
-  return run.finish()
-}

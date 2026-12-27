@@ -915,17 +915,15 @@ const ContactDetailsContent = ({
                       >
                         {i18n.t('contactDetails.visitHistory')}
                       </WholeWordsText>
-                      {contactVisits.length > 0 && (
-                        <Text
-                          style={{
-                            fontSize: theme.fontSize('sm'),
-                            fontFamily: theme.fonts.medium,
-                            color: theme.colors.textAlt,
-                          }}
-                        >
-                          {contactVisits.length}
-                        </Text>
-                      )}
+                      <Text
+                        style={{
+                          fontSize: theme.fontSize('sm'),
+                          fontFamily: theme.fonts.medium,
+                          color: theme.colors.textAlt,
+                        }}
+                      >
+                        {contactVisits.length}
+                      </Text>
                     </XView>
                   </XView>
                 </View>

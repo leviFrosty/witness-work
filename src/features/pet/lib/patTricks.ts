@@ -50,8 +50,6 @@ export function createPetToucher(
   }
 }
 
-export type PetToucher = ReturnType<typeof createPetToucher>
-
 export const RUB_STEP_PX = 28
 
 export function createRubTracker(stepPx = RUB_STEP_PX) {

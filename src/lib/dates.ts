@@ -167,17 +167,8 @@ const calendarFor12HourClock = (
   return spec
 }
 
-const deviceLocaleData = (): moment.Locale | null => {
-  const tag = getLocales()[0]?.languageTag?.toLowerCase()
-  if (!tag) return null
-  loadMomentLocale(tag)
-
-  const loaded = moment.locales()
-  if (loaded.includes(tag)) return safeLocaleData(tag)
-  const language = tag.split('-')[0]
-  if (loaded.includes(language)) return safeLocaleData(language)
-  return null
-}
+const deviceLocaleData = (): moment.Locale | null =>
+  safeLocaleData(getLocales()[0]?.languageTag?.toLowerCase())
 
 const deviceRegionCode = (): string | null => {
   try {

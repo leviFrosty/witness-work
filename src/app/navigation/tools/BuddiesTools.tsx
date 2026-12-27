@@ -19,15 +19,13 @@ import { useBuddiesDiagnostics } from '@/features/buddies/stores/buddiesDiagnost
 import { useBuddiesSession } from '@/features/buddies/stores/buddiesSession'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import {
+  shortId,
   ToolJson,
   ToolList,
   ToolRow,
   ToolSection,
   ToolSubsection,
 } from '@/app/navigation/tools/ToolsUI'
-
-const shortId = (value: string | null) =>
-  value ? `${value.slice(0, 6)}…${value.slice(-4)}` : '—'
 
 const clock = (at: number | null | undefined) =>
   at ? moment(at).format('HH:mm:ss') : '—'

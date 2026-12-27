@@ -155,6 +155,3 @@ export const sharedCarsEngine = createSharedCarsEngine({
 export const syncSharedCars = () => sharedCarsEngine.sync()
 
 export const leaveAllSharedCars = () => sharedCarsEngine.leaveAll()
-
-export const syncSharedCar = (spaceId: string) =>
-  sharedCarsEngine.syncCar(spaceId)

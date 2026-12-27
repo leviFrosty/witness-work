@@ -1,4 +1,5 @@
 import { request } from '@/lib/http/request'
+import { isRecord } from '@/lib/isRecord'
 import { MMKV } from 'react-native-mmkv'
 import apis from '@/constants/apis'
 
@@ -29,9 +30,6 @@ let _store: MMKV | null = null
 const store = (): MMKV => (_store ??= new MMKV({ id: 'app-store-ratings' }))
 
 const KEY = 'ratings'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isNonNegative = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0

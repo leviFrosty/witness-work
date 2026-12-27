@@ -1,9 +1,8 @@
-import * as FileSystem from 'expo-file-system/legacy'
+import { Directory, File, Paths } from 'expo-file-system'
 import { randomUUID } from 'expo-crypto'
 import type { ImagePickerAsset } from 'expo-image-picker'
 import { Asset } from 'expo-media-library'
-
-const PICKED_DIR = `${FileSystem.cacheDirectory}ImagePicker/`
+import { fileExtension } from '@/lib/files/fileNames'
 
 const MIME_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -29,27 +28,31 @@ function pickerExif(
   return exif
 }
 
+function photoExtension(uri: string): string {
+  const path = uri.split(/[?#]/, 1)[0]
+  const basename = path.slice(path.lastIndexOf('/') + 1)
+  return fileExtension(basename) || 'jpg'
+}
+
 export async function copyLibraryPhoto(
   id: string,
   options: { exif: boolean }
 ): Promise<ImagePickerAsset> {
   const asset = new Asset(id)
   const info = await asset.getInfo()
-  const extension = (
-    info.uri.split('?')[0].split('.').pop() ?? 'jpg'
-  ).toLowerCase()
-  await FileSystem.makeDirectoryAsync(PICKED_DIR, { intermediates: true })
-  const uri = `${PICKED_DIR}${randomUUID()}.${extension}`
-  await FileSystem.copyAsync({ from: info.uri, to: uri })
-  const file = await FileSystem.getInfoAsync(uri)
+  const extension = photoExtension(info.uri)
+  const pickedDir = new Directory(Paths.cache, 'ImagePicker')
+  pickedDir.create({ intermediates: true, idempotent: true })
+  const destination = new File(pickedDir, `${randomUUID()}.${extension}`)
+  await new File(info.uri).copy(destination)
   return {
-    uri,
+    uri: destination.uri,
     assetId: info.id,
     width: info.width,
     height: info.height,
     type: 'image',
     fileName: info.filename,
-    fileSize: file.exists ? file.size : undefined,
+    fileSize: destination.exists ? destination.size : undefined,
     mimeType: MIME_TYPES[extension],
     exif: options.exif ? pickerExif(await asset.getExif()) : null,
   }

@@ -121,6 +121,7 @@ import {
 import {
   QuickTile,
   QuickTiles,
+  shortId,
   ToolAction,
   ToolGroup,
   ToolJson,
@@ -164,13 +165,6 @@ const parseMockContactCount = (value: string) => {
     ? parsed
     : DEFAULT_MOCK_CONTACT_COUNT
 }
-
-const shortId = (value: string | null | undefined): string =>
-  !value
-    ? '—'
-    : value.length > 20
-      ? `${value.slice(0, 8)}…${value.slice(-6)}`
-      : value
 
 const confirmDevAction = (title: string, onConfirm: () => void) =>
   confirmDestructive({
@@ -665,7 +659,6 @@ export default function ToolsSections() {
             .subtract(i + 7, 'days')
             .toDate(),
           startTimeInMinutes: pickStartTime(i),
-          note: i === 3 ? 'Note' : '',
         })
       } else {
         let date = moment()
@@ -1897,13 +1890,20 @@ export default function ToolsSections() {
           title='Supporter sync'
           icon={CloudIcon}
           info='One account id per Apple ID, agreed via the account file in the iCloud container: the entitled device claims it, every other device adopts it (RevenueCat logIn), so Supporter status follows with no sign-in. Read the file to see the current claim and the reconcile action THIS device would take right now.'
-          summary={shortId(accountId)}
+          summary={shortId(accountId, { head: 8, tail: 6, maxLength: 20 })}
         >
           <ToolList>
-            <ToolRow label='Account id' value={shortId(accountId)} />
+            <ToolRow
+              label='Account id'
+              value={shortId(accountId, { head: 8, tail: 6, maxLength: 20 })}
+            />
             <ToolRow
               label='Install id'
-              value={shortId(getOrCreateInstallId())}
+              value={shortId(getOrCreateInstallId(), {
+                head: 8,
+                tail: 6,
+                maxLength: 20,
+              })}
             />
             <ToolRow
               label='iCloud sharing'

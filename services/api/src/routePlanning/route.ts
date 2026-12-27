@@ -110,6 +110,37 @@ const AUTH_REFUSALS = {
   internal: [HTTP_STATUS.INTERNAL_SERVER_ERROR, 'Something went wrong'],
 } as const
 
+const requireRoutePlanningEnabled = async (
+  ctx: AppContext
+): Promise<Response | null> =>
+  (await isRoutePlanningEnabled(ctx.env))
+    ? null
+    : fail(
+        ctx,
+        HTTP_STATUS.SERVICE_UNAVAILABLE,
+        'unavailable',
+        'Route planning is unavailable',
+        UNAVAILABLE_RETRY_AFTER_SECONDS
+      )
+
+const failAuth = (
+  ctx: AppContext,
+  error: keyof typeof AUTH_REFUSALS
+): Response => {
+  const [status, message] = AUTH_REFUSALS[error]
+  const response = fail(
+    ctx,
+    status,
+    error,
+    message,
+    error === 'disabled' ? UNAVAILABLE_RETRY_AFTER_SECONDS : undefined
+  )
+  if (error === 'unauthorized') {
+    response.headers.set('WWW-Authenticate', BEARER_CHALLENGE)
+  }
+  return response
+}
+
 /** The JSON body within the size limit, or the refusal to send. */
 const readJson = async (
   ctx: AppContext
@@ -149,34 +180,13 @@ export const createRoutePlanningRoutes = (
   const routes = new Hono<AppEnv>()
 
   routes.post('/optimize', routeOptimizeDocs, async (ctx) => {
-    if (!(await isRoutePlanningEnabled(ctx.env))) {
-      return fail(
-        ctx,
-        HTTP_STATUS.SERVICE_UNAVAILABLE,
-        'unavailable',
-        'Route planning is unavailable',
-        UNAVAILABLE_RETRY_AFTER_SECONDS
-      )
-    }
+    const unavailable = await requireRoutePlanningEnabled(ctx)
+    if (unavailable) return unavailable
 
     let caller: Caller
     if (hasAuthorization(ctx)) {
       const auth = await authenticateAccount(ctx, { requireActive: true })
-      if (!auth.ok) {
-        const [status, message] = AUTH_REFUSALS[auth.error]
-        const response = fail(
-          ctx,
-          status,
-          auth.error,
-          message,
-          auth.error === 'disabled'
-            ? UNAVAILABLE_RETRY_AFTER_SECONDS
-            : undefined
-        )
-        if (auth.error === 'unauthorized')
-          response.headers.set('WWW-Authenticate', BEARER_CHALLENGE)
-        return response
-      }
+      if (!auth.ok) return failAuth(ctx, auth.error)
       caller = {
         kind: 'bearer',
         accountId: auth.account.accountId,
@@ -324,33 +334,14 @@ export const createRoutePlanningRoutes = (
   })
 
   routes.post('/directions', routeDirectionsDocs, async (ctx) => {
-    if (!(await isRoutePlanningEnabled(ctx.env))) {
-      return fail(
-        ctx,
-        HTTP_STATUS.SERVICE_UNAVAILABLE,
-        'unavailable',
-        'Route planning is unavailable',
-        UNAVAILABLE_RETRY_AFTER_SECONDS
-      )
-    }
+    const unavailable = await requireRoutePlanningEnabled(ctx)
+    if (unavailable) return unavailable
 
     // No legacy form: no app version before sessions asks for directions.
     const auth = hasAuthorization(ctx)
       ? await authenticateAccount(ctx, { requireActive: true })
       : ({ ok: false, error: 'unauthorized' } as const)
-    if (!auth.ok) {
-      const [status, message] = AUTH_REFUSALS[auth.error]
-      const response = fail(
-        ctx,
-        status,
-        auth.error,
-        message,
-        auth.error === 'disabled' ? UNAVAILABLE_RETRY_AFTER_SECONDS : undefined
-      )
-      if (auth.error === 'unauthorized')
-        response.headers.set('WWW-Authenticate', BEARER_CHALLENGE)
-      return response
-    }
+    if (!auth.ok) return failAuth(ctx, auth.error)
 
     const body = await readJson(ctx)
     if (!body.ok) return body.response

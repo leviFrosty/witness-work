@@ -28,7 +28,6 @@ import {
   SYNC_LIVE_CLOSE,
   SYNC_PHOTO_LIMITS,
   photoPutReservationMs,
-  isSyncSlotId,
   syncObjectKey,
   syncPhotoLimitBytes,
   syncPhotoObjectKey,
@@ -365,7 +364,6 @@ const photoView = (row: SyncPhotoView): SyncPhotoView => ({
   createdAt: row.createdAt,
 })
 
-/** `?, ?, …` for `count` bindings. */
 /**
  * The limit the Worker passed (it reads the account's plan; witness-work ADR
  * 0062), or the free one: a Worker from before plans passes none.
@@ -695,22 +693,16 @@ export class AccountSync extends DurableObject<Environment> {
       // Every slot takes every photo with it (Delete Buddies on the last device).
       let photos = 0
       if (args.slotId == null) {
-        if (args.immediatePhotos) {
-          photos = this.#count('SELECT COUNT(*) AS n FROM photo')
-          const purged = this.#count('SELECT COUNT(*) AS n FROM photo_purge')
-          this.#sql.exec('DELETE FROM photo')
-          this.#sql.exec('DELETE FROM photo_purge')
-          if (photos || purged) photos = Math.max(photos, 1)
-        } else {
-          photos = this.#softDeletePhotos(null, now)
-        }
+        photos = args.immediatePhotos
+          ? this.#hardDeletePhotos()
+          : this.#softDeletePhotos(null, now)
       }
       this.#markIfNoSlot(now)
       return rows.length || photos ? this.#advance() : null
     })
     if (seq == null) return { seq: this.#seq() }
     this.#broadcast(seq, null)
-    await this.#ensureAlarm()
+    await this.#recomputeAlarm()
     return { seq }
   }
 
@@ -776,13 +768,7 @@ export class AccountSync extends DurableObject<Environment> {
       const photoKeys = await this.#listObjectKeys(photoBucket, args.accountId)
       if (photoKeys.length) await this.#deleteObjects(photoBucket, photoKeys)
     }
-    for (const ws of this.#liveSockets()) {
-      try {
-        ws.close(4001, 'account_deleted')
-      } catch {
-        // Socket already closing.
-      }
-    }
+    for (const ws of this.#liveSockets()) closeQuietly(ws, 4001, 'account_deleted')
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
     this.#schemaReady = false
@@ -989,7 +975,7 @@ export class AccountSync extends DurableObject<Environment> {
   }): Promise<BeginSyncPhotoPut> {
     const now = Date.now()
     const limit = photoLimit(this.env, args.limit)
-    return this.ctx.storage.transactionSync((): BeginSyncPhotoPut => {
+    const result = this.ctx.storage.transactionSync((): BeginSyncPhotoPut => {
       this.#ensure(args.accountId)
       this.#dropExpiredPhotoReservations(now)
       const puts = this.#photoRate('put', now)
@@ -1050,6 +1036,8 @@ export class AccountSync extends DurableObject<Environment> {
       )
       return ok({ reservation: putId })
     })
+    if (result.ok && 'reservation' in result.value) await this.#ensureAlarm()
+    return result
   }
 
   /**
@@ -1122,11 +1110,12 @@ export class AccountSync extends DurableObject<Environment> {
     )
     if (!result.ok) {
       await this.#deletePhotoObject(args.accountId, args.name, args.reservation)
+      await this.#recomputeAlarm()
       return result
     }
     const { seq, ...committed } = result
     this.#broadcast(seq!, args.exceptSlot ?? null)
-    await this.#ensureAlarm()
+    await this.#recomputeAlarm()
     return committed
   }
 
@@ -1145,7 +1134,12 @@ export class AccountSync extends DurableObject<Environment> {
       args.name,
       args.reservation
     )
-    if (args.wrote) this.#requestSweep()
+    if (args.wrote) {
+      this.#requestSweep()
+      await this.#ensureAlarm()
+    } else {
+      await this.#recomputeAlarm()
+    }
   }
 
   /** Live photos by name, a page at a time, and the usage. */
@@ -2251,6 +2245,16 @@ export class AccountSync extends DurableObject<Environment> {
     return gone.n
   }
 
+  #hardDeletePhotos(): number {
+    const photos = this.#count('SELECT COUNT(*) AS n FROM photo')
+    const purged = this.#count('SELECT COUNT(*) AS n FROM photo_purge')
+    this.#sql.exec('UPDATE photo_reservation SET cancelled = 1')
+    this.#sql.exec('DELETE FROM photo')
+    this.#sql.exec('DELETE FROM photo_purge')
+    this.#sql.exec('UPDATE photo_state SET bytes = 0, count = 0')
+    return photos || purged ? Math.max(photos, 1) : 0
+  }
+
   /** Starts the no-slot day when the account's last slot just went. */
   #markIfNoSlot(now: number): void {
     if (this.#count('SELECT COUNT(*) AS n FROM slot') > 0) return
@@ -2506,7 +2510,12 @@ export class AccountSync extends DurableObject<Environment> {
       } else {
         // Past 30d with a live session: deterministic weekly grid anchored on activeAt until 400d.
         const periods = Math.floor((now - endedDeadline) / weeklyCheckMs) + 1
-        deadlines.push(Math.min(maxDeadline, endedDeadline + periods * weeklyCheckMs))
+        deadlines.push(
+          Math.max(
+            now + SYNC_LIMITS.retentionCheckMs,
+            Math.min(maxDeadline, endedDeadline + periods * weeklyCheckMs)
+          )
+        )
       }
     }
 

@@ -1,5 +1,4 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { accountSignedMessage, type AccountsOp } from '../accounts/contracts'
 import {
   SigningKey,
   b64u,
@@ -12,11 +11,14 @@ import {
   ADMIN_TOKEN,
   BearerRelayOwner,
   DEV_BYPASS_TOKEN,
+  bearerHeaders,
   http,
   httpBytes,
   openSession as openE2ESession,
   writeTranscript,
+  type E2ESession,
 } from '../test/e2e'
+import { signedEnvelope } from '../test/passkeys'
 
 /**
  * The account activity log and device list (witness-work ADR 0028) over real
@@ -31,41 +33,17 @@ afterAll(() => {
 
 const encoder = new TextEncoder()
 
-const signedEnvelope = async (
-  op: AccountsOp,
-  key: SigningKey,
-  fields: Record<string, unknown> = {}
-) => {
-  const bytes = encoder.encode(
-    JSON.stringify({ accountPub: key.publicKey, ts: Date.now(), nonce: randomId(), ...fields })
-  )
-  return {
-    payload: b64u(bytes),
-    signature: b64u(await key.sign(accountSignedMessage(op, bytes))),
-  }
-}
-
-interface Session {
-  key: SigningKey
-  accountId: string
-  sessionId: string
-  accessToken: string
-  refreshToken: string
-}
-
 /** An opaque stand-in for a sealed device label; the server never reads it. */
 const label = (name: string) => b64u(encoder.encode(`sealed:${name}`))
 
-const openSession = async (key: SigningKey, device: string): Promise<Session> => {
+const openSession = async (key: SigningKey, device: string): Promise<E2ESession> => {
   const res = await http('POST', '/accounts/v1/sessions', {
     headers: { 'x-ww-dev-bypass': DEV_BYPASS_TOKEN ?? '' },
     body: await signedEnvelope('session/open', key, { device: label(device) }),
   })
   expect(res.status).toBe(201)
-  return { key, ...(res.body as Omit<Session, 'key'>) }
+  return { key, ...(res.body as Omit<E2ESession, 'key'>) }
 }
-
-const bearer = (session: Session) => ({ authorization: `Bearer ${session.accessToken}` })
 
 describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', () => {
   it('lists devices, signs one out, and logs it all', async () => {
@@ -73,7 +51,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', 
     const phone = await openSession(key, 'Phone')
     const lost = await openSession(key, 'Lost phone')
 
-    const listed = await http('GET', '/accounts/v1/sessions', { headers: bearer(phone) })
+    const listed = await http('GET', '/accounts/v1/sessions', { headers: bearerHeaders(phone) })
     expect(listed.status).toBe(200)
     expect(
       listed.body.sessions.map((s: { sessionId: string; current: boolean; device: string }) => [
@@ -87,7 +65,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', 
     ])
 
     const revoked = await http('POST', '/accounts/v1/sessions/revoke', {
-      headers: bearer(phone),
+      headers: bearerHeaders(phone),
       body: { sessionId: lost.sessionId },
     })
     expect(revoked).toMatchObject({ status: 200, body: { ok: true } })
@@ -96,7 +74,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', 
     })
     expect(refused.status).toBe(401)
     const missing = await http('POST', '/accounts/v1/sessions/revoke', {
-      headers: bearer(phone),
+      headers: bearerHeaders(phone),
       body: { sessionId: randomId() },
     })
     expect(missing).toMatchObject({ status: 404, body: { code: 'not_found' } })
@@ -107,7 +85,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', 
     const put = await httpBytes('/accounts/v1/backup/put', {
       bytes,
       headers: {
-        ...bearer(phone),
+        ...bearerHeaders(phone),
         'x-ww-slot-id': slotId,
         'x-ww-sha256': await sha256B64u(bytes),
       },
@@ -116,22 +94,24 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', 
     for (let i = 0; i < 2; i++) {
       const got = await httpBytes('/accounts/v1/backup/get', {
         json: { slotId },
-        headers: bearer(phone),
+        headers: bearerHeaders(phone),
       })
       expect(got.status).toBe(200)
     }
     const deleted = await http('POST', '/accounts/v1/backup/delete', {
-      headers: bearer(phone),
+      headers: bearerHeaders(phone),
       body: await signedEnvelope('backup/delete', key, { slotId }),
     })
     expect(deleted.status).toBe(200)
 
-    const firstPage = await http('GET', '/accounts/v1/activity?limit=3', { headers: bearer(phone) })
+    const firstPage = await http('GET', '/accounts/v1/activity?limit=3', {
+      headers: bearerHeaders(phone),
+    })
     expect(firstPage.status).toBe(200)
     const secondPage = await http(
       'GET',
       `/accounts/v1/activity?limit=3&before=${firstPage.body.nextCursor}`,
-      { headers: bearer(phone) }
+      { headers: bearerHeaders(phone) }
     )
     expect(secondPage.body.nextCursor).toBeNull()
     const entries = [...firstPage.body.activity, ...secondPage.body.activity]
@@ -152,7 +132,9 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', 
       actor: { sessionId: phone.sessionId, device: label('Phone') },
     })
 
-    const bad = await http('GET', '/accounts/v1/activity?limit=500', { headers: bearer(phone) })
+    const bad = await http('GET', '/accounts/v1/activity?limit=500', {
+      headers: bearerHeaders(phone),
+    })
     expect(bad.status).toBe(400)
     expect((await http('GET', '/accounts/v1/activity')).status).toBe(401)
   })
@@ -162,7 +144,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', 
     const a1 = await openSession(key, 'Phone')
     const a3 = await openSession(key, 'Other phone')
     const revoked = await http('POST', '/accounts/v1/sessions/revoke', {
-      headers: bearer(a1),
+      headers: bearerHeaders(a1),
       body: { sessionId: a3.sessionId },
     })
     expect(revoked).toMatchObject({ status: 200, body: { ok: true } })
@@ -175,7 +157,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', 
       ['GET', '/accounts/v1/account'],
     ]
     for (const [method, path, body] of calls) {
-      const res = await http(method, path, { headers: bearer(a3), body })
+      const res = await http(method, path, { headers: bearerHeaders(a3), body })
       expect(res.status, `${method} ${path}`).toBe(401)
       expect(res.body.code).toBe('unauthorized')
       expect(res.headers.get('www-authenticate')).toBe('Bearer error="invalid_token"')
@@ -196,17 +178,21 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', 
     const mine = await openSession(await SigningKey.generate(), 'Phone')
     await openSession(mine.key, 'Tablet')
     const theirs = await openSession(await SigningKey.generate(), 'Theirs')
-    const page = await http('GET', '/accounts/v1/activity?limit=1', { headers: bearer(mine) })
+    const page = await http('GET', '/accounts/v1/activity?limit=1', {
+      headers: bearerHeaders(mine),
+    })
     expect(page.status).toBe(200)
     const [entry] = page.body.activity
     expect(entry.id).toMatch(/^[A-Za-z0-9_-]{48}$/)
     expect(page.body.nextCursor).toMatch(/^[A-Za-z0-9_-]{48}$/)
-    const again = await http('GET', '/accounts/v1/activity?limit=1', { headers: bearer(mine) })
+    const again = await http('GET', '/accounts/v1/activity?limit=1', {
+      headers: bearerHeaders(mine),
+    })
     expect(again.body.activity[0].id).toBe(entry.id)
 
     for (const before of [page.body.nextCursor, entry.id, '1', '99999999']) {
       const crossed = await http('GET', `/accounts/v1/activity?before=${before}`, {
-        headers: bearer(theirs),
+        headers: bearerHeaders(theirs),
       })
       expect(crossed.status, before).toBe(400)
       expect(crossed.body.code).toBe('bad_request')
@@ -224,7 +210,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('account activity and devices (dev bypass)', 
           })
         ).status
       ).toBe(200)
-    const read = await http('GET', '/accounts/v1/activity', { headers: bearer(session) })
+    const read = await http('GET', '/accounts/v1/activity', { headers: bearerHeaders(session) })
     expect(read.body.activity.slice(0, 2).map((e: { kind: string }) => e.kind)).toEqual([
       'account.reinstated',
       'account.suspended',

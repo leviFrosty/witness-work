@@ -287,24 +287,14 @@ export class ScribeMeter extends DurableObject<Environment> {
    * like a step 0 without turn grace. Charged afterwards through `charge`.
    */
   admitCall(args: MeterContext): AdmitCallResult {
-    if (!this.#hasSchema()) {
-      const windows = emptyWindows()
-      const decision = decideAdmission({
-        plan: args.plan,
-        windows,
-        limits: args.limits,
-        now: args.now,
-        step: 0,
-        turnOpenedAt: null,
-      })
-      const snapshot = this.#snapshot(args, windows)
-      return decision.admitted
-        ? { ok: true, snapshot }
-        : { ok: false, code: 'limit_reached', snapshot }
-    }
     const { now, limits } = args
-    this.#prune(now, limits)
-    const windows = this.#windows()
+    let windows: WindowStates
+    if (this.#hasSchema()) {
+      this.#prune(now, limits)
+      windows = this.#windows()
+    } else {
+      windows = emptyWindows()
+    }
     const decision = decideAdmission({
       plan: args.plan,
       windows,

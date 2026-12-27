@@ -96,7 +96,6 @@ export function Field({ className }: { className?: string }) {
       aria-hidden
       suppressHydrationWarning
     >
-      {}
       <canvas className='ww-field-silk' suppressHydrationWarning />
     </div>
   )

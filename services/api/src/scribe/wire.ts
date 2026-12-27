@@ -73,8 +73,6 @@ export interface UsageSnapshot {
   asOf: number
 }
 
-export type UsageResponse = { ok: true } & UsageSnapshot
-
 // --- Status -----------------------------------------------------------------
 
 export interface ScribeStatusLimits {
@@ -283,13 +281,6 @@ export interface TranscribeResponse {
 
 export type TerritoryDoorOutcome = 'notHome' | 'spoke' | 'doNotCall'
 
-export interface TerritoryNotesRequestBody {
-  protocol: number
-  notes: string
-  streets: { name: string; numbering: 'both' | 'odd' | 'even' | 'none' }[]
-  locale: string
-}
-
 export interface TerritoryNotesResponse {
   ok: true
   doors: { line: number; street: string | null; door: string; outcome: TerritoryDoorOutcome }[]
@@ -324,11 +315,4 @@ export interface ScribeSuggestionTemplate {
   text: string
   when: ScribeSuggestionWhen
   slots: ScribeSuggestionSlot[]
-}
-
-export interface ScribeSuggestionsResponse {
-  ok: true
-  locale: string
-  templates: ScribeSuggestionTemplate[]
-  generatedAt: number
 }

@@ -1,5 +1,16 @@
 import { HERE_API } from '../config'
 import { PLACE_SEARCH_LIMITS as LIMITS } from './config'
+import {
+  HERE_ADDRESS_FIELDS,
+  fetchHereItems,
+  parseAtParam,
+  parseLangParam,
+  record,
+  roundCoordinate,
+  type PlaceSearchAddress,
+} from './shared'
+
+export type { PlaceSearchAddress }
 
 /**
  * Point-of-interest search for the web app (witness-work ADR 0037 §8), where
@@ -15,20 +26,6 @@ export interface PlaceSearchQuery {
   lng: number
   limit: number
   lang?: string
-}
-
-export interface PlaceSearchAddress {
-  /** One line, as HERE formats it for the place's country. */
-  label: string
-  houseNumber?: string
-  street?: string
-  district?: string
-  city?: string
-  state?: string
-  stateCode?: string
-  postalCode?: string
-  countryCode?: string
-  countryName?: string
 }
 
 export interface PlaceSearchItem {
@@ -57,9 +54,7 @@ export type PlaceSearchQueryResult =
   | { ok: true; query: PlaceSearchQuery }
   | { ok: false; field: 'q' | 'at' | 'limit' | 'lang' }
 
-const AT = /^(-?\d{1,3}(?:\.\d{1,15})?),(-?\d{1,3}(?:\.\d{1,15})?)$/
 const LIMIT = /^\d{1,3}$/
-const LANG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/
 // C0, DEL, and C1 control characters.
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
@@ -73,11 +68,8 @@ export const parsePlaceSearchQuery = (
   if (!q || [...q].length > LIMITS.maxQueryLength || CONTROL.test(q))
     return { ok: false, field: 'q' }
 
-  const at = AT.exec(params.get('at')?.trim() ?? '')
-  const lat = Number(at?.[1])
-  const lng = Number(at?.[2])
-  if (!at || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180))
-    return { ok: false, field: 'at' }
+  const at = parseAtParam(params.get('at'))
+  if (!at) return { ok: false, field: 'at' }
 
   const rawLimit = params.get('limit')
   let limit: number = LIMITS.defaultResults
@@ -87,14 +79,11 @@ export const parsePlaceSearchQuery = (
       return { ok: false, field: 'limit' }
   }
 
-  const lang = params.get('lang') ?? undefined
-  if (lang != null && !LANG.test(lang)) return { ok: false, field: 'lang' }
+  const langResult = parseLangParam(params.get('lang'))
+  if (!langResult.ok) return { ok: false, field: 'lang' }
 
-  return { ok: true, query: { q, lat, lng, limit, lang } }
+  return { ok: true, query: { q, lat: at.lat, lng: at.lng, limit, lang: langResult.lang } }
 }
-
-const coordinate = (value: number) =>
-  Number(value.toFixed(LIMITS.atDecimals))
 
 export const buildDiscoverUrl = (
   query: PlaceSearchQuery,
@@ -102,7 +91,7 @@ export const buildDiscoverUrl = (
 ): string => {
   const params = new URLSearchParams({
     q: query.q,
-    at: `${coordinate(query.lat)},${coordinate(query.lng)}`,
+    at: `${roundCoordinate(query.lat, LIMITS.atDecimals)},${roundCoordinate(query.lng, LIMITS.atDecimals)}`,
     limit: String(query.limit),
   })
   if (query.lang) params.set('lang', query.lang)
@@ -110,27 +99,10 @@ export const buildDiscoverUrl = (
   return `${HERE_API.DISCOVER_URL}?${params.toString()}`
 }
 
-const ADDRESS_FIELDS = [
-  'houseNumber',
-  'street',
-  'district',
-  'city',
-  'state',
-  'stateCode',
-  'postalCode',
-  'countryCode',
-  'countryName',
-] as const satisfies readonly (keyof PlaceSearchAddress)[]
-
 const text = (value: unknown, max = 500): string | undefined =>
   typeof value === 'string' && value.trim() && value.length <= max
     ? value
     : undefined
-
-const record = (value: unknown): Record<string, unknown> | null =>
-  value != null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
 
 const primaryCategory = (
   value: unknown
@@ -199,7 +171,7 @@ export const toPlaceSearchItem = (value: unknown): PlaceSearchItem | null => {
     latitude,
     longitude,
   }
-  for (const field of ADDRESS_FIELDS) {
+  for (const field of HERE_ADDRESS_FIELDS) {
     const value = text(address?.[field])
     if (value) result.address[field] = value
   }
@@ -212,45 +184,20 @@ export const toPlaceSearchItem = (value: unknown): PlaceSearchItem | null => {
   return result
 }
 
-/** HERE's own `Retry-After` in whole seconds, when it sent a number. */
-const retryAfter = (response: Response): number | undefined => {
-  const seconds = Number(response.headers.get('Retry-After') ?? NaN)
-  return Number.isFinite(seconds) && seconds >= 0
-    ? Math.max(1, Math.ceil(seconds))
-    : undefined
-}
-
 export const searchPlaces = async (
   query: PlaceSearchQuery,
   apiKey: string,
   fetchImpl: typeof fetch
 ): Promise<PlaceSearchResult> => {
-  let response: Response
-  let body: unknown
-  try {
-    response = await fetchImpl(buildDiscoverUrl(query, apiKey), {
-      signal: AbortSignal.timeout(LIMITS.hereTimeoutMs),
-    })
-    const raw = await response.text()
-    try {
-      body = JSON.parse(raw)
-    } catch {
-      // HERE sits behind Cloudflare; outages arrive as plain-text pages.
-      return { kind: 'upstream_error', status: response.status }
-    }
-  } catch {
-    return { kind: 'upstream_error', status: null }
-  }
-
-  if (response.status === 429)
-    return { kind: 'rate_limited', retryAfterSeconds: retryAfter(response) }
-  if (response.status === 400) return { kind: 'bad_request' }
-  const items = record(body)?.items
-  if (!response.ok || !Array.isArray(items))
-    return { kind: 'upstream_error', status: response.status }
+  const result = await fetchHereItems(
+    buildDiscoverUrl(query, apiKey),
+    LIMITS.hereTimeoutMs,
+    fetchImpl
+  )
+  if (result.kind !== 'ok') return result
   return {
     kind: 'ok',
-    items: items
+    items: result.items
       .map(toPlaceSearchItem)
       .filter((item): item is PlaceSearchItem => item != null)
       .slice(0, query.limit),

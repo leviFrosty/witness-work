@@ -1,6 +1,6 @@
 import type { Environment } from '../types'
 import { issueChallenge as issueLegacyChallenge } from './challenge'
-import { AppAttestError, type AppAttestFailure } from './errors'
+import { AppAttestError } from './errors'
 import {
   isAppAttestAssertionPurpose,
   isAppAttestChallenge,
@@ -270,9 +270,7 @@ const parseAssertion = (
     challengeRequest.contentHash !== binding.contentHash ||
     !binding.requestHash ||
     challengeRequest.requestHash !== binding.requestHash ||
-    !isAppAttestChallenge(challenge) ||
-    !/^[a-f0-9]{64}$/.test(binding.contentHash) ||
-    !/^[a-f0-9]{64}$/.test(binding.requestHash)
+    !isAppAttestChallenge(challenge)
   ) {
     return invalidRequest('Invalid App Attest v2 assertion binding')
   }

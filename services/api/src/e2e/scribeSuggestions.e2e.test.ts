@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { accessTokenKeys, signAccessToken } from '../accounts/tokens'
 import type { ScribeSuggestionTemplate } from '../scribe/wire'
 import {
   ACCOUNT_TOKEN_SECRET,
@@ -15,6 +14,7 @@ import {
   openSession,
   writeTranscript,
 } from '../test/e2e'
+import { mintIosToken } from './iosToken'
 
 /**
  * Shared starter template catalog on the real model (`GET /scribe/v1/suggestions`):
@@ -47,21 +47,6 @@ afterAll(() => {
   console.info(`suggestions report: ${path}`)
 })
 
-const mintIosToken = async (): Promise<string> => {
-  const session = await openSession()
-  const keys = await accessTokenKeys({
-    ACCOUNT_TOKEN_SECRET: ACCOUNT_TOKEN_SECRET!,
-    APP_ATTEST_ENVIRONMENT: 'development',
-  })
-  return (
-    await signAccessToken(keys!, {
-      accountId: session.accountId,
-      sessionId: session.sessionId,
-      platform: 'ios',
-    })
-  ).accessToken
-}
-
 describe.skipIf(!PAID)(
   'Shared starter template catalog on the real model',
   { timeout: 120_000 },
@@ -70,8 +55,8 @@ describe.skipIf(!PAID)(
     let tokenB: string
 
     beforeAll(async () => {
-      tokenA = await mintIosToken()
-      tokenB = await mintIosToken()
+      tokenA = await mintIosToken(ACCOUNT_TOKEN_SECRET!, await openSession())
+      tokenB = await mintIosToken(ACCOUNT_TOKEN_SECRET!, await openSession())
     })
 
     it('generates parameterized templates once and serves another user from the shared cache', async () => {

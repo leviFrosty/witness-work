@@ -160,7 +160,7 @@ const deDE: LandingMessages = {
   buddies: {
     eyebrow: 'Buddies',
     title: 'Gemeinsam losziehen.',
-    body: 'Verbinden Sie sich mit bis zu fünf Freunden, mit denen Sie in den Dienst gehen. Sehen Sie gegenseitig Ihre geplanten Tage, **laden Sie sie zu Ihren ein** und wissen Sie, wer mitkommt – Ende-zu-Ende-verschlüsselt auf iPhone und Android.',
+    body: 'Verbinden Sie sich mit bis zu 50 Freunden, mit denen Sie in den Dienst gehen. Sehen Sie gegenseitig Ihre geplanten Tage, **laden Sie sie zu Ihren ein** und wissen Sie, wer mitkommt – Ende-zu-Ende-verschlüsselt auf iPhone und Android.',
     alt: 'Die Buddy-Seite von Anna Brooks mit den Tagen der nächsten zwei Wochen, an denen Sie beide unterwegs sind.',
   },
   route: {

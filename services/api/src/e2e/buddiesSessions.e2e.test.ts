@@ -3,11 +3,9 @@ import {
   blobOfSize,
   envelope,
   photoBlob,
-  randomBytes,
   randomId,
   relayError,
   unsignedEnvelope,
-  b64u,
   type SigningKey,
 } from '../test/buddiesClient'
 import {
@@ -22,13 +20,13 @@ import {
   getBlob,
   http,
   localKv,
-  type Exchange,
   openLive,
   openSession,
   sendWriter,
   writeTranscript,
 } from '../test/e2e'
 import { BUDDIES_ABUSE_LIMITS } from '../buddies/limits'
+import { burst, inviteSecrets } from './e2eHelpers'
 
 /**
  * The Buddies relay on account sessions (witness-work ADR 0027): sessions
@@ -45,12 +43,6 @@ afterAll(() => {
 })
 
 const DAY_MS = 24 * 60 * 60 * 1000
-
-const inviteSecrets = async () => {
-  const claimSecret = randomBytes(32)
-  const verifier = new Uint8Array(await crypto.subtle.digest('SHA-256', claimSecret))
-  return { inviteId: randomId(), claimSecret: b64u(claimSecret), claimVerifier: b64u(verifier) }
-}
 
 describe.skipIf(!DEV_BYPASS_TOKEN)('Buddies with bearer tokens (dev bypass)', () => {
   it('round-trips a relay session: register, slot, buddy event, sync, photo, live socket', async () => {
@@ -342,20 +334,6 @@ describe.skipIf(!LOCAL_LAUNCHER || !DEV_BYPASS_TOKEN)('the legacy switch on Budd
 })
 
 describe.skipIf(!LOCAL_LAUNCHER || !DEV_BYPASS_TOKEN)('per-account limits (local caller IPs)', () => {
-  /**
-   * Up to `2 × limit + 1` requests; the first `limit` always pass, and a 429
-   * must come by the end even if a minute boundary falls mid-burst.
-   */
-  const burst = async (limit: number, send: () => Promise<Exchange>) => {
-    const statuses: number[] = []
-    for (let i = 0; i < 2 * limit + 1; i++) {
-      const res = await send()
-      statuses.push(res.status)
-      if (res.status === 429) return { statuses, refused: res }
-    }
-    return { statuses, refused: null }
-  }
-
   it('counts a bearer caller by its account, from any address, apart from others on the same one', async () => {
     const limit = BUDDIES_ABUSE_LIMITS.edge.unsigned.perMinute
     const [first, second] = [await openSession(), await openSession()]

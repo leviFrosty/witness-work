@@ -541,31 +541,24 @@ export class AppAttestIdentity extends DurableObject<Environment> {
     return result
   }
 
-  async #enrollV2(
-    request: Extract<V2RegistrationRequest, { operation: 'enroll' }>
-  ): Promise<AppAttestDoResult<V2RegistrationResponse>> {
-    const token = await deriveRecoveryTokenMaterial(request.recoveryToken)
-    if (!token) {
-      return failure(
-        'invalid_request',
-        'none',
-        'recoveryToken must be 32 bytes encoded as base64url',
-        400
+  async #runV2AssertedOperation<T>(
+    request: V2ChallengeRequest & { challenge: string; assertion: string },
+    completionParts: string[],
+    clientData: string,
+    commit: (signCount: number) => AppAttestDoResult<T>
+  ): Promise<AppAttestDoResult<T>> {
+    const identityNotBound = () =>
+      failure(
+        'identity_not_bound',
+        'bind',
+        'identity has no active App Attest key',
+        401
       )
-    }
 
     const descriptorHash = await sha256Hex(buildV2ChallengeDescriptor(request))
     const assertionHash = await sha256Hex(request.assertion)
-    const completionHash = await hashParts([
-      'enroll',
-      request.operationId,
-      request.challenge,
-      request.uuid,
-      request.keyId,
-      token.tokenHash,
-      assertionHash,
-    ])
-    const preflight = this.#reserveOperation<V2RegistrationResponse>(
+    const completionHash = await hashParts([...completionParts, assertionHash])
+    const preflight = this.#reserveOperation<T>(
       request,
       descriptorHash,
       completionHash
@@ -579,20 +572,15 @@ export class AppAttestIdentity extends DurableObject<Environment> {
     })
     if (!(await this.#flushMirrorOutbox())) return mirrorUnavailable()
     if (!identity) {
-      return this.#completeFailure<V2RegistrationResponse>(
+      return this.#completeFailure<T>(
         request,
         descriptorHash,
         completionHash,
-        failure(
-          'identity_not_bound',
-          'bind',
-          'identity has no active App Attest key',
-          401
-        )
+        identityNotBound()
       )
     }
     if (identity.keyId !== request.keyId) {
-      return this.#completeFailure<V2RegistrationResponse>(
+      return this.#completeFailure<T>(
         request,
         descriptorHash,
         completionHash,
@@ -606,18 +594,12 @@ export class AppAttestIdentity extends DurableObject<Environment> {
       verified = await this.#dependencies.verifyAssertion({
         assertion: request.assertion,
         spki: identity.spki,
-        clientData: buildV2EnrollClientData({
-          operationId: request.operationId,
-          challenge: request.challenge,
-          uuid: request.uuid,
-          keyId: request.keyId,
-          tokenHash: token.tokenHash,
-        }),
+        clientData,
         teamId: this.#environment.APPLE_TEAM_ID,
         bundleId: this.#assertionBundleId(identity),
       })
     } catch (error) {
-      return this.#completeFailure<V2RegistrationResponse>(
+      return this.#completeFailure<T>(
         request,
         descriptorHash,
         completionHash,
@@ -631,41 +613,64 @@ export class AppAttestIdentity extends DurableObject<Environment> {
     identity = imported.identity
     if (!(await this.#flushMirrorOutbox())) return mirrorUnavailable()
     if (!identity || identity.keyId !== request.keyId || identity.spki !== assertedSpki) {
-      return this.#completeFailure<V2RegistrationResponse>(
+      return this.#completeFailure<T>(
         request,
         descriptorHash,
         completionHash,
-        identity ? this.#inactiveKeyFailure() : failure(
-          'identity_not_bound',
-          'bind',
-          'identity has no active App Attest key',
-          401
-        )
+        identity ? this.#inactiveKeyFailure() : identityNotBound()
       )
     }
 
-    const result = this.#completeOperation<V2RegistrationResponse>(
+    return this.#completeOperation<T>(
       request,
       descriptorHash,
       completionHash,
       () => {
         const current = this.#readIdentity()
-        if (!current) {
-          return failure(
-            'identity_not_bound',
-            'bind',
-            'identity has no active App Attest key',
-            401
-          )
-        }
+        if (!current) return identityNotBound()
         if (current.keyId !== request.keyId) return this.#inactiveKeyFailure()
         if (verified.signCount <= current.signCount) return counterDidNotIncrease()
+        return commit(verified.signCount)
+      }
+    )
+  }
 
+  async #enrollV2(
+    request: Extract<V2RegistrationRequest, { operation: 'enroll' }>
+  ): Promise<AppAttestDoResult<V2RegistrationResponse>> {
+    const token = await deriveRecoveryTokenMaterial(request.recoveryToken)
+    if (!token) {
+      return failure(
+        'invalid_request',
+        'none',
+        'recoveryToken must be 32 bytes encoded as base64url',
+        400
+      )
+    }
+
+    return this.#runV2AssertedOperation<V2RegistrationResponse>(
+      request,
+      [
+        'enroll',
+        request.operationId,
+        request.challenge,
+        request.uuid,
+        request.keyId,
+        token.tokenHash,
+      ],
+      buildV2EnrollClientData({
+        operationId: request.operationId,
+        challenge: request.challenge,
+        uuid: request.uuid,
+        keyId: request.keyId,
+        tokenHash: token.tokenHash,
+      }),
+      (signCount) => {
         this.ctx.storage.sql.exec(
           `UPDATE identity
            SET sign_count = ?, recovery_verifier = ?
            WHERE singleton = 1`,
-          verified.signCount,
+          signCount,
           token.verifier
         )
         return {
@@ -680,120 +685,29 @@ export class AppAttestIdentity extends DurableObject<Environment> {
         }
       }
     )
-
-    return result
   }
 
   async #verifyV2(
     request: V2AssertionRequest
   ): Promise<AppAttestDoResult<V2AssertionResponse>> {
-    const descriptorHash = await sha256Hex(buildV2ChallengeDescriptor(request))
-    const assertionHash = await sha256Hex(request.assertion)
-    const completionHash = await hashParts([
-      'assert',
-      request.purpose,
-      request.operationId,
-      request.challenge,
-      request.uuid,
-      request.keyId,
-      request.accountId ?? '',
-      request.contentHash,
-      request.requestHash,
-      assertionHash,
-    ])
-    const preflight = this.#reserveOperation<V2AssertionResponse>(
+    return this.#runV2AssertedOperation<V2AssertionResponse>(
       request,
-      descriptorHash,
-      completionHash
-    )
-    if (preflight.kind === 'error') return preflight.result
-    if (preflight.kind === 'replay') return preflight.result
-
-    let { identity } = await this.#loadOrImportLegacyIdentity(request.uuid, {
-      presentedKeyId: request.keyId,
-      deferOwnerlessImport: true,
-    })
-    if (!(await this.#flushMirrorOutbox())) return mirrorUnavailable()
-    if (!identity) {
-      return this.#completeFailure<V2AssertionResponse>(
-        request,
-        descriptorHash,
-        completionHash,
-        failure(
-          'identity_not_bound',
-          'bind',
-          'identity has no active App Attest key',
-          401
-        )
-      )
-    }
-    if (identity.keyId !== request.keyId) {
-      return this.#completeFailure<V2AssertionResponse>(
-        request,
-        descriptorHash,
-        completionHash,
-        this.#inactiveKeyFailure()
-      )
-    }
-
-    const assertedSpki = identity.spki
-    let verified: VerifiedAssertion
-    try {
-      verified = await this.#dependencies.verifyAssertion({
-        assertion: request.assertion,
-        spki: identity.spki,
-        clientData: buildV2AssertionClientData(request),
-        teamId: this.#environment.APPLE_TEAM_ID,
-        bundleId: this.#assertionBundleId(identity),
-      })
-    } catch (error) {
-      return this.#completeFailure<V2AssertionResponse>(
-        request,
-        descriptorHash,
-        completionHash,
-        fromCryptographyError(error, 'assertion')
-      )
-    }
-
-    const imported = await this.#loadOrImportLegacyIdentity(request.uuid, {
-      presentedKeyId: request.keyId,
-    })
-    identity = imported.identity
-    if (!(await this.#flushMirrorOutbox())) return mirrorUnavailable()
-    if (!identity || identity.keyId !== request.keyId || identity.spki !== assertedSpki) {
-      return this.#completeFailure<V2AssertionResponse>(
-        request,
-        descriptorHash,
-        completionHash,
-        identity ? this.#inactiveKeyFailure() : failure(
-          'identity_not_bound',
-          'bind',
-          'identity has no active App Attest key',
-          401
-        )
-      )
-    }
-
-    const result = this.#completeOperation<V2AssertionResponse>(
-      request,
-      descriptorHash,
-      completionHash,
-      () => {
-        const current = this.#readIdentity()
-        if (!current) {
-          return failure(
-            'identity_not_bound',
-            'bind',
-            'identity has no active App Attest key',
-            401
-          )
-        }
-        if (current.keyId !== request.keyId) return this.#inactiveKeyFailure()
-        if (verified.signCount <= current.signCount) return counterDidNotIncrease()
-
+      [
+        'assert',
+        request.purpose,
+        request.operationId,
+        request.challenge,
+        request.uuid,
+        request.keyId,
+        request.accountId ?? '',
+        request.contentHash,
+        request.requestHash,
+      ],
+      buildV2AssertionClientData(request),
+      (signCount) => {
         this.ctx.storage.sql.exec(
           'UPDATE identity SET sign_count = ? WHERE singleton = 1',
-          verified.signCount
+          signCount
         )
         return {
           ok: true,
@@ -805,8 +719,6 @@ export class AppAttestIdentity extends DurableObject<Environment> {
         }
       }
     )
-
-    return result
   }
 
   async #registerV1(

@@ -161,7 +161,7 @@ const bemZM: LandingMessages = {
   buddies: {
     eyebrow: 'Buddies',
     title: 'Endeni pamo.',
-    body: 'Lunganikanyeni na banenu ukufika kuli bashano mwaya nabo mu mulimo. Mumone inshiku umo na umo apanga, **mubatange ku nshiku shenu**, no kwishiba abalaya. Ifyo mushana ficingililwa ukufuma ku ntendekelo ukufika ku mpela pa iPhone na Android.',
+    body: 'Lunganikanyeni na banenu ukufika kuli 50 mwaya nabo mu mulimo. Mumone inshiku umo na umo apanga, **mubatange ku nshiku shenu**, no kwishiba abalaya. Ifyo mushana ficingililwa ukufuma ku ntendekelo ukufika ku mpela pa iPhone na Android.',
     alt: 'Ipeji ya Buddy Anna Brooks, ne nshiku mwaya pamo mu milungu ibili iyisa.',
   },
   route: {

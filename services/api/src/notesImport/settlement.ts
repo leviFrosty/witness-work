@@ -8,7 +8,6 @@ export interface ResolveTerminalSupporterArgs {
   devBypass: boolean
   apiKey: string
   appUserId: string
-  entitlementId: string
   /** `countsWebSandboxSubscriptions(env)`, for the lookup by `appUserId`. */
   countWebSandbox?: boolean
   /**
@@ -36,7 +35,6 @@ export const resolveTerminalSupporter = async ({
   devBypass,
   apiKey,
   appUserId,
-  entitlementId,
   countWebSandbox = false,
   account,
   checkSupporter = isSupporter,
@@ -48,7 +46,7 @@ export const resolveTerminalSupporter = async ({
   try {
     return account
       ? await checkAccountSupporter(account.env, account.accountId)
-      : await checkSupporter({ apiKey, appUserId, entitlementId, countWebSandbox })
+      : await checkSupporter({ apiKey, appUserId, countWebSandbox })
   } catch (error) {
     if (!(error instanceof RevenueCatError)) captureException(error)
     return kickoffSupporter

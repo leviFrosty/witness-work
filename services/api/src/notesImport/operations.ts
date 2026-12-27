@@ -1,5 +1,4 @@
 export interface AllowanceDeniedFields {
-  objectId: string
   kind: 'import' | 'refinement'
   isSupporter: boolean
   used: number
@@ -13,7 +12,6 @@ export const allowanceDeniedEvent = (fields: AllowanceDeniedFields) => ({
 })
 
 export interface WindowRolledOverFields {
-  objectId: string
   isSupporter: boolean
   previousUsed: number
   previousLimit: number
@@ -27,7 +25,6 @@ export const windowRolledOverEvent = (fields: WindowRolledOverFields) => ({
 })
 
 export interface UsageResetFields {
-  objectId: string
   previousUsed: number
   hadActiveWindow: boolean
   deletedEmptyRuns: number
@@ -47,7 +44,5 @@ export type NotesImportOperationalEvent =
 export const emitNotesImportOperationalEvent = (
   event: NotesImportOperationalEvent
 ): void => {
-  // Never log persistent account-derived Durable Object IDs in Worker logs.
-  const { objectId: _omitted, ...safe } = event
-  console.log(safe)
+  console.log(event)
 }

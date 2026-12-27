@@ -2,7 +2,7 @@ import { generateText, type LanguageModelUsage } from 'ai'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import type { ScribeModelTarget } from './config'
 import { billedCost } from './step'
-import { utf8Bytes } from './validate'
+import { isRecord, utf8Bytes } from './validate'
 
 /**
  * Territory notes for Scribe AI (`POST /scribe/v1/territory-notes`): a
@@ -79,9 +79,6 @@ export interface TerritoryNotesResult {
 // --- Request ----------------------------------------------------------------------
 
 const LOCALE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$/
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value != null && typeof value === 'object' && !Array.isArray(value)
 
 export const splitNoteLines = (notes: string): string[] => notes.replace(/\r\n?/g, '\n').split('\n')
 

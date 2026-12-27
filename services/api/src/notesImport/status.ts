@@ -46,9 +46,6 @@ export type StatusKv = Pick<KVNamespace, 'get' | 'put'>
  * import path still enforces attestation, credits, and ZDR routing server-side.
  */
 
-/** Machine reasons the worker emits; operators may set free-form text instead. */
-export type NotesImportUnavailableReason = 'disabled' | 'no_provider'
-
 export interface PublicNotesImportLimits {
   imports: { free: number | null; supporter: number | null }
   refinements: { free: number | null; supporter: number | null }

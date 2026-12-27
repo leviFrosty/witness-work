@@ -10,13 +10,6 @@ import {
   sitemapXml,
 } from '../lib/site-files.ts'
 
-export const SITE_FILES = [
-  'public/robots.txt',
-  'public/sitemap.xml',
-  'public/_headers',
-  'public/_redirects',
-]
-
 export async function generateSiteFiles(root: string = process.cwd()) {
   const result = await generateHelpCenterAssets(root)
   const write = async (file: string, contents: string) => {

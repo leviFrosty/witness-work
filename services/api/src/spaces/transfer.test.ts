@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHarness, randomId, type Harness } from '../test/buddies'
-import { SpaceMember, spacesError } from '../test/spaces'
+import { SpaceMember, joinSecret, scopeId, spacesError } from '../test/spaces'
 import { resetAccountStatusCache } from '../accounts/auth'
 
 vi.mock('cloudflare:workers', () => ({
@@ -588,5 +588,147 @@ describe('2-phase consented ownership transfer (/spaces/v1/transfer/*)', () => {
     })
     expect(suspendedCreate.status).toBe(403)
     expect(suspendedCreate.body).toEqual(spacesError('suspended'))
+  })
+
+  it('refuses ownership transfer ops and claimTransfer joins on scoped spaces', async () => {
+    const owner = await SpaceMember.open(h.env)
+    expect((await owner.create(undefined, { mode: 'scoped' })).status).toBe(200)
+    const [S1, S2] = [scopeId(), scopeId()]
+
+    const whole = await owner.other()
+    await whole.joinVia(owner)
+    const street = await owner.other()
+    await street.joinVia(owner, { scopes: [S1] })
+    const holder = await owner.other()
+    await holder.joinVia(owner, { scopes: [S2], handoff: true })
+    const openInvite = await owner.invite({}, { scopes: [S1] })
+    expect(openInvite.response.status).toBe(200)
+
+    const seqBefore = (await owner.sync()).body.seq
+
+    for (const fields of [
+      { targetMemberId: whole.memberId },
+      { targetMemberId: street.memberId },
+      { targetMemberId: holder.memberId },
+      { inviteId: openInvite.inviteId },
+    ]) {
+      const res = await createTransfer(owner, fields)
+      expect(res.status).toBe(400)
+      expect(res.body).toEqual(spacesError('bad_request'))
+    }
+
+    for (const member of [owner, whole, street, holder]) {
+      const createRes = await createTransfer(member, {
+        targetMemberId: whole.memberId,
+      })
+      expect(createRes.status).toBe(400)
+      expect(createRes.body).toEqual(spacesError('bad_request'))
+
+      const cancelRes = await cancelTransfer(member)
+      expect(cancelRes.status).toBe(400)
+      expect(cancelRes.body).toEqual(spacesError('bad_request'))
+
+      const claimRes = await claimTransfer(member, randomId())
+      expect(claimRes.status).toBe(400)
+      expect(claimRes.body).toEqual(spacesError('bad_request'))
+    }
+
+    const invitee = await owner.other()
+    const wrong = await joinSecret()
+    const wrongSecret = await invitee.join(
+      { ...openInvite, joinSecret: wrong.joinSecret },
+      { claimTransfer: true }
+    )
+    expect(wrongSecret.status).toBe(403)
+    expect(wrongSecret.body).toEqual(spacesError('forbidden'))
+
+    const badJoin = await invitee.join(openInvite, { claimTransfer: true })
+    expect(badJoin.status).toBe(400)
+    expect(badJoin.body).toEqual(spacesError('bad_request'))
+    expect((await owner.sync()).body.seq).toBe(seqBefore)
+
+    const normalJoin = await invitee.join(openInvite)
+    expect(normalJoin.status).toBe(200)
+    expect('ownerId' in normalJoin.body).toBe(false)
+
+    const synced = await owner.sync()
+    expect(synced.body.ownerId).toBe(owner.memberId)
+    expect('pendingTransfer' in synced.body).toBe(false)
+  })
+
+  it('never executes or exposes a pre-existing pending_transfer row in a scoped space', async () => {
+    const owner = await SpaceMember.open(h.env)
+    expect((await owner.create(undefined, { mode: 'scoped' })).status).toBe(200)
+    const [S1, S2] = [scopeId(), scopeId()]
+
+    const street = await owner.other()
+    await street.joinVia(owner, { scopes: [S1] })
+    const holder = await owner.other()
+    await holder.joinVia(owner, { scopes: [S2], handoff: true })
+
+    const storage = h.spaces.storage(owner.spaceId)
+    const memberTransferId = randomId()
+    storage.query(
+      `INSERT INTO pending_transfer (id, transfer_id, from_owner_id,
+                                     target_member_id, invite_id,
+                                     created_at, expires_at)
+       VALUES (1, ?, ?, ?, NULL, ?, ?)`,
+      memberTransferId,
+      owner.memberId,
+      holder.memberId,
+      Date.now(),
+      Date.now() + DAY
+    )
+
+    const syncedOwner = await owner.sync()
+    expect(syncedOwner.body.ownerId).toBe(owner.memberId)
+    expect('pendingTransfer' in syncedOwner.body).toBe(false)
+    expect((await claimTransfer(holder, memberTransferId)).body).toEqual(
+      spacesError('bad_request')
+    )
+
+    const invite = await owner.invite({}, { scopes: [S1] })
+    expect(invite.response.status).toBe(200)
+    storage.query('DELETE FROM pending_transfer WHERE id = 1')
+    storage.query(
+      `INSERT INTO pending_transfer (id, transfer_id, from_owner_id,
+                                     target_member_id, invite_id,
+                                     created_at, expires_at)
+       VALUES (1, ?, ?, NULL, ?, ?, ?)`,
+      randomId(),
+      owner.memberId,
+      invite.inviteId,
+      Date.now(),
+      Date.now() + DAY
+    )
+
+    const invitee = await owner.other()
+    expect((await invitee.join(invite, { claimTransfer: true })).body).toEqual(
+      spacesError('bad_request')
+    )
+    const joined = await invitee.join(invite)
+    expect(joined.status).toBe(200)
+    expect('ownerId' in joined.body).toBe(false)
+
+    const after = await owner.sync()
+    expect(after.body.ownerId).toBe(owner.memberId)
+    expect('pendingTransfer' in after.body).toBe(false)
+    expect(
+      (
+        await owner.send('member/scopes', {
+          ...owner.fields,
+          target: street.memberId,
+          scopes: null,
+        })
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await owner.send('handoff/end', {
+          ...owner.fields,
+          scopeId: S2,
+        })
+      ).status
+    ).toBe(200)
   })
 })

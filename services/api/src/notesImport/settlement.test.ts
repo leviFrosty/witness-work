@@ -6,7 +6,6 @@ const BASE = {
   devBypass: false,
   apiKey: 'rc-key',
   appUserId: 'meter-id',
-  entitlementId: 'Supporter',
 } as const
 
 describe('resolveTerminalSupporter', () => {

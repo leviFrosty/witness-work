@@ -13,7 +13,6 @@ const makeDeps = (token: string | undefined = 'correct-token') => {
     deletedEmptyRuns: 2,
   }))
   const indexFor = vi.fn(() => ({
-    objectId: 'opaque-do-id',
     resetUsage,
   }))
   return {
@@ -85,7 +84,6 @@ describe('admin Notes Import usage reset', () => {
       hadActiveWindow: true,
       deletedEmptyRuns: 2,
     })
-    expect(JSON.stringify(log.mock.calls)).not.toContain('opaque-do-id')
     expect(JSON.stringify(log.mock.calls)).not.toContain(VALID_METER)
     log.mockRestore()
   })

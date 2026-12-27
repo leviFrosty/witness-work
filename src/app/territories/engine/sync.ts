@@ -33,6 +33,7 @@ import {
   deriveScopeKey,
 } from '@/lib/sharedSpaces/scopes'
 import { memberRecordData, sameMemberData } from '@/app/sharedCars/profile'
+import { pushSpaceBatches } from '@/app/sharedSpaces/engineHelpers'
 import type { EngineContext } from '@/app/territories/engine/context'
 import type { TerritoryKeys } from '@/app/territories/engine/keys'
 import type { TerritorySyncOutcome } from '@/app/territories/engine/types'
@@ -594,51 +595,32 @@ export function createSync(
     }))
   }
 
-  async function push(
-    spaceId: string,
-    member: SpaceMemberKeys,
-    tried = { resealed: false, restamped: false, refused: false }
-  ): Promise<void> {
-    if (ctx.puts.held()) return
-    for (let round = 0; round < 4; round++) {
-      const space = ctx.space(spaceId)
-      if (!space || space.pending.length === 0) return
-      const key = keys().sealingKey(space)
-      if (!key) return
-      const { batches, dropped, refused } = seal(space, member, key)
-      forget(spaceId, dropped)
-      if (refused.length > 0) dropRefused(spaceId, refused)
-      if (batches.length === 0) return
-      for (const batch of batches) {
-        let result
-        try {
-          result = await client.put(ctx.auth(member), batch.records, ctx.call())
-        } catch (error) {
-          if (isSpaceError(error, 'stale_key') && !tried.resealed) {
-            await pull(spaceId, member)
-            return push(spaceId, member, { ...tried, resealed: true })
-          }
-          if (isSpaceError(error, 'bad_request') && !tried.restamped) {
-            await restamp(spaceId)
-            return push(spaceId, member, { ...tried, restamped: true })
-          }
-          if (isSpaceError(error, 'forbidden') && !tried.refused) {
-            await pull(spaceId, member)
-            return push(spaceId, member, { ...tried, refused: true })
-          }
-          if (isSpaceError(error, 'suspended')) {
-            ctx.puts.suspend(SUSPENDED_WAIT_MS)
-            return
-          }
-          throw error
-        }
+  async function push(spaceId: string, member: SpaceMemberKeys): Promise<void> {
+    await pushSpaceBatches({
+      maxRounds: 4,
+      isHeld: () => ctx.puts.held(),
+      nextBatches: () => {
+        const space = ctx.space(spaceId)
+        if (!space || space.pending.length === 0) return null
+        const key = keys().sealingKey(space)
+        if (!key) return null
+        const { batches, dropped, refused } = seal(space, member, key)
+        forget(spaceId, dropped)
+        if (refused.length > 0) dropRefused(spaceId, refused)
+        return batches
+      },
+      put: (batch) => client.put(ctx.auth(member), batch.records, ctx.call()),
+      onStored: (batch, result) =>
         settle(
           spaceId,
           batch.stamps,
           result.results.map((r) => r.recordId)
-        )
-      }
-    }
+        ),
+      onStaleKey: () => pull(spaceId, member),
+      onBadRequest: () => restamp(spaceId),
+      onForbidden: () => pull(spaceId, member),
+      onSuspended: () => ctx.puts.suspend(SUSPENDED_WAIT_MS),
+    })
   }
 
   function guestKeysData(

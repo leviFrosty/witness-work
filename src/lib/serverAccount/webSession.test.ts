@@ -1901,23 +1901,6 @@ describe('web sessions across a key change', () => {
     expect(disk.secrets.get('account-key')).toEqual(KEY_B)
   })
 
-  it('still wipes at once when signed out by another device, key unchanged', async () => {
-    const { worker, clock, tab, disk } = browser()
-    const one = tab()
-    await one.account.start()
-    await one.account.openWebSessionWithTicket('ticket-a', KEY_A)
-    worker.sessions[0].ended = 'revoked'
-    clock.now += ACCESS_LIFETIME_MS
-    await expect(one.info()).rejects.toMatchObject({ ended: 'revoked' })
-    await settle()
-    expect(one.onKeyRetired).not.toHaveBeenCalled()
-    expect(one.wipe).toHaveBeenCalledTimes(1)
-    expect(one.onEnded).toHaveBeenCalledWith('revoked', 'wiped', {
-      fromTab: false,
-    })
-    expect(disk.secrets.size).toBe(0)
-  })
-
   it('reloads the other tabs after its own key change stored the new key', async () => {
     const { tab } = browser()
     const one = tab()

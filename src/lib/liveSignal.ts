@@ -116,6 +116,7 @@ export function createLiveSignal(deps: LiveSignalDeps): LiveSignal {
   let opened = false
   let pingSentAt: number | null = null
   let connecting = false
+  let generation = 0
 
   let refused = false
   let failures = 0
@@ -167,7 +168,7 @@ export function createLiveSignal(deps: LiveSignalDeps): LiveSignal {
   }
 
   const scheduleReconnect = (floorMs = 0) => {
-    if (!running || reconnectTimer) return
+    if (!running || socket || connecting || reconnectTimer) return
     const delay = Math.max(
       RECONNECT_DELAYS_MS[Math.min(failures, RECONNECT_DELAYS_MS.length - 1)],
       floorMs
@@ -178,11 +179,11 @@ export function createLiveSignal(deps: LiveSignalDeps): LiveSignal {
       floorMs,
       Math.round(delay * (0.8 + Math.random() * 0.4))
     )
-    emit({ type: 'reconnectScheduled', inMs, attempt: failures })
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null
       connect()
     }, inMs)
+    emit({ type: 'reconnectScheduled', inMs, attempt: failures })
   }
 
   const discard = (live: LiveSocket) => {
@@ -205,6 +206,7 @@ export function createLiveSignal(deps: LiveSignalDeps): LiveSignal {
       if (stale()) return
       opened = heard = true
       emit({ type: 'open' })
+      if (stale()) return
       pingTimer = setInterval(() => {
         if (!stale()) sendPing(live)
       }, PING_INTERVAL_MS)
@@ -244,9 +246,12 @@ export function createLiveSignal(deps: LiveSignalDeps): LiveSignal {
       socket = null
       opened = false
       clearTimers()
+      const closedGeneration = generation
       emit({ type: 'closed', code: event.code, reason: event.reason })
+      if (closedGeneration !== generation || !running) return
       const action = deps.closeAction?.(event.code) ?? 'reconnect'
-      if ((action === 'sync' || action === 'syncAndStay') && running) sync()
+      if (action === 'sync' || action === 'syncAndStay') sync()
+      if (closedGeneration !== generation || !running) return
       if (action === 'syncAndStay' || action === 'stay') return
       if (
         action === 'reconnectNow' &&
@@ -264,39 +269,50 @@ export function createLiveSignal(deps: LiveSignalDeps): LiveSignal {
   const connect = () => {
     if (!running || socket || connecting) return
     connecting = true
+    const attempt = ++generation
     emit({ type: 'connecting' })
+    if (attempt !== generation) return
     const verify = refused ? deps.verify : undefined
     if (verify) emit({ type: 'verify' })
+    if (attempt !== generation) return
     const verified = verify
       ? Promise.resolve()
-          .then(verify)
+          .then(() => (attempt === generation ? verify() : undefined))
           .catch(() => undefined)
       : Promise.resolve()
     verified
       .then(() => {
+        if (attempt !== generation || !running) return null
         refused = false
 
-        return running ? deps.open() : null
+        return deps.open()
       })
       .then(
         (live) => {
+          if (attempt !== generation) {
+            if (live) discard(live)
+            return
+          }
           connecting = false
           if (!live) return
           if (running && !socket) attach(live)
           else discard(live)
         },
         (error: unknown) => {
+          if (attempt !== generation) return
           connecting = false
           emit({
             type: 'openFailed',
             error: error instanceof Error ? error.message : String(error),
           })
-          scheduleReconnect()
+          if (attempt === generation) scheduleReconnect()
         }
       )
   }
 
   const drop = () => {
+    generation += 1
+    connecting = false
     if (reconnectTimer) clearTimeout(reconnectTimer)
     reconnectTimer = null
     clearTimers()

@@ -50,7 +50,6 @@ const ScribeUsageScreen = ({ renderSupporterCta }: Props) => {
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       contentContainerStyle={{ padding: 20 }}
     >
-      {}
       <View
         style={[
           { width: '100%', maxWidth: 640, alignSelf: 'center', gap: 18 },

@@ -1,3 +1,4 @@
+import { isRecord } from '@/app/isRecord'
 import { memberCheck, memberTag } from '@/lib/sharedSpaces/crypto'
 import type {
   PendingTransfer,
@@ -250,9 +251,6 @@ export type OpenedContactSpaceRecord =
       prevKey?: Uint8Array
     }
   | { kind: 'unknown'; deleted: boolean }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 

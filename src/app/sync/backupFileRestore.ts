@@ -1,4 +1,5 @@
 import semver from 'semver'
+import { isRecord } from '@/app/isRecord'
 import { PAYLOAD_VERSION, parsePayload } from '@/app/sync/payload'
 import { countRecords } from '@/app/sync/payloadValidation'
 import { BACKUP_FILE_VERSION, type BackupFile } from '@/lib/backupFile'
@@ -32,9 +33,6 @@ import useServiceReport from '@/stores/serviceReport'
 import { useProfile } from '@/stores/profile'
 
 type Slice = Record<string, unknown>
-
-const isRecord = (value: unknown): value is Slice =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const EXPLICIT_FOLLOW_UPS_SINCE = '1.43.0'
 

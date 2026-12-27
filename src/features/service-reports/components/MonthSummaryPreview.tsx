@@ -94,11 +94,7 @@ const MonthSummaryPreview = ({
             {completed.formatted}
           </Text>
           {goalMinutes > 0 ? (
-            <MonthServiceReportProgressBar
-              month={month}
-              year={year}
-              animated={false}
-            />
+            <MonthServiceReportProgressBar month={month} year={year} />
           ) : null}
         </>
       ) : (

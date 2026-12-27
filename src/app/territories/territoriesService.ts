@@ -5,11 +5,7 @@ import { analytics } from '@/lib/analytics'
 import { useUpdateRequired } from '@/lib/appUpdate/updateRequired'
 import { logger } from '@/lib/logger'
 import { accountSessions, peekAccountKey } from '@/lib/serverAccount'
-import {
-  createSpacesClient,
-  isSpaceError,
-  SpaceError,
-} from '@/lib/sharedSpaces/client'
+import { createSpacesClient, SpaceError } from '@/lib/sharedSpaces/client'
 import { memberTag } from '@/lib/sharedSpaces/crypto'
 import { deviceSpaceKeyring } from '@/lib/sharedSpaces/deviceKeyring'
 import { refreshSyncClock, syncNow, syncTimestamp } from '@/lib/syncClock'
@@ -37,10 +33,10 @@ import { isKeyChangeMigrating } from '@/app/account/keyChange/status'
 import { createCarProfile } from '@/app/sharedCars/carProfile'
 import {
   createTerritoryEngine,
-  TerritorySharingError,
   type TerritoryEnded,
   type TerritoryOutcome,
 } from '@/app/territories/engine'
+import { territoriesFailureName } from '@/app/territories/sharingFailure'
 import { createTerritoryInvitations } from '@/app/territories/territoryInvitations'
 import { createTerritoryProfile } from '@/app/territories/territoryProfile'
 
@@ -78,12 +74,7 @@ function reportOutcome(outcome: TerritoryOutcome) {
   }
 }
 
-export const territoriesFailureName = (error: unknown) =>
-  isSpaceError(error) || error instanceof TerritorySharingError
-    ? error.code
-    : error instanceof Error
-      ? error.name
-      : 'unknown'
+export { territoriesFailureName }
 
 function announceEnded({
   spaceId,

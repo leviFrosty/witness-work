@@ -6,17 +6,6 @@ import type {
 } from '@/lib/sharedSpaces/client'
 import type { SealedSpaceRecord, UnreadSpaceRecord } from '@/types/sharedCars'
 
-export type TerritoryRecordKind =
-  | 'territory'
-  | 'street'
-  | 'worked'
-  | 'door'
-  | 'doNotCall'
-  | 'guest'
-  | 'member'
-  | 'invite'
-  | 'guestKeys'
-
 export type TerritorySpaceRecord = {
   kind: string
 

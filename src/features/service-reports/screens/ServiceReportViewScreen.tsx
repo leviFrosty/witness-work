@@ -369,7 +369,6 @@ const ServiceReportViewScreen = ({ route, navigation }: Props) => {
             />
           </View>
         </PullDownMenu>
-        {}
         <View style={{ width: 18 }} />
       </View>
 
@@ -391,9 +390,7 @@ const ServiceReportViewScreen = ({ route, navigation }: Props) => {
             alignItems: 'center',
           }}
         >
-          {}
           <BackPaperSheet height={paperHeight} />
-          {}
           <PaperSheet
             handwritingFont={handwritingFont}
             handwritingFontBold={handwritingFontBold}
@@ -656,7 +653,6 @@ const PaperSheet = ({
             strokeWidth={0.5}
           />
 
-          {}
           <G>
             {fibers.map((f, i) => (
               <Circle
@@ -670,7 +666,6 @@ const PaperSheet = ({
             ))}
           </G>
 
-          {}
           <Rect
             x={0}
             y={0}
@@ -679,7 +674,6 @@ const PaperSheet = ({
             fill='url(#foldShade)'
           />
 
-          {}
           <Path
             d={path}
             fill='none'
@@ -948,7 +942,6 @@ const HandDrawnCheck = ({ checked }: { checked: boolean }) => {
       }}
     >
       <Svg width={44} height={44} viewBox='0 0 44 44'>
-        {}
         <Path
           d='M 4 6 Q 3 18, 4.5 30 Q 4 36, 6 38 Q 18 38.5, 32 38 Q 34 38, 34 36 Q 34.5 22, 33.5 8 Q 34 5, 32 5 Q 18 4.5, 6 5 Q 4 5, 4 6 Z'
           fill='none'

@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import { Alert, View } from 'react-native'
-import { Check as CheckIcon, X as XIcon } from 'lucide-react-native'
+import { View } from 'react-native'
+import { Check as CheckIcon } from 'lucide-react-native'
 import ActionButton from '@/components/ui/ActionButton'
 import Button from '@/components/ui/Button'
 import ContextMenu from '@/components/ui/ContextMenu'
-import IconButton from '@/components/ui/IconButton'
-import { touchTargetFrame } from '@/components/ui/touchTarget'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import XView from '@/components/ui/layout/XView'
@@ -17,6 +15,10 @@ import i18n from '@/lib/locales'
 import { usePreferences } from '@/stores/preferences'
 import { useServiceReport } from '@/stores/serviceReport'
 import BuddyAvatar from '@/features/buddies/components/BuddyAvatar'
+import {
+  NotificationDismissButton,
+  NotificationUnreadDot,
+} from '@/features/buddies/components/NotificationRowChrome'
 import SharedEventSummary, {
   sharedEventText,
 } from '@/features/buddies/components/SharedEventSummary'
@@ -25,6 +27,10 @@ import useReconnect from '@/features/buddies/hooks/useReconnect'
 import useReplyDelivery from '@/features/buddies/hooks/useReplyDelivery'
 import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
 import { alertBuddiesError } from '@/features/buddies/lib/buddiesErrorAlert'
+import {
+  confirmBuddyClaim,
+  promptRejectBuddyClaim,
+} from '@/features/buddies/lib/claimActions'
 import offerReplaceOverlappingPlans from '@/features/buddies/lib/offerReplaceOverlappingPlans'
 import { effectiveShareStatus } from '@/features/buddies/lib/linkedPlans'
 import { notificationHeadline } from '@/features/buddies/lib/notificationText'
@@ -39,12 +45,6 @@ import type { DayPlan } from '@/types/timeEntry'
 import { hasSharedEventEnded } from '@/features/buddies/lib/shareTiming'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
-import { noteUserAction } from '@/lib/userAction'
-
-const dismissFrame = {
-  ...touchTargetFrame(16),
-  marginTop: Number(touchTargetFrame(16).marginVertical) + 10,
-}
 
 export default function BuddyNotificationRow({
   entry,
@@ -165,21 +165,6 @@ export default function BuddyNotificationRow({
         onPress()
       }
     : undefined
-  const rejectClaim = (inviteId: string) =>
-    Alert.alert(
-      i18n.t('buddies_requestTitle', { name: entry.name }),
-      i18n.t('buddies_requestBody', { name: entry.name }),
-      [
-        { text: i18n.t('cancel'), style: 'cancel' },
-        {
-          text: i18n.t('buddies_notWhoIInvited'),
-          style: 'destructive',
-          onPress: () => {
-            return run(() => buddiesEngine.rejectClaim(inviteId))
-          },
-        },
-      ]
-    )
 
   const canAnswer =
     !!share &&
@@ -260,22 +245,7 @@ export default function BuddyNotificationRow({
                   color={buddy ?? reconnect}
                   size={36}
                 />
-                {unread && (
-                  <View
-                    accessibilityElementsHidden
-                    style={{
-                      position: 'absolute',
-                      top: -2,
-                      left: -2,
-                      width: 10,
-                      height: 10,
-                      borderRadius: 5,
-                      borderWidth: 1.5,
-                      borderColor: theme.colors.card,
-                      backgroundColor: theme.colors.accent,
-                    }}
-                  />
-                )}
+                <NotificationUnreadDot unread={unread} />
               </View>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ fontFamily: theme.fonts.semiBold }}>
@@ -309,15 +279,7 @@ export default function BuddyNotificationRow({
             ) : null}
           </View>
         </ContextMenu>
-        {onDismiss ? (
-          <IconButton
-            icon={XIcon}
-            size={16}
-            style={dismissFrame}
-            accessibilityLabel={i18n.t('dismiss')}
-            onPress={onDismiss}
-          />
-        ) : null}
+        {onDismiss ? <NotificationDismissButton onPress={onDismiss} /> : null}
       </XView>
 
       {canAnswer ? (
@@ -434,10 +396,7 @@ export default function BuddyNotificationRow({
           <ActionButton
             disabled={busy}
             onPress={() => {
-              void run(async () => {
-                await buddiesEngine.confirmClaim(claim.inviteId)
-                noteUserAction('buddy')
-              })
+              void run(() => confirmBuddyClaim(claim.inviteId))
             }}
           >
             {i18n.t('buddies_confirm')}
@@ -445,7 +404,13 @@ export default function BuddyNotificationRow({
           <Button
             disabled={busy}
             style={{ alignSelf: 'center', paddingVertical: 6 }}
-            onPress={() => rejectClaim(claim.inviteId)}
+            onPress={() =>
+              promptRejectBuddyClaim({
+                inviteId: claim.inviteId,
+                name: entry.name,
+                run,
+              })
+            }
           >
             <Text style={{ color: theme.colors.error }}>
               {i18n.t('buddies_notWhoIInvited')}

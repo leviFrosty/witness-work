@@ -114,7 +114,6 @@ export default function TakeoverHosts({
         />
       )}
       <StreakCelebration />
-      {}
       {revealSource && (
         <UpdateRevealOverlay
           key={revealSource}

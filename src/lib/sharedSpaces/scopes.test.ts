@@ -1,12 +1,12 @@
+import { sha256 } from '@noble/hashes/sha2.js'
 import { describe, expect, it } from 'vitest'
-import { toB64u } from '@/lib/bytes'
+import { fromB64u, toB64u } from '@/lib/bytes'
 import {
   deriveLinkCredentials,
   deriveLinkSecret,
   deriveScopeKey,
   guestLinkFragment,
   guestLinkUrl,
-  linkVerifier,
   newLinkId,
   parseGuestLinkFragment,
   parseGuestLinkUrl,
@@ -85,7 +85,7 @@ describe('guest links', () => {
   it('give a token whose hash is the verifier, and a different key', () => {
     const { linkToken, verifier, linkKey } = deriveLinkCredentials(linkSecret)
     expect(linkToken).toMatch(/^[A-Za-z0-9_-]{43}$/)
-    expect(linkVerifier(linkToken)).toBe(verifier)
+    expect(toB64u(sha256(fromB64u(linkToken)))).toBe(verifier)
     expect(toB64u(linkKey)).not.toBe(linkToken)
     expect(toB64u(linkKey)).not.toBe(toB64u(linkSecret))
   })

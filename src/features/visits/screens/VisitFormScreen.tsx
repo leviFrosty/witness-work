@@ -214,7 +214,11 @@ const VisitFormScreen = ({
   const [joiningRecent, setJoiningRecent] = useState(false)
   const scrollRef = useRef<KeyboardAwareScrollView>(null)
 
-  const notAtHome = dataProtectionMode ? undefined : params.notAtHome
+  const initialNotAtHome = conversationToUpdate
+    ? conversationToUpdate.notAtHome
+    : dataProtectionMode
+      ? undefined
+      : params.notAtHome
 
   const initialNotifyMeOffset = (): MomentOffset => {
     const followUp = conversationToUpdate?.followUp
@@ -267,7 +271,7 @@ const VisitFormScreen = ({
         conversations,
         contactId,
         date: new Date(),
-        notAtHome,
+        notAtHome: initialNotAtHome,
       })
   )
 
@@ -400,7 +404,7 @@ const VisitFormScreen = ({
         notifyMe: returnVisitAlwaysNotify,
       },
       isBibleStudy: bibleStudyPrefilled,
-      notAtHome,
+      notAtHome: initialNotAtHome,
       ...(params.initialNote?.trim()
         ? { note: params.initialNote.trim() }
         : {}),
@@ -420,7 +424,7 @@ const VisitFormScreen = ({
     () =>
       conversationToUpdate
         ? !!conversationToUpdate.followUp || !!params.planFollowUp
-        : !params.notAtHome
+        : !conversation.notAtHome
   )
 
   const dismissFollowUp = useDismissFollowUp()
@@ -452,7 +456,8 @@ const VisitFormScreen = ({
     setConversation({ ...conversation, customFields })
   }
 
-  const isEditing = conversationToUpdate?.contact.id
+  const isEditing = Boolean(conversationToUpdate)
+  const isNotAtHome = Boolean(conversation.notAtHome)
 
   const { allowed: notificationsAllowed, turnOn: turnOnNotifications } =
     useNotifications()
@@ -490,14 +495,17 @@ const VisitFormScreen = ({
         ...noteFields(getNoteDoc(conversation)),
       }
       const attributed: Visit =
-        sharedMeta && !params.visitToEditId
+        sharedMeta && !isEditing
           ? {
               ...base,
-              authorMemberId: sharedMeta.myMemberId,
-              authorInboxId: sharedContacts.myInboxId ?? undefined,
-              authorName: sharedContacts.myName || mySharedMember?.name,
-              authorColor: mySharedMember?.color,
-              ownCredit: true,
+              authorMemberId: base.authorMemberId ?? sharedMeta.myMemberId,
+              authorInboxId:
+                base.authorInboxId ?? sharedContacts.myInboxId ?? undefined,
+              authorName:
+                base.authorName ??
+                (sharedContacts.myName || mySharedMember?.name),
+              authorColor: base.authorColor ?? mySharedMember?.color,
+              ownCredit: base.ownCredit ?? true,
               coVisitors: base.coVisitors?.length ? base.coVisitors : undefined,
             }
           : sharedMeta
@@ -535,11 +543,11 @@ const VisitFormScreen = ({
     noteUserAction('visit')
     const visit = buildVisit()
     const earned = measureReward('visit')
-    if (params.visitToEditId) updateConversation(visit)
+    if (isEditing) updateConversation(visit)
     else addConversation(visit)
     toast.success(i18n.t('success'), {
       message: i18n.t(
-        params.visitToEditId
+        isEditing
           ? 'updated'
           : conversation.notAtHome
             ? 'addedNotAtHome'
@@ -547,15 +555,15 @@ const VisitFormScreen = ({
       ),
       accessory: earned(),
     })
-    return Promise.resolve(visit)
+    return visit
   }, [
     addConversation,
     conversation,
     followUpEnabled,
+    isEditing,
     mySharedMember?.color,
     mySharedMember?.name,
     notifyMeOffset,
-    params.visitToEditId,
     sharedContacts.myInboxId,
     sharedContacts.myName,
     sharedMeta,
@@ -603,11 +611,8 @@ const VisitFormScreen = ({
               <Button
                 submitShortcut
                 style={webTextTargetFrame('end')}
-                onPress={async () => {
-                  const saved = await submit()
-                  if (!saved) {
-                    return
-                  }
+                onPress={() => {
+                  const saved = submit()
 
                   if (!isEditing)
                     analytics.capture('visit_created', {
@@ -664,7 +669,6 @@ const VisitFormScreen = ({
     conversation.isBibleStudy,
     conversation.notAtHome,
     conversation.customFields,
-    conversationToUpdate?.contact.id,
     followUpEnabled,
     isEditing,
     navigation,
@@ -672,7 +676,6 @@ const VisitFormScreen = ({
     params,
     submit,
     theme.colors.text,
-    theme.colors.textInverse,
   ])
 
   const handleRequestDelete = () =>
@@ -690,7 +693,7 @@ const VisitFormScreen = ({
       },
     })
 
-  const planning = !!params?.planFollowUp && !!params?.visitToEditId
+  const planning = !!params?.planFollowUp && isEditing
 
   const recentOtherVisit =
     !isEditing && !planning && sharedMeta && !duplicateDismissed
@@ -762,14 +765,14 @@ const VisitFormScreen = ({
         ? i18n.t('reschedule')
         : i18n.t('editFollowUp_title')
     }
-    if (params?.visitToEditId) {
-      if (notAtHome) {
+    if (isEditing) {
+      if (isNotAtHome) {
         return i18n.t('editNotAtHome')
       }
       return i18n.t('editConversation')
     }
 
-    if (notAtHome) {
+    if (isNotAtHome) {
       return i18n.t('addNotAtHome')
     }
     return i18n.t('addConversation')
@@ -812,7 +815,7 @@ const VisitFormScreen = ({
             icon={
               planning
                 ? CalendarPlusIcon
-                : conversation.notAtHome
+                : isNotAtHome
                   ? CaravanIcon
                   : MessagesSquareIcon
             }
@@ -956,10 +959,10 @@ const VisitFormScreen = ({
               }
               surface='visit'
               allowImages={!dataProtectionMode}
-              lastInSection={Boolean(notAtHome) && !showCoVisitorsRow}
+              lastInSection={isNotAtHome && !showCoVisitorsRow}
               testID='visit-note'
             />
-            {!notAtHome && (
+            {!isNotAtHome && (
               <InputRowSwitch
                 label={i18n.t('conductedBibleStudy')}
                 value={conversation.isBibleStudy}

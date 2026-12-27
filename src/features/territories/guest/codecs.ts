@@ -4,11 +4,6 @@ import { isScopeId } from '@/lib/sharedSpaces/scopes'
 import {
   type DoorFields,
   type GuestFields,
-  readDoNotCallData,
-  readDoorData,
-  readGuestData,
-  readStreetData,
-  readWorkedData,
   type StreetFields,
   TERRITORY_LIMITS,
   type WorkedFields,
@@ -101,21 +96,6 @@ export function readGuestKeys(data: RecordData): GuestKeysData | null {
     expiresAt,
   }
 }
-
-export const readStreet = (data: RecordData): StreetData | null =>
-  readStreetData(data)
-
-export const readWorked = (data: RecordData): WorkedData | null =>
-  readWorkedData(data)
-
-export const readDoor = (data: RecordData): DoorData | null =>
-  readDoorData(data)
-
-export const readDoNotCall = (data: RecordData): DoNotCallData | null =>
-  readDoNotCallData(data)
-
-export const readGuest = (data: RecordData): GuestData | null =>
-  readGuestData(data)
 
 export const doorData = (door: DoorData, previous?: RecordData): RecordData =>
   withUnknownFields(

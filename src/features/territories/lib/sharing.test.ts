@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addPeople,
   findLiveLink,
   handedStreetId,
   isShareLive,
@@ -73,17 +72,6 @@ const link = (patch: Partial<TerritoryShare> = {}): TerritoryShare => ({
   createdAt: 1,
   expiresAt: 1 + DAY,
   ...patch,
-})
-
-describe('addPeople', () => {
-  it('reuses the person already on the territory for the same buddy', () => {
-    const first = addPeople(territory(), [ben])
-    const again = addPeople(first.territory, [
-      { ...ben, id: 'p-other', name: 'Benjamin' },
-    ])
-    expect(again.ids).toEqual(['p-ben'])
-    expect(again.territory.people).toEqual([{ ...ben, name: 'Benjamin' }])
-  })
 })
 
 describe('person shares', () => {

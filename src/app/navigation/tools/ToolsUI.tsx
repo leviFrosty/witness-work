@@ -29,6 +29,12 @@ import {
   toolsSearchTokens,
 } from '@/app/navigation/tools/toolsSearch'
 
+export {
+  describeToolError,
+  formatToolTimestamp,
+  shortId,
+} from '@/app/navigation/tools/toolsFormat'
+
 export const MONO = Platform.select({
   ios: 'Menlo',
   android: 'monospace',

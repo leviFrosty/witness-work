@@ -76,5 +76,3 @@ export function createSensitiveCheck(deps: SensitiveCheckDeps) {
 
   return { confirm, confirmStepUp, withStepUp }
 }
-
-export type SensitiveCheckService = ReturnType<typeof createSensitiveCheck>

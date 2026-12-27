@@ -289,14 +289,17 @@ export function createBuddiesKeyChange(deps: BuddiesKeyChangeDeps) {
 
     let failed = false
 
+    const cancelReconnectInvite = (buddy: FormerBuddy) =>
+      engine
+        .cancelInvite(deriveInvite(fromB64u(buddy.secret)).inviteId)
+        .catch(() => undefined)
+
     const notSent = async (
       buddy: FormerBuddy,
       reason: ReconnectNotSent,
       change: Partial<FormerBuddy> = {}
     ) => {
-      await engine
-        .cancelInvite(deriveInvite(fromB64u(buddy.secret)).inviteId)
-        .catch(() => undefined)
+      await cancelReconnectInvite(buddy)
       await update(buddy.inboxId, { ...change, notSent: reason })
       deps.onReconnectNotSent?.(reason)
     }
@@ -349,6 +352,7 @@ export function createBuddiesKeyChange(deps: BuddiesKeyChangeDeps) {
         }
         if (!missing(error)) throw error
 
+        await cancelReconnectInvite(buddy)
         await update(buddy.inboxId, { gone: true })
         return
       }

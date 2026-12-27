@@ -58,6 +58,10 @@ export default function PublisherCheckBoxCard() {
   const year = today.year()
   const monthReports = getMonthsReports(serviceReports, month, year)
   const hasParticipated = monthReports.some(isCountableEntry)
+  const activeUndoReport =
+    undoReport && monthReports.some((r) => r.id === undoReport.id)
+      ? undoReport
+      : undefined
 
   useEffect(() => {
     if (hasParticipated) return
@@ -97,6 +101,7 @@ export default function PublisherCheckBoxCard() {
 
   const undo = (report: TimeEntry) => {
     deleteServiceReport(report)
+    setUndoReport(undefined)
     analytics.capture('time_entry_deleted', {
       source: 'participation_checkbox',
       entry_mode: 'checkbox',
@@ -118,11 +123,11 @@ export default function PublisherCheckBoxCard() {
         {}
         <ContextMenu
           actions={[
-            undoReport && {
+            activeUndoReport && {
               id: 'undo',
               title: i18n.t('undo'),
               systemImage: 'arrow.uturn.backward',
-              onPress: () => undo(undoReport),
+              onPress: () => undo(activeUndoReport),
             },
             {
               id: 'view_report',
@@ -134,7 +139,7 @@ export default function PublisherCheckBoxCard() {
           ]}
         >
           <View style={{ gap: 8, alignItems: 'center' }}>
-            {undoReport ? (
+            {activeUndoReport ? (
               <LottieView
                 autoPlay
                 loop={false}
@@ -172,8 +177,8 @@ export default function PublisherCheckBoxCard() {
             ) : null}
           </View>
         </ContextMenu>
-        {undoReport ? (
-          <Button onPress={() => undo(undoReport)}>
+        {activeUndoReport ? (
+          <Button onPress={() => undo(activeUndoReport)}>
             <Text
               style={{
                 color: theme.colors.textAlt,

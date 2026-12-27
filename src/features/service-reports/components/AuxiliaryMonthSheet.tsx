@@ -46,12 +46,13 @@ const AuxiliaryMonthSheet = ({
   }, [open, initialMonthKey])
 
   useEffect(() => {
+    if (!open) return
     setGoal(
       selected.status === 'regularAuxiliaryReduced'
         ? 'regularAuxiliaryReduced'
         : 'regularAuxiliary'
     )
-  }, [selected.status, monthKey])
+  }, [open, selected.status, monthKey])
 
   const monthName = moment(selected.target).format('MMMM')
 

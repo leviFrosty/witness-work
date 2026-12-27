@@ -47,7 +47,3 @@ export const celebrationClaim = (action: UserAction): CelebrationClaim => ({
   group: `action:${action.id}`,
   expiresAt: action.at + CELEBRATION_WINDOW_MS,
 })
-
-export function resetUserActions() {
-  latest = null
-}

@@ -65,7 +65,6 @@ export default function BuddyDayBadge({ marker }: { marker: BuddyDayMarker }) {
     ]
     return (
       <View style={{ flex: 1 }}>
-        {}
         {circles
           .map((circle, index) => (
             <View

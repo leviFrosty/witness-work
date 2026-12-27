@@ -10,6 +10,7 @@ import type {
   RichTextTaskItem,
   RichTextText,
 } from '@/types/richText'
+import { isRecord } from '@/lib/isRecord'
 import { MAX_IMAGES_PER_ROW } from '@/lib/richText/imageLayout'
 import { normalizeImageScale } from '@/lib/richText/imageScale'
 
@@ -51,9 +52,6 @@ const MAX_ALT_LENGTH = 300
 export type ParseRichTextOptions = {
   remoteImages?: boolean
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const children = (node: Record<string, unknown>): unknown[] =>
   Array.isArray(node.content) ? node.content : []

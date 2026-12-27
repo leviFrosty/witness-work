@@ -97,19 +97,22 @@ export const isStoredDateOnLocalDay = (
 export const storedDateToLocalDate = (date: Date | string): Date =>
   localDayFromUtcCursor(momentStoredDate(date))
 
-export const normalizeRecurringPlan = (plan: RecurringPlan): RecurringPlan => ({
+export const normalizeRecurringPlan = (
+  plan: RecurringPlan,
+  normalize: (date: Date | string) => Date = normalizeDateForStorage
+): RecurringPlan => ({
   ...plan,
-  startDate: normalizeDateForStorage(plan.startDate),
+  startDate: normalize(plan.startDate),
   recurrence: {
     ...plan.recurrence,
     endDate: plan.recurrence.endDate
-      ? normalizeDateForStorage(plan.recurrence.endDate)
+      ? normalize(plan.recurrence.endDate)
       : plan.recurrence.endDate,
   },
-  deletedDates: plan.deletedDates?.map((d) => normalizeDateForStorage(d)),
+  deletedDates: plan.deletedDates?.map((d) => normalize(d)),
   overrides: plan.overrides?.map((o) => ({
     ...o,
-    date: normalizeDateForStorage(o.date),
+    date: normalize(o.date),
   })),
 })
 
@@ -180,21 +183,9 @@ export const migrateNormalizeDates = (
     date: normalize(p.date),
   }))
 
-  const recurringPlans = state.recurringPlans.map((p) => ({
-    ...p,
-    startDate: normalize(p.startDate),
-    recurrence: {
-      ...p.recurrence,
-      endDate: p.recurrence.endDate
-        ? normalize(p.recurrence.endDate)
-        : p.recurrence.endDate,
-    },
-    deletedDates: p.deletedDates?.map((d) => normalize(d)),
-    overrides: p.overrides?.map((o) => ({
-      ...o,
-      date: normalize(o.date),
-    })),
-  }))
+  const recurringPlans = state.recurringPlans.map((p) =>
+    normalizeRecurringPlan(p, normalize)
+  )
 
   return {
     serviceReports: rebucketed,

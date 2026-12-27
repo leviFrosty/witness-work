@@ -1,9 +1,11 @@
 import i18n from '@/lib/locales'
 import { logger } from '@/lib/logger'
-import { isSpaceError, SpaceError } from '@/lib/sharedSpaces/client'
+import { SpaceError } from '@/lib/sharedSpaces/client'
 import { toast } from '@/stores/toasts'
-import { TerritorySharingError } from '@/app/territories/engine/types'
-import { startFailureText } from '@/app/territories/sharingFailure'
+import {
+  startFailureText,
+  territoriesFailureName,
+} from '@/app/territories/sharingFailure'
 
 export const LINK_START_DEADLINE_MS = 60_000
 
@@ -17,13 +19,6 @@ function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer))
 }
 
-const failureName = (error: unknown) =>
-  isSpaceError(error) || error instanceof TerritorySharingError
-    ? error.code
-    : error instanceof Error
-      ? error.name
-      : 'unknown'
-
 export async function startLink(
   start: () => Promise<StartedLink>,
   ms = LINK_START_DEADLINE_MS
@@ -31,7 +26,7 @@ export async function startLink(
   try {
     return await withDeadline(Promise.resolve().then(start), ms)
   } catch (error) {
-    logger.warn(`[territories] link/create: ${failureName(error)}`)
+    logger.warn(`[territories] link/create: ${territoriesFailureName(error)}`)
     toast.error(i18n.t(startFailureText(error)))
     return null
   }

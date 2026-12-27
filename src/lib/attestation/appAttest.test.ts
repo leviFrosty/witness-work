@@ -63,7 +63,6 @@ const createHarness = (options: HarnessOptions = {}) => {
     uuid: options.uuid === undefined ? 'install-uuid' : options.uuid,
   }
   const posts: PostCall[] = []
-  const events: string[] = []
   const hashedClientData: string[] = []
   const recoveryTokensHashed: string[] = []
   let operation = 0
@@ -159,7 +158,6 @@ const createHarness = (options: HarnessOptions = {}) => {
           signal: transportOptions?.signal,
         }
         posts.push(call)
-        events.push(`post:${endpoint}:start`)
         const isChallenge = endpoint === 'challenge'
         let result = options.post
           ? await options.post(call, posts.length - 1)
@@ -195,7 +193,6 @@ const createHarness = (options: HarnessOptions = {}) => {
             }
           }
         }
-        events.push(`post:${endpoint}:end`)
         return result as T
       },
     },
@@ -217,18 +214,15 @@ const createHarness = (options: HarnessOptions = {}) => {
       signal,
     }
     posts.push(call)
-    events.push('post:submit:start')
     const result = options.post
       ? await options.post(call, posts.length - 1)
       : { ok: true }
-    events.push('post:submit:end')
     return result
   }
 
   return {
     module: createAppAttestAuthorizer(dependencies),
     dependencies,
-    events,
     generateAssertion,
     generateKey,
     getOrCreateRecoveryToken,

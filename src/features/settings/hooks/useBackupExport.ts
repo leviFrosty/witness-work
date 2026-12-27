@@ -79,7 +79,6 @@ export default function useBackupExport(entryPoint: string) {
         Alert.alert(i18n.t('sharingIsNotAvailable'))
         return
       }
-      usePreferences.getState().set({ lastBackupDate: new Date() })
       stage = 'write_file'
       const prepared = await prepareExport({
         fileName: BACKUP_EXPORT_FILE_NAME,
@@ -89,6 +88,7 @@ export default function useBackupExport(entryPoint: string) {
       })
       stage = 'share_sheet'
       await deliverExport(prepared)
+      usePreferences.getState().set({ lastBackupDate: new Date() })
 
       analytics.capture('backup_exported', {
         ...properties(),

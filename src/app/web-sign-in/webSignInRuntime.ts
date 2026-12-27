@@ -7,7 +7,7 @@ import { createPasskey, getPasskey } from '@/lib/passkeys'
 import { syncNow } from '@/lib/syncClock'
 import { bearerOptions, webAccount } from '@/lib/serverAccount'
 import { createBrowserApproval } from '@/lib/serverAccount/approvalSession'
-import { deriveAccountSigningKey } from '@/lib/serverAccount/keys'
+import { signingOptions } from '@/app/web-sign-in/signingOptions'
 import {
   finishPasskeySignIn,
   savePasskeyWrap,
@@ -31,13 +31,6 @@ import {
   type WebSignInEvent,
 } from '@/lib/serverAccount/webSignIn'
 import { webSignInMark } from '@/lib/serverAccount/webSignInMark'
-
-const signingOptions = (accountKey: Uint8Array) => ({
-  baseUrl: apis.accounts,
-  key: deriveAccountSigningKey(accountKey),
-  now: syncNow,
-  randomBytes: getRandomBytes,
-})
 
 function capture(event: WebSignInEvent) {
   switch (event.type) {

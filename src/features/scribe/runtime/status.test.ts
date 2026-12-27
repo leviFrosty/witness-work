@@ -74,10 +74,21 @@ describe('refreshUsage', () => {
     expect(useScribeUsageStore.getState()).toMatchObject({
       snapshot: null,
       loading: false,
+      fetchedAt: 0,
     })
 
     mocks.session = { accountId: 'acct_1' }
-    await refreshUsage({ open: false, force: true })
+    await refreshUsage({ open: false })
+    expect(mocks.usage).toHaveBeenCalledTimes(1)
+    expect(useScribeUsageStore.getState().snapshot).toEqual(SNAPSHOT)
+  })
+
+  it('does not throttle an opening refresh after a passive refresh bails without a session', async () => {
+    await refreshUsage({ open: false })
+    expect(mocks.usage).not.toHaveBeenCalled()
+    expect(useScribeUsageStore.getState().fetchedAt).toBe(0)
+
+    await refreshUsage()
     expect(mocks.usage).toHaveBeenCalledTimes(1)
     expect(useScribeUsageStore.getState().snapshot).toEqual(SNAPSHOT)
   })

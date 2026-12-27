@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   emptyRefTable,
-  isRefString,
   RefRegistry,
   STANDARD_CATEGORY_REF,
 } from '@/features/scribe/runtime/refs'
@@ -145,14 +144,5 @@ describe('RefRegistry', () => {
     const restored = new RefRegistry(structuredClone(table))
     expect(restored.issue('c', 'contact-b')).toBe('c2')
     expect(restored.resolve('c1')).toMatchObject({ id: 'contact-a' })
-  })
-})
-
-describe('isRefString', () => {
-  it('accepts every Ref kind and rejects ids', () => {
-    for (const ref of ['c1', 'n12', 'nk3', 'p1', 'r40', 'k0', 'v2', 't9', 'b1'])
-      expect(isRefString(ref)).toBe(true)
-    for (const value of ['c', 'x1', 'contact-a', 'c1a', 'nkk1', 'c1234567'])
-      expect(isRefString(value)).toBe(false)
   })
 })

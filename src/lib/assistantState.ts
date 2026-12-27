@@ -1,8 +1,4 @@
 import type { AssistantEvent } from '@/types/assistant'
-import type { Category } from '@/types/category'
-import type { DayPlan, RecurringPlan } from '@/types/timeEntry'
-import { momentStoredDate } from '@/lib/normalizeDate'
-import { isPlanCreditTime } from '@/lib/serviceReportCategory'
 
 export type RecommendationInputsHashInput = {
   loggedAdjustedMinutes: number
@@ -12,39 +8,6 @@ export type RecommendationInputsHashInput = {
   conversationDayKeys: string[]
   offDays: number[]
   meetingDays?: number[]
-}
-
-const dayKey = (d: Date) => momentStoredDate(d).format('YYYY-MM-DD')
-
-export const dayPlanFingerprint = (
-  plan: DayPlan,
-  categories: Category[]
-): string =>
-  `${dayKey(plan.date)}:${plan.minutes}:${
-    isPlanCreditTime(plan, categories) ? 'c' : 's'
-  }`
-
-export const recurringPlanFingerprint = (
-  plan: RecurringPlan,
-  categories: Category[]
-): string => {
-  const r = plan.recurrence
-  const overrides = (plan.overrides ?? [])
-    .map((o) => `${dayKey(o.date)}=${o.minutes}`)
-    .sort()
-    .join(';')
-  const deleted = (plan.deletedDates ?? []).map(dayKey).sort().join(';')
-  return [
-    plan.id,
-    dayKey(plan.startDate),
-    plan.minutes,
-    isPlanCreditTime(plan, categories) ? 'c' : 's',
-    r.frequency,
-    r.interval,
-    r.endDate ? dayKey(r.endDate) : '-',
-    overrides,
-    deleted,
-  ].join(':')
 }
 
 export const computeRecommendationInputsHash = (

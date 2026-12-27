@@ -85,5 +85,3 @@ export function createKeyHistoryCache(deps: KeyHistoryCacheDeps) {
     },
   }
 }
-
-export type KeyHistoryCache = ReturnType<typeof createKeyHistoryCache>

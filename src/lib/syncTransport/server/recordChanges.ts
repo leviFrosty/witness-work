@@ -211,6 +211,8 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
     ((timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>))
 
   let loadedFor: string | null = null
+  let ownEpoch = 0
+  let forgetVersion = 0
   let cursor = 0
   let own: OwnSlot | null = null
   let others = new Map<string, OtherSlot>()
@@ -278,12 +280,14 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
     }
     store((s) => s.set(STATE_KEY, JSON.stringify(state)))
   }
-  const persistFingerprints = () =>
+  const persistFingerprints = () => {
+    if (!loadedFor) return
     store((s) =>
       own?.fingerprints
         ? s.set(FINGERPRINTS_KEY, JSON.stringify(own.fingerprints))
         : s.delete(FINGERPRINTS_KEY)
     )
+  }
   const persistTail = (slotId: string, slot: OtherSlot | null) =>
     store((s) =>
       slot?.tail.length
@@ -298,6 +302,7 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
   }
 
   const clearMemory = () => {
+    ownEpoch += 1
     cursor = 0
     own = null
     others = new Map()
@@ -580,6 +585,7 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
     const ownSlotId = deps.ownSlotId()
     if (!ownSlotId) throw new SyncTransportError('unknown', 'no device slot')
     for (let attempt = 0; attempt < CATCH_UP_ATTEMPTS; attempt++) {
+      const startForget = forgetVersion
       advanceOwn()
       const sent = cursor
       let { catchUp: page, socket } = await fetchCatchUp(
@@ -599,6 +605,7 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
         changes.push(...page.changes)
       }
       if (deps.accessId(current) !== loadedFor) return false
+      if (forgetVersion !== startForget) continue
       if (page.sequence < sent) {
         startOver()
         continue
@@ -659,6 +666,7 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
       }
       if (moved) continue
       if (deps.accessId(current) !== loadedFor) return false
+      if (forgetVersion !== startForget) continue
 
       let changed = false
       const listed = new Set(page.slots.map((slot) => slot.slotId))
@@ -819,6 +827,8 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
     payload: PayloadTree,
     coversSequence?: number
   ): Promise<number> => {
+    const accessId = deps.accessId(current)
+    const epoch = ownEpoch
     const blob = sealSyncBlob(
       current.syncKey,
       {
@@ -836,6 +846,7 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
     const put = await putSyncSlot(current.options, slotId, blob, {
       coversSequence,
     })
+    if (loadedFor !== accessId || ownEpoch !== epoch) return put.updatedAt
     own = {
       slotId,
       etag: put.etag,
@@ -859,7 +870,9 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
     read: (current, include, options, names) =>
       serialize(async () => {
         load(current)
+        const accessId = deps.accessId(current)
         if (stale || !live?.subscribed) await catchUp(current)
+        if (loadedFor !== accessId) return { files: [], pending: [] }
         const ownSlotId = deps.ownSlotId()
         const files: SyncFile[] = []
         const slotIds = [...others.keys()]
@@ -868,15 +881,19 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
           const filename = names.filenameForSlot(slotId)
           if (!include(filename)) continue
           if (slotId === ownSlotId) {
-            const etag = own?.etag
+            const snapshot = own
+            const etag = snapshot?.etag
             const json =
               !etag || options?.listOnly?.(filename)
                 ? ''
                 : ((await names.readOwnBase(slotId, etag)) ?? '')
-            files.push({ filename, json, modifiedAt: own?.changedAt ?? 0 })
+            if (loadedFor !== accessId) return { files: [], pending: [] }
+            if (own !== snapshot) continue
+            files.push({ filename, json, modifiedAt: snapshot?.changedAt ?? 0 })
             continue
           }
-          const slot = others.get(slotId)!
+          const slot = others.get(slotId)
+          if (!slot) continue
           if (options?.listOnly?.(filename)) {
             files.push({ filename, json: '', modifiedAt: slot.modifiedAt })
             continue
@@ -895,6 +912,8 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
     write: (current, slotId, json, options) =>
       serialize(async () => {
         load(current)
+        const accessId = deps.accessId(current)
+        const epoch = ownEpoch
         const payload = JSON.parse(json) as PayloadTree
         const known =
           own?.slotId === slotId && own.etag ? own.fingerprints : null
@@ -923,9 +942,16 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
             put = await send()
           } catch (error) {
             const code = serverCodeOf(error)
-            if (code !== 'no_slot' && code !== 'tail_full') throw error
+            if (
+              (code !== 'no_slot' && code !== 'tail_full') ||
+              loadedFor !== accessId ||
+              ownEpoch !== epoch
+            )
+              throw error
             return putBase(current, slotId, payload)
           }
+          if (loadedFor !== accessId || ownEpoch !== epoch || !own)
+            return put.changedAt ?? deps.now()
           own.fingerprints = diff.fingerprints
           own.tailCount = put.tailCount
           own.tailBytes = put.tailBytes
@@ -953,14 +979,17 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
     deleteEndedWebSlots: (current, merged, filenameForSlot) =>
       serialize(async () => {
         load(current)
+        const accessId = deps.accessId(current)
         const ownSlotId = deps.ownSlotId()
         if (!ownSlotId) return []
         const listing = await listSyncSlots(current.options, {
           readsChanges: true,
         })
+        if (loadedFor !== accessId) return []
         advanceOwn()
         if (listing.seq > cursor && (await catchUp(current)))
           deps.onRemoteChange()
+        if (loadedFor !== accessId) return []
         if (listing.seq > cursor) return []
         const deleted: string[] = []
         for (const listed of listing.slots) {
@@ -979,6 +1008,7 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
           } catch {
             continue
           }
+          if (loadedFor !== accessId) return deleted
           stale = true
           forgetOther(listed.slotId)
           deleted.push(filename)
@@ -992,14 +1022,21 @@ export function createRecordChanges(deps: RecordChangesDeps): RecordChanges {
 
     forgetSlot(slotId) {
       stale = true
+      forgetVersion += 1
       if (own?.slotId === slotId) {
         own = null
+        ownEpoch += 1
         persistFingerprints()
-      } else forgetOther(slotId)
+      } else {
+        if (slotId === deps.ownSlotId()) ownEpoch += 1
+        forgetOther(slotId)
+      }
       persistState()
     },
 
     forgetOwn() {
+      forgetVersion += 1
+      ownEpoch += 1
       if (!own) return
       own = null
       persistFingerprints()

@@ -69,7 +69,6 @@ const Row = ({
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Text style={{ fontFamily: theme.fonts.semiBold }}>{value}</Text>
-        {}
         <View pointerEvents='none'>
           <Switch value={checked} disabled={disabled} accessible={false} />
         </View>

@@ -129,7 +129,8 @@ describe('reminder offsets', () => {
 describe('reminders across a daylight saving change', () => {
   const originalTZ = process.env.TZ
   afterEach(() => {
-    process.env.TZ = originalTZ
+    if (originalTZ === undefined) delete process.env.TZ
+    else process.env.TZ = originalTZ
   })
 
   const planReminder = (

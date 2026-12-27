@@ -187,6 +187,39 @@ describe('postBuddiesAlert', () => {
     expect(record).toHaveBeenCalledWith('quiet')
   })
 
+  it('falls back immediately when given an already-aborted signal', async () => {
+    vi.useFakeTimers()
+    try {
+      describePush.mockReturnValue(new Promise(() => undefined))
+      const controller = new AbortController()
+      controller.abort()
+
+      await postBuddiesAlert(data(), controller.signal)
+
+      expect(describePush).not.toHaveBeenCalled()
+      expect(schedule).toHaveBeenCalledTimes(1)
+      expect(record).toHaveBeenCalledWith('fallback.error')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('falls back immediately when the caller signal aborts mid-flight', async () => {
+    vi.useFakeTimers()
+    try {
+      describePush.mockReturnValue(new Promise(() => undefined))
+      const controller = new AbortController()
+      const posting = postBuddiesAlert(data(), controller.signal)
+      controller.abort()
+      await posting
+
+      expect(schedule).toHaveBeenCalledTimes(1)
+      expect(record).toHaveBeenCalledWith('fallback.error')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('leaves alerts the system already showed, and anything not Buddies', async () => {
     await postBuddiesAlert(
       data({ title: 'New invitation', message: 'A buddy invited you.' })

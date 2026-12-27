@@ -66,6 +66,7 @@ function targetFontsFor(locale: string): FontPair {
 
 export function useHandwritingFonts(locale: string): FontPair {
   const target = useMemo(() => targetFontsFor(locale), [locale])
+  const targetKey = `${target.regular}:${target.bold}`
 
   const toLoad = useMemo(
     () =>
@@ -75,7 +76,7 @@ export function useHandwritingFonts(locale: string): FontPair {
     [target]
   )
 
-  const [ready, setReady] = useState(() => toLoad.length === 0)
+  const [readyKey, setReadyKey] = useState<string | null>(null)
   const [bundledReady, setBundledReady] = useState(bundledLoaded)
 
   useEffect(() => {
@@ -90,18 +91,20 @@ export function useHandwritingFonts(locale: string): FontPair {
   }, [bundledReady])
 
   useEffect(() => {
-    if (toLoad.length === 0) {
-      setReady(true)
-      return
-    }
+    setReadyKey(null)
+    if (toLoad.length === 0) return
     let cancelled = false
     loadFaces(toLoad)
-      .then(() => !cancelled && setReady(true))
+      .then(() => {
+        if (!cancelled) setReadyKey(targetKey)
+      })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [toLoad])
+  }, [targetKey, toLoad])
+
+  const ready = toLoad.length === 0 || readyKey === targetKey
 
   if (ready && target.regular !== FALLBACK) return target
 

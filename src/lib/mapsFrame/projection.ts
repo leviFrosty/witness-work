@@ -35,9 +35,9 @@ export function pointFor(
 ): Point {
   const world = toWorld(coordinate)
   let dx = world.x - rect.x
+  const offset = dx - rect.width / 2
 
-  if (dx < -0.5) dx += 1
-  else if (dx > 1.5) dx -= 1
+  if (offset < -0.5 || offset > 0.5) dx -= Math.round(offset)
   return {
     x: (dx / rect.width) * size.width,
     y: ((world.y - rect.y) / rect.height) * size.height,

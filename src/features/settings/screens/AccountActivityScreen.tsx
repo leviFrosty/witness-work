@@ -5,7 +5,6 @@ import {
   ScrollView,
   View,
 } from 'react-native'
-import { useIsFocused } from '@react-navigation/native'
 import { FlashList } from '@shopify/flash-list'
 import {
   Ban as BanIcon,
@@ -49,9 +48,8 @@ import type {
   ActivityEntry,
   ActivityKind,
 } from '@/lib/serverAccount/activityClient'
+import { useFocusedReload } from '@/features/settings/hooks/useFocusedReload'
 import { analytics } from '@/lib/analytics'
-import { addForegroundListener } from '@/lib/appLifecycle'
-import { addReconnectListener } from '@/lib/http/online'
 import { formatDateTime } from '@/lib/dates'
 import i18n from '@/lib/locales'
 import { logger } from '@/lib/logger'
@@ -93,8 +91,7 @@ const AccountActivityScreen = () => {
 
   const [refreshing, setRefreshing] = useState(false)
 
-  const [reloads, setReloads] = useState(0)
-  const focused = useIsFocused()
+  const { focused, reloads, reload } = useFocusedReload()
   const latest = useRef(0)
   const reported = useRef(false)
 
@@ -102,6 +99,7 @@ const AccountActivityScreen = () => {
     if (!focused) return
     const run = ++latest.current
     setLoading(true)
+    setLoadingMore(false)
     loadAccountActivity(null)
       .then((page) => {
         if (run !== latest.current) return
@@ -128,30 +126,20 @@ const AccountActivityScreen = () => {
       })
   }, [focused, reloads])
 
-  useEffect(() => {
-    if (!focused) return
-    const reload = () => setReloads((count) => count + 1)
-    const foreground = addForegroundListener(reload)
-    const reconnect = addReconnectListener(reload)
-    return () => {
-      foreground.remove()
-      reconnect.remove()
-    }
-  }, [focused])
-
   const refreshControl = (
     <RefreshControl
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true)
-        setReloads((count) => count + 1)
+        reload()
       }}
       tintColor={theme.colors.accent}
     />
   )
 
   const loadMore = ({ retry = false } = {}) => {
-    if (!loaded?.nextCursor || loadingMore || (moreFailed && !retry)) return
+    if (!loaded?.nextCursor || loading || loadingMore || (moreFailed && !retry))
+      return
     setMoreFailed(false)
     const run = latest.current
     setLoadingMore(true)
@@ -191,7 +179,7 @@ const AccountActivityScreen = () => {
                   ? i18n.t('accountActivity_offline')
                   : i18n.t('accountActivity_loadFailed')
               }
-              onRetry={() => setReloads((count) => count + 1)}
+              onRetry={reload}
             />
           </View>
         </Wrapper>

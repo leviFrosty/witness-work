@@ -1204,15 +1204,13 @@ const SWIRL_AT: readonly [number, number] = [68, 62]
 const GATHER_MS = 2000
 const GATHER_AT: readonly [number, number] = [101, 43]
 
-const forestShow = (m: RoomMoment): number => showStrength(m)
-
 function drawFireflies(
   buf: PixelBuffer,
   m: RoomMoment,
   subject: PixelMask
 ): void {
   const t = m.tMs
-  const show = forestShow(m)
+  const show = showStrength(m)
   const pat = sincePat(m)
   const coins = sinceCoins(m)
   const swirl = within(pat, SWIRL_MS) ? smooth(pat / SWIRL_MS) : 1
@@ -1303,6 +1301,6 @@ export const FLOOR_LIVE: RoomLiveSet<FloorId> = {
   forest: {
     back: drawForestLife,
     fx: drawFireflies,
-    dim: (m) => (isDarkTime(m.time) ? 0.35 : 0.6 * forestShow(m)),
+    dim: (m) => (isDarkTime(m.time) ? 0.35 : 0.6 * showStrength(m)),
   },
 }

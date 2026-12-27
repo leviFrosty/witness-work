@@ -2,31 +2,23 @@ import { useEffect, useState } from 'react'
 import { AppState } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
 import { getLocales } from 'expo-localization'
-import {
-  PostHogProvider,
-  PostHogPersistedProperty,
-  SurveyModal,
-  useFeatureFlags,
-  type Survey,
-} from 'posthog-react-native'
+import { useFeatureFlags, type Survey } from 'posthog-react-native'
 import { applySurveyTranslation } from '@posthog/core/surveys'
 import { surveyClient } from '@/lib/analytics'
 import useCustomer from '@/hooks/useCustomer'
 import useAccount from '@/hooks/useAccount'
-import useTheme from '@/contexts/theme'
 import { handleLangFallback } from '@/lib/locales'
 import { usePreferences } from '@/stores/preferences'
-import { supporterSurveyId } from '@/features/supporter/lib/supporterSurvey'
 import {
-  seenSurveys,
-  surveyAppearance,
-  surveyAvailable,
-  surveyEventProperties,
-} from '@/lib/surveySdk'
+  loadSupporterSurveys,
+  supporterSurveyId,
+} from '@/features/supporter/lib/supporterSurvey'
+import { seenSurveys, surveyAvailable } from '@/lib/surveySdk'
 import {
   finishSupporterSurvey,
   useSupporterSurveys,
 } from '@/features/supporter/stores/supporterSurveys'
+import SupporterSurveyModal from '@/features/supporter/components/SupporterSurveyModal'
 
 export default function SupporterSurveyHost() {
   const { accountId } = useAccount()
@@ -37,7 +29,6 @@ export default function SupporterSurveyHost() {
 function Host() {
   const client = surveyClient!
   const { customer, ready, revalidate } = useCustomer()
-  const theme = useTheme()
   const focused = useIsFocused()
   const { locale } = usePreferences()
   const language = handleLangFallback(
@@ -54,10 +45,7 @@ function Host() {
     const refresh = () => {
       void revalidate()
 
-      void client
-        .ready()
-        .then(() => client._onSurveysReady())
-        .then(() => client.getSurveys())
+      void loadSupporterSurveys(client)
         .then((items) => {
           if (!cancelled) {
             useSupporterSurveys.setState({ seen: seenSurveys(client) })
@@ -101,23 +89,10 @@ function Host() {
   if (!opened || !focused) return null
 
   return (
-    <PostHogProvider client={client} autocapture={false} style={{ flex: 0 }}>
-      <SurveyModal
-        survey={opened.survey}
-        surveyLanguage={opened.matchedKey}
-        appearance={{
-          ...surveyAppearance(theme.colors),
-          ...opened.survey.appearance,
-        }}
-        onShow={() => {
-          client.capture('survey shown', surveyEventProperties(opened.survey))
-          client.setPersistedProperty(
-            PostHogPersistedProperty.SurveyLastSeenDate,
-            new Date().toISOString()
-          )
-        }}
-        onClose={(submitted) => finishSupporterSurvey(opened.survey, submitted)}
-      />
-    </PostHogProvider>
+    <SupporterSurveyModal
+      invite={opened}
+      client={client}
+      onClose={(submitted) => finishSupporterSurvey(opened.survey, submitted)}
+    />
   )
 }

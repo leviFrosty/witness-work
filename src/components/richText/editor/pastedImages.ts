@@ -3,10 +3,6 @@ export type TransferLike = {
   getData?: (type: string) => string
 }
 
-export type PastedImage = { uri: string; size: number }
-
-export const MAX_PASTED_IMAGES = 10
-
 const hasText = (html: string): boolean => {
   const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html)?.[1] ?? html
   return (

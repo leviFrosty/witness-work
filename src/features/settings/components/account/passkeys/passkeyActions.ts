@@ -1,4 +1,3 @@
-import { Alert } from 'react-native'
 import {
   addAccountPasskey,
   letAnyPhonePasskeyUnlock,
@@ -11,6 +10,7 @@ import {
   passkeyFailureMessage,
   signInOnlyMessage,
 } from '@/features/settings/components/account/passkeys/passkeyCopy'
+import { showAlert } from '@/lib/alert'
 import i18n from '@/lib/locales'
 import { logger } from '@/lib/logger'
 import type { PasskeySupport } from '@/lib/passkeys'
@@ -107,7 +107,7 @@ export function removeWithConfirm(
   const last = isLastUnlocking(passkeys, passkey.credentialId)
   const title = i18n.t('passkeys_removeFailed')
   return new Promise((resolve) =>
-    Alert.alert(
+    showAlert(
       i18n.t('passkeys_removeTitle'),
       i18n.t(last ? 'passkeys_removeLastUnlockingBody' : 'passkeys_removeBody'),
       [
@@ -137,8 +137,7 @@ export function removeWithConfirm(
                 resolve(false)
               }),
         },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) }
+      ]
     )
   )
 }

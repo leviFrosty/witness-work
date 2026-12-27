@@ -277,10 +277,7 @@ describe('createLiveInbox', () => {
   })
 
   it('checks the session before reconnecting after a connection closed before it opened', async () => {
-    const order: string[] = []
-    const verify = vi.fn(async () => {
-      order.push('verify')
-    })
+    const verify = vi.fn(async () => undefined)
     const { live, sockets, events } = setup(5, verify)
     live.start()
     await vi.advanceTimersByTimeAsync(0)

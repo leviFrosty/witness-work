@@ -425,20 +425,26 @@ let installed = false
 export function installCloudSyncRuntime(canSync: () => boolean): () => void {
   if (installed) return () => {}
   installed = true
+  let disposed = false
   const live = createLiveInbox({
     open: openSyncSocket,
     syncedSeq: () => cloudSyncTransport.lastSeq(),
     onChange: () => {
+      if (disposed) return
       cloudSyncTransport.notifyRemoteChange()
 
       if (useCloudSyncPhotoUsage.getState().fullAt)
         void refreshCloudSyncPhotoUsage()
     },
-    onMessage: (message, send) => cloudSyncTransport.liveMessage(message, send),
+    onMessage: (message, send) => {
+      if (disposed) return
+      cloudSyncTransport.liveMessage(message, send)
+    },
     catchesUpOnHello: () => cloudSyncTransport.readsChanges(),
 
     verify: () => refreshCloudSyncStatus({ force: true }),
     onEvent: (event) => {
+      if (disposed && event.type !== 'stopped') return
       recordLiveEvent(event)
       if (
         event.type === 'connecting' ||
@@ -450,8 +456,12 @@ export function installCloudSyncRuntime(canSync: () => boolean): () => void {
     },
   })
   const wanted = () =>
-    AppState.currentState === 'active' && usesCloudSync() && canSync()
+    !disposed &&
+    AppState.currentState === 'active' &&
+    usesCloudSync() &&
+    canSync()
   const update = () => {
+    if (disposed) return
     if (wanted()) live.start()
     else live.stop()
   }
@@ -477,7 +487,9 @@ export function installCloudSyncRuntime(canSync: () => boolean): () => void {
 
     void ensureRevenueCatLinked({ reason: 'entitlements' })
       .catch(() => undefined)
-      .then(() => refreshCloudSyncStatus({ force: true }))
+      .then(() => {
+        if (!disposed) return refreshCloudSyncStatus({ force: true })
+      })
   })
 
   const gate = useUpdateRequired.subscribe((state, previous) => {
@@ -504,12 +516,15 @@ export function installCloudSyncRuntime(canSync: () => boolean): () => void {
     void refreshCloudSyncStatus({ force: true }).then(update)
   })
   void accountSessions.ready().then(() => {
+    if (disposed) return
     cloudSyncTransport.notifyAvailabilityChange()
     void refreshCloudSyncStatus({ automatic: true }).then(update)
   })
   update()
 
   return () => {
+    if (disposed) return
+    disposed = true
     live.stop()
     foreground.remove()
     background.remove()

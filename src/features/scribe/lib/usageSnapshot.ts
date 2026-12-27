@@ -1,3 +1,4 @@
+import { isRecord } from '@/lib/isRecord'
 import type {
   ScribeUsage,
   ScribeUsageWindow,
@@ -7,9 +8,6 @@ import type {
   UsageSnapshotWire,
   UsageWindowWire,
 } from '@/features/scribe/lib/wire'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const finiteOrNull = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null

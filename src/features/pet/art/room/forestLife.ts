@@ -789,6 +789,10 @@ function drawBird(
   }
 }
 
+export function butterflyEase(u: number): number {
+  return Math.sin((Math.PI / 2) * Math.min(1, u * 6, (1 - u) * 6))
+}
+
 function drawButterfly(
   buf: PixelBuffer,
   open: PixelMask,
@@ -800,9 +804,7 @@ function drawButterfly(
   const wing = hue === 0 ? C.wingA : hue === 1 ? C.wingB : C.wingC
   const edge = hue === 0 ? C.wingADark : hue === 1 ? C.wingBDark : C.wingCDark
   const flying = p.mode === 'fly'
-  const ease = flying
-    ? Math.sin(Math.PI * Math.min(1, p.u * 6, (1 - p.u) * 6))
-    : 0
+  const ease = flying ? butterflyEase(p.u) : 0
   const bob = ease * (3.2 * wander(tMs / 380, 17) + 1.4 * Math.sin(tMs / 140))
   const sway = ease * 2.5 * wander(tMs / 520, 29)
   const x = Math.round(p.x + sway)

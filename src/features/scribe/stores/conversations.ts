@@ -178,12 +178,6 @@ export function deleteStoredConversation(id: string): void {
   })
 }
 
-export function pruneConversations(now: number = Date.now()): void {
-  useScribeConversations.setState(({ conversations }) => ({
-    conversations: retainedConversations(conversations, now),
-  }))
-}
-
 export function markFinishedTurn(): void {
   if (!useScribeConversations.getState().hasFinishedTurn)
     useScribeConversations.setState({ hasFinishedTurn: true })

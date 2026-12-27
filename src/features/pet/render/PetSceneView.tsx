@@ -508,7 +508,6 @@ export default function PetSceneView({
                       top: (y + VISITOR_HIT[1] - viewport[1]) * scale,
                     }}
                   >
-                    {}
                     <ContextMenu
                       actions={visitorMenus![i]}
                       accessible={false}

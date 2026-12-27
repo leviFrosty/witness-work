@@ -26,9 +26,6 @@ export type ToastCloseReason =
   | 'replaced'
   | 'dismissed'
 
-export const toastAcknowledged = (reason: ToastCloseReason) =>
-  reason === 'opened' || reason === 'swiped' || reason === 'action'
-
 export const toastSettlesUnlock = (reason: ToastCloseReason) =>
   reason === 'swiped' || reason === 'action'
 
@@ -106,13 +103,18 @@ function show(intent: ToastIntent, input: ToastInput): number {
         t.title === input.title &&
         t.message === input.message)
   )
-  const kept = toasts.filter((t) => !replaced.includes(t))
+  const replacedIds = new Set(replaced.map((t) => t.id))
+  const kept = toasts.filter((t) => !replacedIds.has(t.id))
   const samePlace = kept.filter((t) => toastPlacement(t.intent) === placement)
   const overflow = samePlace.slice(
     0,
     Math.max(0, samePlace.length - (MAX_TOASTS - 1))
   )
-  useToasts.setState({ toasts: [...kept, created] })
+  const evicted = [...replaced, ...overflow]
+  const overflowIds = new Set(overflow.map((t) => t.id))
+  useToasts.setState({
+    toasts: [...kept.filter((t) => !overflowIds.has(t.id)), created],
+  })
 
   useRecentToasts.setState(({ recent }) => ({
     recent: [
@@ -125,12 +127,7 @@ function show(intent: ToastIntent, input: ToastInput): number {
       ),
     ].slice(0, RECENT_TOASTS),
   }))
-  for (const old of [...replaced, ...overflow]) {
-    if (useToasts.getState().toasts.some((t) => t.id === old.id)) {
-      useToasts.setState(({ toasts }) => ({
-        toasts: toasts.filter((t) => t.id !== old.id),
-      }))
-    }
+  for (const old of evicted) {
     old.onClose?.('replaced')
   }
   return created.id

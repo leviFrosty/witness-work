@@ -101,6 +101,14 @@ const NO_LINK: GuestSessionState = {
   firstRecordSent: false,
 }
 
+const LOADING_LINK: GuestSessionState = {
+  ...NO_LINK,
+  status: 'loading',
+}
+
+const getLoadingState = () => LOADING_LINK
+const getNoLinkState = () => NO_LINK
+
 const noSubscription = () => () => {}
 
 const isVisible = () =>
@@ -112,12 +120,24 @@ export default function useGuestSession(): {
 
   linkUrl: string | null
 } {
-  const [opened] = useState(openSession)
+  const initialized = useRef(false)
+  const [opened, setOpened] = useState<Opened | null | undefined>(undefined)
+
+  useEffect(() => {
+    if (initialized.current) return
+    initialized.current = true
+    setOpened(openSession())
+  }, [])
+
   const session = opened?.session ?? null
   const activity = useRef(0)
   const state = useSyncExternalStore(
     session ? session.subscribe : noSubscription,
-    session ? session.getState : () => NO_LINK
+    session
+      ? session.getState
+      : opened === undefined
+        ? getLoadingState
+        : getNoLinkState
   )
 
   useEffect(() => {

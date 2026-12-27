@@ -83,6 +83,46 @@ describe('scheduleCardStats', () => {
     })
   })
 
+  it('ignores rollover entries when classifying follow-through days', () => {
+    const result = computeMonthFollowThrough({
+      month: 10,
+      year: 2026,
+      today: new Date(2026, 11, 5),
+      reports: [
+        entry('r-first', '2026-11-01', 1),
+        {
+          ...entry('roll-in', '2026-11-01', 1),
+          rollover: true,
+        },
+        entry('r-last', '2026-11-30', 2),
+        {
+          ...entry('roll-out', '2026-11-30', 0, -30),
+          rollover: true,
+        },
+        {
+          ...entry('roll-only', '2026-11-15', 2),
+          rollover: true,
+        },
+      ],
+      dayPlans: [
+        dayPlan('p-first', '2026-11-01', 120),
+        dayPlan('p-mid', '2026-11-15', 120),
+        dayPlan('p-last', '2026-11-30', 120),
+      ],
+      recurringPlans: [],
+    })
+
+    expect(result).toEqual({
+      tense: 'past',
+      completed: 1,
+      partial: 1,
+      missed: 1,
+      upcoming: 0,
+      pastPlanned: 3,
+      totalPlannedDays: 3,
+    })
+  })
+
   it('computes left to plan dividing gap across remaining unplanned open days', () => {
     const result = computeLeftToPlan({
       month: 11,

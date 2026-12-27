@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   allDone,
-  canLogOn,
   DEFAULT_PREP_LEAD_DAYS,
+  earliestBackfillDay,
   MAX_PREP_LEAD_DAYS,
   midweekMeetingDay,
   routineEntryId,
@@ -190,10 +190,9 @@ describe('routine habits', () => {
     ).toBe(true)
   })
 
-  it('logs back to the start of last week, never ahead', () => {
-    expect(canLogOn('2026-10-26', '2026-11-05')).toBe(true)
-    expect(canLogOn('2026-10-25', '2026-11-05')).toBe(false)
-    expect(canLogOn('2026-11-06', '2026-11-05')).toBe(false)
+  it('starts backfill on the Monday of last week', () => {
+    expect(earliestBackfillDay('2026-11-05')).toBe('2026-10-26')
+    expect(earliestBackfillDay('2026-11-02')).toBe('2026-10-26')
   })
 })
 

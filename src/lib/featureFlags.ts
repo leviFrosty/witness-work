@@ -260,14 +260,6 @@ export function useFeatureFlagValue(
   return currentValue
 }
 
-export function useFeatureFlagsStatus(): FeatureFlagsStatus {
-  const status = useFlags((state) => state.status)
-  const distinctId = useFlags((state) => state.distinctId)
-  if (status === 'loaded' && distinctId !== posthogClient?.getDistinctId())
-    return 'loading'
-  return status
-}
-
 export function useFeatureFlagPayload(flag: FeatureFlag): JsonType | undefined {
   const payload = useFlags((state) => state.payloads[flag])
   const distinctId = useFlags((state) => state.distinctId)

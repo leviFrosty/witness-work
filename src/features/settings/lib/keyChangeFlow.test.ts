@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { KeyChangeStage } from '@/lib/accountKey/keyChangeRecord'
+import type { DeviceOwnerCheck } from '@/lib/deviceOwner'
 import {
   createKeyChangeFlow,
   type KeyChangeFlowDeps,
@@ -467,5 +468,116 @@ describe('the Change Account Key flow', () => {
     await flow.retry()
     expect(engine.commit).toHaveBeenCalledTimes(2)
     expect(flow.state()).toEqual({ step: 'done' })
+  })
+
+  it('does not start a key change if the User leaves during confirmOwner', async () => {
+    let resolveOwner!: (result: 'confirmed') => void
+    const { flow, engine } = setup({
+      confirmOwner: vi.fn(
+        () =>
+          new Promise<DeviceOwnerCheck>((resolve) => {
+            resolveOwner = resolve
+          })
+      ),
+    })
+
+    const begun = flow.begin()
+    await flow.leave()
+    resolveOwner('confirmed')
+    await begun
+
+    expect(engine.start).not.toHaveBeenCalled()
+    expect(engine.current).not.toHaveBeenCalled()
+    expect(flow.state()).toEqual({ step: 'intro' })
+  })
+
+  it('does not start a key change if the User leaves while checking current state', async () => {
+    let resolveCurrent!: (value: null) => void
+    const { flow, engine } = setup()
+    vi.mocked(engine.current).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCurrent = resolve
+        })
+    )
+
+    const begun = flow.begin()
+    await vi.waitFor(() => expect(engine.current).toHaveBeenCalledTimes(1))
+    await flow.leave()
+    resolveCurrent(null)
+    await begun
+
+    expect(engine.start).not.toHaveBeenCalled()
+    expect(flow.state()).toEqual({ step: 'intro' })
+  })
+
+  it('does not continue or commit if the User leaves during resume', async () => {
+    let resolveCurrent!: (value: {
+      stage: KeyChangeStage
+      startedAt: number
+      otherKeyHeld: boolean
+    }) => void
+    const duringCurrent = setup({}, { resuming: true })
+    vi.mocked(duringCurrent.engine.current).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCurrent = resolve
+        })
+    )
+
+    const resumingCurrent = duringCurrent.flow.resume()
+    await duringCurrent.flow.leave()
+    resolveCurrent({ stage: 'stored', startedAt: 1, otherKeyHeld: false })
+    await resumingCurrent
+
+    expect(duringCurrent.engine.commit).not.toHaveBeenCalled()
+    expect(duringCurrent.deps.confirmOwner).not.toHaveBeenCalled()
+    expect(duringCurrent.flow.state()).toEqual({ step: 'loading' })
+
+    let resolveOwner!: (result: 'confirmed') => void
+    const duringOwner = setup(
+      {
+        confirmOwner: vi.fn(
+          () =>
+            new Promise<DeviceOwnerCheck>((resolve) => {
+              resolveOwner = resolve
+            })
+        ),
+      },
+      { resuming: true }
+    )
+    duringOwner.setStage('confirmed')
+
+    const resumingOwner = duringOwner.flow.resume()
+    await vi.waitFor(() =>
+      expect(duringOwner.deps.confirmOwner).toHaveBeenCalledTimes(1)
+    )
+    await duringOwner.flow.leave()
+    resolveOwner('confirmed')
+    await resumingOwner
+
+    expect(duringOwner.engine.commit).not.toHaveBeenCalled()
+    expect(duringOwner.flow.state()).toEqual({ step: 'loading' })
+
+    let resolvePendingKey!: (value: Uint8Array | null) => void
+    const duringPendingKey = setup({}, { resuming: true })
+    duringPendingKey.setStage('pending')
+    vi.mocked(duringPendingKey.engine.pendingKey).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePendingKey = resolve
+        })
+    )
+
+    const resumingKey = duringPendingKey.flow.resume()
+    await vi.waitFor(() =>
+      expect(duringPendingKey.engine.pendingKey).toHaveBeenCalledTimes(1)
+    )
+    await duringPendingKey.flow.leave()
+    resolvePendingKey(K2)
+    await resumingKey
+
+    expect(duringPendingKey.engine.commit).not.toHaveBeenCalled()
+    expect(duringPendingKey.flow.state()).toEqual({ step: 'loading' })
   })
 })

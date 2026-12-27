@@ -11,15 +11,13 @@ export async function sweepNoteImages(now = Date.now()): Promise<number> {
   const files = await listNoteImageFiles()
   if (!files.length) return 0
   const referenced = referencedNoteImageIds()
-  const orphans = files
+  const deletable = files
     .filter(
       (file) =>
         !referenced.has(file.id) && now - file.modifiedAt > NOTE_IMAGE_GRACE_MS
     )
     .map((file) => file.id)
 
-  const stillReferenced = referencedNoteImageIds()
-  const deletable = orphans.filter((id) => !stillReferenced.has(id))
   await deleteNoteImages(deletable)
   return deletable.length
 }

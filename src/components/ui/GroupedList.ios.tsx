@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -10,7 +9,6 @@ import { Host } from '@expo/ui'
 import {
   Button,
   ContextMenu,
-  Divider,
   HStack,
   Image,
   List,
@@ -59,15 +57,12 @@ import Haptics from '@/lib/haptics'
 import useLinkMenuActions from '@/hooks/useLinkMenuActions'
 import InfoPopover from '@/components/ui/InfoPopover'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
+import MenuItems from '@/components/ui/MenuItems.ios'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
-import { isSubmenu, menuGroups } from '@/components/ui/menuEntries'
+import { menuGroups } from '@/components/ui/menuEntries'
 import { postScriptName } from '@/lib/postScriptName'
 import { droppedIndex } from '@/lib/reorder'
-import type {
-  ContextMenuAction,
-  ContextMenuEntries,
-  ContextMenuItem,
-} from '@/components/ui/ContextMenu.types'
+import type { ContextMenuEntries } from '@/components/ui/ContextMenu.types'
 import type {
   GroupedListPickerRowProps,
   GroupedListProps,
@@ -352,34 +347,6 @@ function RowLabel({
   )
 }
 
-const menuButton = (action: ContextMenuAction, key: string) => (
-  <Button
-    key={key}
-    label={action.title}
-    systemImage={action.systemImage}
-    role={action.destructive ? 'destructive' : undefined}
-    onPress={() => action.onPress()}
-  />
-)
-
-const menuItems = (groups: ContextMenuItem[][]) =>
-  groups.map((group, index) => (
-    <Fragment key={index}>
-      {index > 0 ? <Divider /> : null}
-      {group.map((item) =>
-        isSubmenu(item) ? (
-          <Menu key={item.id} label={item.title} systemImage={item.systemImage}>
-            {item.actions.map((action) =>
-              menuButton(action, `${item.id}.${action.id}`)
-            )}
-          </Menu>
-        ) : (
-          menuButton(item, item.id)
-        )
-      )}
-    </Fragment>
-  ))
-
 function RowMenu({
   label,
   actions,
@@ -406,7 +373,7 @@ function RowMenu({
       }
       modifiers={[buttonStyle('borderless'), accessibilityLabel(label)]}
     >
-      {menuItems(groups)}
+      <MenuItems groups={groups} />
     </Menu>
   )
 }
@@ -518,7 +485,9 @@ export function GroupedListRow({
 
   return (
     <ContextMenu modifiers={rowModifiers}>
-      <ContextMenu.Items>{menuItems(groups)}</ContextMenu.Items>
+      <ContextMenu.Items>
+        <MenuItems groups={groups} />
+      </ContextMenu.Items>
       <ContextMenu.Trigger>{row}</ContextMenu.Trigger>
     </ContextMenu>
   )

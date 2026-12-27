@@ -1,4 +1,5 @@
 import type { AppVariant } from '@/lib/appVariant'
+import { isRecord } from '@/lib/isRecord'
 
 export type PurchaseTier = 'supporter' | 'tip'
 
@@ -253,9 +254,6 @@ const URL_LIKE = /^\s*(?:[a-z][a-z\d+.-]*:\/\/|pay\.rev\.cat|[/?#])/i
 const looksLikeUrl = (value: string): boolean => URL_LIKE.test(value)
 
 const CHAIN_HREF = /((?:attr__)?href=")((?:[^"\\]|\\.)*)"/g
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value)
 
 const redactUrlProperties = (
   properties: Record<string, unknown>

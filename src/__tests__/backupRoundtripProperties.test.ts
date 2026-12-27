@@ -135,8 +135,7 @@ const profileArb = fc.record(
   { requiredKeys: [] }
 )
 
-type Settings =
-  fc.Arbitrary<unknown> extends never ? never : Record<string, unknown>
+type Settings = Record<string, unknown>
 
 const EMPTY_STORES = {
   contacts: {

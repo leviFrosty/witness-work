@@ -323,7 +323,6 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
         }
       >
         {anchorScroll.origin}
-        {}
         <Pressable
           disabled={!editing}
           onPress={homeEditing.finish}
@@ -408,7 +407,6 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
               )
             })}
           </AdaptiveColumns>
-          {}
           {editing ? null : (
             <View style={{ paddingTop: 32 }}>
               <EditLayoutButton

@@ -284,7 +284,7 @@ export function createDriveApi(options: DriveApiOptions) {
     )
   }
 
-  const parse = <T>(response: DriveResponse): T => {
+  const parse = <T>(response: { body: string }): T => {
     try {
       return JSON.parse(response.body) as T
     } catch {
@@ -496,7 +496,7 @@ export function createDriveApi(options: DriveApiOptions) {
             result.body,
             result.retryAfter
           )
-        return driveFileFrom(JSON.parse(result.body))
+        return driveFileFrom(parse(result))
       })
     },
 

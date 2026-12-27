@@ -6,12 +6,7 @@ import {
   doNotCallData,
   doorData,
   guestData,
-  readDoNotCall,
-  readDoor,
-  readGuest,
   readGuestKeys,
-  readStreet,
-  readWorked,
   workedData,
 } from '@/features/territories/guest/codecs'
 import * as app from '@/features/territories/lib/shared/territoryRecords'
@@ -35,7 +30,7 @@ describe('guest codecs', () => {
   })
 
   it('reads a street, clipping its name and ignoring device-only fields', () => {
-    const street = readStreet({
+    const street = app.readStreetData({
       id: '11111111-1111-4111-8111-111111111111',
       name: 'x'.repeat(100),
       numbering: 'odd',
@@ -51,12 +46,14 @@ describe('guest codecs', () => {
       first: 3,
       order: 2,
     })
-    expect(readStreet({ id: 'x', name: 'a', numbering: 'odd' })).toBeNull()
+    expect(
+      app.readStreetData({ id: 'x', name: 'a', numbering: 'odd' })
+    ).toBeNull()
   })
 
   it('reads doors, needing a label, outcome and time', () => {
     expect(
-      readDoor({
+      app.readDoorData({
         label: ' 12 ',
         outcome: 'spoke',
         at: 10,
@@ -77,9 +74,9 @@ describe('guest codecs', () => {
       coordinateSource: 'gps',
     })
     expect(
-      readDoor({ label: '1', outcome: 'maybe', at: 1, by: 'm' })
+      app.readDoorData({ label: '1', outcome: 'maybe', at: 1, by: 'm' })
     ).toBeNull()
-    expect(readDoor({ label: '1', outcome: 'spoke', at: 1 })).toEqual({
+    expect(app.readDoorData({ label: '1', outcome: 'spoke', at: 1 })).toEqual({
       label: '1',
       outcome: 'spoke',
       at: 1,
@@ -103,11 +100,11 @@ describe('guest codecs', () => {
       [100, 'n', 1],
       [200, 'n'],
     ])
-    expect(readDoor(data)?.history).toEqual(door.history)
+    expect(app.readDoorData(data)?.history).toEqual(door.history)
     expect(
-      readDoor({ ...data, hist: [[1, 'z'], 'x', [2, 's']] })?.history
+      app.readDoorData({ ...data, hist: [[1, 'z'], 'x', [2, 's']] })?.history
     ).toEqual([{ at: 2, outcome: 'spoke' }])
-    expect(readDoor({ ...data, hist: [] })?.history).toBeUndefined()
+    expect(app.readDoorData({ ...data, hist: [] })?.history).toBeUndefined()
     expect(
       app.readDoorData(app.doorData({ ...door, id: 'd' }, 'm', 'Jo'))
     ).toMatchObject({ history: door.history })
@@ -144,21 +141,27 @@ describe('guest codecs', () => {
         { name: 'Smith', reason: 'angry', extra: true }
       )
     ).toEqual({ address: '8 Oak Street', at: 2, label: '8', extra: true })
-    expect(readDoNotCall({ address: '8 Oak', at: 2, name: 'x' })).toEqual({
+    expect(
+      app.readDoNotCallData({ address: '8 Oak', at: 2, name: 'x' })
+    ).toEqual({
       address: '8 Oak',
       at: 2,
     })
   })
 
   it('reads worked and guest records', () => {
-    expect(readWorked({ by: 'g' })).toEqual({ by: 'g' })
-    expect(readWorked({ at: 3 })).toEqual({ at: 3 })
-    expect(readGuest({ name: ' Maria ', linkId: 'L', joinedAt: 1 })).toEqual({
+    expect(app.readWorkedData({ by: 'g' })).toEqual({ by: 'g' })
+    expect(app.readWorkedData({ at: 3 })).toEqual({ at: 3 })
+    expect(
+      app.readGuestData({ name: ' Maria ', linkId: 'L', joinedAt: 1 })
+    ).toEqual({
       name: 'Maria',
       linkId: 'L',
       joinedAt: 1,
     })
-    expect(readGuest({ name: ' ', linkId: 'L', joinedAt: 1 })).toBeNull()
+    expect(
+      app.readGuestData({ name: ' ', linkId: 'L', joinedAt: 1 })
+    ).toBeNull()
   })
 })
 
@@ -205,22 +208,30 @@ describe('guest and app codecs agree', () => {
       doors: [],
       next: 5,
     }
-    expect(readStreet(app.streetData(street, 2))).toEqual(
-      app.readStreetData(app.streetData(street, 2))
-    )
-    expect(readWorked(app.workedData(5, 'm', 'Anna'))).toEqual({
+    expect(app.readStreetData(app.streetData(street, 2))).toEqual({
+      id: street.id,
+      name: 'Oak Street',
+      numbering: 'odd',
+      first: 3,
+      descending: true,
+      saveLocations: true,
+      order: 2,
+    })
+    expect(app.readWorkedData(app.workedData(5, 'm', 'Anna'))).toEqual({
       at: 5,
       by: 'm',
       byName: 'Anna',
     })
-    expect(readDoor(app.doorData(door, 'm', 'Anna'))).toEqual({
+    expect(app.readDoorData(app.doorData(door, 'm', 'Anna'))).toEqual({
       ...omitId(door),
       by: 'm',
       byName: 'Anna',
     })
-    expect(readDoNotCall(app.doNotCallData(dnc))).toEqual(omitId(dnc))
+    expect(app.readDoNotCallData(app.doNotCallData(dnc))).toEqual(omitId(dnc))
     expect(
-      readGuest(app.guestData({ name: 'Maria', linkId: 'L', joinedAt: 1 }))
+      app.readGuestData(
+        app.guestData({ name: 'Maria', linkId: 'L', joinedAt: 1 })
+      )
     ).toEqual({ name: 'Maria', linkId: 'L', joinedAt: 1 })
   })
 
@@ -277,7 +288,8 @@ describe('guest and app codecs agree', () => {
         .length
     ).toBe(40)
     expect(
-      readStreet(app.streetData({ ...baseStreet, name: long(80) }, 0))?.name
+      app.readStreetData(app.streetData({ ...baseStreet, name: long(80) }, 0))
+        ?.name
     ).toHaveLength(80)
   })
 

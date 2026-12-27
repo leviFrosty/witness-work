@@ -12,8 +12,6 @@ import {
 } from '@/lib/mapMarkerMetrics'
 import type { Coordinate } from '@/types/contact'
 
-export type CardPlacement = 'above' | 'below' | 'none'
-
 export default function MapMarkerCard({
   id,
   coordinate,

@@ -3,6 +3,7 @@ import { fromB64u, toB64u } from '@/lib/bytes'
 import { openChange, sealChange } from '@/lib/syncTransport/server/changeCrypto'
 import {
   type ChangeStore,
+  createRecordChanges,
   RECORD_CHANGE_LIMITS,
 } from '@/lib/syncTransport/server/recordChanges'
 import {
@@ -10,11 +11,14 @@ import {
   filenameForSlot,
   type ServerTransport,
   type ServerTransportDeps,
-  type SlotStore,
 } from '@/lib/syncTransport/server/serverTransport'
 import { deriveSyncKey } from '@/lib/syncTransport/server/syncCrypto'
 import { derivePhotoKeys } from '@/lib/syncTransport/server/photoCrypto'
-import { createFakeSyncServer, type FakeSyncServer } from './fakeSyncServer'
+import {
+  createFakeSyncServer,
+  type FakeSyncServer,
+  memorySlotStore,
+} from './fakeSyncServer'
 
 const ACCOUNT_ID = 'A'.repeat(22)
 const PHONE = 'slot-phone000'
@@ -50,30 +54,7 @@ const payloadFor = (deviceId: string): Payload => ({
 })
 
 const memoryStores = () => {
-  const slots = new Map<
-    string,
-    { accountId: string; etag: string; blob: Uint8Array }
-  >()
-  const slotStore: SlotStore = {
-    read: (accountId, slotId) => {
-      const slot = slots.get(slotId)
-      return slot?.accountId === accountId
-        ? { etag: slot.etag, blob: slot.blob }
-        : null
-    },
-    write: (accountId, slotId, etag, blob) => {
-      slots.set(slotId, { accountId, etag, blob: blob.slice() })
-    },
-    remove: (slotId) => {
-      slots.delete(slotId)
-    },
-    prune: (accountId, keep) => {
-      for (const [slotId, slot] of slots)
-        if (!keep.has(slotId) || slot.accountId !== accountId)
-          slots.delete(slotId)
-    },
-    clear: () => slots.clear(),
-  }
+  const { slots, store: slotStore } = memorySlotStore()
   const values = new Map<string, string>()
   const changeStore: ChangeStore = {
     get: (key) => values.get(key) ?? null,
@@ -669,5 +650,167 @@ describe('record changes: what a device reads', () => {
     ).toEqual([filenameForSlot(PHONE)])
     expect(server.slotIds('family')).toEqual([TABLET])
     expect(tablet.pushes).toHaveBeenCalled()
+  })
+})
+
+describe('record changes: concurrent reset and forget', () => {
+  const direct = (
+    server: FakeSyncServer,
+    slotId: string,
+    fetchImpl: typeof fetch = server.fetch
+  ) => {
+    server.state.supporters.add('family')
+    server.state.changes = true
+    const stores = memoryStores()
+    const current = {
+      accountId: ACCOUNT_ID,
+      syncKey: SYNC_KEY,
+      photoKeys: derivePhotoKeys(new Uint8Array(32).fill(1)),
+      options: {
+        baseUrl: 'https://api.test',
+        authorize: <T>(run: (authorization: string) => Promise<T>) =>
+          run('Bearer family'),
+        fetchImpl,
+      },
+    }
+    const changes = createRecordChanges({
+      slotStore: stores.slotStore,
+      changeStore: stores.changeStore,
+      access: async () => current,
+      accessId: () => 'account:family',
+      ownSlotId: () => slotId,
+      randomBytes: (length) => {
+        const bytes = new Uint8Array(length)
+        new DataView(bytes.buffer).setUint32(0, ++nonce)
+        return bytes
+      },
+      deviceName: () => slotId,
+      platform: 'ios',
+      now: () => 1_000,
+      onRemoteChange: vi.fn(),
+      requestPush: vi.fn(),
+    })
+    return { changes, current, stores }
+  }
+
+  it('survives reset or forgetSlot while read awaits readOwnBase', async () => {
+    const server = createFakeSyncServer()
+    const phone = direct(server, PHONE)
+    const tablet = direct(server, TABLET)
+    await phone.changes.write(
+      phone.current,
+      PHONE,
+      JSON.stringify(payloadFor(PHONE))
+    )
+    await tablet.changes.write(
+      tablet.current,
+      TABLET,
+      JSON.stringify(payloadFor(TABLET))
+    )
+
+    let releaseForget: (() => void) | null = null
+    const readWithForget = phone.changes.read(
+      phone.current,
+      () => true,
+      undefined,
+      {
+        filenameForSlot,
+        newerPlaceholder: '{"version":9007199254740991}',
+        readOwnBase: async () => {
+          await new Promise<void>((resolve) => {
+            releaseForget = resolve
+          })
+          return JSON.stringify(payloadFor(PHONE))
+        },
+      }
+    )
+    await vi.waitFor(() => expect(releaseForget).not.toBeNull())
+    phone.changes.forgetSlot(TABLET)
+    releaseForget!()
+    const afterForget = await readWithForget
+    expect(afterForget.files.map((f) => f.filename)).toEqual([
+      filenameForSlot(PHONE),
+    ])
+
+    let releaseReset: (() => void) | null = null
+    const readWithReset = phone.changes.read(
+      phone.current,
+      () => true,
+      undefined,
+      {
+        filenameForSlot,
+        newerPlaceholder: '{"version":9007199254740991}',
+        readOwnBase: async () => {
+          await new Promise<void>((resolve) => {
+            releaseReset = resolve
+          })
+          return JSON.stringify(payloadFor(PHONE))
+        },
+      }
+    )
+    await vi.waitFor(() => expect(releaseReset).not.toBeNull())
+    phone.changes.reset()
+    releaseReset!()
+    const afterReset = await readWithReset
+    expect(afterReset.files).toEqual([])
+  })
+
+  it('survives reset while write awaits putSyncChange without repopulating state', async () => {
+    const server = createFakeSyncServer()
+    let releaseChangePut: (() => void) | null = null
+    const gatedFetch: typeof fetch = async (input, init) => {
+      if (String(input).endsWith('/sync/changes/put')) {
+        await new Promise<void>((resolve) => {
+          releaseChangePut = resolve
+        })
+      }
+      return server.fetch(input, init)
+    }
+    const phone = direct(server, PHONE, gatedFetch)
+    const payload = payloadFor(PHONE)
+    await phone.changes.write(phone.current, PHONE, JSON.stringify(payload))
+
+    payload.contactStore.contacts[0].name = 'Ada L.'
+    const writing = phone.changes.write(
+      phone.current,
+      PHONE,
+      JSON.stringify(payload)
+    )
+    await vi.waitFor(() => expect(releaseChangePut).not.toBeNull())
+    phone.changes.reset()
+    releaseChangePut!()
+    await expect(writing).resolves.toEqual(expect.any(Number))
+    expect(phone.changes.stats().ownTail).toBeNull()
+    expect(phone.stores.values.size).toBe(0)
+  })
+
+  it('does not resurrect a forgotten slot when putSyncChange fails with no_slot', async () => {
+    const server = createFakeSyncServer()
+    let releaseChangePut: (() => void) | null = null
+    const gatedFetch: typeof fetch = async (input, init) => {
+      if (String(input).endsWith('/sync/changes/put')) {
+        await new Promise<void>((resolve) => {
+          releaseChangePut = resolve
+        })
+      }
+      return server.fetch(input, init)
+    }
+    const phone = direct(server, PHONE, gatedFetch)
+    const payload = payloadFor(PHONE)
+    await phone.changes.write(phone.current, PHONE, JSON.stringify(payload))
+    requests(server)
+
+    server.state.failChangePuts = { code: 'no_slot', status: 409 }
+    payload.contactStore.contacts[0].name = 'Ada L.'
+    const writing = phone.changes.write(
+      phone.current,
+      PHONE,
+      JSON.stringify(payload)
+    )
+    await vi.waitFor(() => expect(releaseChangePut).not.toBeNull())
+    phone.changes.forgetSlot(PHONE)
+    releaseChangePut!()
+    await expect(writing).rejects.toThrow()
+    expect(requests(server)).toEqual(['POST sync/changes/put'])
   })
 })

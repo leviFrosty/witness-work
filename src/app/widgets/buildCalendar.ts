@@ -140,7 +140,6 @@ export function buildCalendar(
   const month = now.month()
   const year = now.year()
   const monthStart = now.clone().startOf('month')
-  const monthEnd = monthStart.clone().endOf('month')
 
   const baseShortDays = moment.weekdaysShort()
   const weekdayLabels: string[] = []
@@ -239,10 +238,6 @@ export function buildCalendar(
     if (isToday) {
       currentWeekStart = Math.floor(i / 7) * 7
     }
-  }
-
-  if (!now.isBetween(monthStart, monthEnd, 'day', '[]')) {
-    currentWeekStart = 0
   }
 
   return {

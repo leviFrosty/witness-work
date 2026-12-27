@@ -194,12 +194,6 @@ const urgencyOf = (
   return 3 * BAND + (last ?? nowMs - 45 * DAY_MS)
 }
 
-export const pinBadge = (
-  contact: Pick<Contact, 'id' | 'isFavorite'>,
-  index: ConversationIndex,
-  nowMs: number
-) => badgeOf(contact, followUpState(contact.id, index, nowMs))
-
 export const contactUrgency = (
   contact: Pick<Contact, 'id' | 'isFavorite'>,
   index: ConversationIndex,

@@ -13,8 +13,6 @@ import {
 
 type LegacyTagEntry = string | { value: string; credit?: boolean }
 
-type CreditResolution = 'majority'
-
 export type CategoryMigrationInput = {
   serviceReports: TimeEntriesByYear
 
@@ -23,8 +21,6 @@ export type CategoryMigrationInput = {
   now: number
 
   uuid?: () => string
-
-  creditResolution?: CreditResolution
 }
 
 export type CategoryMigrationResult = {
@@ -38,12 +34,7 @@ export type CategoryMigrationResult = {
 export function migrateTagsToCategories(
   args: CategoryMigrationInput
 ): CategoryMigrationResult {
-  const {
-    serviceReports,
-    legacyTags,
-    uuid,
-    creditResolution = 'majority',
-  } = args
+  const { serviceReports, legacyTags, uuid } = args
 
   const tagStats = new Map<
     string,
@@ -100,13 +91,10 @@ export function migrateTagsToCategories(
     seedIsCredit?: boolean
   }): boolean => {
     const { trueCount, falseCount, seedIsCredit } = stats
-    if (creditResolution === 'majority') {
-      if (trueCount > falseCount) return true
-      if (falseCount > trueCount) return false
+    if (trueCount > falseCount) return true
+    if (falseCount > trueCount) return false
 
-      return seedIsCredit ?? false
-    }
-    return false
+    return seedIsCredit ?? false
   }
 
   const sortedNames = Array.from(tagStats.keys()).sort()

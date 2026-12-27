@@ -21,10 +21,6 @@ const ProfileSetupPioneerDate = ({ goBack, goNext }: Props) => {
   const { role, tenureStartDate, set } = usePreferences()
   const labels = getStartDateLabels(role)
 
-  const handleContinue = () => {
-    goNext()
-  }
-
   return (
     <Wrapper
       style={{
@@ -81,7 +77,7 @@ const ProfileSetupPioneerDate = ({ goBack, goNext }: Props) => {
           </View>
         </View>
       </KeyboardAwareScrollView>
-      <ActionButton onPress={handleContinue}>{i18n.t('continue')}</ActionButton>
+      <ActionButton onPress={goNext}>{i18n.t('continue')}</ActionButton>
     </Wrapper>
   )
 }

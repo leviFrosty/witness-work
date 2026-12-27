@@ -92,5 +92,3 @@ export function createDeviceAccountKey(deps: DeviceAccountKeyDeps) {
     isRetired: (accountPub: string) => deps.retired.has(accountPub),
   }
 }
-
-export type DeviceAccountKey = ReturnType<typeof createDeviceAccountKey>

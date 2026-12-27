@@ -19,7 +19,6 @@ export default function AnswerButtons({
   const theme = useTheme()
   return (
     <View style={{ flexDirection: 'row', gap: 12, marginTop: 24 }}>
-      {}
       <View style={{ flex: 1 }}>
         <Button
           variant='outline'

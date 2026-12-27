@@ -18,11 +18,11 @@ import {
   sharedContactFields,
   sharedCustomFieldDefs,
   sharedVisitFields,
-} from '@/features/contacts/lib/contactShareFormat'
+} from '@/lib/contactShare/contactShareFormat'
 import {
   isContactShareLink,
   parseContactShareLink,
-} from '@/features/contacts/lib/contactShareLink'
+} from '@/lib/contactShare/contactShareLink'
 
 export type { ContactImportData }
 
@@ -233,12 +233,12 @@ const planImportedVisits = (
   })
 }
 
-export const handleContactImport = async (
+export const handleContactImport = (
   importData: ContactImportData,
   existingContact: Contact | undefined,
   callbacks: ImportHandlerCallbacks,
   replaceExisting: boolean = false
-): Promise<void> => {
+): void => {
   try {
     const contactId = replaceExisting
       ? (existingContact?.id ?? importData.contact.id)
@@ -287,12 +287,12 @@ export const handleContactImport = async (
   }
 }
 
-export const processCompleteImport = async (
+export const processCompleteImport = (
   importData: ContactImportData,
   existingContacts: Contact[],
   deletedContacts: Contact[],
   callbacks: ImportHandlerCallbacks
-): Promise<void> => {
+): void => {
   if (isDataProtectionActive()) {
     Alert.alert(
       i18n.t('dataProtectionContactImportBlockedTitle'),
@@ -338,6 +338,6 @@ export const processCompleteImport = async (
       },
     ])
   } else {
-    await handleContactImport(importData, existingContact, callbacks, false)
+    handleContactImport(importData, existingContact, callbacks, false)
   }
 }

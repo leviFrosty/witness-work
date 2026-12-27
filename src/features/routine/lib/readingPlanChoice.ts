@@ -5,7 +5,6 @@ import {
   DEFAULT_VERSES_PER_DAY,
   planAmount,
   planBooks,
-  planPortionCount,
   planProgress,
   type PlanAmount,
   type PlanProgress,
@@ -33,8 +32,6 @@ export type WholeBibleChoice = {
 export type PlanChoice = { kind: 'today' } | WholeBibleChoice | CustomPlanChoice
 
 export type ReadingPlanChoice = Exclude<PlanChoice, { kind: 'today' }>
-
-export type ReadingChoiceKind = PlanChoice['kind']
 
 export const DEFAULT_CUSTOM_CHOICE: CustomPlanChoice = {
   kind: 'custom',
@@ -130,9 +127,6 @@ export function choiceOf(run: ReadingPlanRun | null): PlanChoice {
     }
   return amount ? { kind: run.kind, amount } : { kind: run.kind }
 }
-
-export const choiceDays = (choice: PlanChoice): number | null =>
-  choice.kind === 'today' ? null : planPortionCount(choiceShape(choice))
 
 export const leavingLosesPlace = (
   run: ReadingPlanRun | null,

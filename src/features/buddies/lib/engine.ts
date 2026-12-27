@@ -113,6 +113,7 @@ import {
   cappedQueue,
   type CarEventKind,
   isSpaceInviteKind,
+  isSpaceInviteNotification,
   type SpaceEventKind,
   type TerritoryEventKind,
   IncomingShare,
@@ -534,7 +535,6 @@ export const CONTACT_PUSH_KINDS = [
   'followup.propose',
   'followup.propose.reply',
 ] as const
-export type ContactPushKind = (typeof CONTACT_PUSH_KINDS)[number]
 
 export const CUSTOM_RELAY_EVENT_KINDS: readonly string[] = [
   'contact.invite',
@@ -839,6 +839,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
 
   const leftInboxes = new Set<string>()
   const pairCache = new Map<string, PairKeys>()
+  const confirmingClaims = new Map<string, Promise<void>>()
   let syncInFlight: Promise<SyncOutcome> | null = null
 
   let followUp: {
@@ -874,10 +875,14 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
   const newId = () => toB64u(deps.randomBytes(16))
   const decode = (bytes: Uint8Array): unknown => JSON.parse(fromUtf8(bytes))
 
+  const isIdentityUnavailable = (inboxId: string) =>
+    leftInboxes.has(inboxId) ||
+    store.getState().refusedInboxIds.includes(inboxId)
+
   function identity({ fresh = false } = {}): Promise<BuddyIdentity> {
     if (!fresh && cachedIdentity) {
       const { inboxId } = cachedIdentity.identity
-      return store.getState().refusedInboxIds.includes(inboxId)
+      return isIdentityUnavailable(inboxId)
         ? Promise.reject(new RelayError('cancelled', 0))
         : Promise.resolve(cachedIdentity.identity)
     }
@@ -891,11 +896,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
           pairCache.clear()
         }
         const { inboxId } = cachedIdentity.identity
-        if (
-          leftInboxes.has(inboxId) ||
-          store.getState().refusedInboxIds.includes(inboxId)
-        )
-          throw new RelayError('cancelled', 0)
+        if (isIdentityUnavailable(inboxId)) throw new RelayError('cancelled', 0)
         return cachedIdentity.identity
       } finally {
         identityLoad = null
@@ -1615,13 +1616,27 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     throw retryError
   }
 
-  async function confirmClaim(inviteId: string) {
+  function confirmClaim(inviteId: string): Promise<void> {
+    const pending = confirmingClaims.get(inviteId)
+    if (pending) return pending
+    const task = confirmClaimOnce(inviteId).finally(() => {
+      confirmingClaims.delete(inviteId)
+    })
+    confirmingClaims.set(inviteId, task)
+    return task
+  }
+
+  async function confirmClaimOnce(inviteId: string) {
     const state = store.getState()
     const claim = state.incomingClaims.find(
       (candidate) => candidate.inviteId === inviteId
     )
     if (!claim) return
 
+    if (state.buddies.some((b) => b.inboxId === claim.inboxId)) {
+      dropInvite(inviteId)
+      return
+    }
     if (claim.expiresAt <= deps.now()) {
       dropInvite(inviteId)
       throw new BuddyInviteError('unavailable')
@@ -1676,21 +1691,42 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
       await saveRoster(me)
       throw new BuddyInviteError('unavailable')
     }
-    store.setState((current) => ({
-      buddies: [...current.buddies, buddy],
+    let added = false
+    store.setState((current) => {
+      if (current.buddies.some((b) => b.inboxId === buddy.inboxId)) return {}
+      added = true
+      const currentUsed = new Set(current.buddies.map((b) => b.colorIndex))
+      return {
+        buddies: [
+          ...current.buddies,
+          {
+            ...buddy,
+            pairedAt: newPairedAt(current, buddy.inboxId, deps.now()),
+            colorIndex:
+              returning?.colorIndex !== undefined &&
+              !currentUsed.has(returning.colorIndex)
+                ? returning.colorIndex
+                : nextColorIndex(currentUsed),
+          },
+        ],
 
-      removedBuddies: omitKey(current.removedBuddies, buddy.inboxId),
-    }))
-    dropInvite(inviteId)
-    deps.onPaired?.({
-      role: 'inviter',
-      buddyPlatform: claim.platform,
-      ...(returning ? { reconnect: true as const } : {}),
+        removedBuddies: omitKey(current.removedBuddies, buddy.inboxId),
+      }
     })
+    dropInvite(inviteId)
+    if (added) {
+      deps.onPaired?.({
+        role: 'inviter',
+        buddyPlatform: claim.platform,
+        ...(returning ? { reconnect: true as const } : {}),
+      })
+    }
     await relay.deleteInvite(ownerAuth(me), inviteId).catch(() => {})
     await saveRoster(me)
-    addCardEdits(new Set([buddy.inboxId]))
-    await publishCards().catch(() => {})
+    if (added) {
+      addCardEdits(new Set([buddy.inboxId]))
+      await publishCards().catch(() => {})
+    }
   }
 
   async function rejectClaim(inviteId: string) {
@@ -1930,8 +1966,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
   function endPairing(inboxId: string, { quiet = true } = {}) {
     const buddy = store.getState().buddies.find((b) => b.inboxId === inboxId)
     if (!buddy) return
-    if (!quiet) forgetBuddy(inboxId)
-    queueRemoval([buddy], deps.now())
+    queueRemoval([buddy], deps.now(), { quiet })
   }
 
   function endedByWrite(error: unknown, inboxId: string): boolean {
@@ -2037,10 +2072,13 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     await saveRoster(me)
   }
 
-  function queueRemoval(parties: PendingRemoval[], removedAt?: number) {
+  function queueRemoval(
+    parties: PendingRemoval[],
+    removedAt?: number,
+    { quiet = true } = {}
+  ) {
     const inboxIds = new Set(parties.map((party) => party.inboxId))
-    for (const inboxId of inboxIds)
-      forgetBuddy(inboxId, removedAt, { quiet: true })
+    for (const inboxId of inboxIds) forgetBuddy(inboxId, removedAt, { quiet })
     store.setState((state) => ({
       pendingRemovals: [
         ...state.pendingRemovals.filter((p) => !inboxIds.has(p.inboxId)),
@@ -4013,6 +4051,17 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     )
   }
 
+  function shouldDeferBadgeAlert(inboxId: string, alert: boolean): boolean {
+    const lastSent = lastAlertSentAt.get(inboxId)
+    if (lastSent === undefined) return false
+    const sinceLastSent = deps.now() - lastSent
+    if (alert && sinceLastSent >= 0 && sinceLastSent < RELAY_ALERT_SPACING_MS) {
+      retryBadgesAt(lastSent + RELAY_ALERT_SPACING_MS)
+      return true
+    }
+    return false
+  }
+
   async function sendBadgeAnnouncements() {
     pruneBadgeAnnouncements()
     if (store.getState().badgeAnnouncements.length === 0) return
@@ -4059,17 +4108,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
           lastAlert === undefined ||
           deps.now() - lastAlert >= BADGE_ALERT_INTERVAL_MS
 
-        const lastSent = lastAlertSentAt.get(inboxId)
-        const sinceLastSent =
-          lastSent === undefined ? Infinity : deps.now() - lastSent
-        if (
-          alert &&
-          sinceLastSent >= 0 &&
-          sinceLastSent < RELAY_ALERT_SPACING_MS
-        ) {
-          retryBadgesAt(lastSent! + RELAY_ALERT_SPACING_MS)
-          continue
-        }
+        if (shouldDeferBadgeAlert(inboxId, alert)) continue
         if (alert && !announcement.alerted[inboxId]) {
           store.setState((state) => ({
             lastBadgeAlertAt: {
@@ -4277,17 +4316,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         lastAlert === undefined ||
         deps.now() - lastAlert >= BADGE_ALERT_INTERVAL_MS
 
-      const lastSent = lastAlertSentAt.get(inboxId)
-      const sinceLastSent =
-        lastSent === undefined ? Infinity : deps.now() - lastSent
-      if (
-        alert &&
-        sinceLastSent >= 0 &&
-        sinceLastSent < RELAY_ALERT_SPACING_MS
-      ) {
-        retryBadgesAt(lastSent! + RELAY_ALERT_SPACING_MS)
-        continue
-      }
+      if (shouldDeferBadgeAlert(inboxId, alert)) continue
       if (alert && reaction.alertRev !== rev) {
         store.setState((state) => ({
           lastBadgeReactionAlertAt: {
@@ -4462,6 +4491,19 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     return true
   }
 
+  function markCarEventSeen(eventId: string, now = deps.now()) {
+    store.setState((state) => ({
+      seenCarEvents: {
+        ...Object.fromEntries(
+          Object.entries(state.seenCarEvents).filter(
+            ([, seenAt]) => seenAt + SEEN_CAR_EVENT_TTL_MS > now
+          )
+        ),
+        [eventId]: now,
+      },
+    }))
+  }
+
   function applyCustomRelayEvent(
     me: BuddyIdentity,
     event: RelaySyncResponse['events'][number]
@@ -4476,16 +4518,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
       return
     }
     const now = deps.now()
-    store.setState((state) => ({
-      seenCarEvents: {
-        ...Object.fromEntries(
-          Object.entries(state.seenCarEvents).filter(
-            ([, seenAt]) => seenAt + SEEN_CAR_EVENT_TTL_MS > now
-          )
-        ),
-        [event.eventId]: now,
-      },
-    }))
+    markCarEventSeen(event.eventId, now)
     const payload: CustomRelayEvent = {
       from: buddy.inboxId,
       fromName: buddy.nickname || buddy.name,
@@ -4630,7 +4663,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         Object.entries(state.carInvites).filter(([key]) => !keys.has(key))
       ),
       notifications: state.notifications.filter(
-        (n) => n.kind !== 'carInvite' || !keys.has(n.shareKey ?? '')
+        (n) => !isSpaceInviteNotification(n) || !keys.has(n.shareKey ?? '')
       ),
     }))
     const alerts = lost.flatMap(([, invite]) => invite.alertSeqs ?? [])
@@ -4909,17 +4942,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     } catch {
       return
     }
-    const now = deps.now()
-    store.setState((state) => ({
-      seenCarEvents: {
-        ...Object.fromEntries(
-          Object.entries(state.seenCarEvents).filter(
-            ([, seenAt]) => seenAt + SEEN_CAR_EVENT_TTL_MS > now
-          )
-        ),
-        [event.eventId]: now,
-      },
-    }))
+    markCarEventSeen(event.eventId)
     if (!notice) return
     if (family === 'territory')
       deps.territories?.onEvent?.(notice as TerritoryEventNotice)

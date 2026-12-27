@@ -164,11 +164,7 @@ export function createSharing(ctx: EngineContext, parts: EngineParts): Sharing {
     })
   }
 
-  function buildWires(
-    spaceId: string,
-    memberId: string,
-    memberWire: WireRecord
-  ) {
+  function buildWires(spaceId: string, memberId: string, own: SharedCarMember) {
     const seeding = current(spaceId)
     const built = buildSeed(
       deps.personal.snapshot(),
@@ -178,18 +174,27 @@ export function createSharing(ctx: EngineContext, parts: EngineParts): Sharing {
     )
     if (!built) return null
 
+    const correct = deps.correctStamp ?? ((stamp: number) => stamp)
+    const member: SharedCarMember =
+      own.updatedAt === undefined
+        ? own
+        : { ...own, updatedAt: correct(own.updatedAt) }
+    const memberChanged =
+      seeding.member !== undefined &&
+      seeding.member.updatedAt !== member.updatedAt
     if (
       Object.keys(built.fuelCopies).length !==
         Object.keys(seeding.fuelCopies).length ||
       Object.keys(built.priceCopies).length !==
-        Object.keys(seeding.priceCopies).length
+        Object.keys(seeding.priceCopies).length ||
+      memberChanged
     )
       save({
         ...seeding,
         fuelCopies: built.fuelCopies,
         priceCopies: built.priceCopies,
+        ...(memberChanged && { member }),
       })
-    const correct = deps.correctStamp ?? ((stamp: number) => stamp)
     const collections = {} as MileageCollections
     const wires: WireRecord[] = []
     for (const key of Object.keys(
@@ -212,8 +217,15 @@ export function createSharing(ctx: EngineContext, parts: EngineParts): Sharing {
           stamp: record.updatedAt ?? 0,
         })
     }
-    wires.push(memberWire)
-    return { collections, wires }
+    const { memberId: _id, updatedAt: _stamp, ...memberData } = member
+    wires.push({
+      recordId: memberRecordId(memberId),
+      kind: 'member',
+      data: { ...memberData },
+      deleted: false,
+      stamp: member.updatedAt ?? 0,
+    })
+    return { collections, member, wires }
   }
 
   async function head(
@@ -274,12 +286,12 @@ export function createSharing(ctx: EngineContext, parts: EngineParts): Sharing {
     member: SpaceMemberKeys,
     epoch: number,
     key: Uint8Array,
-    memberWire: WireRecord,
+    own: SharedCarMember,
     background: boolean
   ): Promise<void> {
     let restamped = false
     for (let round = 0; round < MAX_ROUNDS; ) {
-      const next = buildWires(spaceId, member.memberId, memberWire)
+      const next = buildWires(spaceId, member.memberId, own)
       if (!next) {
         await abandonSeeding(spaceId, true)
         throw new SharedCarsError('not_found')
@@ -344,25 +356,10 @@ export function createSharing(ctx: EngineContext, parts: EngineParts): Sharing {
       member,
       memberRecordData(await ctx.profile(), spaceId, joinedAt)
     )
-    const { memberId: _id, updatedAt: _stamp, ...memberData } = own
-    const memberWire: WireRecord = {
-      recordId: memberRecordId(member.memberId),
-      kind: 'member',
-      data: { ...memberData },
-      deleted: false,
-      stamp: own.updatedAt ?? 0,
-    }
 
-    await putRounds(
-      spaceId,
-      member,
-      page.epoch,
-      key,
-      memberWire,
-      options.background
-    )
+    await putRounds(spaceId, member, page.epoch, key, own, options.background)
 
-    const final = buildWires(spaceId, member.memberId, memberWire)
+    const final = buildWires(spaceId, member.memberId, own)
     if (!final) {
       await abandonSeeding(spaceId, true)
       throw new SharedCarsError('not_found')
@@ -399,11 +396,11 @@ export function createSharing(ctx: EngineContext, parts: EngineParts): Sharing {
         seq: done.seq,
         spaceMembers: page.members,
         spaceInvites: page.invites,
-        memberRecords: [own],
+        memberRecords: [final.member],
 
         ownRecordChecked: true,
-        writtenName: memberData.name,
-        writtenAvatar: memberData.avatar ?? null,
+        writtenName: final.member.name,
+        writtenAvatar: final.member.avatar ?? null,
         pendingPuts: [...unsent, ...tombstones.map((t) => t.id)],
       })
     )

@@ -1,5 +1,11 @@
 import * as SQLite from 'expo-sqlite'
-import * as FileSystem from 'expo-file-system/legacy'
+import {
+  Directory,
+  File,
+  FileMode,
+  Paths,
+  type FileHandle,
+} from 'expo-file-system'
 import type { MytimeRawTables } from '@/features/mytime-import/lib/mytimeSchema'
 import {
   classifyFileHead,
@@ -33,36 +39,54 @@ const nativeSource = (db: SQLite.SQLiteDatabase): MytimeTableSource => ({
   },
 })
 
-const SQLITE_DIR = `${FileSystem.documentDirectory}SQLite`
 const IMPORT_DB_FILENAME = 'mytime-import-source.sqlite'
-const IMPORT_DB_PATH = `${SQLITE_DIR}/${IMPORT_DB_FILENAME}`
 
-const copyIntoSqliteDir = async (uri: string): Promise<void> => {
-  await FileSystem.makeDirectoryAsync(SQLITE_DIR, { intermediates: true })
-  await FileSystem.deleteAsync(IMPORT_DB_PATH, { idempotent: true })
-  await FileSystem.copyAsync({ from: uri, to: IMPORT_DB_PATH })
+const deleteIfExists = (file: File): void => {
+  try {
+    if (file.exists) file.delete()
+  } catch {
+    return
+  }
 }
 
-const readFileKind = async (path: string): Promise<MytimeFileKind> => {
-  const head = await FileSystem.readAsStringAsync(path, {
-    encoding: FileSystem.EncodingType.Base64,
-    position: 0,
-    length: FILE_HEAD_LENGTH,
-  }).catch(() => null)
-  if (head === null) return 'unknown'
-  const binary = globalThis.atob(head)
-  return classifyFileHead(Uint8Array.from(binary, (c) => c.charCodeAt(0)))
+const closeQuietly = (handle: FileHandle | undefined): void => {
+  try {
+    handle?.close()
+  } catch {
+    return
+  }
+}
+
+const copyIntoSqliteDir = async (uri: string): Promise<File> => {
+  const sqliteDir = new Directory(Paths.document, 'SQLite')
+  sqliteDir.create({ intermediates: true, idempotent: true })
+  const dest = new File(sqliteDir, IMPORT_DB_FILENAME)
+  await new File(uri).copy(dest, { overwrite: true })
+  return dest
+}
+
+const readFileKind = async (file: File): Promise<MytimeFileKind> => {
+  let handle: FileHandle | undefined
+  try {
+    handle = file.open(FileMode.ReadOnly)
+    const head = await handle.readBytes(FILE_HEAD_LENGTH)
+    return classifyFileHead(head)
+  } catch {
+    return 'unknown'
+  } finally {
+    closeQuietly(handle)
+  }
 }
 
 export async function readMytimeDb(
   uri: string,
   _file?: Blob
 ): Promise<MytimeRawTables> {
-  await copyIntoSqliteDir(uri)
+  const dbFile = await copyIntoSqliteDir(uri)
 
   let db: SQLite.SQLiteDatabase | undefined
   try {
-    const fileKind = await readFileKind(IMPORT_DB_PATH)
+    const fileKind = await readFileKind(dbFile)
     if (fileKind !== 'sqlite') {
       throw new MytimeImportError(
         'openFailed',
@@ -82,8 +106,6 @@ export async function readMytimeDb(
     return await readMytimeTables(nativeSource(db))
   } finally {
     if (db) await db.closeAsync().catch(() => undefined)
-    await FileSystem.deleteAsync(IMPORT_DB_PATH, {
-      idempotent: true,
-    }).catch(() => undefined)
+    deleteIfExists(dbFile)
   }
 }

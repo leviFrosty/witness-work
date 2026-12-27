@@ -22,21 +22,14 @@ import {
   isGoogleDriveConnected,
 } from '@/lib/syncTransport/googleDrive/googleDriveAuth'
 import { usePreferences } from '@/stores/preferences'
+import { isValidImageFilename } from '@/lib/syncTransport/imageNames'
 
 const JSON_PREFIX = 'witness-work'
 const JSON_EXT = '.json'
-const IMAGE_PREFIXES = ['witness-work-img-', 'witness-work-note-']
-const IMAGE_EXT = '.jpg'
 
 export const isSyncJsonName = (name: string): boolean =>
   name.startsWith(JSON_PREFIX) &&
   name.endsWith(JSON_EXT) &&
-  !name.includes('/') &&
-  !name.includes('..')
-
-export const isSyncImageName = (name: string): boolean =>
-  IMAGE_PREFIXES.some((prefix) => name.startsWith(prefix)) &&
-  name.endsWith(IMAGE_EXT) &&
   !name.includes('/') &&
   !name.includes('..')
 
@@ -252,8 +245,8 @@ export function createGoogleDriveTransport(deps: {
         if (listing === entry) listing = null
       }
     }
-    forAccount(op.account)
-    if (!index) throw new SyncTransportError('network', 'Drive listing lost')
+    if (op.account !== cachedAccount || !index)
+      throw new SyncTransportError('network', 'Drive listing lost')
     return index
   }
 
@@ -480,7 +473,7 @@ export function createGoogleDriveTransport(deps: {
     },
 
     writeBinary: async (filename, sourcePath) => {
-      assertName(filename, isSyncImageName)
+      assertName(filename, isValidImageFilename)
       const op = begin()
       return serialize(filename, async () => {
         const [current, ...stale] = await copiesOf(op, filename)
@@ -502,7 +495,7 @@ export function createGoogleDriveTransport(deps: {
     },
 
     async readBinary(filename, destinationPath) {
-      assertName(filename, isSyncImageName)
+      assertName(filename, isValidImageFilename)
       const op = begin()
       const [current] = await copiesOf(op, filename)
       if (!current || current.size === 0)
@@ -515,14 +508,14 @@ export function createGoogleDriveTransport(deps: {
       const listing = await list(begin())
       const files: BinaryFileInfo[] = []
       for (const [name, copies] of listing) {
-        if (!isSyncImageName(name) || copies[0].size === 0) continue
+        if (!isValidImageFilename(name) || copies[0].size === 0) continue
         files.push({ filename: name, modifiedAt: copies[0].modifiedAt })
       }
       return files
     },
 
     deleteBinaryFile: async (filename) => {
-      assertName(filename, isSyncImageName)
+      assertName(filename, isValidImageFilename)
       const op = begin()
       return serialize(filename, () => deleteName(op, filename))
     },
@@ -531,7 +524,7 @@ export function createGoogleDriveTransport(deps: {
       const op = begin()
       const listing = await list(op)
       for (const name of listing.keys())
-        if (isSyncImageName(name))
+        if (isValidImageFilename(name))
           await serialize(name, () => deleteName(op, name))
     },
 

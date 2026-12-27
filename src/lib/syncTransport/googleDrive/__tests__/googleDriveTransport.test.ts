@@ -341,6 +341,70 @@ describe('account identity', () => {
     expect(kit.drive.log.some((r) => r.method === 'DELETE')).toBe(false)
   })
 
+  it('does not wipe a newer account’s cache when a stale listing finishes', async () => {
+    const kit = setup()
+    kit.drive.put('a', 'witness-work-a.json', '{"a":1}')
+    kit.drive.put('b', 'witness-work-b.json', '{"b":1}')
+    let releaseA: (() => void) | null = null
+    let releaseB: (() => void) | null = null
+    let now = 1_000
+    const signedIn = { account: 'a' }
+    const makeApi = (account: string) => {
+      const inner = kit.api(account)
+      return {
+        ...inner,
+        async listFiles() {
+          if (account === 'a') {
+            await new Promise<void>((resolve) => {
+              releaseA = resolve
+            })
+          } else if (account === 'b' && releaseB === null) {
+            await new Promise<void>((resolve) => {
+              releaseB = resolve
+            })
+          }
+          return inner.listFiles()
+        },
+      }
+    }
+    const transport = createGoogleDriveTransport({
+      api: (account) => makeApi(account === 'hash-a' ? 'a' : 'b'),
+      isConnected: () => true,
+      accountToken: () => `hash-${signedIn.account}`,
+      addAvailabilityListener: () => ({ remove: () => {} }),
+      now: () => now,
+    })
+
+    const staleRead = transport.readFiles(all)
+    await vi.waitFor(() => expect(releaseA).not.toBeNull())
+
+    signedIn.account = 'b'
+    const freshRead = transport.readFiles(all)
+    await vi.waitFor(() => expect(releaseB).not.toBeNull())
+
+    releaseA!()
+    await expect(staleRead).rejects.toMatchObject({
+      code: 'network',
+      message: 'Drive listing lost',
+    })
+
+    releaseB!()
+    const firstB = await freshRead
+    expect(firstB.files.map((f) => f.filename)).toEqual(['witness-work-b.json'])
+
+    const listingsBefore = kit.drive.log.filter(
+      (r) => r.path === '/drive/v3/files'
+    ).length
+    now += 100
+    const secondB = await transport.readFiles(all)
+    expect(secondB.files.map((f) => f.filename)).toEqual([
+      'witness-work-b.json',
+    ])
+    expect(
+      kit.drive.log.filter((r) => r.path === '/drive/v3/files').length
+    ).toBe(listingsBefore)
+  })
+
   it('fails writes once a full Google account rejects them', async () => {
     const kit = setup()
     kit.drive.setQuota(kit.account, 1)

@@ -124,8 +124,7 @@ export const retentionCandidates = (args: {
   return contacts.filter((contact) => {
     const visitedAt = lastVisitAt.get(contact.id)
     if (visitedAt !== undefined && visitedAt >= cutoff) return false
-    const touchedAt =
-      contact.updatedAt ?? new Date(contact.createdAt).getTime() ?? 0
+    const touchedAt = contact.updatedAt ?? new Date(contact.createdAt).getTime()
     if (Number.isNaN(touchedAt)) return true
     return touchedAt < cutoff
   })

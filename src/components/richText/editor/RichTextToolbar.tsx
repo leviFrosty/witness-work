@@ -305,7 +305,6 @@ const RichTextToolbar = (props: {
       accessibilityRole='toolbar'
       accessibilityLabel={i18n.t('richText_formatting')}
     >
-      {}
       <View
         style={{
           flex: 1,

@@ -57,7 +57,7 @@ export const androidInstallIdFrom = (
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-const androidSeededInstallId = (): string | null => {
+export const androidDeviceInstallId = (): string | null => {
   try {
     const androidId = Application.getAndroidId()
     const applicationId = Application.applicationId
@@ -68,9 +68,6 @@ const androidSeededInstallId = (): string | null => {
     return null
   }
 }
-
-export const androidDeviceInstallId = (): string | null =>
-  androidSeededInstallId()
 
 export const getOrCreateInstallId = (): string => {
   if (_cached) return _cached
@@ -90,7 +87,7 @@ export const getOrCreateInstallId = (): string => {
     return existing
   }
   const created =
-    (Platform.OS === 'android' && androidSeededInstallId()) ||
+    (Platform.OS === 'android' && androidDeviceInstallId()) ||
     Crypto.randomUUID()
   store.set(FALLBACK_KEY, created)
   _cached = created

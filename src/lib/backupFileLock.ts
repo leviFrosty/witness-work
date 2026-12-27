@@ -2,6 +2,7 @@ import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { fromB64u, toB64u, utf8 } from '@/lib/bytes'
+import { isRecord } from '@/lib/isRecord'
 import {
   BackupOpenError,
   type BackupPlatform,
@@ -156,9 +157,6 @@ export async function lockWithPassword(
   const key = await derivePasswordKey(password, salt, kdf, options.onProgress)
   return seal(key, header, file, options)
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const withinLimit = (value: unknown, min: number, max: number) =>
   Number.isInteger(value) &&

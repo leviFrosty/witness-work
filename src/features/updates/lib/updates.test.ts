@@ -63,14 +63,12 @@ vi.mock('@/lib/http/online', () => ({
   isKnownOffline: () => runtime.knownOffline,
 }))
 
-import { usePendingUpdate } from '@/features/updates/stores/pendingUpdate'
 import { resetAppUpdateState, useAppUpdate } from '@/stores/appUpdate'
 import { resetToasts, useToasts } from '@/stores/toasts'
 import {
   applyPendingUpdate,
   checkForUpdateInBackground,
   checkOrApplyUpdate,
-  fetchUpdate,
   UPDATE_TOAST_KEY,
 } from './updates'
 
@@ -130,7 +128,7 @@ it('restarts immediately when the single button is pressed while an update is re
 })
 
 it('reports up-to-date with a non-blocking toast', async () => {
-  expect(await fetchUpdate()).toBe('up_to_date')
+  expect(await checkOrApplyUpdate()).toBe('up_to_date')
   expect(useAppUpdate.getState().status).toBe('idle')
   expect(latestToast()).toMatchObject({
     intent: 'info',
@@ -143,7 +141,7 @@ it.each(['development', 'disabled'])(
   async (build) => {
     vi.stubGlobal('__DEV__', build === 'development')
     runtime.enabled = build !== 'disabled'
-    expect(await fetchUpdate()).toBe('unavailable')
+    expect(await checkOrApplyUpdate()).toBe('unavailable')
     expect(runtime.check).not.toHaveBeenCalled()
     expect(latestToast()).toMatchObject({
       intent: 'info',
@@ -159,14 +157,14 @@ it('prevents simultaneous checks from the profile menu and menu bar', async () =
       finish = resolve
     })
   )
-  const pending = fetchUpdate()
+  const pending = checkOrApplyUpdate()
   expect(useAppUpdate.getState().status).toBe('checking')
-  expect(await fetchUpdate()).toBe('busy')
+  expect(await checkOrApplyUpdate()).toBe('busy')
   expect(runtime.check).toHaveBeenCalledOnce()
   finish(null)
   await pending
   expect(useAppUpdate.getState().status).toBe('idle')
-  expect(await fetchUpdate()).toBe('up_to_date')
+  expect(await checkOrApplyUpdate()).toBe('up_to_date')
 })
 
 it.each(['ios', 'android'])(
@@ -175,7 +173,7 @@ it.each(['ios', 'android'])(
     runtime.platform = platform
     const error = new Error('private network details')
     runtime.check.mockRejectedValue(error)
-    expect(await fetchUpdate()).toBe('failed')
+    expect(await checkOrApplyUpdate()).toBe('failed')
     expect(useAppUpdate.getState().status).toBe('idle')
     expect(latestToast()).toMatchObject({
       intent: 'error',
@@ -194,7 +192,7 @@ it('tells an offline user to connect instead of updating through the store', asy
   runtime.check.mockRejectedValue(
     new Error('The Internet connection appears to be offline.')
   )
-  expect(await fetchUpdate()).toBe('offline')
+  expect(await checkOrApplyUpdate()).toBe('offline')
   expect(latestToast()).toMatchObject({
     intent: 'info',
     title: 'common_offlineTitle',
@@ -205,13 +203,13 @@ it('tells an offline user to connect instead of updating through the store', asy
 
 it('skips the check when the OS already reports no connection', async () => {
   runtime.knownOffline = true
-  expect(await fetchUpdate()).toBe('offline')
+  expect(await checkOrApplyUpdate()).toBe('offline')
   expect(runtime.check).not.toHaveBeenCalled()
 })
 
 it('surfaces an already staged startup update as ready instead of saying up to date', async () => {
   runtime.prepared = true
-  expect(await fetchUpdate()).toBe('available')
+  expect(await checkOrApplyUpdate()).toBe('available')
   expect(useAppUpdate.getState()).toEqual({
     status: 'ready',
     bundleId: 'staged',
@@ -228,7 +226,7 @@ it('adopts metadata for the running artifact without requesting a restart', asyn
     transitionKind: 'ADOPT_RELEASE',
     updateBundle,
   })
-  expect(await fetchUpdate()).toBe('up_to_date')
+  expect(await checkOrApplyUpdate()).toBe('up_to_date')
   expect(updateBundle).toHaveBeenCalledOnce()
   expect(useAppUpdate.getState().status).toBe('idle')
 })
@@ -241,7 +239,7 @@ it('lists an update a background check downloaded in the tray and app update sto
   runtime.check.mockResolvedValue({ transitionKind: 'INSTALL', updateBundle })
   await checkForUpdateInBackground()
   expect(updateBundle).toHaveBeenCalledOnce()
-  expect(usePendingUpdate.getState().bundleId).toBe('staged')
+  expect(useAppUpdate.getState().bundleId).toBe('staged')
   expect(useAppUpdate.getState().status).toBe('ready')
 })
 
@@ -250,7 +248,7 @@ it('keeps an update downloadSelectedUpdate prepared in the tray', async () => {
   runtime.check.mockResolvedValue({ updateBundle: async () => true })
   const { downloadSelectedUpdate } = await import('./updates')
   expect(await downloadSelectedUpdate()).toBe(true)
-  expect(usePendingUpdate.getState().bundleId).toBe('staged')
+  expect(useAppUpdate.getState().bundleId).toBe('staged')
 })
 
 it('sends Update Now before the restart can drop it', async () => {

@@ -137,7 +137,7 @@ function shape(value: unknown): Shape {
     )
   }
 
-  return value === null ? 'present' : 'present'
+  return 'present'
 }
 
 describe('watch protocol contract', () => {

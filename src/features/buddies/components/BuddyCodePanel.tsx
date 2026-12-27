@@ -245,7 +245,6 @@ export default function BuddyCodePanel({
               })}
             </Text>
           )}
-          {}
           <XView
             style={{ gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}
           >

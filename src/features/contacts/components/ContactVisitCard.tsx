@@ -485,23 +485,21 @@ const ContactVisitCard = ({
         </View>
       ) : null}
 
-      {header && (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: wrap,
-            columnGap: 10,
-            rowGap: 6,
-            minHeight: CHIP_HEIGHT,
-            paddingStart: EDGE + 2,
-            paddingEnd: EDGE,
-          }}
-        >
-          {header}
-        </View>
-      )}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: wrap,
+          columnGap: 10,
+          rowGap: 6,
+          minHeight: CHIP_HEIGHT,
+          paddingStart: EDGE + 2,
+          paddingEnd: EDGE,
+        }}
+      >
+        {header}
+      </View>
       {(plan || lastNote || followUpShareDone) && (
         <View
           style={{
@@ -874,7 +872,7 @@ const ContactVisitCard = ({
             flexDirection: 'row',
             flexWrap: wrap,
             gap: 12,
-            paddingTop: header || lastNote ? 14 : 0,
+            paddingTop: 14,
             paddingHorizontal: EDGE,
           }}
         >

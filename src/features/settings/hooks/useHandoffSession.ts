@@ -1,5 +1,4 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { AppState } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
 import useAppActive from '@/hooks/useAppActive'
 import { syncNow } from '@/lib/syncClock'
@@ -26,16 +25,7 @@ export function useHandoffPolling(
   active: boolean
 ) {
   const focused = useIsFocused()
-  const [foreground, setForeground] = useState(
-    AppState.currentState === 'active'
-  )
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) =>
-      setForeground(state === 'active')
-    )
-    return () => subscription.remove()
-  }, [])
+  const foreground = useAppActive()
 
   useEffect(() => {
     if (!session || !active || !focused || !foreground) return

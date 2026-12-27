@@ -97,24 +97,14 @@ import {
   queueScript,
   type FakeScriptName,
 } from '@/app/dev-harness/scribeFake'
+import { createTrackedRunner } from '@/app/dev-harness/tracked'
 
-let last: unknown = null
+const tracker = createTrackedRunner()
+const tracked = tracker.run
 
 const currentSnapshot = () => {
   const snapshot = useScribeUsageStore.getState().snapshot
   return snapshot ? currentUsageSnapshot(snapshot, Date.now()) : null
-}
-
-const tracked = (work: () => Promise<unknown>) => {
-  last = null
-  void work()
-    .then((value) => {
-      last = value ?? { done: true }
-    })
-    .catch((error: unknown) => {
-      last = { error: String(error) }
-    })
-  return 'started'
 }
 
 export function scribeContextSize() {
@@ -172,7 +162,7 @@ function conversationView(id: string) {
 
 export const scribeHarness = {
   get last() {
-    return last
+    return tracker.last()
   },
   scripts: FAKE_SCRIPT_NAMES,
   fake,

@@ -48,7 +48,6 @@ export default function SecurityCheck({
     <View style={{ gap: 6 }}>
       {failure !== 'load' && (
         <View style={{ width: '100%' }}>
-          {}
           <View style={{ opacity: loading ? 0 : 1 }}>
             <Turnstile
               key={state.attempt}

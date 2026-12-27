@@ -87,7 +87,6 @@ const HomeNavigator = () => {
                   onLongPress={() => DevSettings.reload()}
                 />
               )}
-              {}
               {showsSettings && (
                 <PointerTooltip label={i18n.t('settings')} effect='none'>
                   <IconButton

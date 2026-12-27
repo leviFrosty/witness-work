@@ -2128,9 +2128,9 @@ describe('visits_update', () => {
     ])
   })
 
-  it('refuses Not at Home in data protection mode and no-op updates', () => {
+  it('refuses Not at Home in data protection mode and no-op updates', async () => {
     const fx = protectedContext()
-    read('contacts_search', { query: 'ben', limit: null }, fx)
+    await read('contacts_search', { query: 'ben', limit: null }, fx)
     expect(
       errorOf(
         propose(
@@ -2156,6 +2156,99 @@ describe('visits_update', () => {
         })
       )
     ).toMatch(/Nothing would change/)
+  })
+
+  it('refuses moving a visit past its existing active follow-up unless rescheduled or dismissed', () => {
+    const fx = fixtureContext(
+      fixtureStores({
+        visits: [
+          {
+            ...VISITS[0],
+            date: new Date(2026, 9, 10, 10),
+            followUp: {
+              ...VISITS[0].followUp!,
+              date: new Date(2026, 9, 15, 10),
+            },
+          },
+        ],
+      })
+    )
+    const contactRef = refFor(fx.refs, 'c', 'contact-maria-lopez')
+
+    expect(
+      errorOf(
+        propose(
+          'visits_update',
+          {
+            ...VALID.visits_update,
+            contactRef,
+            date: '2026-10-18',
+            followUpDate: null,
+            followUpDateSpoken: null,
+          },
+          fx
+        )
+      )
+    ).toMatch(/2026-10-15.*2026-10-18/)
+
+    expect(
+      effectsOf(
+        propose(
+          'visits_update',
+          {
+            ...VALID.visits_update,
+            contactRef,
+            date: '2026-10-15',
+            followUpDate: null,
+            followUpDateSpoken: null,
+          },
+          fx
+        )
+      )
+    ).toMatchObject([{ kind: 'visit.update', set: { date: '2026-10-15' } }])
+
+    expect(
+      effectsOf(
+        propose(
+          'visits_update',
+          {
+            ...VALID.visits_update,
+            contactRef,
+            date: '2026-10-18',
+            followUpDate: '2026-10-20',
+            followUpDateSpoken: null,
+          },
+          fx
+        )
+      )
+    ).toMatchObject([
+      {
+        kind: 'visit.update',
+        set: { date: '2026-10-18', followUpDate: '2026-10-20' },
+      },
+    ])
+
+    expect(
+      effectsOf(
+        propose(
+          'visits_update',
+          {
+            ...VALID.visits_update,
+            contactRef,
+            date: '2026-10-18',
+            followUpDate: null,
+            followUpDateSpoken: null,
+            dismissFollowUp: true,
+          },
+          fx
+        )
+      )
+    ).toMatchObject([
+      {
+        kind: 'visit.update',
+        set: { date: '2026-10-18', dismissFollowUp: true },
+      },
+    ])
   })
 })
 

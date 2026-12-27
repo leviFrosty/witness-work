@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fromB64u, toB64u } from '@/features/buddies/lib/bytes'
+import { fromB64u, toB64u, utf8 } from '@/features/buddies/lib/bytes'
+import { seal } from '@/features/buddies/lib/crypto'
+import { aad } from '@/features/buddies/lib/keys'
 import {
+  describeBuddyEvent,
   parsePushMarker,
   pushMarkerOf,
   type BuddiesPushMarker,
@@ -314,6 +317,121 @@ describe('named Buddies alerts', () => {
     expect(await stranger.engine.describePush(marker)).toEqual({
       failed: 'noContext',
     })
+  })
+
+  it('validates contact transfer and follow-up proposal replies and quiets cancelled transfers', async () => {
+    const { levi } = await duo()
+    const context = levi.engine.alertContext()!
+    const annaInLevi = context.buddies[0]
+    const relayId = 'AAAAAAAAAAAAAAAAAAAAAA'
+    let n = 0
+    const sealed = (kind: string, body: unknown) => {
+      const idx = n++
+      const eventId = `AAAAAAAAAAAAAAAAAAAA${String(idx).padStart(2, '0')}`
+      return {
+        eventId,
+        kind,
+        blob: seal(
+          fromB64u(annaInLevi.key),
+          utf8(typeof body === 'string' ? body : JSON.stringify(body)),
+          aad.event(context.inboxId, annaInLevi.slot, eventId),
+          new Uint8Array(12).fill(idx)
+        ),
+      }
+    }
+
+    expect(
+      describeBuddyEvent(
+        context,
+        sealed('contact.transfer.reply', {
+          v: 1,
+          spaceId: relayId,
+          transferId: relayId,
+          status: 'accepted',
+          rev: 1,
+        })
+      )
+    ).toEqual({
+      alert: { type: 'contactTransferReply', name: 'Anna', accepted: true },
+    })
+
+    expect(
+      describeBuddyEvent(
+        context,
+        sealed('contact.transfer.reply', {
+          v: 1,
+          spaceId: relayId,
+          transferId: relayId,
+          status: 'declined',
+          rev: 1,
+        })
+      )
+    ).toEqual({
+      alert: { type: 'contactTransferReply', name: 'Anna', accepted: false },
+    })
+
+    expect(
+      describeBuddyEvent(
+        context,
+        sealed('contact.transfer.reply', {
+          v: 1,
+          spaceId: relayId,
+          transferId: relayId,
+          status: 'cancelled',
+          rev: 1,
+        })
+      )
+    ).toEqual({ quiet: true })
+
+    expect(
+      describeBuddyEvent(context, sealed('contact.transfer.reply', '{'))
+    ).toEqual({ failed: 'unreadable' })
+    expect(
+      describeBuddyEvent(
+        context,
+        sealed('contact.transfer.reply', { v: 1, status: 'declined' })
+      )
+    ).toEqual({ failed: 'unreadable' })
+
+    expect(
+      describeBuddyEvent(
+        context,
+        sealed('followup.propose.reply', {
+          v: 1,
+          shareId: relayId,
+          proposalId: 'prop-1',
+          decision: 'accepted',
+          createdAt: 1,
+        })
+      )
+    ).toEqual({
+      alert: { type: 'followUpProposalReply', name: 'Anna', accepted: true },
+    })
+
+    expect(
+      describeBuddyEvent(
+        context,
+        sealed('followup.propose.reply', {
+          v: 1,
+          shareId: relayId,
+          proposalId: 'prop-1',
+          decision: 'declined',
+          createdAt: 1,
+        })
+      )
+    ).toEqual({
+      alert: { type: 'followUpProposalReply', name: 'Anna', accepted: false },
+    })
+
+    expect(
+      describeBuddyEvent(context, sealed('followup.propose.reply', '{'))
+    ).toEqual({ failed: 'unreadable' })
+    expect(
+      describeBuddyEvent(
+        context,
+        sealed('followup.propose.reply', { v: 1, decision: 'declined' })
+      )
+    ).toEqual({ failed: 'unreadable' })
   })
 })
 

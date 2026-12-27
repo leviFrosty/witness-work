@@ -35,30 +35,48 @@ export const selectFreshCoordinate = (
     ? state.coordinate
     : null
 
-let inFlight: Promise<Coordinate | null> | null = null
+let inFlight: {
+  id: number
+  prompt: boolean
+  promise: Promise<Coordinate | null>
+} | null = null
+let nextRunId = 0
+
+function clearInFlight(runId: number) {
+  if (inFlight?.id === runId) {
+    inFlight = null
+  }
+}
 
 export const refreshCurrentLocation = ({
   prompt = false,
 }: { prompt?: boolean } = {}): Promise<Coordinate | null> => {
-  if (inFlight && !prompt) return inFlight
-  const run = (async () => {
+  if (inFlight && (!prompt || inFlight.prompt)) return inFlight.promise
+  const runId = ++nextRunId
+  inFlight = null
+  let settled = false
+  const promise = (async () => {
     try {
       const permission = prompt
         ? await Location.requestForegroundPermissionsAsync()
         : await Location.getForegroundPermissionsAsync()
+      if (runId !== nextRunId) return null
       useCurrentLocation.setState({
         granted: permission.granted,
         canAsk: permission.canAskAgain,
       })
       if (!permission.granted) return null
+      const lastKnown = await Location.getLastKnownPositionAsync({
+        maxAge: LAST_KNOWN_MAX_AGE_MS,
+        requiredAccuracy: LAST_KNOWN_MAX_ACCURACY_M,
+      })
+      if (runId !== nextRunId) return null
       const position =
-        (await Location.getLastKnownPositionAsync({
-          maxAge: LAST_KNOWN_MAX_AGE_MS,
-          requiredAccuracy: LAST_KNOWN_MAX_ACCURACY_M,
-        })) ??
+        lastKnown ??
         (await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
         }))
+      if (runId !== nextRunId) return null
       const coordinate = {
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
@@ -71,9 +89,12 @@ export const refreshCurrentLocation = ({
       }
       return null
     } finally {
-      inFlight = null
+      settled = true
+      clearInFlight(runId)
     }
   })()
-  inFlight = run
-  return run
+  if (!settled) {
+    inFlight = { id: runId, prompt, promise }
+  }
+  return promise
 }

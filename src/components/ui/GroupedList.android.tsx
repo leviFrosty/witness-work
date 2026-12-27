@@ -1,7 +1,6 @@
 import {
   Children,
   createContext,
-  Fragment,
   isValidElement,
   use,
   useEffect,
@@ -17,7 +16,6 @@ import {
   Column,
   DropdownMenu,
   DropdownMenuItem,
-  HorizontalDivider,
   Icon,
   IconButton,
   LazyColumn,
@@ -48,13 +46,13 @@ import Haptics from '@/lib/haptics'
 import useLinkMenuActions from '@/hooks/useLinkMenuActions'
 import InfoPopover from '@/components/ui/InfoPopover'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
+import MenuItems from '@/components/ui/MenuItems.android'
 import Switch from '@/components/ui/Switch'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
-import { isSubmenu, menuGroups } from '@/components/ui/menuEntries'
+import { menuGroups } from '@/components/ui/menuEntries'
 import { reorderMenuActions } from '@/components/ui/reorderMenuActions'
 import i18n from '@/lib/locales'
 import type {
-  ContextMenuAction,
   ContextMenuEntries,
   ContextMenuSubmenu,
 } from '@/components/ui/ContextMenu.types'
@@ -330,19 +328,27 @@ function RowMenu({
 }) {
   const { theme } = useRowStyle()
   const [open, setOpen] = useState(false)
-  const entries = menuGroups(actions ?? [])
-    .flat()
-    .filter((entry): entry is ContextMenuAction => !isSubmenu(entry))
-  if (!entries.length) return null
+  const [submenu, setSubmenu] = useState<ContextMenuSubmenu | null>(null)
+  const groups = menuGroups(actions ?? [])
+  if (!groups.length) return null
+
+  const openMenu = () => {
+    setSubmenu(null)
+    setOpen(true)
+  }
+  const closeMenu = () => {
+    setOpen(false)
+    setSubmenu(null)
+  }
 
   return (
     <DropdownMenu
       expanded={open}
-      onDismissRequest={() => setOpen(false)}
+      onDismissRequest={closeMenu}
       color={theme.colors.card}
     >
       <DropdownMenu.Trigger>
-        <IconButton onClick={() => setOpen(true)}>
+        <IconButton onClick={openMenu}>
           <Icon
             source={moreVertIcon}
             size={22}
@@ -352,24 +358,15 @@ function RowMenu({
         </IconButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Items>
-        {entries.map((entry) => (
-          <DropdownMenuItem
-            key={entry.id}
-            elementColors={{
-              textColor: entry.destructive
-                ? theme.colors.error
-                : theme.colors.text,
-            }}
-            onClick={() => {
-              setOpen(false)
-              entry.onPress()
-            }}
-          >
-            <DropdownMenuItem.Text>
-              <Text>{entry.title}</Text>
-            </DropdownMenuItem.Text>
-          </DropdownMenuItem>
-        ))}
+        <MenuItems
+          groups={groups}
+          submenu={submenu}
+          onSubmenuChange={setSubmenu}
+          onSelect={(action) => {
+            closeMenu()
+            action.onPress()
+          }}
+        />
       </DropdownMenu.Items>
     </DropdownMenu>
   )
@@ -556,29 +553,6 @@ export function GroupedListRow({
 
   if (!groups.length) return item
 
-  const menuItem = (
-    key: string,
-    title: string,
-    onClick: () => void,
-    destructive?: boolean
-  ) => (
-    <DropdownMenuItem
-      key={key}
-      elementColors={{
-        textColor: destructive ? theme.colors.error : theme.colors.text,
-      }}
-      onClick={onClick}
-    >
-      <DropdownMenuItem.Text>
-        <Text>{title}</Text>
-      </DropdownMenuItem.Text>
-    </DropdownMenuItem>
-  )
-  const choose = (action: ContextMenuAction) => {
-    closeMenu()
-    action.onPress()
-  }
-
   return (
     <DropdownMenu
       expanded={menuOpen}
@@ -588,40 +562,15 @@ export function GroupedListRow({
     >
       <DropdownMenu.Trigger>{item}</DropdownMenu.Trigger>
       <DropdownMenu.Items>
-        {submenu ? (
-          <>
-            {menuItem('back', `‹  ${submenu.title}`, () => setSubmenu(null))}
-            <HorizontalDivider color={theme.colors.border} />
-            {submenu.actions.map((action) =>
-              menuItem(
-                action.id,
-                action.title,
-                () => choose(action),
-                action.destructive
-              )
-            )}
-          </>
-        ) : (
-          groups.map((group, index) => (
-            <Fragment key={index}>
-              {index > 0 ? (
-                <HorizontalDivider color={theme.colors.border} />
-              ) : null}
-              {group.map((entry) =>
-                isSubmenu(entry)
-                  ? menuItem(entry.id, `${entry.title}  ›`, () =>
-                      setSubmenu(entry)
-                    )
-                  : menuItem(
-                      entry.id,
-                      entry.title,
-                      () => choose(entry),
-                      entry.destructive
-                    )
-              )}
-            </Fragment>
-          ))
-        )}
+        <MenuItems
+          groups={groups}
+          submenu={submenu}
+          onSubmenuChange={setSubmenu}
+          onSelect={(action) => {
+            closeMenu()
+            action.onPress()
+          }}
+        />
       </DropdownMenu.Items>
     </DropdownMenu>
   )

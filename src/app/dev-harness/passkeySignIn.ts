@@ -18,29 +18,19 @@ import {
 import { newPasskeyWrapId, wrapAccountKey } from '@/lib/serverAccount/passkeys'
 import { accountPasskeyDeps } from '@/lib/serverAccount/passkeyServer'
 import { createSoftwarePasskey } from '@/lib/serverAccount/testing/softwarePasskey'
+import { createTrackedRunner } from '@/app/dev-harness/tracked'
 
 type SoftwarePasskey = ReturnType<typeof createSoftwarePasskey>
 
 let software: SoftwarePasskey | null = null
-let last: unknown = null
+const tracker = createTrackedRunner()
+const tracked = tracker.run
 
 const origin = () =>
   Platform.select({
     android: 'android:apk-key-hash:-sYXRdwJA3hvue3mKpYrOZ9zSPC7b4mbgzJmdZEDO5w',
     default: `https://${PASSKEY_RP_ID}`,
   })
-
-const tracked = (work: () => Promise<unknown>) => {
-  last = null
-  void work()
-    .then((value) => {
-      last = value ?? { done: true }
-    })
-    .catch((error: unknown) => {
-      last = { error: String(error) }
-    })
-  return 'started'
-}
 
 async function seed(wrapped: boolean) {
   const key = await accountKey.getOrCreate()
@@ -142,6 +132,6 @@ export const passkeySignInHarness = {
       }
     }),
   get last() {
-    return last
+    return tracker.last()
   },
 }

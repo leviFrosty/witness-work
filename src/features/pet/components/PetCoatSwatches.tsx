@@ -35,7 +35,7 @@ export default function PetCoatSwatches({
           <Button
             key={id}
             accessibilityRole='radio'
-            accessibilityState={{ selected }}
+            accessibilityState={{ checked: selected }}
             accessibilityLabel={coatName(species, id)}
             onPress={() => onSelect(id)}
             pointerEffect='highlight'

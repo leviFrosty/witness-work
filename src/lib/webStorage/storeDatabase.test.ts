@@ -375,4 +375,83 @@ describe('storeDatabase', () => {
       expect(next.get('a', 'k2')).toBe('v2')
     })
   })
+
+  it('does not repopulate an id in memory when cleared before hydration finishes', async () => {
+    const factory = new IDBFactory()
+    const first = open(factory)
+    await first.hydrate()
+    first.set('a', 'stale', '1')
+    first.set('b', 'stale', '1')
+    first.set('c', 'keep', '1')
+    await first.flush()
+
+    const second = open(factory)
+    second.clear('a')
+    second.clear('b')
+    second.set('b', 'fresh', '2')
+    await second.hydrate()
+
+    expect(second.keys('a')).toEqual([])
+    expect(second.keys('b')).toEqual(['fresh'])
+    expect(second.get('b', 'fresh')).toBe('2')
+    expect(second.get('c', 'keep')).toBe('1')
+
+    await second.flush()
+    const third = await reload(factory)
+    expect(third.keys('a')).toEqual([])
+    expect(third.keys('b')).toEqual(['fresh'])
+    expect(third.get('c', 'keep')).toBe('1')
+  })
+
+  it('closes the temporary connection opened by wipe when db is closed', async () => {
+    const factory = new IDBFactory()
+    const db = open(factory)
+    await db.hydrate()
+    db.set('a', 'k', 'v')
+    await db.flush()
+    db.close()
+
+    const connections = captureConnections(factory)
+    await db.wipe()
+    expect(connections).toHaveLength(1)
+
+    const blocked = vi.fn()
+    await new Promise<void>((resolve, reject) => {
+      const request = factory.open('witnesswork-stores', 99)
+      request.onblocked = blocked
+      request.onsuccess = () => {
+        request.result.close()
+        resolve()
+      }
+      request.onerror = () => reject(request.error)
+    })
+    expect(blocked).not.toHaveBeenCalled()
+  })
+
+  it('closes the temporary connection opened by wipe even if clearing fails', async () => {
+    const factory = new IDBFactory()
+    const db = open(factory)
+    await db.hydrate()
+    db.close()
+
+    const connections = captureConnections(factory)
+    vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementationOnce(() => {
+      throw new DOMException('failed', 'UnknownError')
+    })
+
+    await expect(db.wipe()).rejects.toThrow()
+    expect(connections).toHaveLength(1)
+
+    const blocked = vi.fn()
+    await new Promise<void>((resolve, reject) => {
+      const request = factory.open('witnesswork-stores', 99)
+      request.onblocked = blocked
+      request.onsuccess = () => {
+        request.result.close()
+        resolve()
+      }
+      request.onerror = () => reject(request.error)
+    })
+    expect(blocked).not.toHaveBeenCalled()
+  })
 })

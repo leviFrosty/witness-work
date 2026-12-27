@@ -176,8 +176,7 @@ export function createCarInvitations(deps: CarInvitationsDeps) {
 
   async function cancelInvite(
     spaceId: string,
-    inviteId: string,
-    reason: 'user' | 'buddy_gone' = 'user'
+    inviteId: string
   ): Promise<{ pending: boolean }> {
     const car = store.getState().cars[spaceId]
     const invite = car?.inviteRecords.find((i) => i.inviteId === inviteId)
@@ -190,7 +189,7 @@ export function createCarInvitations(deps: CarInvitationsDeps) {
         inviteId,
         expiresAt: invite.expiresAt,
       })
-    deps.onEvent?.({ name: 'shared_car_invite_canceled', reason })
+    deps.onEvent?.({ name: 'shared_car_invite_canceled', reason: 'user' })
     return closed
   }
 
@@ -417,8 +416,7 @@ export function createCarInvitations(deps: CarInvitationsDeps) {
   return {
     carBuddies,
     inviteBuddy,
-    cancelInvite: (spaceId: string, inviteId: string) =>
-      cancelInvite(spaceId, inviteId),
+    cancelInvite,
     join,
     decline,
 

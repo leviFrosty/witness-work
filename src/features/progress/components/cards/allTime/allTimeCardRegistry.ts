@@ -23,7 +23,7 @@ import AllTimeMonthsSharedCard from '@/features/progress/components/cards/allTim
 import AllTimeStudiesCard from '@/features/progress/components/cards/allTime/AllTimeStudiesCard'
 import AllTimeVisitsCard from '@/features/progress/components/cards/allTime/AllTimeVisitsCard'
 import AllTimeServiceDaysCard from '@/features/progress/components/cards/allTime/AllTimeServiceDaysCard'
-import AllTimeMileageCard from '@/features/progress/components/cards/allTime/AllTimeMileageCard'
+import { MileageStatCard } from '@/features/progress/components/cards/MileageCard'
 
 export type AllTimeCardGroup = 'time' | 'ministry'
 
@@ -99,7 +99,7 @@ export const ALL_TIME_PROGRESS_CARDS: Record<
     icon: CarIcon,
     title: () => i18n.t('mileage.title'),
     description: () => i18n.t('progressCards.allTime.mileage.description'),
-    Component: AllTimeMileageCard,
+    Component: MileageStatCard,
     destination: 'mileage',
   },
 }

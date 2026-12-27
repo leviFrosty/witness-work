@@ -13,6 +13,7 @@ import {
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { territoryTitle } from '@/features/territories/lib/territoryTitle'
 import { useTerritories } from '@/features/territories/stores/territories'
+import { isOn } from '@/app/territories/territoryInvitations'
 import TerritoryNotificationRow, {
   type TerritoryInviteAnswer,
 } from '@/app/territories/TerritoryNotificationRow'
@@ -57,12 +58,7 @@ export default function useTerritoryNotifications(): NotificationItem[] {
           ? invites[entry.shareKey]
           : undefined
       const spaceId = invite?.spaceId ?? entry.spaceId
-      const on =
-        spaceId !== undefined &&
-        (spaces[spaceId] !== undefined ||
-          (memberships.territories[spaceId] !== undefined &&
-            (memberships.leftTerritories[spaceId] ?? 0) <
-              memberships.territories[spaceId].at))
+      const on = spaceId !== undefined && isOn({ spaces, memberships }, spaceId)
       const answer =
         entry.kind === 'territoryInvite'
           ? territoryInviteAnswer(invite, { on, now })

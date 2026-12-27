@@ -118,7 +118,6 @@ export default function ContactMapPin({
           justifyContent: 'center',
         }}
       >
-        {}
         <View
           collapsable={false}
           style={{
@@ -160,7 +159,6 @@ export default function ContactMapPin({
           >
             {label}
           </Text>
-          {}
           {image || emoji ? (
             <View
               collapsable={false}
@@ -199,7 +197,6 @@ export default function ContactMapPin({
             </View>
           ) : null}
         </View>
-        {}
         <View
           collapsable={false}
           style={{

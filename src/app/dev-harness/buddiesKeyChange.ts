@@ -7,29 +7,19 @@ import { deriveIdentity } from '@/features/buddies/lib/keys'
 import type { BuddiesKeyChangeProgress } from '@/features/buddies/lib/keyChange'
 import { accountSessions } from '@/lib/serverAccount'
 import { deriveAccountSigningKey } from '@/lib/serverAccount/keys'
+import { createTrackedRunner } from '@/app/dev-harness/tracked'
 
 const PREPARED = 'dev.buddies-key-change'
 
 type Prepared = { accountId: string; oldKey: string; newKey: string }
 
-let last: unknown = null
+const tracker = createTrackedRunner('ok')
+const tracked = tracker.run
 
 const readPrepared = async (): Promise<Prepared> => {
   const json = await DeviceSecrets.read(PREPARED)
   if (!json) throw new Error('No key change prepared')
   return JSON.parse(json) as Prepared
-}
-
-const tracked = (work: () => Promise<unknown>) => {
-  last = null
-  void work()
-    .then((value) => {
-      last = value ?? 'ok'
-    })
-    .catch((error: unknown) => {
-      last = { error: String(error) }
-    })
-  return 'started'
 }
 
 export const buddiesKeyChangeHarness = {
@@ -102,6 +92,6 @@ export const buddiesKeyChangeHarness = {
 
   clear: () => tracked(() => DeviceSecrets.remove(PREPARED)),
   get last() {
-    return last
+    return tracker.last()
   },
 }

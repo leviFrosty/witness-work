@@ -1,30 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { KeyRound as KeyRoundIcon } from 'lucide-react-native'
-import InfoPopover from '@/components/ui/InfoPopover'
 import InlineNotice from '@/components/ui/InlineNotice'
 import Text from '@/components/ui/MyText'
 import TextInput from '@/components/ui/TextInput'
-import XView from '@/components/ui/layout/XView'
 import useTheme from '@/contexts/theme'
-import { fetchWebSignupConfig } from '@/lib/appUpdate'
 import i18n from '@/lib/locales'
 import type { WebSignInState } from '@/lib/serverAccount/webSignIn'
 import { RECOVERY_KEY_FONT } from '@/features/settings/components/account/recoveryKeyFont'
 import { recoveryKeyStatus } from '@/features/settings/components/account/recoveryKeyStatus'
+import SecurityCheckField from '@/app/web-sign-in/components/SecurityCheckField'
 import SignInButton from '@/app/web-sign-in/components/SignInButton'
 import SignInPage from '@/app/web-sign-in/components/SignInPage'
-import SecurityCheck from '@/app/web-sign-in/components/SecurityCheck'
 import { signInProblemText } from '@/app/web-sign-in/signInCopy'
-
-const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
-
-type SiteKey =
-  | { status: 'loading' }
-  | { status: 'ready'; key: string }
-  | {
-      status: 'failed'
-    }
+import { useWebSignupConfig } from '@/app/web-sign-in/useWebSignupConfig'
 
 export default function RecoveryKeySignIn({
   state,
@@ -45,8 +34,9 @@ export default function RecoveryKeySignIn({
   const [value, setValue] = useState(initialKey)
   const [token, setToken] = useState<string | null>(null)
   const [resetKey, setResetKey] = useState(0)
-  const [siteKey, setSiteKey] = useState<SiteKey>({ status: 'loading' })
-  const [loadTry, setLoadTry] = useState(0)
+  const { config: siteKey, retry: retrySiteKey } = useWebSignupConfig({
+    enabled: needsCheck,
+  })
   const { parsed, status } = recoveryKeyStatus(
     value,
     i18n.t('webSignIn_recoveryHint')
@@ -58,25 +48,6 @@ export default function RecoveryKeySignIn({
           afterPasskey: state.cantUnlock !== null,
         })
       : null
-
-  useEffect(() => {
-    if (!needsCheck) return
-    let cancelled = false
-    setSiteKey({ status: 'loading' })
-    fetchWebSignupConfig()
-      .then((config) => {
-        if (cancelled) return
-        const key =
-          config?.turnstileSiteKey ?? (__DEV__ ? TURNSTILE_TEST_SITE_KEY : null)
-        setSiteKey(key ? { status: 'ready', key } : { status: 'failed' })
-      })
-      .catch(() => {
-        if (!cancelled) setSiteKey({ status: 'failed' })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [needsCheck, loadTry])
 
   const tried = useRef(false)
   useEffect(() => {
@@ -139,41 +110,16 @@ export default function RecoveryKeySignIn({
         </Text>
       </View>
       {needsCheck && (
-        <View style={{ gap: 6 }}>
-          <XView style={{ alignItems: 'center' }}>
-            <Text
-              style={{
-                fontSize: theme.fontSize('sm'),
-                color: theme.colors.textAlt,
-              }}
-            >
-              {i18n.t('webSignIn_recoveryCheckLabel')}
-            </Text>
-            <InfoPopover
-              title={i18n.t('webSignIn_recoveryCheckLabel')}
-              description={i18n.t('webSignIn_recoveryCheckInfo')}
-              inline
-            />
-          </XView>
-          {siteKey.status === 'ready' ? (
-            <SecurityCheck
-              siteKey={siteKey.key}
-              action='web-recovery'
-              resetKey={resetKey}
-              onToken={setToken}
-              testID='web-sign-in'
-            />
-          ) : siteKey.status === 'loading' ? (
-            <Text style={{ color: theme.colors.textAlt }}>
-              {i18n.t('webSignIn_recoveryCheckLoading')}
-            </Text>
-          ) : (
-            <InlineNotice
-              message={i18n.t('webSignIn_problemOffline')}
-              onRetry={() => setLoadTry((n) => n + 1)}
-            />
-          )}
-        </View>
+        <SecurityCheckField
+          config={siteKey}
+          action='web-recovery'
+          infoDescription={i18n.t('webSignIn_recoveryCheckInfo')}
+          resetKey={resetKey}
+          onToken={setToken}
+          onRetry={retrySiteKey}
+          failedMessage={i18n.t('webSignIn_problemOffline')}
+          testID='web-sign-in'
+        />
       )}
       {problem && (
         <InlineNotice

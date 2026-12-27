@@ -62,18 +62,20 @@ function withTimeout<T>(
   ms: number,
   signal?: AbortSignal
 ): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(new Error('Buddies alert timed out'))
+  }
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const onAbort = () => controller.abort()
-  signal?.addEventListener('abort', onAbort)
-  if (signal?.aborted) controller.abort()
+  signal?.addEventListener('abort', onAbort, { once: true })
   const timeout = new Promise<never>((_, reject) => {
     const fail = () => reject(new Error('Buddies alert timed out'))
     timer = setTimeout(() => {
       controller.abort()
       fail()
     }, ms)
-    controller.signal.addEventListener('abort', fail)
+    controller.signal.addEventListener('abort', fail, { once: true })
   })
   return Promise.race([work(controller.signal), timeout]).finally(() => {
     clearTimeout(timer)

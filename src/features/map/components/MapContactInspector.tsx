@@ -183,7 +183,6 @@ export default function MapContactInspector({
                 ((hovered) => onHoverContact(item.id, hovered))
               }
             >
-              {}
               <View collapsable={false}>
                 {renderContactRow({
                   contact: item,

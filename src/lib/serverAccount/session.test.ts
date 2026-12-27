@@ -1288,8 +1288,12 @@ describe('account sessions', () => {
   })
 
   it('never brings back a replaced key by adopting a handoff’s session late', async () => {
+    const onThisDeviceSession = vi.fn()
     const device = { key: KEY_A }
-    const { sessions, info } = setup({ device })
+    const { worker, store, sessions, info } = setup({
+      device,
+      deps: { onThisDeviceSession },
+    })
     await info()
     const late = await sessions.openDetached(KEY_A)
     await sessions.changeKey(
@@ -1298,10 +1302,124 @@ describe('account sessions', () => {
       },
       { from: KEY_A, to: KEY_B }
     )
+    onThisDeviceSession.mockClear()
 
     await late.adopt()
 
+    expect(sessions.snapshot()).toBeNull()
+    expect(store.value).toBeNull()
+    expect(onThisDeviceSession).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(worker.sessions[1].ended).toBe(true))
     await expect(info(KEY_A)).rejects.toMatchObject({ failure: 'cancelled' })
+  })
+
+  it('skips a retired key’s adopt without clobbering the replacement key’s live or stored session', async () => {
+    const onThisDeviceSession = vi.fn()
+    const device = { key: KEY_A }
+    const { worker, store, sessions, info, clock } = setup({
+      device,
+      deps: { onThisDeviceSession },
+    })
+    await info()
+    const late = await sessions.openDetached(KEY_A)
+    await sessions.changeKey(
+      async () => {
+        device.key = KEY_B
+      },
+      { from: KEY_A, to: KEY_B }
+    )
+    await info()
+    const activeBefore = sessions.snapshot()
+    const storedBefore = store.value
+    onThisDeviceSession.mockClear()
+
+    await late.adopt()
+    const direct = await sessions.adopt(KEY_A, {
+      accountId: late.accountId,
+      status: late.status,
+      sessionId: 'sid-stale-direct',
+      accessToken: 'at-stale-direct',
+      accessExpiresAt: clock.now + ACCESS_LIFETIME_MS,
+      refreshToken: 'rt-stale-direct',
+      sessionExpiresAt: clock.now + 180 * DAY,
+    })
+
+    expect(direct).toBe('skipped')
+    expect(sessions.snapshot()).toEqual(activeBefore)
+    expect(store.value).toBe(storedBefore)
+    expect(onThisDeviceSession).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(worker.sessions[1].ended).toBe(true))
+    expect(worker.sessions[2].ended).toBe(false)
+
+    const relaunched = setup({
+      store: nextLaunchStore(store),
+      worker,
+      clock,
+      device: { key: KEY_B },
+    })
+    await relaunched.sessions.ready()
+    expect(relaunched.sessions.snapshot()).toMatchObject({
+      accountPub: PUB_B,
+      sessionId: activeBefore!.sessionId,
+    })
+  })
+
+  it('skips a late adopt for the outgoing key while changeKey is still in flight', async () => {
+    const onThisDeviceSession = vi.fn()
+    const device = { key: KEY_A }
+    const { worker, store, sessions, info } = setup({
+      device,
+      deps: { onThisDeviceSession },
+    })
+    await info()
+    const late = await sessions.openDetached(KEY_A)
+    onThisDeviceSession.mockClear()
+
+    await sessions.changeKey(
+      async () => {
+        await late.adopt()
+        device.key = KEY_B
+      },
+      { from: KEY_A, to: KEY_B }
+    )
+
+    expect(sessions.snapshot()).toBeNull()
+    expect(store.value).toBeNull()
+    expect(onThisDeviceSession).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(worker.sessions[1].ended).toBe(true))
+  })
+
+  it('adopts a previously retired key’s detached session when changeKey switches back to it', async () => {
+    const device = { key: KEY_A }
+    const { worker, store, sessions, info } = setup({ device })
+    await info()
+    await sessions.changeKey(
+      async () => {
+        device.key = KEY_B
+      },
+      { from: KEY_A, to: KEY_B }
+    )
+    const returning = await sessions.openDetached(KEY_A)
+
+    await sessions.changeKey(
+      async () => {
+        device.key = KEY_A
+        await returning.adopt()
+      },
+      { from: KEY_B, to: KEY_A }
+    )
+
+    expect(sessions.snapshot()).toMatchObject({
+      accountPub: PUB_A,
+      sessionId: returning.sessionId,
+    })
+    expect(JSON.parse(store.value!)).toMatchObject({
+      accountPub: PUB_A,
+      sessionId: returning.sessionId,
+    })
+    expect(worker.sessions[1].ended).toBe(false)
+    await expect(info()).resolves.toBeTruthy()
+    await expect(info(KEY_B)).rejects.toMatchObject({ failure: 'cancelled' })
   })
 
   it('forgets the old session even when the server can’t be told, waiting only so long', async () => {
@@ -1499,6 +1617,46 @@ describe('account sessions across a key change on this device', () => {
     expect(JSON.parse(store.value!)).toMatchObject({
       accountPub: PUB_B,
       refreshToken: worker.sessions[0].refreshToken,
+    })
+  })
+
+  it('rejects a late adopt for the pre-repoint key without clobbering the repointed session', async () => {
+    const onThisDeviceSession = vi.fn()
+    const device = { key: KEY_A }
+    const { worker, store, sessions, info, clock } = setup({
+      device,
+      deps: { onThisDeviceSession },
+    })
+    await info()
+    const late = await sessions.openDetached(KEY_A)
+    rekeyOnWorker(worker)
+    await sessions.repoint(PUB_A, PUB_B, {
+      accessToken: 'at-rekeyed',
+      accessExpiresAt: clock.now + ACCESS_LIFETIME_MS,
+    })
+    device.key = KEY_B
+    const activeBefore = sessions.snapshot()
+    const storedBefore = store.value
+    onThisDeviceSession.mockClear()
+
+    await late.adopt()
+
+    expect(sessions.snapshot()).toEqual(activeBefore)
+    expect(store.value).toBe(storedBefore)
+    expect(onThisDeviceSession).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(worker.sessions[1].ended).toBe(true))
+    expect(worker.sessions[0].ended).toBe(false)
+
+    const relaunched = setup({
+      store: nextLaunchStore(store),
+      worker,
+      clock,
+      device: { key: KEY_B },
+    })
+    await relaunched.sessions.ready()
+    expect(relaunched.sessions.snapshot()).toMatchObject({
+      accountPub: PUB_B,
+      sessionId: 'sid-1',
     })
   })
 })
@@ -1807,6 +1965,168 @@ describe('renewing a session before it ends', () => {
       reason: 'ended',
     })
     expect(worker.sessions.filter((session) => !session.ended)).toHaveLength(1)
+  })
+
+  it('never hands a null access token to concurrent callers when a renewal fails to save', async () => {
+    const { worker, store, info, sessions } = await nearEnd(6)
+    let releaseSave: (() => void) | null = null
+    let failedSaves = 0
+    const write = store.write.getMockImplementation()!
+    store.write.mockImplementation(async (value) => {
+      if (value && JSON.parse(value).sessionId === 'sid-2') {
+        failedSaves++
+        if (failedSaves === 1)
+          await new Promise<void>((resolve) => {
+            releaseSave = resolve
+          })
+        throw new Error('keystore')
+      }
+      return write(value)
+    })
+
+    await info()
+    await vi.waitFor(() => expect(releaseSave).not.toBeNull())
+
+    const sent: string[] = []
+    const renewedCall = sessions.withSession(
+      async (authorization) => {
+        sent.push(authorization)
+        return authorization
+      },
+      { renew: true }
+    )
+    const retriedCall = sessions.request<{ accountId: string }>({
+      url: `${BASE}/accounts/v1/account`,
+      method: 'GET',
+      timeoutMs: 5_000,
+    })
+
+    await vi.waitFor(() =>
+      expect(worker.opsCalled('account/info').length).toBeGreaterThanOrEqual(3)
+    )
+    releaseSave!()
+
+    const [renewedAuth, retriedResponse] = await Promise.all([
+      renewedCall,
+      retriedCall,
+    ])
+    const sid3Token = [...worker.sessions[2].accessTokens][0]
+
+    expect(renewedAuth).toBe(`Bearer ${sid3Token}`)
+    expect(retriedResponse.data.accountId).toBe(worker.sessions[2].accountId)
+    expect(sent).not.toContain('Bearer null')
+    expect(
+      worker.opsCalled('account/info').map((call) => call.headers.authorization)
+    ).not.toContain('Bearer null')
+    expect(sessions.snapshot()?.sessionId).toBe('sid-3')
+    expect(worker.opsCalled('session/open')).toHaveLength(3)
+  })
+
+  it('refreshes instead of reusing a rejected token when a concurrent renewal fails', async () => {
+    const { worker, info, sessions } = await nearEnd(6)
+    let releaseOpen: (() => void) | null = null
+    worker.override.set('session/open', async (call) => {
+      if (call === 1) {
+        await new Promise<void>((resolve) => {
+          releaseOpen = resolve
+        })
+        return failure(500, 'server_error')
+      }
+      return null
+    })
+
+    await info()
+    const rejectedToken =
+      worker.opsCalled('account/info')[1].headers.authorization
+    await vi.waitFor(() => expect(releaseOpen).not.toBeNull())
+
+    const renewedCall = sessions.request<{ accountId: string }>(
+      { url: `${BASE}/accounts/v1/account`, method: 'GET', timeoutMs: 5_000 },
+      { renew: true }
+    )
+    let firstAttempt = true
+    const retriedCall = sessions.withSession(async (authorization) => {
+      if (firstAttempt) {
+        firstAttempt = false
+        throw new HttpError('client', 401, 'unauthorized')
+      }
+      return authorization
+    })
+
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    releaseOpen!()
+
+    const [renewedResponse, retriedAuth] = await Promise.all([
+      renewedCall,
+      retriedCall,
+    ])
+    const refreshedAuth = worker.opsCalled('account/info').at(-1)!.headers
+      .authorization
+
+    expect(renewedResponse.data.accountId).toBe(worker.sessions[0].accountId)
+    expect(refreshedAuth).not.toBe(rejectedToken)
+    expect(retriedAuth).toBe(refreshedAuth)
+    expect(worker.opsCalled('session/refresh')).toHaveLength(2)
+  })
+
+  it('refreshes instead of returning an expired token when a renewal bails out early', async () => {
+    let holdRefresh = false
+    let concurrent: Promise<string> | null = null
+    const { sessions, clock, worker, info } = setup({
+      deps: {
+        backgroundTime: async (run) => {
+          const value = await run()
+          if (holdRefresh) {
+            holdRefresh = false
+            clock.now += ACCESS_LIFETIME_MS
+            concurrent = sessions.withSession(
+              async (authorization) => authorization
+            )
+            await new Promise((resolve) => setTimeout(resolve, 0))
+          }
+          return value
+        },
+      },
+    })
+
+    await info()
+    clock.now += 90 * DAY - 6 * DAY
+    holdRefresh = true
+
+    await info()
+    const expiredAuth =
+      worker.opsCalled('account/info')[1].headers.authorization
+    const freshAuth = await concurrent!
+
+    expect(freshAuth).not.toBe(expiredAuth)
+    expect(worker.opsCalled('session/refresh')).toHaveLength(2)
+    await vi.waitFor(() => expect(renewalOpens(worker)).toHaveLength(1))
+  })
+
+  it('reuses a concurrent renewal’s fresh token for a renew caller without an extra refresh', async () => {
+    const { worker, info, sessions } = await nearEnd(6)
+    let releaseOpen: (() => void) | null = null
+    worker.override.set('session/open', async (call) => {
+      if (call === 1) {
+        await new Promise<void>((resolve) => {
+          releaseOpen = resolve
+        })
+      }
+      return null
+    })
+
+    await info()
+    await vi.waitFor(() => expect(releaseOpen).not.toBeNull())
+
+    const renewedCall = sessions.withSession(
+      async (authorization) => authorization,
+      { renew: true }
+    )
+    releaseOpen!()
+
+    const auth = await renewedCall
+    expect(auth).toBe(`Bearer ${[...worker.sessions[1].accessTokens][0]}`)
+    expect(worker.opsCalled('session/refresh')).toHaveLength(1)
   })
 
   it('reads a refresh refused as renewed', () => {

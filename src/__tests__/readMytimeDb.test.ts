@@ -1,18 +1,33 @@
 import { describe, it, expect, vi } from 'vitest'
 
 const native = vi.hoisted(() => ({
-  readAsStringAsync: vi.fn<() => Promise<string>>(),
+  readBytes: vi.fn<() => Promise<Uint8Array>>(),
+  close: vi.fn(),
   openDatabaseAsync: vi.fn(),
 }))
 vi.mock('expo-sqlite', () => ({ openDatabaseAsync: native.openDatabaseAsync }))
-vi.mock('expo-file-system/legacy', () => ({
-  documentDirectory: 'file:///doc/',
-  EncodingType: { Base64: 'base64' },
-  makeDirectoryAsync: () => Promise.resolve(),
-  deleteAsync: () => Promise.resolve(),
-  copyAsync: () => Promise.resolve(),
-  readAsStringAsync: native.readAsStringAsync,
-}))
+vi.mock('expo-file-system', () => {
+  class MockDirectory {
+    create() {}
+  }
+  class MockFile {
+    exists = true
+    async copy() {}
+    delete() {}
+    open() {
+      return {
+        readBytes: native.readBytes,
+        close: native.close,
+      }
+    }
+  }
+  return {
+    Directory: MockDirectory,
+    File: MockFile,
+    FileMode: { ReadOnly: 'r' },
+    Paths: { document: new MockDirectory() },
+  }
+})
 
 import {
   classifyFileHead,
@@ -230,10 +245,7 @@ describe('classifyFileHead', () => {
 })
 
 describe('readMytimeDb — files that are not SQLite', () => {
-  const head = (data: Uint8Array) =>
-    native.readAsStringAsync.mockResolvedValue(
-      Buffer.from(data).toString('base64')
-    )
+  const head = (data: Uint8Array) => native.readBytes.mockResolvedValue(data)
 
   it.each([
     ['zip', binary(0x50, 0x4b, 0x03, 0x04, 0x14, 0x00)],
@@ -253,7 +265,7 @@ describe('readMytimeDb — files that are not SQLite', () => {
   )
 
   it('calls a file it cannot read unknown', async () => {
-    native.readAsStringAsync.mockRejectedValue(new Error('no such file'))
+    native.readBytes.mockRejectedValue(new Error('no such file'))
     await expect(readMytimeDb('file:///picked/backup')).rejects.toMatchObject({
       reason: 'openFailed',
       fileKind: 'unknown',

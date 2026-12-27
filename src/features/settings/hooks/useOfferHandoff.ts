@@ -31,6 +31,7 @@ export default function useOfferHandoff(
   useEffect(() => {
     let live = true
     let session: OfferSession | null = null
+    let reason: HandoffEndReason = 'left'
     endReason.current = 'left'
     setStart({ phase: 'starting' })
     startOfferHandoff(entry)
@@ -41,7 +42,7 @@ export default function useOfferHandoff(
         }
         session = result.session
         if (live) setStart({ phase: 'ready', session })
-        else void endHandoff(session, endReason.current)
+        else void endHandoff(session, reason)
       })
       .catch((error: unknown) => {
         logger.warn('[handoff] starting failed', error)
@@ -49,7 +50,8 @@ export default function useOfferHandoff(
       })
     return () => {
       live = false
-      if (session) void endHandoff(session, endReason.current)
+      reason = endReason.current
+      if (session) void endHandoff(session, reason)
     }
   }, [entry, attempt])
 

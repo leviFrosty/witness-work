@@ -66,10 +66,27 @@ const sanitizeDraft = (values: number[], annualGoalHours: number): number[] => {
   return Array.from(new Set(cleaned))
 }
 
+export const resolveDraftWithBuffers = (
+  draft: number[],
+  inputBuffers: Record<number, string>,
+  annualGoalHours: number
+): number[] => {
+  const merged = draft.map((value) => {
+    const raw = inputBuffers[value]
+    if (raw === undefined) return value
+    const parsed = parseIntegerInput(raw)
+    if (parsed === undefined) return value
+    const next = validateMilestoneValue(parsed, annualGoalHours)
+    return next > 0 ? next : value
+  })
+  return sanitizeDraft(merged, annualGoalHours)
+}
+
 const MilestoneAdjustSheet = ({ visible, onClose }: Props) => {
   const theme = useTheme()
 
   const openSettings = useRef(false)
+  const closingRef = useRef(false)
   const navigation = useNavigation<RootStackNavigation>()
   const {
     milestoneOverrides,
@@ -103,6 +120,7 @@ const MilestoneAdjustSheet = ({ visible, onClose }: Props) => {
 
   useEffect(() => {
     if (!visible) return
+    closingRef.current = false
     setDraft(
       sanitizeDraft(
         milestoneOverrides ?? DEFAULT_MILESTONES_BY_PUBLISHER[role],
@@ -151,12 +169,26 @@ const MilestoneAdjustSheet = ({ visible, onClose }: Props) => {
   )
   const completedHoursDisplay = useFormattedMinutes(completedMinutes)
 
+  const clearBuffer = (value: number) => {
+    setInputBuffers((prev) => {
+      if (!(value in prev)) return prev
+      const copy = { ...prev }
+      delete copy[value]
+      return copy
+    })
+  }
+
   const handleClose = () => {
+    closingRef.current = true
     onClose()
   }
 
   const handleDone = () => {
-    setMilestoneOverrides(sanitizeDraft(draft, annualGoalHours))
+    closingRef.current = true
+    const next = resolveDraftWithBuffers(draft, inputBuffers, annualGoalHours)
+    setDraft(next)
+    setInputBuffers({})
+    setMilestoneOverrides(next)
     onClose()
   }
 
@@ -173,6 +205,7 @@ const MilestoneAdjustSheet = ({ visible, onClose }: Props) => {
   }
 
   const removeMilestone = (value: number) => {
+    clearBuffer(value)
     setDraft((current) =>
       sanitizeDraft(
         current.filter((v) => v !== value),
@@ -200,11 +233,18 @@ const MilestoneAdjustSheet = ({ visible, onClose }: Props) => {
   } as const
 
   const handleStep = (value: number, direction: 1 | -1) => {
+    const raw = inputBuffers[value]
+    const parsed = raw !== undefined ? parseIntegerInput(raw) : undefined
+    const base =
+      parsed !== undefined && parsed > 0
+        ? validateMilestoneValue(parsed, annualGoalHours)
+        : value
+    clearBuffer(value)
     setDraft((current) => {
       const idx = current.indexOf(value)
       if (idx === -1) return current
       const next = validateMilestoneValue(
-        value + direction * MILESTONE_STEP,
+        base + direction * MILESTONE_STEP,
         annualGoalHours
       )
       const replaced = [...current]
@@ -214,13 +254,10 @@ const MilestoneAdjustSheet = ({ visible, onClose }: Props) => {
   }
 
   const commitInput = (value: number, raw: string) => {
-    const parsed = parseIntegerInput(raw) ?? NaN
-    setInputBuffers((prev) => {
-      const copy = { ...prev }
-      delete copy[value]
-      return copy
-    })
-    if (!isFinite(parsed)) return
+    if (closingRef.current) return
+    const parsed = parseIntegerInput(raw)
+    clearBuffer(value)
+    if (parsed === undefined) return
     const next = validateMilestoneValue(parsed, annualGoalHours)
 
     if (next <= 0) {
@@ -261,6 +298,7 @@ const MilestoneAdjustSheet = ({ visible, onClose }: Props) => {
   }
 
   const handleNavigateToSettings = () => {
+    closingRef.current = true
     openSettings.current = true
     onClose()
   }

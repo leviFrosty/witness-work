@@ -10,7 +10,7 @@ import {
   type PrepareCloudSyncOutcome,
 } from '@/app/sync/cloudSync'
 import { analytics } from '@/lib/analytics'
-import { checkICloudIdentity } from '@/lib/iCloudIdentity'
+import { ACCOUNT_CHANGE_RESET, checkICloudIdentity } from '@/lib/iCloudIdentity'
 import { logger } from '@/lib/logger'
 import { syncTransport as platformSyncTransport } from '@/lib/syncTransport'
 import { cloudSyncOnly } from '@/lib/syncTransport/platform'
@@ -32,40 +32,20 @@ export function republishSnapshot(reason: string): Promise<void> {
 }
 
 const NAMESPACE_RESET = {
+  ...ACCOUNT_CHANGE_RESET,
   iCloudSyncPendingPush: true,
-  iCloudSyncIssue: null,
-  iCloudSyncErrorCode: null,
-  lastiCloudSyncAt: null,
-  lastiCloudPushedAt: null,
-  iCloudPublished: null,
-  lastiCloudPulledAt: null,
-  lastiCloudUploadedAt: null,
-  iCloudUploadPendingSince: null,
-  iCloudUploadIssue: null,
-  lastiCloudRemoteWrittenAt: null,
-  lastiCloudRemoteDeviceId: null,
-  lastiCloudRemoteDeviceName: null,
-  iCloudResetEpoch: null,
-  iCloudResetAdoptedNotice: null,
-  iCloudSyncDevices: {},
 } as const
 
 type RestoredKey =
   | keyof typeof NAMESPACE_RESET
-  | 'iCloudImageSync'
   | 'syncProvider'
-  | 'iCloudSyncEnabled'
   | 'iCloudSyncSetByUser'
-  | 'iCloudSyncNeedsResolution'
   | 'cloudSyncOffer'
 
 const RESTORED_KEYS: RestoredKey[] = [
   ...(Object.keys(NAMESPACE_RESET) as Array<keyof typeof NAMESPACE_RESET>),
-  'iCloudImageSync',
   'syncProvider',
-  'iCloudSyncEnabled',
   'iCloudSyncSetByUser',
-  'iCloudSyncNeedsResolution',
   'cloudSyncOffer',
 ]
 
@@ -186,7 +166,6 @@ async function runSwitch(
     ),
     syncProvider: to,
     iCloudSyncSetByUser: true,
-    iCloudSyncNeedsResolution: false,
     iCloudAccountChangedAt: null,
 
     cloudSyncOffer: 'dismissed',

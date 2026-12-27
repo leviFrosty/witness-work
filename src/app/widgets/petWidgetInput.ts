@@ -24,11 +24,8 @@ import { resolveMonthlyGoalHours } from '@/lib/monthlyGoals'
 import moment from 'moment'
 import type { DayPlan, RecurringPlan } from '@/types/timeEntry'
 import {
-  buildPetWidget,
   planPetWidget,
   type PetSignValues,
-  type PetWidgetBuild,
-  type PetWidgetEncoder,
   type PetWidgetInput,
   type PetWidgetPlan,
 } from '@/app/widgets/petWidget'
@@ -126,16 +123,4 @@ export function planPetWidgetSnapshot(
 ): PetWidgetPlan | null {
   if (!usePet.getState().pet) return null
   return planPetWidget(readPetWidgetInput(now, options.deviceRegion), now)
-}
-
-export function buildPetWidgetSnapshot(
-  now: Date,
-  options: { encode: PetWidgetEncoder; deviceRegion: string | null }
-): PetWidgetBuild {
-  if (!usePet.getState().pet) return { snapshot: null, files: [], hash: null }
-  return buildPetWidget(
-    readPetWidgetInput(now, options.deviceRegion),
-    now,
-    options.encode
-  )
 }

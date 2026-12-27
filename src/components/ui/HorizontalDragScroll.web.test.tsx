@@ -11,7 +11,6 @@ function createFakeDom({
   clientWidth?: number
   overflowX?: string
 } = {}) {
-  const listeners = new Map<string, Set<EventListener>>()
   const makeTarget = () => {
     const map = new Map<string, Set<EventListener>>()
     return {
@@ -53,7 +52,6 @@ function createFakeDom({
     addEventListener: boxTarget.addEventListener,
     removeEventListener: boxTarget.removeEventListener,
     dispatch: boxTarget.dispatch,
-    listeners,
   }
   scroller.parentElement = box
 

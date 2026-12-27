@@ -221,65 +221,15 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
     })
   }
 
-  const setLine1 = (line1: string) => {
+  const setAddressField = (field: keyof Address) => (value: string) => {
     addressEditedByUser.current = true
-    setContact({
-      ...contact,
+    setContact((current) => ({
+      ...current,
       address: {
-        ...contact.address,
-        line1,
+        ...current.address,
+        [field]: value,
       },
-    })
-  }
-  const setLine2 = (line2: string) => {
-    addressEditedByUser.current = true
-    setContact({
-      ...contact,
-      address: {
-        ...contact.address,
-        line2,
-      },
-    })
-  }
-  const setCity = (city: string) => {
-    addressEditedByUser.current = true
-    setContact({
-      ...contact,
-      address: {
-        ...contact.address,
-        city,
-      },
-    })
-  }
-  const setState = (state: string) => {
-    addressEditedByUser.current = true
-    setContact({
-      ...contact,
-      address: {
-        ...contact.address,
-        state,
-      },
-    })
-  }
-  const setZip = (zip: string) => {
-    addressEditedByUser.current = true
-    setContact({
-      ...contact,
-      address: {
-        ...contact.address,
-        zip,
-      },
-    })
-  }
-  const setCountry = (country: string) => {
-    addressEditedByUser.current = true
-    setContact({
-      ...contact,
-      address: {
-        ...contact.address,
-        country,
-      },
-    })
+    }))
   }
   const setCustomField = (key: string, value: string) => {
     const customFields = { ...contact.customFields }
@@ -428,7 +378,7 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
   )
 
   const askUserToUpdateCoordinatesAutomatically = useCallback(
-    async (contact: Contact, resolve: (value: unknown) => void) => {
+    (contact: Contact, resolve: (value: unknown) => void) => {
       setFetching(true)
       Alert.alert(
         i18n.t('overrideCoordinate'),
@@ -544,7 +494,7 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
   ])
 
   const handleUpdateContact = useCallback(
-    async (resolve: (value: unknown) => void) => {
+    (resolve: (value: unknown) => void) => {
       const newContact = { ...contact }
       const addressChanged = !isEqual(contactToUpdate?.address, contact.address)
       const coordinateChanged = !isEqual(
@@ -557,7 +507,7 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
         addressChanged &&
         !coordinateChanged
       ) {
-        await askUserToUpdateCoordinatesAutomatically(newContact, resolve)
+        askUserToUpdateCoordinatesAutomatically(newContact, resolve)
         return
       }
       persistThenGeocode(
@@ -575,6 +525,7 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
               : value
           ),
         !newContact.userDraggedCoordinate &&
+          hasAddressContent(newContact.address) &&
           (addressChanged || !contact.coordinate),
         resolve
       )
@@ -596,7 +547,8 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
       persistThenGeocode(
         newContact,
         addContact,
-        !newContact.userDraggedCoordinate && !!newContact.address,
+        !newContact.userDraggedCoordinate &&
+          hasAddressContent(newContact.address),
         resolve
       )
     },
@@ -656,7 +608,6 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
             ) : (
               <Button
                 submitShortcut
-                disabled={fetching}
                 style={{
                   position: 'absolute',
                   right: 0,
@@ -673,7 +624,7 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
                       custom_field_count: Object.keys(
                         contact.customFields ?? {}
                       ).length,
-                      has_address: !!contact.address,
+                      has_address: hasAddressContent(contact.address),
                       has_location: !!contact.coordinate,
                     })
                   if (editMode && route.params.returnToContacts) {
@@ -727,7 +678,6 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
     openContact,
     submit,
     theme.colors.text,
-    theme.colors.textInverse,
     validateForm,
   ])
 
@@ -787,12 +737,12 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
             countryInput={countryInput}
             line1Input={line1Input}
             line2Input={line2Input}
-            setCity={setCity}
-            setLine1={setLine1}
-            setLine2={setLine2}
-            setState={setState}
-            setZip={setZip}
-            setCountry={setCountry}
+            setCity={setAddressField('city')}
+            setLine1={setAddressField('line1')}
+            setLine2={setAddressField('line2')}
+            setState={setAddressField('state')}
+            setZip={setAddressField('zip')}
+            setCountry={setAddressField('country')}
             stateInput={stateInput}
             zipInput={zipInput}
             prefill={prefill}

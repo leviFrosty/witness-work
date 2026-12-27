@@ -138,15 +138,6 @@ export const distanceToArea = (
   )
 }
 
-export const isNearArea = (
-  point: Coordinate,
-  outline: readonly Coordinate[],
-  meters: number
-): boolean => {
-  const distance = distanceToArea(point, outline)
-  return distance !== undefined && distance <= meters
-}
-
 export const territoryPoint = (
   territory: Pick<Territory, 'coordinate' | 'outline'>
 ): Coordinate | undefined =>

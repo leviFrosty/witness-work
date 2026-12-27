@@ -254,7 +254,6 @@ export const RARE_HAT_IDS = [
   'dome',
   'meadow',
 ] as const
-export type RareHatId = (typeof RARE_HAT_IDS)[number]
 
 export const UNCOMMON_HAT_IDS = [
   'propeller',

@@ -60,9 +60,7 @@ export default function ContactImportListener() {
     setPendingUrls((urls) => urls.slice(1))
 
     linkOpened(url)
-    const handle = async (url: string | null) => {
-      if (!url) return
-
+    const handle = async (url: string) => {
       const result = await importContactFromIncomingUrl(url)
       if (!result) return
       if (!result.success || !result.data) {

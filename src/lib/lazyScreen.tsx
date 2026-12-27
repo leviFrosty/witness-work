@@ -77,10 +77,6 @@ export function preloadLazyScreen(screen: unknown): Promise<boolean> {
     : Promise.resolve(true)
 }
 
-export function isLazyScreenLoaded(screen: unknown): boolean {
-  return isLazyScreenComponent(screen) ? screen.isLoaded() : true
-}
-
 export function lazyScreen<P extends object>(
   load: () => Promise<ComponentType<P>>,
   {

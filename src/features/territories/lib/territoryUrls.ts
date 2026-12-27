@@ -1,7 +1,6 @@
 import links from '@/constants/links'
 import { resolveNavigationMapProvider } from '@/lib/navigationMapProvider'
 import type { DefaultNavigationMapProvider } from '@/stores/preferences'
-import { mapLinkFor } from '@/features/territories/lib/territoryLink'
 import type { Territory } from '@/features/territories/types/territory'
 
 type Place = Pick<Territory, 'coordinate' | 'link'>
@@ -23,7 +22,3 @@ export const territoryMapsUrl = (
       return `${links.appleMapsBase}${point}`
   }
 }
-
-export const territoryQrValue = (territory: Place): string | undefined =>
-  territory.link ??
-  (territory.coordinate ? mapLinkFor(territory.coordinate) : undefined)

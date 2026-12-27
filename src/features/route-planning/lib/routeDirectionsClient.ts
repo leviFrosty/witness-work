@@ -5,6 +5,7 @@ import { HttpError } from '@/lib/http/request'
 import { accountSessions } from '@/lib/serverAccount'
 import { AccountSessionError } from '@/lib/serverAccount/session'
 import type { Coordinate } from '@/types/contact'
+import { routePoint } from '@/features/route-planning/lib/routePoint'
 import type { RouteDirectionsLeg } from '../../../../modules/route-directions'
 
 export type RouteDirectionsResult =
@@ -22,11 +23,6 @@ const DIRECTIONS_TIMEOUT_MS = 15_000
 const RETRY_AFTER_MS = 60_000
 
 const NO_SESSION_RETRY_AFTER_MS = 30 * 60_000
-
-const point = ({ latitude, longitude }: Coordinate) => ({
-  lat: latitude,
-  lng: longitude,
-})
 
 const isLeg = (value: unknown): value is RouteDirectionsLeg => {
   if (!value || typeof value !== 'object') return false
@@ -58,7 +54,7 @@ export const fetchRouteDirections = async ({
     > | null>({
       url: apis.routePlanningDirections,
       method: 'POST',
-      json: { points: points.map(point) },
+      json: { points: points.map(routePoint) },
       timeoutMs: DIRECTIONS_TIMEOUT_MS,
       signal,
     })

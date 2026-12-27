@@ -131,7 +131,7 @@ export default function useDismissContact() {
 }
 
 export function useDismissContacts() {
-  return async (contacts: Contact[], option: DismissOption) => {
+  return (contacts: Contact[], option: DismissOption) => {
     if (!contacts.length) return
     const dismissedUntil = dismissedUntilFor(option)
 
@@ -150,7 +150,7 @@ export function useDismissContacts() {
 }
 
 export function useUndismissContacts() {
-  return async (contacts: Contact[]) => {
+  return (contacts: Contact[]) => {
     if (!contacts.length) return
     useContacts.getState().undismissContacts(contacts.map((c) => c.id))
     toast.success(

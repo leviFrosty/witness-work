@@ -466,7 +466,6 @@ const ContactsScreen = ({
           />
         </PointerTooltip>
       )}
-      {}
       <PointerTooltip label={i18n.t('addContact')} effect='none'>
         <IconButton
           icon={PlusIcon}
@@ -495,9 +494,7 @@ const ContactsScreen = ({
   const rowState = [selection.selected, isWide, selectedContact?.id] as const
   const listPane = (
     <View onTouchStart={contactsList.markInteracted} style={{ flex: 1 }}>
-      {}
       <View style={{ paddingBottom: 12 }}>
-        {}
         <View
           style={{
             flexDirection: stacksViewToggle ? 'column' : 'row',
@@ -560,7 +557,6 @@ const ContactsScreen = ({
           </View>
         </Collapse>
 
-        {}
         {isSortNonDefault && sortLabel.length > 0 && (
           <Collapse collapsed={bars.hidden}>
             <SortSummary
@@ -794,7 +790,6 @@ const ContactsScreen = ({
   if (!showsMap)
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-        {}
         <FoldSplit
           style={[{ flex: 1 }, split ? pageFrame : null]}
           paddingHorizontal={split ? pageLayout.inset - LIST_INSET : 0}

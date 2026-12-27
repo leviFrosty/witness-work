@@ -22,10 +22,6 @@ export interface RefTable {
 
 export const STANDARD_CATEGORY_REF = 'k0'
 
-const REF_PATTERN = /^(nk|[cnprkvtb])(\d{1,6})$/
-
-export const isRefString = (value: string): boolean => REF_PATTERN.test(value)
-
 export function emptyRefTable(): RefTable {
   return {
     next: { c: 1, p: 1, r: 1, k: 1, v: 1, t: 1, b: 1, n: 1, nk: 1 },

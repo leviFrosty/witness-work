@@ -31,7 +31,7 @@ export function fillRect(
   c: Rgb
 ): void {
   for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) plot(buf, x, y, c)
+    for (let x = x0; x < x1; x++) setPixel(buf, x, y, c)
   }
 }
 
@@ -49,7 +49,7 @@ export function fillEllipse(
       const a = (x + 0.5 - cx) / rx
       const b = (y + 0.5 - cy) / ry
       if (a * a + b * b <= 1 && (!topHalf || y + 0.5 <= cy)) {
-        plot(buf, x, y, c)
+        setPixel(buf, x, y, c)
       }
     }
   }

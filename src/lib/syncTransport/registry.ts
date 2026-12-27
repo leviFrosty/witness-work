@@ -39,8 +39,6 @@ export function registerCloudSyncCopy(answers: typeof cloudSyncCopy): void {
   cloudSyncCopy = answers
 }
 
-export const cloudSyncOfferedForCopy = (): boolean => cloudSyncCopy.offered()
-
 export const usesCloudSyncForCopy = (): boolean => cloudSyncCopy.used()
 
 export const usesGoogleDriveSync = (): boolean =>

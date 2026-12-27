@@ -14,7 +14,10 @@ import {
   personalizeSuggestionTemplates,
 } from '@/features/scribe/lib/suggestionsContext'
 import { useScribeAvailability } from '@/features/scribe/hooks/useScribeAvailability'
-import type { ScribeStores } from '@/features/scribe/runtime/snapshot'
+import {
+  pickScribePreferences,
+  type ScribeStores,
+} from '@/features/scribe/runtime/snapshot'
 import { useScribeConsent } from '@/features/scribe/stores/consent'
 import { useScribeMemory } from '@/features/scribe/stores/memory'
 import { refreshScribeSuggestions } from '@/features/scribe/runtime/suggestions'
@@ -69,26 +72,7 @@ export function useScribeSuggestions(): ScribeSuggestionsResult {
     categories,
     buddies,
     buddyCards,
-    preferences: {
-      role: prefs.role,
-      roleHistory: prefs.roleHistory,
-      publisherHours: prefs.publisherHours,
-      userSpecifiedHasAnnualGoal: prefs.userSpecifiedHasAnnualGoal,
-      milestoneOverrides: prefs.milestoneOverrides,
-      overrideCreditLimit: prefs.overrideCreditLimit,
-      customCreditLimitHours: prefs.customCreditLimitHours,
-      logsHours: prefs.logsHours,
-      monthlyGoalOverrides: prefs.monthlyGoalOverrides,
-      dataProtectionMode: prefs.dataProtectionMode,
-      startOfWeek: prefs.startOfWeek,
-      timeFormat: prefs.timeFormat,
-      formatRegion: prefs.formatRegion,
-      planAlwaysNotify: prefs.planAlwaysNotify,
-      planNotificationOffset: prefs.planNotificationOffset,
-      returnVisitAlwaysNotify: prefs.returnVisitAlwaysNotify,
-      returnVisitNotificationOffset: prefs.returnVisitNotificationOffset,
-      onboardingComplete: prefs.onboardingComplete,
-    },
+    preferences: pickScribePreferences(prefs),
     memory: { enabled: memory.enabled, text: memory.text },
   }
 

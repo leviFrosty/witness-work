@@ -1,5 +1,6 @@
 import { View } from 'react-native'
 import { Expand as ExpandIcon, Info as InfoIcon } from 'lucide-react-native'
+import StalenessColorKey from '@/components/StalenessColorKey'
 import Button from '@/components/ui/Button'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Popover from '@/components/ui/Popover'
@@ -7,7 +8,6 @@ import PointerTooltip from '@/components/ui/PointerTooltip'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import type { MapLayer } from '@/types/map'
-import MapKey from '@/features/map/components/MapColorKey'
 import MapLayerMenu from '@/features/map/components/MapLayerMenu'
 import {
   MAP_CONTROL_TOOLTIP,
@@ -72,7 +72,6 @@ export default function MapControlColumn({
           </Button>
         </PointerTooltip>
       )}
-      {}
       <PointerTooltip label={i18n.t('map_options')} {...MAP_CONTROL_TOOLTIP}>
         <MapLayerMenu
           value={mapLayer}
@@ -102,7 +101,7 @@ export default function MapControlColumn({
           </PointerTooltip>
         )}
       >
-        <MapKey />
+        <StalenessColorKey />
       </Popover>
     </View>
   )

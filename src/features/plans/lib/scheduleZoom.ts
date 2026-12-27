@@ -29,16 +29,3 @@ export function zoomTransform(
     translateY: centerY - frameY - scale * (fromY - frameY),
   }
 }
-
-export function applyZoom(
-  frame: Rect,
-  transform: ZoomTransform,
-  point: { x: number; y: number }
-) {
-  const frameX = frame.x + frame.width / 2
-  const frameY = frame.y + frame.height / 2
-  return {
-    x: frameX + transform.translateX + transform.scale * (point.x - frameX),
-    y: frameY + transform.translateY + transform.scale * (point.y - frameY),
-  }
-}

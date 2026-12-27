@@ -4,7 +4,7 @@ import { Alert, Image as RNImage, Platform } from 'react-native'
 import { shareAsync } from 'expo-sharing'
 import * as MediaLibrary from 'expo-media-library'
 import Haptics from '@/lib/haptics'
-import * as FileSystem from 'expo-file-system/legacy'
+import { File } from 'expo-file-system'
 import { toast } from '@/stores/toasts'
 
 import ContactAvatarCropEditor from '@/components/ContactAvatarCropEditor'
@@ -109,7 +109,7 @@ export default function useContactAvatarActions(
     if (!web && !draftFiles.claim(paths)) return
     try {
       if (!web) {
-        await FileSystem.copyAsync({ from: editableSource.uri, to: uri })
+        await new File(editableSource.uri).copy(new File(uri))
         if (!draftFiles.owns(paths)) {
           draftFiles.release(paths)
           return
@@ -205,7 +205,7 @@ export default function useContactAvatarActions(
               const rect = defaultCenteredSquareCrop(source)
               const revision = Crypto.randomUUID()
               const nextOriginal = originalAvatarPath(contact.id, revision)
-              await FileSystem.copyAsync({ from: sourcePath, to: nextOriginal })
+              await new File(sourcePath).copy(new File(nextOriginal))
               const result = await cropAndSaveAvatar(
                 nextOriginal,
                 contact.id,

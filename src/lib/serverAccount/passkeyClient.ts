@@ -145,8 +145,6 @@ function ticketOf(data: AccountAnswer['data']) {
     : null
 }
 
-const posted = (response: PasskeyResponseJSON) => withoutPrfResults(response)
-
 export async function startPasskeySignIn(
   { rpId }: { rpId?: string },
   options: PlainAccountOptions
@@ -166,7 +164,10 @@ export async function finishPasskeySignIn(
 ): Promise<PasskeySignIn> {
   const response = await sendPlainAccountOp(
     'passkeys/assert',
-    { challengeToken: args.challengeToken, response: posted(args.response) },
+    {
+      challengeToken: args.challengeToken,
+      response: withoutPrfResults(args.response),
+    },
     options
   )
   const data = response.data
@@ -216,7 +217,10 @@ export async function finishPasskeyStepUp(
 ): Promise<{ credentialId: string; stepUpAt: number }> {
   const response = await sendBearerAccountJson(
     'passkeys/assert',
-    { challengeToken: args.challengeToken, response: posted(args.response) },
+    {
+      challengeToken: args.challengeToken,
+      response: withoutPrfResults(args.response),
+    },
     options
   )
   const { credentialId, stepUpAt } = response.data ?? {}
@@ -257,7 +261,7 @@ export async function addPasskey(
     'passkey/add',
     {
       challengeToken: args.challengeToken,
-      response: posted(args.response),
+      response: withoutPrfResults(args.response),
       ...(args.label !== undefined && { label: args.label }),
       ...(args.wrap && {
         wrapId: args.wrap.wrapId,
@@ -404,7 +408,7 @@ export async function webSignup(
     {
       ...fields,
       capabilities: SESSION_CAPABILITIES,
-      response: posted(credential),
+      response: withoutPrfResults(credential),
     },
     options
   )

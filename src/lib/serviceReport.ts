@@ -166,6 +166,30 @@ export type OtherReports = {
   credit?: boolean
 }[]
 
+const accumulateOtherReport = (
+  other: OtherReports,
+  report: TimeEntry,
+  minutes: number = entryMinutes(report)
+): void => {
+  if (!report.categoryId && !report.tag) return
+
+  const existing = other.find((item) =>
+    report.categoryId
+      ? item.categoryId === report.categoryId
+      : item.tag === report.tag
+  )
+  if (existing) {
+    existing.minutes += minutes
+  } else {
+    other.push({
+      categoryId: report.categoryId,
+      tag: report.tag ?? report.categoryId ?? '',
+      minutes,
+      credit: report.credit,
+    })
+  }
+}
+
 export const otherMinutesForSpecificMonth = (
   monthsReports: TimeEntry[],
   targetMonth: number,
@@ -180,33 +204,9 @@ export const otherMinutesForSpecificMonth = (
     (report) => hasCategory(report) && !isLdcEntry(report)
   )
 
-  const otherReportsTotalMinutes = taggedReports.reduce<OtherReports>(
-    (accumulator, report) => {
-      const groupKey = report.categoryId ?? report.tag
-      if (!groupKey) return accumulator
-
-      const existingTag = accumulator.find((item) =>
-        report.categoryId
-          ? item.categoryId === report.categoryId
-          : item.tag === report.tag
-      )
-      if (existingTag) {
-        existingTag.minutes += entryMinutes(report)
-      } else {
-        const minutes = entryMinutes(report)
-        accumulator.push({
-          categoryId: report.categoryId,
-          tag: report.tag ?? report.categoryId ?? '',
-          minutes: minutes,
-          credit: report.credit,
-        })
-      }
-      return accumulator
-    },
-    []
-  )
-
-  return otherReportsTotalMinutes
+  const other: OtherReports = []
+  for (const report of taggedReports) accumulateOtherReport(other, report)
+  return other
 }
 
 export const standardMinutesForSpecificMonth = (
@@ -335,21 +335,7 @@ export const getCategoryBreakdownForServiceYear = (
         if (isLdcEntry(report)) {
           ldc += minutes
         } else if (hasCategory(report)) {
-          const existing = other.find((item) =>
-            report.categoryId
-              ? item.categoryId === report.categoryId
-              : item.tag === report.tag
-          )
-          if (existing) {
-            existing.minutes += minutes
-          } else {
-            other.push({
-              categoryId: report.categoryId,
-              tag: report.tag ?? report.categoryId ?? '',
-              minutes,
-              credit: report.credit,
-            })
-          }
+          accumulateOtherReport(other, report, minutes)
         } else {
           standard += minutes
         }

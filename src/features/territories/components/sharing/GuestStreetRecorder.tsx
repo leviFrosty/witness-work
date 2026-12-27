@@ -48,6 +48,42 @@ import type {
 
 const UNDO_KEY = 'territory-guest-door'
 
+export type DoorRecordUndo = {
+  doorId: string
+  recordedAt: number
+  recordedBy: string
+  recordedOutcome: DoorOutcome
+  previousDoor: TerritoryDoor | undefined
+  previousNext: number
+}
+
+export function revertRecordedDoor(
+  current: TerritoryStreet,
+  undo: DoorRecordUndo
+): TerritoryStreet {
+  const existing = current.doors.find((door) => door.id === undo.doorId)
+  if (
+    !existing ||
+    existing.at !== undo.recordedAt ||
+    existing.by !== undo.recordedBy ||
+    existing.outcome !== undo.recordedOutcome ||
+    (undo.previousDoor === undefined && (existing.history?.length ?? 0) > 0)
+  ) {
+    return current
+  }
+  const { previousDoor } = undo
+  const doors = previousDoor
+    ? current.doors.map((door) =>
+        door.id === undo.doorId ? previousDoor : door
+      )
+    : removeDoor(current, undo.doorId).doors
+  return {
+    ...current,
+    doors,
+    next: undo.previousNext,
+  }
+}
+
 export default function GuestStreetRecorder({
   territory,
   street,
@@ -95,39 +131,60 @@ export default function GuestStreetRecorder({
     options?: { described?: string; note?: NoteFields }
   ) => {
     void Haptics.light()
-    change((current) =>
-      logDoor(current, {
-        id: Crypto.randomUUID(),
-        label: logged,
+    const id = Crypto.randomUUID()
+    const at = Date.now()
+    const trimmed = logged.trim()
+    let undo: DoorRecordUndo = {
+      doorId: id,
+      recordedAt: at,
+      recordedBy: guestId,
+      recordedOutcome: outcome,
+      previousDoor: undefined,
+      previousNext: street.next,
+    }
+    change((current) => {
+      const previousDoor = current.doors.find((door) => door.label === trimmed)
+      undo = {
+        doorId: previousDoor?.id ?? id,
+        recordedAt: at,
+        recordedBy: guestId,
+        recordedOutcome: outcome,
+        previousDoor,
+        previousNext: current.next,
+      }
+      return logDoor(current, {
+        id,
+        label: trimmed,
         outcome,
-        at: Date.now(),
+        at,
         description: options?.described?.trim() || undefined,
         note: options?.note?.note?.trim() || undefined,
         noteDoc: options?.note?.noteDoc,
         by: guestId,
       })
-    )
+    })
     setTyped(null)
     setOpenId(null)
     setContactedOpen(false)
     setDncDraft(null)
     const toastTitle = i18n.t('territories.doorRecorded', {
       door: formatDoorAddress(street, {
-        label: logged,
+        label: trimmed,
         description: options?.described?.trim() || undefined,
       }),
       outcome: i18n.t(OUTCOME_LABEL[outcome]),
     })
+    const undoAction = undo.previousDoor ? 'update' : 'delete'
     const canUndo =
       outcome !== 'doNotCall'
-        ? mayPerformScopedAction('guest', 'door', 'delete')
-        : mayPerformScopedAction('guest', 'streetDoNotCall', 'delete')
+        ? mayPerformScopedAction('guest', 'door', undoAction)
+        : mayPerformScopedAction('guest', 'streetDoNotCall', undoAction)
     if (canUndo) {
       toast.undo({
         key: UNDO_KEY,
         durationMs: 5000,
         title: toastTitle,
-        onUndo: () => change(() => street),
+        onUndo: () => change((current) => revertRecordedDoor(current, undo)),
       })
     } else {
       toast.info(toastTitle, { key: UNDO_KEY, durationMs: 5000 })

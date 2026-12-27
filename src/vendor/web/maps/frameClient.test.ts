@@ -123,6 +123,40 @@ describe('the maps frame client', () => {
     map.client.frameLoaded()
     await flushPromises()
     expect(map.sent()[0]).toMatchObject({ type: 'init', region })
+    map.fromFrame(envelope({ type: 'ready' }))
+    expect(map.sent().map((m) => m.type)).toEqual(['init', 'pins', 'polylines'])
+  })
+
+  it('flushes a camera move queued between init and ready', async () => {
+    const map = setup()
+    const initial = {
+      latitude: 1,
+      longitude: 2,
+      latitudeDelta: 0.1,
+      longitudeDelta: 0.1,
+    }
+    const next = {
+      latitude: 3,
+      longitude: 4,
+      latitudeDelta: 0.2,
+      longitudeDelta: 0.2,
+    }
+    map.client.start({ language: 'en', options, region: initial })
+    map.client.frameLoaded()
+    await flushPromises()
+    expect(map.sent()[0]).toMatchObject({ type: 'init', region: initial })
+    map.client.move({ type: 'camera', region: next, duration: 500 })
+    expect(map.sent().map((m) => m.type)).toEqual(['init'])
+    map.fromFrame(envelope({ type: 'ready' }))
+    expect(map.sent().map((m) => m.type)).toEqual([
+      'init',
+      'pins',
+      'polylines',
+      'camera',
+    ])
+    expect(map.sent().at(-1)).toEqual(
+      envelope({ type: 'camera', region: next, duration: 500 })
+    )
   })
 
   it('hears only the frame window at the frame origin', async () => {

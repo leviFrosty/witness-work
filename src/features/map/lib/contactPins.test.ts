@@ -15,7 +15,6 @@ import {
   contactPinFacts,
   contactUrgency,
   followUpState,
-  pinBadge,
   resolveCardDetail,
 } from '@/features/map/lib/contactPins'
 
@@ -103,14 +102,16 @@ describe('urgency, badges and due', () => {
   })
 
   it('badges overdue, today and favorites', () => {
-    expect(pinBadge({ id: 'overdue' }, visits, NOW)).toBe('overdue')
-    expect(pinBadge({ id: 'today', isFavorite: true }, visits, NOW)).toBe(
-      'today'
+    expect(contactPinFacts({ id: 'overdue' }, visits, NOW).badge).toBe(
+      'overdue'
     )
-    expect(pinBadge({ id: 'x', isFavorite: true }, visits, NOW)).toBe(
-      'favorite'
-    )
-    expect(pinBadge({ id: 'soon' }, visits, NOW)).toBeUndefined()
+    expect(
+      contactPinFacts({ id: 'today', isFavorite: true }, visits, NOW).badge
+    ).toBe('today')
+    expect(
+      contactPinFacts({ id: 'x', isFavorite: true }, visits, NOW).badge
+    ).toBe('favorite')
+    expect(contactPinFacts({ id: 'soon' }, visits, NOW).badge).toBeUndefined()
   })
 
   it("keeps an earlier day's follow-up off today just after midnight", () => {
@@ -123,15 +124,22 @@ describe('urgency, badges and due', () => {
     expect(
       contactCardLine({ id: 'late' }, lastNight, 'nextVisit', afterMidnight)
     ).toEqual({ text: 'Tue 11:30 PM', tone: 'due' })
-    expect(pinBadge({ id: 'late' }, lastNight, afterMidnight)).toBeUndefined()
+    expect(
+      contactPinFacts({ id: 'late' }, lastNight, afterMidnight).badge
+    ).toBeUndefined()
   })
 
   it('works out the same facts in one pass', () => {
+    const expectedBadges: Record<string, 'overdue' | 'today' | 'favorite'> = {
+      overdue: 'overdue',
+      today: 'today',
+      favorite: 'favorite',
+    }
     for (const contact of contacts) {
       expect(contactPinFacts(contact, visits, NOW)).toEqual({
         followUp: followUpState(contact.id, visits, NOW),
         urgency: contactUrgency(contact, visits, NOW),
-        badge: pinBadge(contact, visits, NOW),
+        badge: expectedBadges[contact.id],
       })
     }
   })

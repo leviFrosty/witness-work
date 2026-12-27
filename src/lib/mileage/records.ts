@@ -193,14 +193,3 @@ export const matchEverything: MileageMatch = {
   vehicleSetups: () => true,
   trips: () => true,
 }
-
-export function mileageRecordStamp(
-  state: MileageSnapshot,
-  id: string
-): number | undefined {
-  for (const key of MILEAGE_COLLECTIONS) {
-    const record = (state[key] as WithId[]).find((r) => r.id === id)
-    if (record) return record.updatedAt ?? 0
-  }
-  return state.deletedMileageRecords.find((t) => t.id === id)?.deletedAt
-}

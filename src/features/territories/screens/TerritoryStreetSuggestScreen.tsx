@@ -50,6 +50,19 @@ const GEOCODER_NEEDS_LOCATION = Platform.select({
   default: false,
 })
 
+const EMPTY_SEARCH: StreetSearch = {
+  names: [],
+  checked: 0,
+  total: 0,
+  stopped: false,
+  done: false,
+}
+
+const DONE_SEARCH: StreetSearch = {
+  ...EMPTY_SEARCH,
+  done: true,
+}
+
 export default function TerritoryStreetSuggestScreen({
   route,
   navigation,
@@ -60,16 +73,16 @@ export default function TerritoryStreetSuggestScreen({
   const territory = useTerritory(territoryId)
   const update = useTerritories((state) => state.update)
   const outline = territory?.outline
-  const [search, setSearch] = useState<StreetSearch>({
-    names: [],
-    checked: 0,
-    total: 0,
-    stopped: false,
-    done: false,
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
+  const [search, setSearch] = useState<StreetSearch>(() =>
+    dataProtectionMode ? DONE_SEARCH : EMPTY_SEARCH
+  )
+  const location = useLocationAccess({
+    enabled: GEOCODER_NEEDS_LOCATION && !dataProtectionMode,
   })
-  const location = useLocationAccess({ enabled: GEOCODER_NEEDS_LOCATION })
   const allowed = !GEOCODER_NEEDS_LOCATION || location.granted
-  const blocked = GEOCODER_NEEDS_LOCATION && location.notice
+  const blocked =
+    GEOCODER_NEEDS_LOCATION && !dataProtectionMode && location.notice
   const [skipped, setSkipped] = useState<string[]>([])
   const report = useRef({ sent: false, search })
 
@@ -83,17 +96,22 @@ export default function TerritoryStreetSuggestScreen({
   }, [editable, navigation])
 
   const askOnce = useEffectEvent(() => {
-    if (GEOCODER_NEEDS_LOCATION) void location.request()
+    if (GEOCODER_NEEDS_LOCATION && !dataProtectionMode) void location.request()
   })
 
   useEffect(() => {
-    askOnce()
-  }, [])
-
-  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
+    if (!dataProtectionMode) askOnce()
+  }, [dataProtectionMode])
 
   useEffect(() => {
-    if (!allowed || dataProtectionMode) return
+    if (dataProtectionMode) {
+      report.current.search = DONE_SEARCH
+      setSearch(DONE_SEARCH)
+      return
+    }
+    if (!allowed) return
+    report.current.search = EMPTY_SEARCH
+    setSearch(EMPTY_SEARCH)
     let left = false
     const run = async () => {
       const points = outlineSamplePoints(outline)
@@ -125,9 +143,12 @@ export default function TerritoryStreetSuggestScreen({
 
   if (!territory || !editable) return null
 
-  const fresh = newStreetNames(search.names, territory.streets)
+  const done = search.done || dataProtectionMode
+  const fresh = dataProtectionMode
+    ? []
+    : newStreetNames(search.names, territory.streets)
   const picked = fresh.filter((name) => !skipped.includes(name))
-  const searching = !search.done && !blocked
+  const searching = !done && !blocked
 
   const toggle = (name: string) =>
     setSkipped((had) =>
@@ -201,7 +222,8 @@ export default function TerritoryStreetSuggestScreen({
             </View>
           ) : (
             <>
-              {note(i18n.t('territories.suggest.bestGuess'))}
+              {!dataProtectionMode &&
+                note(i18n.t('territories.suggest.bestGuess'))}
               {searching && (
                 <View
                   testID='suggest-progress'
@@ -244,7 +266,7 @@ export default function TerritoryStreetSuggestScreen({
 
           {search.stopped && note(i18n.t('territories.suggest.stopped'))}
 
-          {search.done && fresh.length === 0 && (
+          {done && fresh.length === 0 && (
             <View style={{ gap: 12 }}>
               <View style={{ gap: 4, paddingHorizontal: 5 }}>
                 <Text

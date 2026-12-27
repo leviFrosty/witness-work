@@ -5,15 +5,10 @@ export const addressToString = (address?: Address) => {
     return ''
   }
 
-  return Object.keys(address)
-    .reduce(
-      (prev, line, index) =>
-        !address[line as keyof Address]?.length
-          ? prev
-          : (prev += `${index !== 0 ? ' ' : ''}${
-              address[line as keyof Address]
-            }`),
-      ''
+  return Object.values(address)
+    .map((line) =>
+      typeof line === 'string' ? line.replace(/(\r\n|\n|\r)/gm, '') : ''
     )
-    .replace(/(\r\n|\n|\r)/gm, '')
+    .filter((line) => line.length > 0)
+    .join(' ')
 }

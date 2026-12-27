@@ -96,3 +96,33 @@ it('leaves the level alone when the app leaves before it reads it', async () => 
   await settle()
   expect(mocks.brightness).toBe(0.4)
 })
+
+it('leaves the level alone when the app becomes inactive before it reads it', async () => {
+  await act(async () => {
+    renderer = create(<Code />)
+  })
+  await setAppState('inactive')
+  await release()
+  expect(mocks.brightness).toBe(0.4)
+  await setAppState('active')
+  await release()
+  expect(mocks.brightness).toBe(1)
+  await act(async () => renderer.unmount())
+  await settle()
+  expect(mocks.brightness).toBe(0.4)
+})
+
+it('waits until active before raising when mounted inactive', async () => {
+  mocks.appState = 'inactive'
+  await act(async () => {
+    renderer = create(<Code />)
+  })
+  expect(mocks.read).toBeNull()
+  expect(mocks.brightness).toBe(0.4)
+  await setAppState('active')
+  await release()
+  expect(mocks.brightness).toBe(1)
+  await act(async () => renderer.unmount())
+  await settle()
+  expect(mocks.brightness).toBe(0.4)
+})

@@ -110,8 +110,6 @@ export type TodayItem = {
   habit: RoutineHabit
 
   done: boolean
-
-  doneEarlier: boolean
 }
 
 export function todayItems(
@@ -133,11 +131,11 @@ export function todayItems(
             : studiesThisWeek(entries, day) < goal.times
         if (!due) continue
       }
-      items.push({ habit, done: doneToday, doneEarlier: false })
+      items.push({ habit, done: doneToday })
       continue
     }
     if (on !== null) {
-      if (doneToday) items.push({ habit, done: true, doneEarlier: false })
+      if (doneToday) items.push({ habit, done: true })
       continue
     }
     const shows =
@@ -154,7 +152,7 @@ export function todayItems(
               settings.weekendPrepLeadDays,
               day
             )
-    if (shows) items.push({ habit, done: false, doneEarlier: false })
+    if (shows) items.push({ habit, done: false })
   }
   return items
 }
@@ -165,9 +163,6 @@ export const allDone = (items: readonly TodayItem[]): boolean =>
 export function earliestBackfillDay(today: string): string {
   return addDays(weekOfDayKey(today), -7)
 }
-
-export const canLogOn = (day: string, today: string): boolean =>
-  day <= today && day >= earliestBackfillDay(today)
 
 export function habitDays(
   entries: readonly RoutineEntry[],

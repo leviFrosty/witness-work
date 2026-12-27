@@ -275,23 +275,17 @@ const ContactReachCard = ({
             ))}
           </View>
         ) : (
-          <PointerHover enabled={expandable} onHoverChange={setSummaryHovered}>
+          <PointerHover onHoverChange={setSummaryHovered}>
             <Pressable
-              disabled={!expandable}
               onPress={() => setExpanded(true)}
               accessibilityRole='button'
-              accessibilityLabel={
-                expandable
-                  ? `${i18n.t('contactDetails.contactInfo')}, ${i18n.t('contactDetails.showMore')}`
-                  : undefined
-              }
+              accessibilityLabel={`${i18n.t('contactDetails.contactInfo')}, ${i18n.t('contactDetails.showMore')}`}
               accessibilityState={{ expanded }}
               style={[
                 {
                   flexDirection: 'row',
                   alignItems: 'flex-start',
                   gap: 10,
-                  paddingHorizontal: 2,
                 },
 
                 liftedContent.outset,
@@ -318,15 +312,13 @@ const ContactReachCard = ({
                   {summaryText}
                 </Text>
               </View>
-              {expandable && (
-                <LucideIcon
-                  icon={ChevronDownIcon}
-                  size={18}
-                  color={theme.colors.textAlt}
-                />
-              )}
+              <LucideIcon
+                icon={ChevronDownIcon}
+                size={18}
+                color={theme.colors.textAlt}
+              />
               <HoverTint
-                visible={summaryHovered && expandable}
+                visible={summaryHovered}
                 borderRadius={theme.numbers.borderRadiusSm}
               />
             </Pressable>

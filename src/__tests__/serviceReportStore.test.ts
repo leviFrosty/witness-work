@@ -553,8 +553,7 @@ describe('TimeEntry Store - Rollover pair deletion', () => {
   })
 
   it('deletes both halves of a rollover pair regardless of which one is passed', () => {
-    const { addServiceReport, deleteRolloverPair, serviceReports } =
-      useServiceReport.getState()
+    const { addServiceReport, deleteRolloverPair } = useServiceReport.getState()
 
     const groupId = 'group-1'
     const negative = {
@@ -599,14 +598,8 @@ describe('TimeEntry Store - Rollover pair deletion', () => {
     deleteRolloverPair(positive)
 
     const all = useServiceReport.getState().serviceReports
-    const allFlat = Object.values(all).flatMap((y) =>
-      Object.values(y).flat()
-    ) as ReturnType<
-      typeof addServiceReport extends (r: infer R) => unknown
-        ? () => R[]
-        : never
-    >
-    const ids = (allFlat as { id: string }[]).map((r) => r.id).sort()
+    const allFlat = Object.values(all).flatMap((y) => Object.values(y).flat())
+    const ids = allFlat.map((r) => r.id).sort()
     expect(ids).toEqual(['other-neg', 'other-pos'])
 
     const tombstones = useServiceReport
@@ -614,7 +607,6 @@ describe('TimeEntry Store - Rollover pair deletion', () => {
       .deletedServiceReports.map((t) => t.id)
       .sort()
     expect(tombstones).toEqual(['rollover-neg', 'rollover-pos'])
-    void serviceReports
   })
 
   it('falls back to deleting just the passed report when no group id is set', () => {

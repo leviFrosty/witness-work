@@ -176,7 +176,3 @@ export const SharedContactsContext =
 export function useSharedContacts(): SharedContactsContextValue {
   return useContext(SharedContactsContext)
 }
-
-export function useSharedContactsActions(): SharedContactsActions {
-  return useContext(SharedContactsContext)
-}

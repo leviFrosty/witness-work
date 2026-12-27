@@ -751,11 +751,7 @@ const TabBar = ({
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
-              onPress={() =>
-                hasSidebar
-                  ? rootNavigation.navigate('Settings')
-                  : rootNavigation.navigate('SettingsMenu')
-              }
+              onPress={() => rootNavigation.navigate('SettingsMenu')}
               testID='rail-settings'
             />
           </PointerTooltip>

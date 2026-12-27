@@ -1,6 +1,7 @@
 import { buildFileBlob, downloadBlob } from '@/lib/files/download'
 import type { ExportFile } from '@/lib/files/exportFile.types'
 import { downloadFileName } from '@/lib/files/fileNames'
+import { canCapturePhotos as isTouchDevice } from '@/lib/files/pickWebImages'
 
 export type { ExportFile } from '@/lib/files/exportFile.types'
 
@@ -14,11 +15,6 @@ export async function prepareExport(file: ExportFile): Promise<PreparedExport> {
     file: { ...file, fileName: downloadFileName(file.fileName) },
   }
 }
-
-const isTouchDevice = () =>
-  typeof matchMedia === 'function' &&
-  matchMedia('(pointer: coarse)').matches &&
-  matchMedia('(hover: none)').matches
 
 export async function deliverExport({
   blob,

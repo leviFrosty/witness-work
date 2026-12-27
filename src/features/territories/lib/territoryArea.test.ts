@@ -8,7 +8,6 @@ import {
   draggedCorner,
   edgeAt,
   insertCorner,
-  isNearArea,
   isOutline,
   pointInArea,
   regionFor,
@@ -150,15 +149,6 @@ describe('distanceToArea', () => {
 
   it('has no distance without corners', () => {
     expect(distanceToArea({ latitude: 0, longitude: 0 }, [])).toBeUndefined()
-  })
-})
-
-describe('isNearArea', () => {
-  it('counts points within the given meters', () => {
-    const point = { latitude: 40.011, longitude: -74.995 }
-    expect(isNearArea(point, square, 150)).toBe(true)
-    expect(isNearArea(point, square, 50)).toBe(false)
-    expect(isNearArea(point, [], 1000)).toBe(false)
   })
 })
 

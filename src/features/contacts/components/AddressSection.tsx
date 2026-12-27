@@ -178,9 +178,7 @@ export default function AddressSection({
   const clearPrefill = () => {
     const clearedPrefill: Address = { ...contact.address }
     for (const key of keysSameAsPrefill()) {
-      if (clearedPrefill) {
-        delete clearedPrefill[key]
-      }
+      delete clearedPrefill[key]
     }
     setHasCleared(true)
     setQuery('')

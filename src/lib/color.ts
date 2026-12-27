@@ -1,14 +1,19 @@
 const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)))
 
-const parseHex = (hex: string): [number, number, number] => {
+const normalizeRgbHex = (hex: string): string => {
   const h = hex.replace('#', '')
-  const full =
-    h.length === 3
-      ? h
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : h.slice(0, 6)
+  if (h.length === 3 || h.length === 4) {
+    return h
+      .slice(0, 3)
+      .split('')
+      .map((c) => c + c)
+      .join('')
+  }
+  return h.padEnd(6, '0').slice(0, 6)
+}
+
+const parseHex = (hex: string): [number, number, number] => {
+  const full = normalizeRgbHex(hex)
   return [
     parseInt(full.slice(0, 2), 16),
     parseInt(full.slice(2, 4), 16),
@@ -39,7 +44,7 @@ export const mix = (hex: string, target: string, ratio: number): string => {
 }
 
 export const withAlpha = (hex: string, alpha: number): string => {
-  const h = hex.replace('#', '').padEnd(6, '0').slice(0, 6).toUpperCase()
+  const h = normalizeRgbHex(hex).toUpperCase()
   const a = clamp(alpha).toString(16).padStart(2, '0').toUpperCase()
   return `#${h}${a}`
 }

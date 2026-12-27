@@ -47,7 +47,7 @@ const {
   MEMORY_TAINTED_ERROR,
   RESULT_TOO_LARGE_ERROR,
   fitResult,
-  runToolCalls,
+  startToolCalls,
 } = await import('@/features/scribe/runtime/toolRunner')
 type FixtureContext =
   import('@/features/scribe/tools/__fixtures__/stores').FixtureContext
@@ -123,8 +123,8 @@ const runCalls = (
   calls: ReturnType<typeof call>[],
   maxResultBytes = DEFAULT_SCRIBE_LIMITS.maxToolResultBytes,
   turn: { tainted?: boolean } = {}
-) =>
-  runToolCalls(calls, {
+) => {
+  const run = startToolCalls({
     tool: scribeTool,
     ctx: fx.ctx,
     draft: fx.draft,
@@ -134,6 +134,9 @@ const runCalls = (
     memory: fx.stores.memory,
     tainted: turn.tainted ?? false,
   })
+  for (const item of calls) run.add(item)
+  return run.finish()
+}
 
 const okBlock = (data: unknown, trust: 'app' | 'untrusted_text' = 'app') =>
   ({
@@ -204,7 +207,7 @@ describe('fitResult', () => {
   })
 })
 
-describe('runToolCalls with a heavy User', () => {
+describe('startToolCalls with a heavy User', () => {
   it('fits every list read in maxToolResultBytes without cutting it', async () => {
     const fx = fixtureContext(heavyStores())
     const outcome = await runCalls(fx, [

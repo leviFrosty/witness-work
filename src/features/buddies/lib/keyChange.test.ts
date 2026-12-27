@@ -1678,4 +1678,22 @@ describe('how buddies see the User through a key change', () => {
     await change.run()
     expect(mom.store.getState().avatarThumbnail).toEqual(thumbnail)
   })
+
+  it('cancels the reconnect invite when a former buddy’s inbox is already gone', async () => {
+    const env = setup()
+    const mom = env.user('Mom')
+    const anna = env.user('Anna')
+    await pair(mom, anna)
+
+    await anna.engine.deleteEverything()
+
+    const change = await rotate(env, mom)
+    const outcome = await change.run()
+
+    expect(outcome).toEqual({ done: true })
+    expect(mom.store.getState().outgoingInvites).toEqual([])
+    expect(mom.store.getState().reconnectInvites).toEqual({})
+    expect(env.fake.inboxes.get(change.newInboxId)?.openInvites.size).toBe(0)
+    expect(change.notSent).toEqual([])
+  })
 })

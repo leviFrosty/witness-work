@@ -7,6 +7,7 @@ import useMileage from '@/stores/mileage'
 import usePet from '@/stores/pet'
 import useRoutine from '@/stores/routine'
 import { useProfile } from '@/stores/profile'
+import { isRecord } from '@/lib/isRecord'
 import {
   syncableValues,
   NON_SYNCABLE_PROFILE_KEYS,
@@ -37,9 +38,6 @@ const BACKUP_STORE_KEYS = Object.keys({
   routineStore: true,
   territoryStore: true,
 } satisfies Record<keyof BackupFile, true>) as (keyof BackupFile)[]
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export function isBackupFile(data: unknown): data is BackupFile {
   return isRecord(data) && BACKUP_STORE_KEYS.some((key) => isRecord(data[key]))

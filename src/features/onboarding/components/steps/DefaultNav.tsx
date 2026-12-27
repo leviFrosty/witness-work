@@ -144,10 +144,7 @@ const StepDefaultNav = ({ goNext, goBack }: Props) => {
           })}
         </View>
       </View>
-      <View>
-        <ActionButton onPress={goNext}>{ctaLabel}</ActionButton>
-        <View style={{ alignItems: 'center', marginTop: 15 }}></View>
-      </View>
+      <ActionButton onPress={goNext}>{ctaLabel}</ActionButton>
     </Wrapper>
   )
 }

@@ -206,6 +206,51 @@ describe('parseDoorNotes', () => {
     ])
   })
 
+  it('matches street names containing apostrophes and internal periods', () => {
+    const punctuated: NoteStreet[] = [
+      oak,
+      { id: 'kings', name: "King's Road", numbering: 'both' },
+      { id: 'oconnor', name: "O'Connor Ave", numbering: 'both' },
+      { id: 'jfk', name: 'J.F.K. Blvd', numbering: 'both' },
+      { id: 'stjames', name: "St. James' Place", numbering: 'both' },
+    ]
+    const parsed = parseDoorNotes(
+      [
+        "King's Road",
+        '12 NH',
+        "O'Connor Ave: 14 spoke",
+        'J.F.K. Blvd 16 DNC',
+        'J.F.K. 18 NH',
+        'King’s 20 spoke',
+        "St. James' 22 NH",
+        'Oak St.: 24 spoke',
+      ].join('\n'),
+      { streets: punctuated }
+    )
+    expect(
+      parsed.entries.map((entry) => [
+        entry.streetId,
+        entry.label,
+        entry.outcome,
+      ])
+    ).toEqual([
+      ['kings', '12', 'notHome'],
+      ['oconnor', '14', 'spoke'],
+      ['jfk', '16', 'doNotCall'],
+      ['jfk', '18', 'notHome'],
+      ['kings', '20', 'spoke'],
+      ['stjames', '22', 'notHome'],
+      ['oak', '24', 'spoke'],
+    ])
+    expect(parsed.unrecognised).toEqual([])
+  })
+
+  it('does not match a street prefix inside a different apostrophe or period word', () => {
+    const parsed = parseDoorNotes("Oak's 12 NH", { streets: [oak] })
+    expect(parsed.entries).toEqual([])
+    expect(parsed.unrecognised).toHaveLength(1)
+  })
+
   it('switches street from inside a street screen when a heading names another', () => {
     const parsed = onOak('12 NH\nElm Road\n14 NH')
     expect(parsed.entries.map((entry) => entry.streetId)).toEqual([

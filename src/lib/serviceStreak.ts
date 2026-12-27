@@ -52,8 +52,10 @@ export function serviceDays(reports: TimeEntriesByYear): Map<string, number> {
   return days
 }
 
-function plansStreak(records: StreakRecords, now: Date): ServiceStreak {
-  const days = serviceDays(records.serviceReports)
+function indexPlans(records: StreakRecords): {
+  dayPlans: Map<string, DayPlan[]>
+  earliest: string | null
+} {
   const dayPlans = new Map<string, DayPlan[]>()
   let earliest: string | null = null
   for (const plan of records.dayPlans) {
@@ -65,6 +67,12 @@ function plansStreak(records: StreakRecords, now: Date): ServiceStreak {
     const key = storedDayKey(plan.startDate)
     if (!earliest || key < earliest) earliest = key
   }
+  return { dayPlans, earliest }
+}
+
+function plansStreak(records: StreakRecords, now: Date): ServiceStreak {
+  const days = serviceDays(records.serviceReports)
+  const { dayPlans, earliest } = indexPlans(records)
   if (!earliest)
     return { kind: 'plans', count: 0, latest: null, since: null, due: null }
 
@@ -281,17 +289,7 @@ function plansHistory(
   milestones: boolean
 ): StreakHistory {
   const days = serviceDays(records.serviceReports)
-  const dayPlans = new Map<string, DayPlan[]>()
-  let earliest: string | null = null
-  for (const plan of records.dayPlans) {
-    const key = storedDayKey(plan.date)
-    dayPlans.set(key, [...(dayPlans.get(key) ?? []), plan])
-    if (!earliest || key < earliest) earliest = key
-  }
-  for (const plan of records.recurringPlans) {
-    const key = storedDayKey(plan.startDate)
-    if (!earliest || key < earliest) earliest = key
-  }
+  const { dayPlans, earliest } = indexPlans(records)
   if (!earliest) return NO_HISTORY
 
   const today = dayKeyOf(now)

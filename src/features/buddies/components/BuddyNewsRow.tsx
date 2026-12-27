@@ -1,11 +1,8 @@
 import { useRef } from 'react'
 import { View } from 'react-native'
-import { X as XIcon } from 'lucide-react-native'
 import BadgeMedallion from '@/components/badges/BadgeMedallion'
 import { measureBadgeOrigin } from '@/components/badges/BadgeButton'
 import ContextMenu from '@/components/ui/ContextMenu'
-import IconButton from '@/components/ui/IconButton'
-import { touchTargetFrame } from '@/components/ui/touchTarget'
 import Text from '@/components/ui/MyText'
 import XView from '@/components/ui/layout/XView'
 import useTheme from '@/contexts/theme'
@@ -14,6 +11,10 @@ import type { SharedBadge } from '@/types/badges'
 import type { BadgeViewOrigin } from '@/types/rootStack'
 import BadgeReactionBar from '@/features/buddies/components/BadgeReactionBar'
 import BuddyAvatar from '@/features/buddies/components/BuddyAvatar'
+import {
+  NotificationDismissButton,
+  NotificationUnreadDot,
+} from '@/features/buddies/components/NotificationRowChrome'
 import { newsWhen, type NewsWhen } from '@/features/buddies/lib/badgeNews'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 import {
@@ -22,11 +23,6 @@ import {
 } from '@/features/buddies/lib/notificationText'
 import type { BuddyNotification } from '@/features/buddies/lib/state'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
-
-const dismissFrame = {
-  ...touchTargetFrame(16),
-  marginTop: Number(touchTargetFrame(16).marginVertical) + 10,
-}
 
 const AVATAR = 36
 const GAP = 10
@@ -98,22 +94,7 @@ export default function BuddyNewsRow({
                 color={buddy}
                 size={AVATAR}
               />
-              {unread && (
-                <View
-                  accessibilityElementsHidden
-                  style={{
-                    position: 'absolute',
-                    top: -2,
-                    left: -2,
-                    width: 10,
-                    height: 10,
-                    borderRadius: 5,
-                    borderWidth: 1.5,
-                    borderColor: theme.colors.card,
-                    backgroundColor: theme.colors.accent,
-                  }}
-                />
-              )}
+              <NotificationUnreadDot unread={unread} />
             </View>
             <View style={{ flex: 1, flexShrink: 1, gap: 2 }}>
               <Text style={{ fontFamily: theme.fonts.semiBold }}>{title}</Text>
@@ -143,13 +124,7 @@ export default function BuddyNewsRow({
             ) : null}
           </XView>
         </ContextMenu>
-        <IconButton
-          icon={XIcon}
-          size={16}
-          style={dismissFrame}
-          accessibilityLabel={i18n.t('dismiss')}
-          onPress={onDismiss}
-        />
+        <NotificationDismissButton onPress={onDismiss} />
       </XView>
       {encourage ? (
         <View style={{ paddingLeft: AVATAR + GAP }}>

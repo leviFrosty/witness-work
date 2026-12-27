@@ -56,7 +56,6 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
 
   useEffect(() => {
     if (hasInitialized.current) return
-    hasInitialized.current = true
 
     const apiKey =
       Platform.OS === 'android'
@@ -67,6 +66,7 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
     logger.log('[CustomerProvider] init')
 
     if (!apiKey) {
+      hasInitialized.current = true
       setUnavailable(true)
 
       if (Platform.OS === 'android') {
@@ -90,21 +90,25 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
       Platform.OS === 'web' &&
       (isDataProtectionActive() || isDataProtectionRegion(replayCountry()))
     ) {
+      hasInitialized.current = true
       setUnavailable(true)
       return
     }
 
-    let accountId: string | undefined
-    try {
-      accountId = getOrCreateAccountId()
-    } catch (error) {
-      logger.error('[CustomerProvider] account id resolution failed', error)
-
-      if (!(error instanceof InstallIdUnavailableError))
-        errorTracking.captureException(error)
-    }
-
     const startWith = (mod: PurchasesModule) => {
+      if (hasInitialized.current) return
+      hasInitialized.current = true
+
+      let accountId: string | undefined
+      try {
+        accountId = getOrCreateAccountId()
+      } catch (error) {
+        logger.error('[CustomerProvider] account id resolution failed', error)
+
+        if (!(error instanceof InstallIdUnavailableError))
+          errorTracking.captureException(error)
+      }
+
       const Purchases = mod.default
       try {
         if (__DEV__) Purchases.setLogLevel(mod.LOG_LEVEL.DEBUG)
@@ -182,7 +186,8 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
           if (!cancelled) startWith(mod)
         },
         (error) => {
-          if (cancelled) return
+          if (cancelled || hasInitialized.current) return
+          hasInitialized.current = true
           logger.error('[CustomerProvider] Purchases module load failed', error)
           setUnavailable(true)
         }

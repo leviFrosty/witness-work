@@ -155,13 +155,6 @@ export const navigateTo = (
   })
 }
 
-export const requestLocationPermission = async (
-  callBack?: (status: boolean) => void
-) => {
-  const { granted } = await Location.requestForegroundPermissionsAsync()
-  callBack?.(granted)
-}
-
 export const coordinateAsString = (contact?: Contact) => {
   if (!contact) {
     return ''

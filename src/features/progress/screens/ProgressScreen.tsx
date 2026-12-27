@@ -14,6 +14,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { useNavigation } from '@react-navigation/native'
 import moment from 'moment'
 import { serviceYearOf } from '@/lib/serviceYear'
+import { serviceYearFocusMonth } from '@/lib/roleHistory'
 
 import useTheme from '@/contexts/theme'
 import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
@@ -364,7 +365,11 @@ const ProgressScreen = ({ route, navigation }: Props) => {
             onAddingChange={tabEditing.allTime.setAdding}
             onNavigate={openCardDestination}
             onYearPress={(endYear) => {
-              setYear(endYear)
+              if (serviceYear !== endYear) {
+                const focus = serviceYearFocusMonth(endYear - 1)
+                setMonth(focus.month)
+                setYear(focus.year)
+              }
               changeTab('year')
             }}
           />

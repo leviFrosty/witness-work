@@ -11,6 +11,7 @@ import {
 import type { Buddy, ReceivedCard } from '@/features/buddies/lib/state'
 import type { ScribeStores } from '@/features/scribe/runtime/snapshot'
 import {
+  entry,
   PREFERENCES,
   reportsOf,
 } from '@/features/scribe/tools/__fixtures__/stores'
@@ -167,19 +168,6 @@ export const EVAL_CATEGORIES: Category[] = [
     isCredit: false,
   } as Category,
 ]
-
-const entry = (
-  id: string,
-  day: string,
-  minutes: number,
-  extra: Partial<TimeEntry> = {}
-): TimeEntry => ({
-  id,
-  hours: Math.floor(minutes / 60),
-  minutes: minutes % 60,
-  date: stored(day),
-  ...extra,
-})
 
 export const EVAL_TIME_ENTRIES: TimeEntry[] = [
   entry('t-0901', '2026-09-28', 180),

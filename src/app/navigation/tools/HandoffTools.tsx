@@ -14,6 +14,7 @@ import {
 } from '@/app/account/handoffSelfTest'
 import {
   MONO,
+  shortId,
   ToolList,
   ToolRow,
   ToolSubsection,
@@ -24,9 +25,6 @@ import {
 } from '@/lib/serverAccount/handoff'
 import type { HandoffDebugSnapshot } from '@/lib/serverAccount/handoffSession'
 import type { RootStackNavigation } from '@/types/rootStack'
-
-const shortId = (value: string | null | undefined) =>
-  value ? `${value.slice(0, 6)}…${value.slice(-4)}` : '—'
 
 const clock = (at: number) => moment(at).format('HH:mm:ss.SSS')
 

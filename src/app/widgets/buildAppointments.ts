@@ -49,12 +49,7 @@ function formatAppointmentTime(
 
   if (isSameDay) return formatTime(date)
 
-  if (isTomorrow)
-    return formatCalendar(date, {
-      referenceTime: now,
-      formats: { sameElse: 'LT' },
-    })
-  if (isYesterday)
+  if (isTomorrow || isYesterday)
     return formatCalendar(date, {
       referenceTime: now,
       formats: { sameElse: 'LT' },

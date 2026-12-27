@@ -97,6 +97,16 @@ export type ServiceHistoryYearSaved = {
   monthsTimeAdded: number
 }
 
+const splitDecimalHours = (
+  decimalHours: number
+): { hours: number; minutes: number } => {
+  const totalMinutes = Math.round(decimalHours * 60)
+  return {
+    hours: Math.floor(totalMinutes / 60),
+    minutes: totalMinutes % 60,
+  }
+}
+
 export const saveServiceHistoryRows = (
   rows: ServiceHistoryRow[],
   { setMonthStatus, addServiceReport, newId }: ServiceHistoryWriters
@@ -128,8 +138,7 @@ export const saveServiceHistoryRows = (
       addServiceReport({
         id: newId(),
         date,
-        hours: Math.floor(hours),
-        minutes: Math.round((hours % 1) * 60),
+        ...splitDecimalHours(hours),
         credit: false,
       })
     }
@@ -137,8 +146,7 @@ export const saveServiceHistoryRows = (
       addServiceReport({
         id: newId(),
         date,
-        hours: Math.floor(creditHours),
-        minutes: Math.round((creditHours % 1) * 60),
+        ...splitDecimalHours(creditHours),
         categoryId: LDC_BUILTIN_CATEGORY_ID,
         credit: true,
       })

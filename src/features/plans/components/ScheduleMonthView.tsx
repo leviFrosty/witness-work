@@ -150,7 +150,6 @@ export default function ScheduleMonthView({
         style={[{ flex: 1 }, zoomStyle]}
         onLayout={(e) => onZoomFrameLayout(e.nativeEvent.layout)}
       >
-        {}
         <View
           accessibilityElementsHidden
           importantForAccessibility='no-hide-descendants'

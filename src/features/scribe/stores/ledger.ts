@@ -60,9 +60,3 @@ export function removeApplyRecord(proposalId: string): void {
     return { records: rest }
   })
 }
-
-export function pruneLedger(now: number = Date.now()): void {
-  useScribeLedger.setState(({ records }) => ({
-    records: withinWindow(records, now),
-  }))
-}

@@ -41,7 +41,6 @@ const PreferencesSection = ({
           onPress={() => handleNavigate('PreferencesPublisher')}
           selected={selectedDestination === 'PreferencesPublisher'}
         />
-        {}
         {(BuddiesKeychain.isReplaceAvailable() || webAccountShown) && (
           <GroupedListRow
             icon={KeyRoundIcon}

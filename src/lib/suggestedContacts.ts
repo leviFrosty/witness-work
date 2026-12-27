@@ -137,8 +137,8 @@ export const buildSuggestedContacts = ({
   return { sections, suggestedIds, distanceById, dueFollowUpById, lastTalkById }
 }
 
-const calendarDaysBetween = (from: Date, to: Date) => {
-  const startOfDay = (d: Date) => {
+const calendarDaysBetween = (from: Date | number, to: Date | number) => {
+  const startOfDay = (d: Date | number) => {
     const copy = new Date(d)
     copy.setHours(0, 0, 0, 0)
     return copy.getTime()
@@ -243,14 +243,7 @@ export const followUpDayLabel = (
   due: Date | number,
   currentTime: Date = new Date()
 ): string => {
-  const startOfDay = (d: Date | number) => {
-    const copy = new Date(d)
-    copy.setHours(0, 0, 0, 0)
-    return copy.getTime()
-  }
-  const daysAway = Math.round(
-    (startOfDay(due) - startOfDay(currentTime)) / 86_400_000
-  )
+  const daysAway = calendarDaysBetween(currentTime, due)
   if (daysAway < 0) {
     return i18n.t('suggested_followUpOverdue' as TranslationKey, {
       count: -daysAway,

@@ -1,17 +1,16 @@
 import { createBackPressure } from '@/lib/sharedSpaces/backPressure'
-import {
-  isSpaceError,
-  SpaceError,
-  type SpaceCallOptions,
-  type SpaceMemberAuth,
-} from '@/lib/sharedSpaces/client'
+import { isSpaceError, type SpaceCallOptions } from '@/lib/sharedSpaces/client'
 import {
   deriveSpaceMember,
   sha256B64u,
   type SpaceMemberKeys,
-  type WrapAddress,
-  wrapSpaceKey,
 } from '@/lib/sharedSpaces/crypto'
+import {
+  createGenerationGuard,
+  createKeyWrapper,
+  EngineReset,
+  spaceMemberAuth,
+} from '@/app/sharedSpaces/engineHelpers'
 import {
   type TerritoryEngineDeps,
   TerritorySharingError,
@@ -19,12 +18,7 @@ import {
 } from '@/app/territories/engine/types'
 import type { TerritorySpace } from '@/features/territories/types/sharedTerritory'
 
-export class EngineReset extends SpaceError {
-  constructor() {
-    super('cancelled')
-    this.name = 'EngineReset'
-  }
-}
+export { EngineReset }
 
 export const AMBIGUOUS = new Set<string>([
   'network',
@@ -42,8 +36,8 @@ export type EngineContext = ReturnType<typeof createEngineContext>
 export function createEngineContext(deps: TerritoryEngineDeps) {
   const { store, keyring } = deps
   const backPressure = createBackPressure(deps.now)
+  const generations = createGenerationGuard()
   let controller = new AbortController()
-  let generation = 0
   let putsHeldUntil = 0
   const failuresReported = new Map<string, number>()
 
@@ -51,28 +45,7 @@ export function createEngineContext(deps: TerritoryEngineDeps) {
   const space = (spaceId: string) => spaces()[spaceId]
   const report = (error: unknown, context: string) =>
     deps.onError?.(error, context)
-
-  function stillCurrent(since: number) {
-    if (since !== generation) throw new EngineReset()
-  }
-
-  function guard<T>(run: () => Promise<T>): Promise<T> {
-    const since = generation
-    return run().then(
-      (value) => {
-        stillCurrent(since)
-        return value
-      },
-      (error: unknown) => {
-        stillCurrent(since)
-        throw error
-      }
-    )
-  }
-
-  function rethrowReset(error: unknown) {
-    if (error instanceof EngineReset) throw error
-  }
+  const { guard, stillCurrent, rethrowReset } = generations
 
   const client = new Proxy(deps.client, {
     get(target, name, receiver) {
@@ -109,17 +82,7 @@ export function createEngineContext(deps: TerritoryEngineDeps) {
     return member
   }
 
-  const auth = (member: SpaceMemberKeys): SpaceMemberAuth => ({
-    spaceId: member.spaceId,
-    memberId: member.memberId,
-    token: member.token,
-  })
-
-  const wrapTo = (key: Uint8Array, memberPub: string, address: WrapAddress) =>
-    wrapSpaceKey(key, memberPub, address, {
-      ephemeral: deps.randomBytes(32),
-      nonce: deps.randomBytes(24),
-    })
+  const wrapTo = createKeyWrapper(deps.randomBytes)
 
   const update = (
     spaceId: string,
@@ -153,7 +116,7 @@ export function createEngineContext(deps: TerritoryEngineDeps) {
   const queues = new Map<string, Promise<unknown>>()
 
   function serial<T>(key: string, task: () => Promise<T>): Promise<T> {
-    const since = generation
+    const since = generations.current()
     const previous = queues.get(key) ?? Promise.resolve()
     const start = async () => {
       stillCurrent(since)
@@ -199,7 +162,7 @@ export function createEngineContext(deps: TerritoryEngineDeps) {
       members.clear()
       seedTag = null
     },
-    auth,
+    auth: spaceMemberAuth,
     wrapTo,
     update,
     noteFailure,
@@ -209,7 +172,7 @@ export function createEngineContext(deps: TerritoryEngineDeps) {
     call,
     cancel,
     reset() {
-      generation += 1
+      generations.advance()
       cancel()
     },
   }

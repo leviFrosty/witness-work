@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createBuffer, pixelAt } from './buffer'
-import { drawText, GLYPHS, GLYPH_HEIGHT, hasGlyph, textWidth } from './font'
+import { drawText, GLYPHS, textWidth } from './font'
 
 const LATIN = '0123456789'
 const ARABIC = '٠١٢٣٤٥٦٧٨٩'
@@ -18,8 +18,8 @@ function inkCount(text: string): number {
 describe('pixel font', () => {
   it('has every Latin and Eastern Arabic digit and the number punctuation', () => {
     for (const ch of [...LATIN, ...ARABIC, '.', '٫', ':', '/', '-', '+']) {
-      expect(hasGlyph(ch)).toBe(true)
-      expect(GLYPHS[ch]).toHaveLength(GLYPH_HEIGHT)
+      expect(GLYPHS[ch]).toBeDefined()
+      expect(GLYPHS[ch]).toHaveLength(5)
       expect(inkCount(ch)).toBeGreaterThan(0)
     }
   })

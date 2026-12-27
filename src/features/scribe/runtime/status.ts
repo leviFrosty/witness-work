@@ -88,23 +88,31 @@ export async function refreshDeviceGate(): Promise<void> {
   })
 }
 
+const canFetchUsage = (force: boolean): boolean => {
+  const usage = useScribeUsageStore.getState()
+  if (usage.loading) return false
+  if (!force && Date.now() - usage.fetchedAt < SCRIBE_USAGE_MIN_INTERVAL_MS)
+    return false
+  const { status, gate, devClient } = useScribeStatusStore.getState()
+  if (status?.enabled === false) return false
+  if (!devClient && (gate.ineligible || gate.suspended || gate.updateRequired))
+    return false
+  return true
+}
+
 export async function refreshUsage({
   force = false,
   open = true,
 }: { force?: boolean; open?: boolean } = {}): Promise<void> {
-  const usage = useScribeUsageStore.getState()
-  if (usage.loading) return
-  if (!force && Date.now() - usage.fetchedAt < SCRIBE_USAGE_MIN_INTERVAL_MS)
+  if (!canFetchUsage(force)) return
+  if (
+    !open &&
+    !useScribeStatusStore.getState().devClient &&
+    !(await hasAccountSession())
+  )
     return
-  const { status, gate, devClient } = useScribeStatusStore.getState()
-  if (status?.enabled === false) return
-  if (!devClient && (gate.ineligible || gate.suspended || gate.updateRequired))
-    return
+  if (!open && !canFetchUsage(force)) return
   useScribeUsageStore.setState({ loading: true, fetchedAt: Date.now() })
-  if (!open && !devClient && !(await hasAccountSession())) {
-    useScribeUsageStore.setState({ loading: false })
-    return
-  }
   perf.count('scribe:usage')
   try {
     noteUsage(await scribeClient().usage())

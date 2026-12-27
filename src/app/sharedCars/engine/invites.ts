@@ -475,13 +475,10 @@ export function createInvitations(
           throw error
         }
 
-        if (landed === null && !conflict) throw error
-        if (landed) {
-          parts.keys.trustInvited(spaceId, invited, landed, member)
-          epoch = landed.epoch
-
-          if (!conflict) joinedAt = landed.joinedAt
-        }
+        if (landed === null) throw error
+        parts.keys.trustInvited(spaceId, invited, landed, member)
+        epoch = landed.epoch
+        if (!conflict) joinedAt = landed.joinedAt
       }
       await joined(spaceId, member, epoch, joinedAt, profile)
 

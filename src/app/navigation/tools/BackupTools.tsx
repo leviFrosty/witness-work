@@ -20,31 +20,23 @@ import {
   simulateCorruptDownload,
 } from '@/app/account/backupRestore'
 import {
+  describeToolError,
+  formatToolTimestamp as when,
   MONO,
+  shortId,
   ToolJson,
   ToolList,
   ToolRow,
   ToolSubsection,
 } from '@/app/navigation/tools/ToolsUI'
 import { BackupError } from '@/lib/serverAccount/backupScheduler'
-import { HttpError } from '@/lib/http/request'
 import { useBackupState } from '@/lib/serverAccount/backupStore'
-
-const shortId = (value: string | null | undefined) =>
-  value ? `${value.slice(0, 6)}…${value.slice(-4)}` : '—'
 
 const slotShown = (id: string | null | undefined) =>
   id ? (__DEV__ ? id : shortId(id)) : '—'
 
-const when = (at: number | null | undefined) =>
-  at ? moment(at).format('YYYY-MM-DD HH:mm:ss') : '—'
-
 const describe = (error: unknown) =>
-  error instanceof BackupError
-    ? error.code
-    : error instanceof HttpError
-      ? `${error.serverCode ?? error.kind}${error.status ? ` (${error.status})` : ''}`
-      : String(error)
+  error instanceof BackupError ? error.code : describeToolError(error)
 
 const summarize = (inspection: BackupInspection, raw: boolean) => ({
   accountId: slotShown(inspection.accountId),

@@ -1,5 +1,6 @@
 import type { HttpResponse, RequestOptions } from '@/lib/http/request'
 import { RELAY_ID_PATTERN } from '@/lib/bytes'
+import { isRecord } from '@/lib/isRecord'
 import { ACCOUNT_TIMEOUT_MS } from '@/lib/serverAccount/client'
 import type { SessionWindow } from '@/lib/serverAccount/stepUp'
 
@@ -99,9 +100,6 @@ export type ActivityPage = {
 
   nextCursor: string | null
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isId = (value: unknown): value is string =>
   typeof value === 'string' && RELAY_ID_PATTERN.test(value)

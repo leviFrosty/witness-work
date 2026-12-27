@@ -43,25 +43,15 @@ import {
   listSyncSlots,
 } from '@/lib/syncTransport/server/syncClient'
 import { deriveSyncKey, syncAad } from '@/lib/syncTransport/server/syncCrypto'
+import { createTrackedRunner } from '@/app/dev-harness/tracked'
 
-let keyChangeLast: unknown = null
+const tracker = createTrackedRunner()
+const tracked = tracker.run
 
 const harnessKey = async () => {
   const seed = await deviceAccountKey.peek()
   if (!seed) throw new Error('no account key')
   return fromB64u(seed)
-}
-
-const tracked = (work: () => Promise<unknown>) => {
-  keyChangeLast = null
-  void work()
-    .then((value) => {
-      keyChangeLast = value ?? { done: true }
-    })
-    .catch((error: unknown) => {
-      keyChangeLast = { error: String(error) }
-    })
-  return 'started'
 }
 
 const opensWith = (
@@ -90,7 +80,7 @@ export const keyChangeHarness = {
       : null,
   }),
   get last() {
-    return keyChangeLast
+    return tracker.last()
   },
   resume: () => tracked(() => keyChange.resume()),
 

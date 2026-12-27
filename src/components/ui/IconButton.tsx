@@ -3,6 +3,7 @@ import type { LucideProps } from 'lucide-react-native'
 import { X as XIcon } from 'lucide-react-native'
 import i18n from '@/lib/locales'
 import {
+  I18nManager,
   Insets,
   Platform,
   StyleProp,
@@ -100,10 +101,19 @@ const splitForFrame = (style: ViewStyle | undefined, frame: ViewStyle) => {
   }
   for (const key of MARGIN_KEYS) delete look[key]
   const side = (
-    specific: 'marginTop' | 'marginBottom' | 'marginLeft' | 'marginRight',
-    axis: 'marginHorizontal' | 'marginVertical'
+    axis: 'marginHorizontal' | 'marginVertical',
+    ...specific: (
+      | 'marginTop'
+      | 'marginBottom'
+      | 'marginLeft'
+      | 'marginRight'
+      | 'marginStart'
+      | 'marginEnd'
+    )[]
   ) =>
-    toNumber(style?.[specific]) ??
+    specific
+      .map((key) => toNumber(style?.[key]))
+      .find((value) => value !== undefined) ??
     toNumber(style?.[axis]) ??
     toNumber(style?.margin) ??
     0
@@ -111,14 +121,47 @@ const splitForFrame = (style: ViewStyle | undefined, frame: ViewStyle) => {
     toNumber(frame.marginHorizontal) ?? 0,
     toNumber(frame.marginVertical) ?? 0,
   ]
+  const hasLogicalHorizontal =
+    toNumber(style?.marginStart) !== undefined ||
+    toNumber(style?.marginEnd) !== undefined
+  const hasPhysicalHorizontal =
+    toNumber(style?.marginLeft) !== undefined ||
+    toNumber(style?.marginRight) !== undefined
+  const isRTL = Boolean(I18nManager?.isRTL)
+  const horizontalMargins: ViewStyle =
+    hasLogicalHorizontal && !hasPhysicalHorizontal
+      ? {
+          marginStart: horizontal + side('marginHorizontal', 'marginStart'),
+          marginEnd: horizontal + side('marginHorizontal', 'marginEnd'),
+        }
+      : hasLogicalHorizontal
+        ? {
+            marginLeft:
+              horizontal +
+              side(
+                'marginHorizontal',
+                isRTL ? 'marginEnd' : 'marginStart',
+                'marginLeft'
+              ),
+            marginRight:
+              horizontal +
+              side(
+                'marginHorizontal',
+                isRTL ? 'marginStart' : 'marginEnd',
+                'marginRight'
+              ),
+          }
+        : {
+            marginLeft: horizontal + side('marginHorizontal', 'marginLeft'),
+            marginRight: horizontal + side('marginHorizontal', 'marginRight'),
+          }
   return {
     outer: {
       ...frame,
       ...placement,
-      marginTop: vertical + side('marginTop', 'marginVertical'),
-      marginBottom: vertical + side('marginBottom', 'marginVertical'),
-      marginLeft: horizontal + side('marginLeft', 'marginHorizontal'),
-      marginRight: horizontal + side('marginRight', 'marginHorizontal'),
+      marginTop: vertical + side('marginVertical', 'marginTop'),
+      marginBottom: vertical + side('marginVertical', 'marginBottom'),
+      ...horizontalMargins,
       marginHorizontal: undefined,
       marginVertical: undefined,
     } satisfies ViewStyle,

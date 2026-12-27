@@ -272,7 +272,6 @@ export default function FollowUpDetailsBuddies({
         </View>
       )
     }
-    if (uninvited.length === 0) return null
   }
 
   return (

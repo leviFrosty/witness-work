@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  choiceDays,
   choiceOf,
   DEFAULT_CUSTOM_CHOICE,
   isLastReading,
@@ -81,12 +80,9 @@ describe('reading plan choice', () => {
       { kind: 'chronological', amount: { unit: 'chapters', count: 2 } }
     )
     expect(choiceOf(run({}))).toEqual({ kind: 'canonical' })
-    expect(
-      choiceDays({ kind: 'canonical', amount: { unit: 'chapters', count: 10 } })
-    ).toBe(119)
   })
 
-  it('reads a run back as a choice and counts its days', () => {
+  it('reads a run back as a choice', () => {
     expect(choiceOf(null)).toEqual({ kind: 'today' })
     expect(
       choiceOf(
@@ -101,14 +97,6 @@ describe('reading plan choice', () => {
     expect(
       choiceOf(run({ kind: 'custom', startBook: 39, chaptersPerDay: 3 }))
     ).toMatchObject({ startBook: 39, endBook: 38 })
-    expect(choiceDays({ kind: 'canonical' })).toBe(365)
-    expect(
-      choiceDays({
-        ...DEFAULT_CUSTOM_CHOICE,
-        amount: { unit: 'chapters', count: 10 },
-      })
-    ).toBe(119)
-    expect(choiceDays({ kind: 'today' })).toBeNull()
   })
 
   it('keeps From at or before To', () => {

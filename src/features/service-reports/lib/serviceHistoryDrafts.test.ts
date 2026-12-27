@@ -184,6 +184,66 @@ describe('saveServiceHistoryDrafts', () => {
     expect(w.setMonthStatus).not.toHaveBeenCalled()
     expect(w.addServiceReport).not.toHaveBeenCalled()
   })
+
+  it('carries fractional hours that round to 60 minutes into hours', () => {
+    let drafts: ServiceHistoryDrafts = {}
+    drafts = updateDraft(
+      drafts,
+      2024,
+      build,
+      patchMonth(0, {
+        status: 'regularPioneer',
+        hours: '1.995',
+        creditHours: '0.999',
+      })
+    )
+    drafts = updateDraft(
+      drafts,
+      2024,
+      build,
+      patchMonth(1, {
+        status: 'regularPioneer',
+        hours: '1.5',
+        creditHours: '1.99',
+      })
+    )
+
+    const w = writers()
+    saveServiceHistoryDrafts(drafts, w)
+
+    expect(w.addServiceReport.mock.calls.map(([r]) => r)).toEqual([
+      {
+        id: 'id-1',
+        date: new Date(2024, 8, 1, 12),
+        hours: 2,
+        minutes: 0,
+        credit: false,
+      },
+      {
+        id: 'id-2',
+        date: new Date(2024, 8, 1, 12),
+        hours: 1,
+        minutes: 0,
+        categoryId: LDC_BUILTIN_CATEGORY_ID,
+        credit: true,
+      },
+      {
+        id: 'id-3',
+        date: new Date(2024, 9, 1, 12),
+        hours: 1,
+        minutes: 30,
+        credit: false,
+      },
+      {
+        id: 'id-4',
+        date: new Date(2024, 9, 1, 12),
+        hours: 1,
+        minutes: 59,
+        categoryId: LDC_BUILTIN_CATEGORY_ID,
+        credit: true,
+      },
+    ])
+  })
 })
 
 describe('parseHours', () => {

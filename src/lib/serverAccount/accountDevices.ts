@@ -43,14 +43,6 @@ export async function signedInElsewhere(
 
 export const KEY_CHANGE_MIN_APP_VERSION = '1.47.0'
 
-export async function devicesTooOldForKeyChange(
-  accountKey: Uint8Array,
-  signal?: AbortSignal
-): Promise<AccountDevice[]> {
-  const devices = await readAccountDevices(accountKey, signal)
-  return devices.filter(isTooOldForKeyChange)
-}
-
 export function isTooOldForKeyChange(device: AccountDevice): boolean {
   if (device.current) return false
   const version = semver.valid(device.appVersion)

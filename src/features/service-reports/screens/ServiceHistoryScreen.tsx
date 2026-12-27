@@ -247,7 +247,6 @@ const ServiceHistoryScreen = ({ navigation, route }: Props) => {
 
             return (
               <View key={monthlyGoalKey(row.target)} style={{ gap: 6 }}>
-                {}
                 <ContextMenu
                   actions={[
                     rowsDiffer(copiedRow, row) && {

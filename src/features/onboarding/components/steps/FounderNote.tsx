@@ -4,6 +4,7 @@ import { useState } from 'react'
 import {
   LayoutChangeEvent,
   NativeSyntheticEvent,
+  Platform,
   TextLayoutEventData,
   View,
 } from 'react-native'
@@ -35,9 +36,12 @@ const FounderNote = ({ goBack, goNext }: Props) => {
   const [wrapWidth, setWrapWidth] = useState<number | null>(null)
   const [splitIndex, setSplitIndex] = useState<number | null>(null)
 
+  const supportsTextLayout = Platform.OS !== 'web'
+
   const handleWrapLayout = (e: LayoutChangeEvent) => {
-    if (wrapWidth === null) {
-      setWrapWidth(e.nativeEvent.layout.width)
+    const width = e.nativeEvent.layout.width
+    if (wrapWidth === null && width > 0) {
+      setWrapWidth(width)
     }
   }
 
@@ -56,10 +60,12 @@ const FounderNote = ({ goBack, goNext }: Props) => {
     setSplitIndex(index)
   }
 
-  const besideText = splitIndex !== null ? body.slice(0, splitIndex) : ''
+  const besideText = splitIndex !== null ? body.slice(0, splitIndex) : body
   const belowText = splitIndex !== null ? body.slice(splitIndex) : ''
   const besideWidth =
     wrapWidth !== null ? wrapWidth - IMAGE_SLOT - IMAGE_GAP : 0
+  const shouldMeasure =
+    supportsTextLayout && besideWidth > 0 && splitIndex === null
 
   return (
     <Wrapper
@@ -134,10 +140,14 @@ const FounderNote = ({ goBack, goNext }: Props) => {
             shadowOpacity: theme.numbers.shadowOpacity,
           }}
         >
-          <View onLayout={handleWrapLayout}>
-            {wrapWidth !== null && splitIndex === null && (
+          <View onLayout={supportsTextLayout ? handleWrapLayout : undefined}>
+            {shouldMeasure && (
               <Text
                 onTextLayout={handleMeasureTextLayout}
+                accessible={false}
+                accessibilityElementsHidden
+                importantForAccessibility='no-hide-descendants'
+                pointerEvents='none'
                 style={{
                   position: 'absolute',
                   opacity: 0,

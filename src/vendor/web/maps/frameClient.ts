@@ -126,6 +126,7 @@ export function createFrameClient({
   const sendInit = () => {
     if (!loaded || !initToken || !init || status.state !== 'loading') return
     const region = camera?.type === 'camera' ? camera.region : init.region
+    if (camera?.type === 'camera') camera = null
     post({
       type: 'init',
       token: initToken,
@@ -145,7 +146,7 @@ export function createFrameClient({
     post({ type: 'pins', pins })
     post({ type: 'polylines', polylines })
     if (userLocation) post({ type: 'userLocation', location: userLocation })
-    if (camera && camera.type !== 'camera') post(camera)
+    if (camera) post(camera)
     camera = null
   }
 

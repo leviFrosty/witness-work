@@ -8,6 +8,7 @@ import {
   deleteAvatarFile,
   listAvatarFiles,
 } from '@/lib/avatarPhotoFiles'
+import { clampRect } from '@/lib/files/imageSizing'
 import { putWebPhoto, webPhotoPathId } from '@/lib/files/webPhotoStore'
 import {
   avatarFileContactId,
@@ -122,12 +123,7 @@ export async function cropAndSaveImage(
   source: { width: number; height: number }
 ): Promise<{ path: string; width: number; height: number }> {
   if (Platform.OS === 'web') return cropAvatarInBrowser(srcUri, destPath, rect)
-  const safeRect: CropRect = {
-    originX: Math.max(0, Math.min(rect.originX, source.width - 1)),
-    originY: Math.max(0, Math.min(rect.originY, source.height - 1)),
-    width: Math.max(1, Math.min(rect.width, source.width - rect.originX)),
-    height: Math.max(1, Math.min(rect.height, source.height - rect.originY)),
-  }
+  const safeRect: CropRect = clampRect(rect, source)
   const { maxSide, quality } = avatarPhotoEncoding()
   const resize = resizeToFit(safeRect, maxSide)
   const result = await ImageManipulator.manipulateAsync(

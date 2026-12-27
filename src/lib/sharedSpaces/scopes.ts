@@ -94,10 +94,6 @@ export type LinkCredentials = {
   linkKey: Uint8Array
 }
 
-export function linkVerifier(linkToken: string): string {
-  return toB64u(sha256(fromB64u(linkToken)))
-}
-
 export function deriveLinkCredentials(linkSecret: Uint8Array): LinkCredentials {
   if (linkSecret.length !== 32) throw new Error('Link secret must be 32 bytes')
   const token = derive(linkSecret, 'ww-spaces/v1/link-token')

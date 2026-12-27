@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyZoom,
   type Rect,
   zoomTransform,
+  type ZoomTransform,
 } from '@/features/plans/lib/scheduleZoom'
+
+function applyZoom(
+  frame: Rect,
+  transform: ZoomTransform,
+  point: { x: number; y: number }
+) {
+  const frameX = frame.x + frame.width / 2
+  const frameY = frame.y + frame.height / 2
+  return {
+    x: frameX + transform.translateX + transform.scale * (point.x - frameX),
+    y: frameY + transform.translateY + transform.scale * (point.y - frameY),
+  }
+}
 
 const frame: Rect = { x: 0, y: 100, width: 400, height: 700 }
 const month: Rect = { x: 8, y: 180, width: 384, height: 300 }

@@ -193,5 +193,3 @@ export function createPetWidgetWriter({
     },
   }
 }
-
-export type PetWidgetWriter = ReturnType<typeof createPetWidgetWriter>

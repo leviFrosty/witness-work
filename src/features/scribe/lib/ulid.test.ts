@@ -4,7 +4,7 @@ vi.mock('expo-crypto', () => ({
   getRandomBytes: (count: number) => new Uint8Array(count).fill(31),
 }))
 
-import { ulid, ULID_PATTERN } from '@/features/scribe/lib/ulid'
+import { ulid } from '@/features/scribe/lib/ulid'
 
 const bytes = (fill: number) => (count: number) =>
   new Uint8Array(count).fill(fill)
@@ -12,7 +12,7 @@ const bytes = (fill: number) => (count: number) =>
 describe('ulid', () => {
   it('is 26 Crockford base32 characters', () => {
     const id = ulid(1_790_000_000_000)
-    expect(id).toMatch(ULID_PATTERN)
+    expect(id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
     expect(id).toHaveLength(26)
   })
 

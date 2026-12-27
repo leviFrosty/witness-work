@@ -18,7 +18,6 @@ import {
   isSpaceError,
   SPACE_LIMITS,
   SpaceError,
-  type SpaceMemberAuth,
   type SpaceMemberEntry,
   type SpacePutRecord,
   type SpaceSyncPage,
@@ -32,9 +31,12 @@ import {
   newSpaceId,
   newSpaceKey,
   unwrapSpaceKey,
-  wrapSpaceKey,
   type SpaceMemberKeys,
 } from '@/lib/sharedSpaces/crypto'
+import {
+  createKeyWrapper,
+  spaceMemberAuth,
+} from '@/app/sharedSpaces/engineHelpers'
 import { deviceSpaceKeyring } from '@/lib/sharedSpaces/deviceKeyring'
 import { openLink, verifyCandidate } from '@/lib/sharedSpaces/keyTrust'
 import { createSpaceLive } from '@/lib/sharedSpaces/live'
@@ -232,29 +234,14 @@ function getSpaceCache(spaceId: string): SpaceCache {
   return cache
 }
 
-function authOf(member: SpaceMemberKeys): SpaceMemberAuth {
-  return {
-    spaceId: member.spaceId,
-    memberId: member.memberId,
-    token: member.token,
-  }
-}
+const authOf = spaceMemberAuth
 
 async function deriveMember(spaceId: string): Promise<SpaceMemberKeys> {
   const rootSeed = await ensureAccountKey()
   return deriveSpaceMember(rootSeed, spaceId)
 }
 
-function wrapTo(
-  spaceKey: Uint8Array,
-  dhPub: string,
-  address: { spaceId: string; epoch: number; memberId: string }
-): string {
-  return wrapSpaceKey(spaceKey, dhPub, address, {
-    ephemeral: getRandomBytes(32),
-    nonce: getRandomBytes(24),
-  })
-}
+const wrapTo = createKeyWrapper(getRandomBytes)
 
 async function currentSpaceKey(
   spaceId: string
@@ -1090,37 +1077,27 @@ async function publishOwnMemberRecord(
 ) {
   const myProf = await getMyProfile()
   const joinedAt = options?.joinedAt ?? Date.now()
-  const record = buildMemberRecordData({
-    spaceId,
-    epoch,
-    spaceKey,
-    checkKey: member.checkKey,
-    name: myProf.name,
-    inboxId: myProf.inboxId,
-    avatar: myProf.avatar,
-    joinedAt,
-    formerOwner: options?.formerOwner,
-  })
+  const buildData = (ep: number, key: Uint8Array) =>
+    buildMemberRecordData({
+      spaceId,
+      epoch: ep,
+      spaceKey: key,
+      checkKey: member.checkKey,
+      name: myProf.name,
+      inboxId: myProf.inboxId,
+      avatar: myProf.avatar,
+      joinedAt,
+      formerOwner: options?.formerOwner,
+    })
 
+  let publishedRecord: ContactMemberRecordData | null = null
   const recordId = memberRecordId(member.memberId)
   const stamp = syncTimestamp()
-  await putRecords(
+  const result = await putRecords(
     member,
     (ep, key) => {
-      const data =
-        ep === epoch
-          ? record
-          : buildMemberRecordData({
-              spaceId,
-              epoch,
-              spaceKey: key,
-              checkKey: member.checkKey,
-              name: myProf.name,
-              inboxId: myProf.inboxId,
-              avatar: myProf.avatar,
-              joinedAt,
-              formerOwner: options?.formerOwner,
-            })
+      const data = buildData(ep, key)
+      publishedRecord = data
       return [
         {
           recordId,
@@ -1139,7 +1116,9 @@ async function publishOwnMemberRecord(
     spaceKey
   )
 
-  getSpaceCache(spaceId).memberRecords.set(member.memberId, record)
+  if (result && publishedRecord) {
+    getSpaceCache(spaceId).memberRecords.set(member.memberId, publishedRecord)
+  }
 }
 
 async function runSyncSpace(spaceId: string): Promise<boolean> {
@@ -1582,6 +1561,133 @@ async function syncAll(): Promise<void> {
   await Promise.allSettled(spaceIds.map((id) => syncSpace(id)))
 }
 
+type SpaceInviteContext = {
+  spaceId: string
+  epoch: number
+  spaceKey: Uint8Array
+  member: SpaceMemberKeys
+}
+
+type ContactInviteSummaryPayload = {
+  contactName: string
+  scope: ContactShareScope
+  plannedDate?: string
+  topic?: string
+  visitCount: number
+  hasUpcomingFollowUp: boolean
+  isBibleStudy: boolean
+  people: number
+}
+
+async function createAndSendSpaceInvites(
+  space: SpaceInviteContext,
+  targets: readonly { inboxId: string; name: string; nickname?: string }[],
+  now: number,
+  summary: ContactInviteSummaryPayload
+): Promise<{
+  pendingInvites: SharedContactInvite[]
+  invitedNames: string[]
+}> {
+  const colorsMap = buddyColorsMap()
+  const expiresAt = now + SPACE_LIMITS.inviteLifetimeMs
+  const inviteEntries: {
+    inviteId: string
+    recordData: ContactInviteRecordData
+    pending: SharedContactInvite
+  }[] = []
+  const invitedNames: string[] = []
+
+  for (const buddy of targets) {
+    const inviteId = newSpaceId(getRandomBytes)
+    const joinSecretBytes = getRandomBytes(32)
+    const joinSecret = toB64u(joinSecretBytes)
+    const verifier = joinVerifier(joinSecretBytes)
+    const buddyName = buddyDisplayName(buddy)
+
+    await spacesClient.createInvite(authOf(space.member), {
+      inviteId,
+      joinVerifier: verifier,
+      expiresAt,
+      epoch: space.epoch,
+    })
+
+    const recordData: ContactInviteRecordData = {
+      invitedBy: space.member.memberId,
+      inboxId: buddy.inboxId,
+      name: buddyName,
+      tag: memberTag(space.spaceId, buddy.inboxId),
+      createdAt: now,
+      expiresAt,
+    }
+
+    inviteEntries.push({
+      inviteId,
+      recordData,
+      pending: {
+        inviteId,
+        inboxId: buddy.inboxId,
+        name: buddyName,
+        color: colorsMap.get(buddy.inboxId),
+        createdAt: now,
+        expiresAt,
+      },
+    })
+
+    await buddiesEngine.sendCustomEvent(buddy.inboxId, 'contact.invite', {
+      v: 1,
+      spaceId: space.spaceId,
+      inviteId,
+      joinSecret,
+      epoch: space.epoch,
+      key: toB64u(space.spaceKey),
+      ...summary,
+      expiresAt,
+    })
+
+    invitedNames.push(buddyName)
+  }
+
+  if (inviteEntries.length > 0) {
+    await putRecords(
+      space.member,
+      (ep, key) =>
+        inviteEntries.map(({ inviteId, recordData }) => {
+          const stamp = syncTimestamp()
+          const recordId = inviteRecordId(inviteId)
+          return {
+            recordId,
+            epoch: ep,
+            stamp,
+            blob: sealContactRecord(
+              key,
+              {
+                spaceId: space.spaceId,
+                epoch: ep,
+                recordId,
+                deleted: false,
+                stamp,
+              },
+              { kind: 'invite', data: recordData },
+              getRandomBytes(24)
+            ),
+          }
+        }),
+      space.epoch,
+      space.spaceKey
+    )
+
+    const cache = getSpaceCache(space.spaceId)
+    for (const entry of inviteEntries) {
+      cache.inviteRecords.set(entry.inviteId, entry.recordData)
+    }
+  }
+
+  return {
+    pendingInvites: inviteEntries.map((e) => e.pending),
+    invitedNames,
+  }
+}
+
 async function shareContact(
   contactId: string,
   buddyInboxIds: string[],
@@ -1642,58 +1748,11 @@ async function shareContact(
       )
       if (targets.length === 0) return true
 
-      const colorsMap = buddyColorsMap()
-      const expiresAt = now + SPACE_LIMITS.inviteLifetimeMs
-      const inviteEntries: {
-        inviteId: string
-        recordData: ContactInviteRecordData
-        pending: SharedContactInvite
-      }[] = []
-      const invitedNames: string[] = []
-
-      for (const buddy of targets) {
-        const inviteId = newSpaceId(getRandomBytes)
-        const joinSecretBytes = getRandomBytes(32)
-        const joinSecret = toB64u(joinSecretBytes)
-        const verifier = joinVerifier(joinSecretBytes)
-        const buddyName = buddyDisplayName(buddy)
-
-        await spacesClient.createInvite(authOf(child.member), {
-          inviteId,
-          joinVerifier: verifier,
-          expiresAt,
-          epoch: child.epoch,
-        })
-
-        const recordData: ContactInviteRecordData = {
-          invitedBy: child.member.memberId,
-          inboxId: buddy.inboxId,
-          name: buddyName,
-          tag: memberTag(child.spaceId, buddy.inboxId),
-          createdAt: now,
-          expiresAt,
-        }
-
-        inviteEntries.push({
-          inviteId,
-          recordData,
-          pending: {
-            inviteId,
-            inboxId: buddy.inboxId,
-            name: buddyName,
-            color: colorsMap.get(buddy.inboxId),
-            createdAt: now,
-            expiresAt,
-          },
-        })
-
-        await buddiesEngine.sendCustomEvent(buddy.inboxId, 'contact.invite', {
-          v: 1,
-          spaceId: child.spaceId,
-          inviteId,
-          joinSecret,
-          epoch: child.epoch,
-          key: toB64u(child.spaceKey),
+      const { pendingInvites, invitedNames } = await createAndSendSpaceInvites(
+        child,
+        targets,
+        now,
+        {
           contactName: contact.name,
           scope: 'followUp',
           ...(anchorVisit?.followUp?.date
@@ -1708,46 +1767,10 @@ async function shareContact(
           hasUpcomingFollowUp: true,
           isBibleStudy: Boolean(anchorVisit?.isBibleStudy),
           people: childMeta?.members?.length ?? 1,
-          expiresAt,
-        })
-
-        invitedNames.push(buddyName)
-      }
-
-      if (inviteEntries.length > 0) {
-        await putRecords(
-          child.member,
-          (ep, key) =>
-            inviteEntries.map(({ inviteId, recordData }) => {
-              const stamp = syncTimestamp()
-              const recordId = inviteRecordId(inviteId)
-              return {
-                recordId,
-                epoch: ep,
-                stamp,
-                blob: sealContactRecord(
-                  key,
-                  {
-                    spaceId: child.spaceId,
-                    epoch: ep,
-                    recordId,
-                    deleted: false,
-                    stamp,
-                  },
-                  { kind: 'invite', data: recordData },
-                  getRandomBytes(24)
-                ),
-              }
-            }),
-          child.epoch,
-          child.spaceKey
-        )
-
-        const cache = getSpaceCache(child.spaceId)
-        for (const entry of inviteEntries) {
-          cache.inviteRecords.set(entry.inviteId, entry.recordData)
         }
+      )
 
+      if (pendingInvites.length > 0) {
         const latestChild =
           useSharedContactsStore.getState().followUpChildSpaces[child.spaceId]
         if (latestChild) {
@@ -1755,7 +1778,7 @@ async function shareContact(
             ...latestChild,
             pendingInvites: [
               ...(latestChild.pendingInvites ?? []),
-              ...inviteEntries.map((e) => e.pending),
+              ...pendingInvites,
             ],
           })
         }
@@ -1804,106 +1827,22 @@ async function shareContact(
     )
     if (targets.length === 0) return true
 
-    const colorsMap = buddyColorsMap()
     const metrics = contactSummaryMetrics(contactId)
-    const people = contact.shared.members.length
-    const expiresAt = now + SPACE_LIMITS.inviteLifetimeMs
-    const inviteEntries: {
-      inviteId: string
-      recordData: ContactInviteRecordData
-      pending: SharedContactInvite
-    }[] = []
-    const invitedNames: string[] = []
-
-    for (const buddy of targets) {
-      const inviteId = newSpaceId(getRandomBytes)
-      const joinSecretBytes = getRandomBytes(32)
-      const joinSecret = toB64u(joinSecretBytes)
-      const verifier = joinVerifier(joinSecretBytes)
-      const buddyName = buddyDisplayName(buddy)
-
-      await spacesClient.createInvite(authOf(space.member), {
-        inviteId,
-        joinVerifier: verifier,
-        expiresAt,
-        epoch: space.epoch,
-      })
-
-      const recordData: ContactInviteRecordData = {
-        invitedBy: space.member.memberId,
-        inboxId: buddy.inboxId,
-        name: buddyName,
-        tag: memberTag(space.spaceId, buddy.inboxId),
-        createdAt: now,
-        expiresAt,
-      }
-
-      inviteEntries.push({
-        inviteId,
-        recordData,
-        pending: {
-          inviteId,
-          inboxId: buddy.inboxId,
-          name: buddyName,
-          color: colorsMap.get(buddy.inboxId),
-          createdAt: now,
-          expiresAt,
-        },
-      })
-
-      await buddiesEngine.sendCustomEvent(buddy.inboxId, 'contact.invite', {
-        v: 1,
-        spaceId: space.spaceId,
-        inviteId,
-        joinSecret,
-        epoch: space.epoch,
-        key: toB64u(space.spaceKey),
+    const { pendingInvites, invitedNames } = await createAndSendSpaceInvites(
+      space,
+      targets,
+      now,
+      {
         contactName: contact.name,
         scope: 'contact',
         visitCount: metrics.visitCount,
         hasUpcomingFollowUp: metrics.hasUpcomingFollowUp,
         isBibleStudy: metrics.isBibleStudy,
-        people,
-        expiresAt,
-      })
-
-      invitedNames.push(buddyName)
-    }
-
-    if (inviteEntries.length > 0) {
-      await putRecords(
-        space.member,
-        (ep, key) =>
-          inviteEntries.map(({ inviteId, recordData }) => {
-            const stamp = syncTimestamp()
-            const recordId = inviteRecordId(inviteId)
-            return {
-              recordId,
-              epoch: ep,
-              stamp,
-              blob: sealContactRecord(
-                key,
-                {
-                  spaceId: space.spaceId,
-                  epoch: ep,
-                  recordId,
-                  deleted: false,
-                  stamp,
-                },
-                { kind: 'invite', data: recordData },
-                getRandomBytes(24)
-              ),
-            }
-          }),
-        space.epoch,
-        space.spaceKey
-      )
-
-      const cache = getSpaceCache(space.spaceId)
-      for (const entry of inviteEntries) {
-        cache.inviteRecords.set(entry.inviteId, entry.recordData)
+        people: contact.shared.members.length,
       }
+    )
 
+    if (pendingInvites.length > 0) {
       withApplyingRemote(() => {
         const latest = useContacts
           .getState()
@@ -1915,7 +1854,7 @@ async function shareContact(
             ...latest.shared,
             pendingInvites: [
               ...latest.shared.pendingInvites,
-              ...inviteEntries.map((e) => e.pending),
+              ...pendingInvites,
             ],
           },
         })
@@ -2219,41 +2158,9 @@ async function cancelTransfer(contactId: string): Promise<boolean> {
     })
 
     if (transfer.inviteId) {
-      await spacesClient
-        .deleteInvite(authOf(member), transfer.inviteId)
-        .catch(() => undefined)
-      const keyInfo = await currentSpaceKey(spaceId)
-      if (keyInfo) {
-        const invRecordId = inviteRecordId(transfer.inviteId)
-        await putRecords(
-          member,
-          (ep, key) => {
-            const stamp = syncTimestamp()
-            return [
-              {
-                recordId: invRecordId,
-                epoch: ep,
-                stamp,
-                deleted: true,
-                blob: sealContactRecord(
-                  key,
-                  {
-                    spaceId,
-                    epoch: ep,
-                    recordId: invRecordId,
-                    deleted: true,
-                    stamp,
-                  },
-                  { kind: 'invite' },
-                  getRandomBytes(24)
-                ),
-              },
-            ]
-          },
-          keyInfo.epoch,
-          keyInfo.key
-        ).catch(() => undefined)
-      }
+      await revokeSpaceInvite(spaceId, member, transfer.inviteId, {
+        ignoreDeleteError: true,
+      })
     }
 
     if (transfer.targetInboxId) {
@@ -2517,6 +2424,99 @@ function removeFollowUpBuddyFromVisits(
   return removed
 }
 
+async function revokeSpaceInvite(
+  spaceId: string,
+  member: SpaceMemberKeys,
+  inviteId: string,
+  options?: { ignoreDeleteError?: boolean; notifyInboxId?: string }
+): Promise<void> {
+  const deletePromise = spacesClient.deleteInvite(authOf(member), inviteId)
+  if (options?.ignoreDeleteError) {
+    await deletePromise.catch(() => undefined)
+  } else {
+    await deletePromise
+  }
+
+  const keyInfo = await currentSpaceKey(spaceId)
+  if (keyInfo) {
+    const recId = inviteRecordId(inviteId)
+    await putRecords(
+      member,
+      (ep, key) => {
+        const stamp = syncTimestamp()
+        return [
+          {
+            recordId: recId,
+            epoch: ep,
+            stamp,
+            deleted: true,
+            blob: sealContactRecord(
+              key,
+              {
+                spaceId,
+                epoch: ep,
+                recordId: recId,
+                deleted: true,
+                stamp,
+              },
+              { kind: 'invite' },
+              getRandomBytes(24)
+            ),
+          },
+        ]
+      },
+      keyInfo.epoch,
+      keyInfo.key
+    ).catch(() => undefined)
+    getSpaceCache(spaceId).inviteRecords.delete(inviteId)
+  }
+
+  if (options?.notifyInboxId) {
+    await buddiesEngine
+      .sendCustomEvent(options.notifyInboxId, 'contact.cancel', {
+        v: 1,
+        spaceId,
+        inviteId,
+        rev: Date.now(),
+      })
+      .catch(() => undefined)
+  }
+}
+
+async function revokeSpaceParticipant(params: {
+  spaceId: string
+  target: { memberId?: string; inviteId?: string; inboxId?: string }
+  members: readonly SharedContactMember[]
+  pendingInvites: readonly SharedContactInvite[]
+  afterRevoke?: (resolvedInboxId?: string) => void
+}): Promise<boolean> {
+  const { spaceId, target, members, pendingInvites, afterRevoke } = params
+  const member = await deriveMember(spaceId)
+  let targetName = 'Buddy'
+  let targetInboxId = target.inboxId
+
+  if (target.inviteId) {
+    const inv = pendingInvites.find((i) => i.inviteId === target.inviteId)
+    targetName = inv?.name ?? targetName
+    targetInboxId = targetInboxId ?? inv?.inboxId
+    await revokeSpaceInvite(spaceId, member, target.inviteId, {
+      notifyInboxId: inv?.inboxId,
+    })
+  } else if (target.memberId) {
+    const entry = members.find((m) => m.memberId === target.memberId)
+    targetName = entry?.name ?? targetName
+    targetInboxId = targetInboxId ?? entry?.inboxId
+    await spacesClient.removeMember(authOf(member), target.memberId)
+  } else {
+    return false
+  }
+
+  afterRevoke?.(targetInboxId)
+  await syncSpace(spaceId)
+  toast.info(i18n.t('sharedContacts.stoppedToast', { name: targetName }))
+  return true
+}
+
 async function stopSharingWith(
   contactId: string,
   target: {
@@ -2528,7 +2528,7 @@ async function stopSharingWith(
 ): Promise<boolean> {
   if (target.scope === 'followUp') {
     const child = findChildSpaceForContact(contactId)
-    if (!child) {
+    if (!child || (!target.inviteId && !target.memberId)) {
       if (target.inboxId) {
         const removed = removeFollowUpBuddyFromVisits(contactId, target.inboxId)
         if (removed) {
@@ -2542,85 +2542,18 @@ async function stopSharingWith(
       }
       return false
     }
-    const spaceId = child.spaceId
     try {
-      const member = await deriveMember(spaceId)
-      let targetName = 'Buddy'
-      let targetInboxId = target.inboxId
-      if (target.inviteId) {
-        const inv = child.pendingInvites?.find(
-          (i) => i.inviteId === target.inviteId
-        )
-        targetName = inv?.name ?? targetName
-        targetInboxId = targetInboxId ?? inv?.inboxId
-        await spacesClient.deleteInvite(authOf(member), target.inviteId)
-        const keyInfo = await currentSpaceKey(spaceId)
-        if (keyInfo) {
-          const recId = inviteRecordId(target.inviteId)
-          await putRecords(
-            member,
-            (ep, key) => {
-              const stamp = syncTimestamp()
-              return [
-                {
-                  recordId: recId,
-                  epoch: ep,
-                  stamp,
-                  deleted: true,
-                  blob: sealContactRecord(
-                    key,
-                    {
-                      spaceId,
-                      epoch: ep,
-                      recordId: recId,
-                      deleted: true,
-                      stamp,
-                    },
-                    { kind: 'invite' },
-                    getRandomBytes(24)
-                  ),
-                },
-              ]
-            },
-            keyInfo.epoch,
-            keyInfo.key
-          ).catch(() => undefined)
-          getSpaceCache(spaceId).inviteRecords.delete(target.inviteId)
-        }
-        if (inv?.inboxId) {
-          await buddiesEngine
-            .sendCustomEvent(inv.inboxId, 'contact.cancel', {
-              v: 1,
-              spaceId,
-              inviteId: target.inviteId,
-              rev: Date.now(),
-            })
-            .catch(() => undefined)
-        }
-      } else if (target.memberId) {
-        const entry = child.members?.find((m) => m.memberId === target.memberId)
-        targetName = entry?.name ?? targetName
-        targetInboxId = targetInboxId ?? entry?.inboxId
-        await spacesClient.removeMember(authOf(member), target.memberId)
-      } else if (target.inboxId) {
-        const removed = removeFollowUpBuddyFromVisits(contactId, target.inboxId)
-        if (removed) {
-          toast.info(
-            i18n.t('sharedContacts.stoppedToast', {
-              name: resolveBuddyName(target.inboxId),
-            })
-          )
-        }
-        return removed
-      } else {
-        return false
-      }
-      if (targetInboxId) {
-        removeFollowUpBuddyFromVisits(contactId, targetInboxId)
-      }
-      await syncSpace(spaceId)
-      toast.info(i18n.t('sharedContacts.stoppedToast', { name: targetName }))
-      return true
+      return await revokeSpaceParticipant({
+        spaceId: child.spaceId,
+        target,
+        members: child.members ?? [],
+        pendingInvites: child.pendingInvites ?? [],
+        afterRevoke: (resolvedInboxId) => {
+          if (resolvedInboxId) {
+            removeFollowUpBuddyFromVisits(contactId, resolvedInboxId)
+          }
+        },
+      })
     } catch (error) {
       logger.warn(
         `[sharedContacts] stopSharingWith(followUp) failed: ${errorLabel(error)}`
@@ -2634,74 +2567,13 @@ async function stopSharingWith(
     .contacts.find((c) => c.id === contactId)
   if (!contact?.shared || contact.shared.role !== 'owner') return false
 
-  const { spaceId } = contact.shared
   try {
-    const member = await deriveMember(spaceId)
-    let targetName = 'Buddy'
-
-    if (target.inviteId) {
-      const invite = contact.shared.pendingInvites.find(
-        (i) => i.inviteId === target.inviteId
-      )
-      targetName = invite?.name ?? targetName
-      await spacesClient.deleteInvite(authOf(member), target.inviteId)
-
-      const keyInfo = await currentSpaceKey(spaceId)
-      if (keyInfo) {
-        const recId = inviteRecordId(target.inviteId)
-        await putRecords(
-          member,
-          (ep, key) => {
-            const stamp = syncTimestamp()
-            return [
-              {
-                recordId: recId,
-                epoch: ep,
-                stamp,
-                deleted: true,
-                blob: sealContactRecord(
-                  key,
-                  {
-                    spaceId,
-                    epoch: ep,
-                    recordId: recId,
-                    deleted: true,
-                    stamp,
-                  },
-                  { kind: 'invite' },
-                  getRandomBytes(24)
-                ),
-              },
-            ]
-          },
-          keyInfo.epoch,
-          keyInfo.key
-        ).catch(() => undefined)
-      }
-
-      if (invite?.inboxId) {
-        await buddiesEngine
-          .sendCustomEvent(invite.inboxId, 'contact.cancel', {
-            v: 1,
-            spaceId,
-            inviteId: target.inviteId,
-            rev: Date.now(),
-          })
-          .catch(() => undefined)
-      }
-    } else if (target.memberId) {
-      const entry = contact.shared.members.find(
-        (m) => m.memberId === target.memberId
-      )
-      targetName = entry?.name ?? targetName
-      await spacesClient.removeMember(authOf(member), target.memberId)
-    } else {
-      return false
-    }
-
-    await syncSpace(spaceId)
-    toast.info(i18n.t('sharedContacts.stoppedToast', { name: targetName }))
-    return true
+    return await revokeSpaceParticipant({
+      spaceId: contact.shared.spaceId,
+      target,
+      members: contact.shared.members,
+      pendingInvites: contact.shared.pendingInvites,
+    })
   } catch (error) {
     logger.warn(`[sharedContacts] stopSharingWith failed: ${errorLabel(error)}`)
     return false
@@ -2901,26 +2773,37 @@ async function handleOwnerFollowUpLogged(
     mergedEntries.push({ ...entry, visitId: loggedVisit.id })
   }
 
-  if (mergedEntries.length > 0) {
-    const combinedText = [
-      ...(loggedVisit.note?.trim() ? [loggedVisit.note.trim()] : []),
-      ...mergedEntries
-        .map((e) => (e.note.trim() ? `${e.authorName}: ${e.note.trim()}` : ''))
-        .filter(Boolean),
-    ].join('\n\n')
+  const shouldDismissAnchor = Boolean(
+    anchorVisit?.followUp && !anchorVisit.followUp.dismissed
+  )
+
+  if (mergedEntries.length > 0 || shouldDismissAnchor) {
+    const combinedText =
+      mergedEntries.length > 0
+        ? [
+            ...(loggedVisit.note?.trim() ? [loggedVisit.note.trim()] : []),
+            ...mergedEntries
+              .map((e) =>
+                e.note.trim() ? `${e.authorName}: ${e.note.trim()}` : ''
+              )
+              .filter(Boolean),
+          ].join('\n\n')
+        : ''
     const hasOwnNote = Boolean(loggedVisit.note?.trim() || loggedVisit.noteDoc)
 
     withApplyingRemote(() => {
-      useConversations.getState().updateConversation({
-        id: loggedVisit.id,
-        noteEntries: mergedEntries,
-        ...(!hasOwnNote && combinedText
-          ? {
-              note: combinedText,
-              noteDoc: richTextFromPlainText(combinedText),
-            }
-          : {}),
-      })
+      if (mergedEntries.length > 0) {
+        useConversations.getState().updateConversation({
+          id: loggedVisit.id,
+          noteEntries: mergedEntries,
+          ...(!hasOwnNote && combinedText
+            ? {
+                note: combinedText,
+                noteDoc: richTextFromPlainText(combinedText),
+              }
+            : {}),
+        })
+      }
       if (anchorVisit?.followUp && !anchorVisit.followUp.dismissed) {
         useConversations.getState().updateConversation({
           id: anchorVisit.id,

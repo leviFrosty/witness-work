@@ -279,7 +279,7 @@ const useButtonBaseStyle = (
   }
 }
 
-const PlainButton: React.FC<PropsWithChildren<ButtonProps>> = ({
+const useInteractiveButton = ({
   children,
   onPress,
   onLongPress,
@@ -295,8 +295,8 @@ const PlainButton: React.FC<PropsWithChildren<ButtonProps>> = ({
   accessibilityState,
   accessibilityLabel,
   accessibilityRole = 'button',
-  ...props
-}) => {
+  ...restProps
+}: PropsWithChildren<ButtonProps>) => {
   const { baseStyle, isGlass } = useButtonBaseStyle(variant, glassTint)
   const resolvedGlassColorScheme = useGlassColorScheme()
   const surfaceStyle = StyleSheet.flatten([
@@ -306,41 +306,37 @@ const PlainButton: React.FC<PropsWithChildren<ButtonProps>> = ({
       : style) as ViewStyle,
   ])
   const glassBorderRadius = isGlass ? surfaceStyle.borderRadius : undefined
+  const isDisabled = disabled || loading
   const pointer = useButtonPointer(
     pointerEffect,
     surfaceStyle,
     onLayout,
-    disabled || loading
+    isDisabled
   )
 
-  const _onPress = (event: GestureResponderEvent) => {
+  const handlePress = (event: GestureResponderEvent) => {
     Haptics.light()
     onPress?.(event)
   }
 
-  const _onLongPress = (event: GestureResponderEvent) => {
+  const handleLongPress = (event: GestureResponderEvent) => {
     Haptics.medium()
     onLongPress?.(event)
   }
 
-  return pointer.wrap(
-    <Pressable
-      hitSlop={10}
-      disabled={disabled || loading}
-      accessibilityState={busyState(loading, accessibilityState)}
-      accessibilityLabel={loadingLabel(loading, accessibilityLabel, children)}
-      accessibilityRole={accessibilityRole}
-      onPress={onPress ? _onPress : undefined}
-      onLongPress={onLongPress ? _onLongPress : undefined}
-      onLayout={pointer.onLayout}
-      style={({ pressed }) => [
-        baseStyle,
-        { opacity: pressed ? 0.7 : 1 },
-        style as ViewStyle,
-        pointer.style,
-      ]}
-      {...props}
-    >
+  const pressableProps = {
+    hitSlop: 10,
+    disabled: isDisabled,
+    accessibilityState: busyState(loading, accessibilityState),
+    accessibilityLabel: loadingLabel(loading, accessibilityLabel, children),
+    accessibilityRole,
+    onPress: onPress ? handlePress : undefined,
+    onLongPress: onLongPress ? handleLongPress : undefined,
+    onLayout: pointer.onLayout,
+  }
+
+  const content = (
+    <>
       {isGlass && (
         <GlassView
           pointerEvents='none'
@@ -359,50 +355,37 @@ const PlainButton: React.FC<PropsWithChildren<ButtonProps>> = ({
         children
       )}
       {pointer.overlay}
+    </>
+  )
+
+  return { baseStyle, pointer, pressableProps, content, style, restProps }
+}
+
+const PlainButton: React.FC<PropsWithChildren<ButtonProps>> = (allProps) => {
+  const { baseStyle, pointer, pressableProps, content, style, restProps } =
+    useInteractiveButton(allProps)
+
+  return pointer.wrap(
+    <Pressable
+      {...pressableProps}
+      style={({ pressed }) => [
+        baseStyle,
+        { opacity: pressed ? 0.7 : 1 },
+        style as ViewStyle,
+        pointer.style,
+      ]}
+      {...restProps}
+    >
+      {content}
     </Pressable>
   )
 }
 
-const AnimatedButton: React.FC<PropsWithChildren<ButtonProps>> = ({
-  children,
-  onPress,
-  onLongPress,
-  style,
-  disabled,
-  variant,
-  glassTint,
-  glassColorScheme,
-  pointerEffect,
-  onLayout,
-  loading,
-  loadingColor,
-  accessibilityState,
-  accessibilityLabel,
-  accessibilityRole = 'button',
-  ...props
-}) => {
+const AnimatedButton: React.FC<PropsWithChildren<ButtonProps>> = (allProps) => {
   const translateY = useSharedValue(0)
   const opacity = useSharedValue(1)
-  const { baseStyle, isGlass } = useButtonBaseStyle(variant, glassTint)
-  const resolvedGlassColorScheme = useGlassColorScheme()
-  const surfaceStyle = StyleSheet.flatten([baseStyle, style as ViewStyle])
-  const glassBorderRadius = isGlass ? surfaceStyle.borderRadius : undefined
-  const pointer = useButtonPointer(
-    pointerEffect,
-    surfaceStyle,
-    onLayout,
-    disabled || loading
-  )
-
-  const _onPress = (event: GestureResponderEvent) => {
-    Haptics.light()
-    onPress?.(event)
-  }
-
-  const _onLongPress = (event: GestureResponderEvent) => {
-    Haptics.medium()
-    onLongPress?.(event)
-  }
+  const { baseStyle, pointer, pressableProps, content, style, restProps } =
+    useInteractiveButton(allProps)
 
   const onPressIn = () => {
     opacity.value = 0.7
@@ -427,37 +410,13 @@ const AnimatedButton: React.FC<PropsWithChildren<ButtonProps>> = ({
 
   return pointer.wrap(
     <AnimatedPressable
-      hitSlop={10}
-      disabled={disabled || loading}
-      accessibilityState={busyState(loading, accessibilityState)}
-      accessibilityLabel={loadingLabel(loading, accessibilityLabel, children)}
-      accessibilityRole={accessibilityRole}
+      {...pressableProps}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
-      onPress={onPress ? _onPress : undefined}
-      onLongPress={onLongPress ? _onLongPress : undefined}
-      onLayout={pointer.onLayout}
       style={[[baseStyle, animatedStyle], [style], pointer.style]}
-      {...props}
+      {...restProps}
     >
-      {isGlass && (
-        <GlassView
-          pointerEvents='none'
-          glassEffectStyle='regular'
-          tintColor={glassTint}
-          isInteractive
-          colorScheme={glassColorScheme ?? resolvedGlassColorScheme}
-          style={[StyleSheet.absoluteFill, { borderRadius: glassBorderRadius }]}
-        />
-      )}
-      {loading ? (
-        <LoadingContent surfaceStyle={surfaceStyle} color={loadingColor}>
-          {children}
-        </LoadingContent>
-      ) : (
-        children
-      )}
-      {pointer.overlay}
+      {content}
     </AnimatedPressable>
   )
 }

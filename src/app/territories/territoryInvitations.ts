@@ -70,7 +70,10 @@ export type TerritoryInvitationsDeps = {
   onError?: (error: unknown, context: string) => void
 }
 
-const isOn = (state: TerritoriesState, spaceId: string) =>
+export const isOn = (
+  state: Pick<TerritoriesState, 'spaces' | 'memberships'>,
+  spaceId: string
+) =>
   state.spaces[spaceId] !== undefined ||
   (state.memberships.territories[spaceId] !== undefined &&
     (state.memberships.leftTerritories[spaceId] ?? 0) <
@@ -421,5 +424,3 @@ export function createTerritoryInvitations(deps: TerritoryInvitationsDeps) {
     buddyByTag,
   }
 }
-
-export type TerritoryInvitations = ReturnType<typeof createTerritoryInvitations>

@@ -297,5 +297,3 @@ export function createAccountKeyService(deps: AccountKeyServiceDeps) {
     keyChangeUnfinished,
   }
 }
-
-export type AccountKeyService = ReturnType<typeof createAccountKeyService>

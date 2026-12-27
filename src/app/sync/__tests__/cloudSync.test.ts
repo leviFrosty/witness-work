@@ -7,7 +7,6 @@ import { createFakeSyncServer } from '@/lib/syncTransport/server/__tests__/fakeS
 
 const runtime = vi.hoisted(() => ({
   appState: 'active',
-  os: 'android',
   files: {} as Record<string, Map<string, Uint8Array>>,
 
   mmkv: {} as Record<string, Map<string, string>>,
@@ -23,11 +22,7 @@ const runtime = vi.hoisted(() => ({
 const CHANGES_EVERYWHERE = process.env.WW_SYNC_CHANGES === '1'
 
 vi.mock('react-native', () => ({
-  Platform: {
-    get OS() {
-      return runtime.os
-    },
-  },
+  Platform: { OS: 'android' },
   AppState: {
     get currentState() {
       return runtime.appState
@@ -368,6 +363,31 @@ async function device(
 }
 type Device = Awaited<ReturnType<typeof device>>
 
+const dataOf = (state: object) =>
+  Object.fromEntries(
+    Object.entries(state).filter(([, value]) => typeof value !== 'function')
+  )
+
+const reopen = async (d: Device, option: Option = 'cloud') => {
+  const saved = {
+    preferences: dataOf(d.usePreferences.getState()),
+    contacts: dataOf(d.useContacts.getState()),
+    profile: dataOf(d.useProfile.getState()),
+    mileage: dataOf(d.useMileage.getState()),
+  }
+  const reborn = await device(d.name, {
+    os: d.os,
+    account: d.account,
+    option,
+  })
+  reborn.usePreferences.setState(saved.preferences)
+  reborn.useContacts.setState(saved.contacts)
+  reborn.useProfile.setState(saved.profile)
+  reborn.useMileage.setState(saved.mileage)
+  server.state.log.length = 0
+  return reborn
+}
+
 const sync = async (...devices: Device[]) => {
   for (const d of devices) {
     await d.iCloudSync.pullAndMerge('manual')
@@ -392,19 +412,8 @@ beforeEach(() => {
   runtime.slots = {}
   runtime.changes = {}
   runtime.appState = 'active'
-  runtime.os = 'android'
   cryptoPauseMs = 0
 })
-
-const running = async <T>(d: Device, work: () => Promise<T>): Promise<T> => {
-  const before = runtime.os
-  runtime.os = d.os === 'web' ? 'web' : before
-  try {
-    return await work()
-  } finally {
-    runtime.os = before
-  }
-}
 
 describe('Cloud Sync between devices', () => {
   it('runs the engine on the server transport', async () => {
@@ -986,6 +995,9 @@ const launchedDevice = async (...args: Parameters<typeof device>) => {
 }
 
 describe('Photos over Cloud Sync', () => {
+  const listed = async (d: Device) =>
+    (await d.cloudTransport.listBinaryFiles()).map((f) => f.filename).sort()
+
   it('carries contact, profile and note photos both ways, without “Include photos”', async () => {
     const iphone = await device('iphone', { os: 'ios' })
     iphone.usePreferences.setState({ iCloudSyncIncludeImages: false })
@@ -1057,13 +1069,11 @@ describe('Photos over Cloud Sync', () => {
 
       const web = await device('browser', { os: 'web' })
       server.state.log.length = 0
-      await running(web, async () => {
-        expect(web.iCloudSync.photosTravel()).toBe(true)
-        await web.iCloudSync.pullAndMerge('manual')
-        await web.iCloudSync.imageWorkSettled()
-        expect(await web.iCloudSync.push('manual')).toBe(true)
-        await web.iCloudSync.imageWorkSettled()
-      })
+      expect(web.iCloudSync.photosTravel()).toBe(true)
+      await web.iCloudSync.pullAndMerge('manual')
+      await web.iCloudSync.imageWorkSettled()
+      expect(await web.iCloudSync.push('manual')).toBe(true)
+      await web.iCloudSync.imageWorkSettled()
 
       expect(await web.webPhotoBytes('photo-0001')).toEqual([2, 2])
       expect(
@@ -1103,32 +1113,30 @@ describe('Photos over Cloud Sync', () => {
     it('sends a profile and contact photo chosen in the browser to the phone', async () => {
       const iphone = await phoneWithPhotos()
       const web = await device('browser', { os: 'web' })
-      await running(web, async () => {
-        await web.iCloudSync.pullAndMerge('manual')
-        await web.iCloudSync.imageWorkSettled()
-        web.webPhotos.put(
-          'avatars/profile-avatar-picked-p2.jpg',
-          new Blob([new Uint8Array([4, 4])])
-        )
-        web.webPhotos.put(
-          'avatars/contact-c1-avatar-picked-r2.jpg',
-          new Blob([new Uint8Array([5, 5])])
-        )
-        web.useProfile.getState().setAvatar({
-          type: 'image',
-          value: 'webphoto:avatars/profile-avatar-picked-p2.jpg?t=1',
-          revision: 'p2',
-        })
-        web.useContacts.getState().updateContact({
-          id: 'c1',
-          avatar: {
-            type: 'image',
-            value: 'webphoto:avatars/contact-c1-avatar-picked-r2.jpg?t=1',
-            revision: 'r2',
-          },
-        })
-        await publish(web)
+      await web.iCloudSync.pullAndMerge('manual')
+      await web.iCloudSync.imageWorkSettled()
+      web.webPhotos.put(
+        'avatars/profile-avatar-picked-p2.jpg',
+        new Blob([new Uint8Array([4, 4])])
+      )
+      web.webPhotos.put(
+        'avatars/contact-c1-avatar-picked-r2.jpg',
+        new Blob([new Uint8Array([5, 5])])
+      )
+      web.useProfile.getState().setAvatar({
+        type: 'image',
+        value: 'webphoto:avatars/profile-avatar-picked-p2.jpg?t=1',
+        revision: 'p2',
       })
+      web.useContacts.getState().updateContact({
+        id: 'c1',
+        avatar: {
+          type: 'image',
+          value: 'webphoto:avatars/contact-c1-avatar-picked-r2.jpg?t=1',
+          revision: 'r2',
+        },
+      })
+      await publish(web)
       expect(
         web.usePreferences.getState().iCloudImageSync?.[
           'witness-work-img-profile--p2.jpg'
@@ -1153,21 +1161,16 @@ describe('Photos over Cloud Sync', () => {
     it('sends a note photo added in the browser to the phone', async () => {
       const iphone = await phoneWithPhotos()
       const web = await device('browser', { os: 'web' })
-      await running(web, async () => {
-        await web.iCloudSync.pullAndMerge('manual')
-        await web.iCloudSync.imageWorkSettled()
-        web.webPhotos.put(
-          'web-photo-0002',
-          new Blob([new Uint8Array([7, 7, 7])])
-        )
-        web.useConversations.setState({
-          conversations: [
-            ...web.useConversations.getState().conversations,
-            visit('v2', 'web-photo-0002', NOW + 10),
-          ] as never,
-        })
-        await publish(web)
+      await web.iCloudSync.pullAndMerge('manual')
+      await web.iCloudSync.imageWorkSettled()
+      web.webPhotos.put('web-photo-0002', new Blob([new Uint8Array([7, 7, 7])]))
+      web.useConversations.setState({
+        conversations: [
+          ...web.useConversations.getState().conversations,
+          visit('v2', 'web-photo-0002', NOW + 10),
+        ] as never,
       })
+      await publish(web)
       expect(server.photoNames('family')).toHaveLength(4)
       expect(
         web.usePreferences.getState().iCloudImageSync?.[
@@ -1187,17 +1190,15 @@ describe('Photos over Cloud Sync', () => {
       const iphone = await phoneWithPhotos()
       const stored = server.photoNames('family')
       const web = await device('browser', { os: 'web' })
-      await running(web, async () => {
-        await web.iCloudSync.pullAndMerge('manual')
-        await web.iCloudSync.imageWorkSettled()
-        await publish(web)
-        expect(server.photoNames('family')).toEqual(stored)
-        web.useConversations.setState({
-          conversations: [visit('v1', null, NOW + 10)] as never,
-        })
-        await publish(web)
-        await web.iCloudSync.imageWorkSettled()
+      await web.iCloudSync.pullAndMerge('manual')
+      await web.iCloudSync.imageWorkSettled()
+      await publish(web)
+      expect(server.photoNames('family')).toEqual(stored)
+      web.useConversations.setState({
+        conversations: [visit('v1', null, NOW + 10)] as never,
       })
+      await publish(web)
+      await web.iCloudSync.imageWorkSettled()
       expect(server.photoNames('family')).toHaveLength(stored.length - 1)
 
       await iphone.iCloudSync.pullAndMerge('manual')
@@ -1213,24 +1214,22 @@ describe('Photos over Cloud Sync', () => {
       const iphone = await phoneWithPhotos()
       const stored = server.photoNames('family')
       const web = await device('browser', { os: 'web' })
-      await running(web, () => web.iCloudSync.pullAndMerge('manual'))
+      await web.iCloudSync.pullAndMerge('manual')
 
-      await running(web, async () => {
-        web.useContacts.getState().updateContact({ id: 'c1', name: 'Ada R.' })
-        web.useConversations.setState({
-          conversations: web.useConversations
-            .getState()
-            .conversations.map((v) => ({
-              ...v,
-              note: 'Edited on the web',
-              updatedAt: NOW + 10,
-            })) as never,
-        })
-        expect(await web.iCloudSync.push('manual')).toBe(true)
-        await web.iCloudSync.imageWorkSettled()
-        expect(await web.iCloudSync.push('manual')).toBe(true)
-        await web.iCloudSync.imageWorkSettled()
+      web.useContacts.getState().updateContact({ id: 'c1', name: 'Ada R.' })
+      web.useConversations.setState({
+        conversations: web.useConversations
+          .getState()
+          .conversations.map((v) => ({
+            ...v,
+            note: 'Edited on the web',
+            updatedAt: NOW + 10,
+          })) as never,
       })
+      expect(await web.iCloudSync.push('manual')).toBe(true)
+      await web.iCloudSync.imageWorkSettled()
+      expect(await web.iCloudSync.push('manual')).toBe(true)
+      await web.iCloudSync.imageWorkSettled()
 
       const before = iphone.useContacts.getState().contacts[0].avatar!.value
       await iphone.iCloudSync.pullAndMerge('manual')
@@ -1255,22 +1254,20 @@ describe('Photos over Cloud Sync', () => {
       const iphone = await phoneWithPhotos()
       const stored = server.photoNames('family')
       const web = await device('browser', { os: 'web' })
-      await running(web, () => web.iCloudSync.pullAndMerge('manual'))
+      await web.iCloudSync.pullAndMerge('manual')
 
-      await running(web, async () => {
-        web.useContacts.setState({
-          contacts: [
-            ...web.useContacts.getState().contacts,
-            withPhoto(
-              contact('c2', 'Grace', NOW + 20),
-              'web1',
-              'data:image/jpeg;base64,/9j/AAAA'
-            ),
-          ] as never,
-        })
-        expect(await web.iCloudSync.push('manual')).toBe(true)
-        await web.iCloudSync.imageWorkSettled()
+      web.useContacts.setState({
+        contacts: [
+          ...web.useContacts.getState().contacts,
+          withPhoto(
+            contact('c2', 'Grace', NOW + 20),
+            'web1',
+            'data:image/jpeg;base64,/9j/AAAA'
+          ),
+        ] as never,
       })
+      expect(await web.iCloudSync.push('manual')).toBe(true)
+      await web.iCloudSync.imageWorkSettled()
 
       await iphone.iCloudSync.pullAndMerge('manual')
       await iphone.iCloudSync.imageWorkSettled()
@@ -1569,10 +1566,7 @@ describe('Photos over Cloud Sync', () => {
     await publish(phone)
 
     const tablet = await device('tablet')
-    const listed = (await tablet.cloudTransport.listBinaryFiles())
-      .map((file) => file.filename)
-      .sort()
-    expect(listed).toEqual([
+    expect(await listed(tablet)).toEqual([
       'witness-work-img-contact-c1--r9.jpg',
 
       'witness-work-img-contact-c2--r2.jpg',
@@ -1596,8 +1590,6 @@ describe('Photos over Cloud Sync', () => {
   describe('deletes nothing a wholesale change replaced', () => {
     const r1 = 'witness-work-img-contact-c1--r1.jpg'
     const r2 = 'witness-work-img-contact-c1--r2.jpg'
-    const listed = async (d: Device) =>
-      (await d.cloudTransport.listBinaryFiles()).map((f) => f.filename).sort()
 
     const onR2WithOlderCopy = async () => {
       const phone = await launchedDevice('phone')
@@ -1725,12 +1717,6 @@ describe('Photos over Cloud Sync', () => {
 
   describe('deletes a photo removed just before the app was killed', () => {
     const r1 = 'witness-work-img-contact-c1--r1.jpg'
-    const listed = async (d: Device) =>
-      (await d.cloudTransport.listBinaryFiles()).map((f) => f.filename).sort()
-    const dataOf = (state: object) =>
-      Object.fromEntries(
-        Object.entries(state).filter(([, value]) => typeof value !== 'function')
-      )
 
     const relaunch = async (d: Device) => {
       const saved = {
@@ -1873,8 +1859,6 @@ describe('Photos over Cloud Sync', () => {
     const p1 = 'witness-work-img-profile--p1.jpg'
     const note = 'witness-work-note-photo-0001.jpg'
     const profilePath = `${DOCS}profile-avatar-picked-p1.jpg`
-    const listed = async (d: Device) =>
-      (await d.cloudTransport.listBinaryFiles()).map((f) => f.filename).sort()
 
     afterEach(() => {
       vi.useRealTimers()
@@ -2757,29 +2741,6 @@ describe.skipIf(CHANGES_EVERYWHERE)('requests at launch', () => {
   })
 
   describe('on a later launch', () => {
-    const dataOf = (state: object) =>
-      Object.fromEntries(
-        Object.entries(state).filter(([, value]) => typeof value !== 'function')
-      )
-    const reopen = async (d: Device, option: Option = 'cloud') => {
-      const saved = {
-        preferences: dataOf(d.usePreferences.getState()),
-        contacts: dataOf(d.useContacts.getState()),
-        profile: dataOf(d.useProfile.getState()),
-        mileage: dataOf(d.useMileage.getState()),
-      }
-      const reborn = await device(d.name, {
-        os: d.os,
-        account: d.account,
-        option,
-      })
-      reborn.usePreferences.setState(saved.preferences)
-      reborn.useContacts.setState(saved.contacts)
-      reborn.useProfile.setState(saved.profile)
-      reborn.useMileage.setState(saved.mileage)
-      server.state.log.length = 0
-      return reborn
-    }
     const launched = async () => {
       const phone = await relaunch('ios')
       phone.useContacts.setState({
@@ -3015,25 +2976,6 @@ describe.runIf(CHANGES_EVERYWHERE)('record changes', () => {
     const log = server.state.log.filter((op) => !op.includes('sync/photos'))
     server.state.log.length = 0
     return log
-  }
-  const dataOf = (state: object) =>
-    Object.fromEntries(
-      Object.entries(state).filter(([, value]) => typeof value !== 'function')
-    )
-  const reopen = async (d: Device) => {
-    const saved = {
-      preferences: dataOf(d.usePreferences.getState()),
-      contacts: dataOf(d.useContacts.getState()),
-      profile: dataOf(d.useProfile.getState()),
-      mileage: dataOf(d.useMileage.getState()),
-    }
-    const reborn = await device(d.name, { os: d.os, account: d.account })
-    reborn.usePreferences.setState(saved.preferences)
-    reborn.useContacts.setState(saved.contacts)
-    reborn.useProfile.setState(saved.profile)
-    reborn.useMileage.setState(saved.mileage)
-    server.state.log.length = 0
-    return reborn
   }
 
   it('launches with one catch-up and no upload', async () => {

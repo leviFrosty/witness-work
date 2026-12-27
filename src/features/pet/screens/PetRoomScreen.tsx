@@ -607,38 +607,34 @@ export default function PetRoomScreen({
     )
 
   return (
-    <>
-      {}
-      <ScrollView
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        style={{ flex: 1, marginTop: statusBar, backgroundColor: paper }}
-        stickyHeaderIndices={[1]}
-        contentContainerStyle={{
-          paddingBottom: Platform.OS === 'ios' ? 24 : sheetInsets.bottom + 8,
+    <ScrollView
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      style={{ flex: 1, marginTop: statusBar, backgroundColor: paper }}
+      stickyHeaderIndices={[1]}
+      contentContainerStyle={{
+        paddingBottom: Platform.OS === 'ios' ? 24 : sheetInsets.bottom + 8,
+      }}
+    >
+      <GamePaper
+        palette={palette}
+        style={{
+          paddingTop: sheetInsets.top - statusBar - 8,
+          paddingHorizontal: INSET,
+          paddingBottom: 12,
         }}
       >
+        {header}
+      </GamePaper>
+      <View>
         <GamePaper
           palette={palette}
-          style={{
-            paddingTop: sheetInsets.top - statusBar - 8,
-            paddingHorizontal: INSET,
-            paddingBottom: 12,
-          }}
+          style={{ paddingHorizontal: INSET, paddingBottom: 4, gap: 10 }}
         >
-          {header}
+          {preview}
+          {tabs}
         </GamePaper>
-        {}
-        <View>
-          <GamePaper
-            palette={palette}
-            style={{ paddingHorizontal: INSET, paddingBottom: 4, gap: 10 }}
-          >
-            {preview}
-            {tabs}
-          </GamePaper>
-        </View>
-        {grid}
-      </ScrollView>
-    </>
+      </View>
+      {grid}
+    </ScrollView>
   )
 }

@@ -21,8 +21,6 @@ export function coolDownFor(error: unknown): number | null {
   }
 }
 
-export type BackPressure = ReturnType<typeof createBackPressure>
-
 export function createBackPressure(now: () => number) {
   let until = 0
   return {

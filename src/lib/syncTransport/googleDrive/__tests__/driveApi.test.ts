@@ -215,6 +215,40 @@ describe('createDriveApi', () => {
     expect(tokens.every((t) => !(t as { refresh: boolean }).refresh)).toBe(true)
   })
 
+  it('fails without retrying when uploadBinary gets malformed JSON', async () => {
+    const waits: number[] = []
+    const upload = vi.fn(async () => ({
+      status: 200,
+      body: 'not-json{',
+    }))
+    const api = createDriveApi({
+      fetch: vi.fn(
+        async () =>
+          new Response('', {
+            status: 200,
+            headers: { location: 'https://www.googleapis.com/upload/s1' },
+          })
+      ) as unknown as typeof fetch,
+      transfer: { upload, download: vi.fn() },
+      sleep: async (ms) => {
+        waits.push(ms)
+      },
+      getToken: async () => 'fake:a',
+    })
+    await expect(
+      api.uploadBinary({
+        existingId: null,
+        name: 'witness-work-img-profile--r1.jpg',
+        sourcePath: '/local/photo.jpg',
+      })
+    ).rejects.toMatchObject({
+      code: 'unknown',
+      message: 'Drive returned malformed JSON',
+    })
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(waits).toEqual([])
+  })
+
   it('uploads JSON over 4 MB through a resumable session', async () => {
     const { drive, api } = driveKit()
     const json = JSON.stringify({ blob: 'x'.repeat(RESUMABLE_JSON_BYTES) })

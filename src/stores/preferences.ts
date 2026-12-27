@@ -809,9 +809,6 @@ export const migratePreferencesPersistedState = (
   if (version < 2) {
     next = migratePublisherToRole(next)
   }
-  if (version < 3) {
-    next = migrateDropProfileFields(next)
-  }
   if (version < 4) {
     next = migratePioneerStartDateToTenureStartDate(next)
   }
@@ -1001,24 +998,8 @@ export const migrateUnchosenContactSortToSuggested = (
   return { ...record, contactSort: 'suggested', contactSortDirection: 'desc' }
 }
 
-export const migrateDropOnboardingIntents = (state: unknown): unknown => {
-  if (!state || typeof state !== 'object') return state
-  const record = state as Record<string, unknown>
-  const timestamps =
-    record.preferenceUpdatedAt && typeof record.preferenceUpdatedAt === 'object'
-      ? (record.preferenceUpdatedAt as Record<string, unknown>)
-      : null
-  const hasTimestamp = timestamps !== null && 'onboardingIntents' in timestamps
-  if (!('onboardingIntents' in record) && !hasTimestamp) return state
-
-  const { onboardingIntents: _intents, ...rest } = record
-  const next: Record<string, unknown> = { ...rest }
-  if (timestamps) {
-    const { onboardingIntents: _intentsTs, ...restTs } = timestamps
-    next.preferenceUpdatedAt = restTs
-  }
-  return next
-}
+export const migrateDropOnboardingIntents = (state: unknown): unknown =>
+  dropPreferenceKey(state, 'onboardingIntents')
 
 export const migrateDropFoundingSupporterRevealPreference = (
   state: unknown
@@ -1051,40 +1032,11 @@ export const migrateDropMilestoneRevealPreferences = (
 
 export const migrateDropProfileCardShaderPreferences = (
   state: unknown
-): unknown => {
-  if (!state || typeof state !== 'object') return state
-  const record = state as Record<string, unknown>
-  const timestamps =
-    record.preferenceUpdatedAt && typeof record.preferenceUpdatedAt === 'object'
-      ? (record.preferenceUpdatedAt as Record<string, unknown>)
-      : null
-  const hasValues =
-    'profileCardShaderEnabled' in record || 'profileCardShaderId' in record
-  const hasTimestamps =
-    timestamps !== null &&
-    ('profileCardShaderEnabled' in timestamps ||
-      'profileCardShaderId' in timestamps)
-
-  if (!hasValues && !hasTimestamps) return state
-
-  const {
-    profileCardShaderEnabled: _enabled,
-    profileCardShaderId: _shaderId,
-    ...rest
-  } = record
-  const next: Record<string, unknown> = { ...rest }
-
-  if (timestamps) {
-    const {
-      profileCardShaderEnabled: _enabledTs,
-      profileCardShaderId: _shaderIdTs,
-      ...restTs
-    } = timestamps
-    next.preferenceUpdatedAt = restTs
-  }
-
-  return next
-}
+): unknown =>
+  dropPreferenceKey(
+    dropPreferenceKey(state, 'profileCardShaderEnabled'),
+    'profileCardShaderId'
+  )
 
 export const migrateOneOffGoalHoursToMonthlyGoalOverrides = (
   state: unknown
@@ -1188,8 +1140,6 @@ const migratePublisherToRole = (state: any): any => {
   }
   return next
 }
-
-const migrateDropProfileFields = (state: any): any => state
 
 const migratePioneerStartDateToTenureStartDate = (state: any): any => {
   if (!state || typeof state !== 'object') return state
@@ -1439,7 +1389,7 @@ export const usePreferences = create(
           set({ [hint]: false } as Partial<typeof PREFERENCE_DEFAULTS>),
 
         updatePrefillAddress: (address?: Address) => {
-          if (!address || !Object.keys(address)) {
+          if (!address || Object.keys(address).length === 0) {
             return
           }
 

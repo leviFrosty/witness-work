@@ -727,10 +727,6 @@ describe('handoff sessions', () => {
   it("fails on the old phone when its session isn't the account's, or can't be opened", async () => {
     const server = fakeServer()
     const other = registeredAccount(server)
-    const owner = registeredAccount(server)
-    const opened = createOfferSession(owner, deps(server))
-    await opened.open()
-    if (opened.state.step !== 'waiting') throw new Error('not waiting')
 
     const unknown = createOfferSession(
       {

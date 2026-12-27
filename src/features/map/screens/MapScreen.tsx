@@ -29,7 +29,11 @@ import {
 } from 'react-native'
 import { Input, InputProps } from 'tamagui'
 import { BlurView } from '@/components/ui/BlurView'
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect'
+import {
+  type GlassColorScheme,
+  GlassView,
+  isLiquidGlassAvailable,
+} from 'expo-glass-effect'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -144,6 +148,34 @@ interface FullMapViewProps {
   routeActions?: MapRouteActions
 }
 
+function MapOverlayBackdrop({
+  borderRadius,
+  colorScheme,
+  isDark,
+  intensity = 60,
+}: {
+  borderRadius: number
+  colorScheme: GlassColorScheme
+  isDark: boolean
+  intensity?: number
+}) {
+  return liquidGlass ? (
+    <GlassView
+      pointerEvents='none'
+      glassEffectStyle='regular'
+      colorScheme={colorScheme}
+      style={[StyleSheet.absoluteFill, { borderRadius }]}
+    />
+  ) : (
+    <BlurView
+      pointerEvents='none'
+      tint={isDark ? 'dark' : 'light'}
+      intensity={intensity}
+      style={StyleSheet.absoluteFill}
+    />
+  )
+}
+
 function whileFlagged(flag: { current: boolean }, run: () => void) {
   flag.current = true
   try {
@@ -251,6 +283,7 @@ const FullMapView = ({
   const updateContact = useContacts((s) => s.updateContact)
   const CARD_HEIGHT = 200
   const isDark = theme.colors.background === '#121212'
+  const overlayBackground = liquidGlass ? undefined : theme.colors.card + 'dd'
 
   const searchFuse = useMapSearchIndex(contactMarkers, search.trim().length > 0)
   const visibleContactMarkers = searchFuse
@@ -847,28 +880,19 @@ const FullMapView = ({
           borderRadius: 24,
           borderCurve: 'continuous',
           overflow: 'hidden',
-          backgroundColor: liquidGlass ? undefined : theme.colors.card + 'dd',
+          backgroundColor: overlayBackground,
           shadowColor: theme.colors.shadow,
           shadowOffset: { width: 0, height: 8 },
           shadowOpacity: theme.numbers.shadowOpacity * 1.5,
           shadowRadius: 18,
         }}
       >
-        {liquidGlass ? (
-          <GlassView
-            pointerEvents='none'
-            glassEffectStyle='regular'
-            colorScheme={glassColorScheme}
-            style={[StyleSheet.absoluteFill, { borderRadius: 24 }]}
-          />
-        ) : (
-          <BlurView
-            pointerEvents='none'
-            tint={isDark ? 'dark' : 'light'}
-            intensity={70}
-            style={StyleSheet.absoluteFill}
-          />
-        )}
+        <MapOverlayBackdrop
+          borderRadius={24}
+          colorScheme={glassColorScheme}
+          isDark={isDark}
+          intensity={70}
+        />
         <ScrollView bounces={false} style={{ flexShrink: 1 }}>
           <MapEmptyState
             activeContactCount={activeContactCount}
@@ -1037,9 +1061,7 @@ const FullMapView = ({
                   height: 44,
                   borderRadius: 22,
                   borderCurve: 'continuous',
-                  backgroundColor: liquidGlass
-                    ? undefined
-                    : theme.colors.card + 'dd',
+                  backgroundColor: overlayBackground,
                   overflow: 'hidden',
                   flexDirection: 'row',
                   alignItems: 'center',
@@ -1047,22 +1069,11 @@ const FullMapView = ({
                 animatedSearchContainerStyle,
               ]}
             >
-              {liquidGlass ? (
-                <GlassView
-                  pointerEvents='none'
-                  glassEffectStyle='regular'
-                  colorScheme={glassColorScheme}
-                  style={[StyleSheet.absoluteFill, { borderRadius: 22 }]}
-                />
-              ) : (
-                <BlurView
-                  pointerEvents='none'
-                  tint={isDark ? 'dark' : 'light'}
-                  intensity={60}
-                  style={StyleSheet.absoluteFill}
-                />
-              )}
-              {}
+              <MapOverlayBackdrop
+                borderRadius={22}
+                colorScheme={glassColorScheme}
+                isDark={isDark}
+              />
               <PointerTooltip
                 label={i18n.t('map_searchContacts')}
                 placement='right'
@@ -1196,29 +1207,14 @@ const FullMapView = ({
                   borderRadius: theme.numbers.borderRadiusLg,
                   borderCurve: 'continuous',
                   overflow: 'hidden',
-                  backgroundColor: liquidGlass
-                    ? undefined
-                    : theme.colors.card + 'dd',
+                  backgroundColor: overlayBackground,
                 }}
               >
-                {liquidGlass ? (
-                  <GlassView
-                    pointerEvents='none'
-                    glassEffectStyle='regular'
-                    colorScheme={glassColorScheme}
-                    style={[
-                      StyleSheet.absoluteFill,
-                      { borderRadius: theme.numbers.borderRadiusLg },
-                    ]}
-                  />
-                ) : (
-                  <BlurView
-                    pointerEvents='none'
-                    tint={isDark ? 'dark' : 'light'}
-                    intensity={60}
-                    style={StyleSheet.absoluteFill}
-                  />
-                )}
+                <MapOverlayBackdrop
+                  borderRadius={theme.numbers.borderRadiusLg}
+                  colorScheme={glassColorScheme}
+                  isDark={isDark}
+                />
                 <Empty
                   icon={
                     <LucideIcon
@@ -1362,29 +1358,14 @@ const FullMapView = ({
                         overflow: 'hidden',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        backgroundColor: liquidGlass
-                          ? undefined
-                          : theme.colors.card + 'dd',
+                        backgroundColor: overlayBackground,
                       }}
                     >
-                      {liquidGlass ? (
-                        <GlassView
-                          pointerEvents='none'
-                          glassEffectStyle='regular'
-                          colorScheme={glassColorScheme}
-                          style={[
-                            StyleSheet.absoluteFill,
-                            { borderRadius: STOWED_HANDLE_HEIGHT / 2 },
-                          ]}
-                        />
-                      ) : (
-                        <BlurView
-                          pointerEvents='none'
-                          tint={isDark ? 'dark' : 'light'}
-                          intensity={60}
-                          style={StyleSheet.absoluteFill}
-                        />
-                      )}
+                      <MapOverlayBackdrop
+                        borderRadius={STOWED_HANDLE_HEIGHT / 2}
+                        colorScheme={glassColorScheme}
+                        isDark={isDark}
+                      />
                       <LucideIcon
                         icon={ChevronUpIcon}
                         size={theme.fontSize('md')}
@@ -1461,7 +1442,6 @@ const FullMapView = ({
               ...STOW_TRANSITION,
             }}
           >
-            {}
             <PointerTooltip
               label={i18n.t(
                 isTrackingUser

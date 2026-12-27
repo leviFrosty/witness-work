@@ -5,10 +5,10 @@ import { analytics } from '@/lib/analytics'
 import { appVersion } from '@/lib/appUpdate'
 import { createPasskey, getPasskey } from '@/lib/passkeys'
 import { PASSKEY_RP_ID } from '@/lib/passkeys/rpId'
-import { syncNow } from '@/lib/syncClock'
 import { webAccount } from '@/lib/serverAccount'
 import { sealDeviceLabel } from '@/lib/serverAccount/deviceLabel'
 import { deriveAccountSigningKey } from '@/lib/serverAccount/keys'
+import { signingOptions } from '@/app/web-sign-in/signingOptions'
 import {
   finishPasskeySignIn,
   startPasskeySignIn,
@@ -73,13 +73,6 @@ function signalUnknownPasskey(rpId: string, credentialId: string) {
   )?.signalUnknownCredential
   void signal?.({ rpId, credentialId }).catch(() => undefined)
 }
-
-const signingOptions = (accountKey: Uint8Array) => ({
-  baseUrl: apis.accounts,
-  key: deriveAccountSigningKey(accountKey),
-  now: syncNow,
-  randomBytes: getRandomBytes,
-})
 
 function sealedLabel(accountKey: Uint8Array): string | undefined {
   try {

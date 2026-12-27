@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { utf8 } from '@/lib/bytes'
+import { isRecord } from '@/lib/isRecord'
 import {
   type HttpResponse,
   HttpError,
@@ -89,9 +90,6 @@ export const linkKey = (accountId: string, appUserId: string) =>
   bytesToHex(
     sha256(utf8(`ww-account/v1/revenuecat-link\n${accountId}\n${appUserId}`))
   )
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const parseExpiry = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) ? value : null
@@ -260,5 +258,3 @@ export function createRevenueCatLink(deps: RevenueCatLinkDeps) {
 
   return { ensure, fetchStatus, reset }
 }
-
-export type RevenueCatLink = ReturnType<typeof createRevenueCatLink>

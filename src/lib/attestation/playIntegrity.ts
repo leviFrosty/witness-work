@@ -1,3 +1,4 @@
+import { isRecord } from '@/lib/isRecord'
 import {
   ATTESTATION_VERIFY_PURPOSE,
   DIAGNOSTIC_CONTENT_HASH,
@@ -117,9 +118,6 @@ type ProtectedChannel<T> = {
   submit(body: Record<string, unknown>, signal?: AbortSignal): Promise<T>
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 export const buildPlayIntegrityClientData = (input: {
   purpose: PlayPurpose
   operationId: string
@@ -220,7 +218,10 @@ const playHttpAuthError = (
     return new AttestationError('cancelled', metadata(error))
   }
   if (error.kind === 'network') {
-    return new AttestationError('network', metadata(error))
+    return new AttestationError('network', {
+      ...metadata(error),
+      timedOut: error.timedOut,
+    })
   }
   switch (error.reason) {
     case 'device_integrity_failed':

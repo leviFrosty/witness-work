@@ -1,5 +1,11 @@
-import { HttpError, request, retryAfterMs } from '@/lib/http/request'
+import {
+  HttpError,
+  request,
+  retryAfterMs,
+  sleep as httpSleep,
+} from '@/lib/http/request'
 import { kindForStatus } from '@/lib/http/networkError'
+import { isRecord } from '@/lib/isRecord'
 import {
   ScribeClientError,
   toScribeClientError,
@@ -115,9 +121,6 @@ const SUGGESTION_SLOTS = new Set<ScribeSuggestionSlotWire>([
 const CALL_ID = /^[A-Za-z0-9_-]{1,64}$/
 const FINISHES = new Set<StepFinish>(['tool_calls', 'end', 'length', 'refused'])
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const count = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
 
@@ -215,17 +218,8 @@ type StreamOutcome =
   | { kind: 'closed'; responded: boolean }
 
 const defaultSleep = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) return reject(new ScribeClientError('cancelled'))
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    const onAbort = () => {
-      clearTimeout(timer)
-      reject(new ScribeClientError('cancelled'))
-    }
-    signal?.addEventListener('abort', onAbort, { once: true })
+  httpSleep(ms, signal).catch((error) => {
+    throw toScribeClientError(error)
   })
 
 async function refusal(res: Response): Promise<HttpError> {

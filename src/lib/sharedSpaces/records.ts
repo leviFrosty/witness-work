@@ -278,8 +278,6 @@ export const SCOPED_RECORD_ID_PATTERN =
 
 export const GUEST_BLOB_MAX_BYTES = 4 * 1024
 
-export const GUEST_PLAINTEXT_MAX_BYTES = GUEST_BLOB_MAX_BYTES - sealedLength(0)
-
 export type ScopedRecordClass =
   | { class: 'header' }
   | { class: 'street'; scopeId: string }
@@ -637,17 +635,6 @@ export function checkShare(
   return scopes !== null &&
     held.length > 0 &&
     scopes.every((scopeId) => held.includes(scopeId))
-    ? 'ok'
-    : 'forbidden'
-}
-
-export function checkInviteDelete(
-  view: ScopedSpaceView,
-  memberId: string,
-  inviteId: string
-): ScopedCheck {
-  const invite = inviteIn(view, inviteId)
-  return !invite || memberId === view.ownerId || invite.invitedBy === memberId
     ? 'ok'
     : 'forbidden'
 }

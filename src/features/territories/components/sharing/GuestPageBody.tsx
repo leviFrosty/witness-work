@@ -321,30 +321,32 @@ export default function GuestPageBody({
 
   const setWorked = (
     entry: TerritoryStreet,
-    guestId: string,
-    workedAt: number | undefined
+    workedAt: number | undefined,
+    workedBy: string | undefined
   ) =>
     onChange((current) =>
       updateStreet(current, entry.id, (had) => ({
         ...had,
         workedAt,
-        workedBy: guestId,
+        workedBy,
       }))
     )
 
   const toggleWorked = (entry: TerritoryStreet, guestId: string) => {
-    const was = entry.workedAt
-    setWorked(entry, guestId, was === undefined ? Date.now() : undefined)
+    const wasAt = entry.workedAt
+    const wasBy = entry.workedBy
+    if (wasAt === undefined) setWorked(entry, Date.now(), guestId)
+    else setWorked(entry, undefined, undefined)
     toast.undo({
       key: 'territory-guest-door',
       durationMs: 5000,
       title: i18n.t(
-        was === undefined
+        wasAt === undefined
           ? 'territories.guest.markedWorked_toast'
           : 'territories.guest.markedNotWorked_toast',
         { street: entry.name }
       ),
-      onUndo: () => setWorked(entry, guestId, was),
+      onUndo: () => setWorked(entry, wasAt, wasBy),
     })
   }
 

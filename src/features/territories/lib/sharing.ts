@@ -39,27 +39,6 @@ export const personById = (
     ? undefined
     : territory.people?.find((person) => person.id === id)
 
-export const addPeople = (
-  territory: Territory,
-  people: TerritoryPerson[]
-): { territory: Territory; ids: string[] } => {
-  const known = [...(territory.people ?? [])]
-  const ids = people.map((person) => {
-    const had = known.find(
-      (existing) =>
-        existing.id === person.id ||
-        (person.inboxId !== undefined && existing.inboxId === person.inboxId)
-    )
-    if (had) {
-      known[known.indexOf(had)] = { ...had, name: person.name }
-      return had.id
-    }
-    known.push(person)
-    return person.id
-  })
-  return { territory: { ...territory, people: known }, ids }
-}
-
 export const coversWholeTerritory = (
   territory: Pick<Territory, 'streets'>,
   streetIds: readonly string[]

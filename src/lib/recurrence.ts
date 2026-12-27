@@ -7,7 +7,6 @@ import {
   RecurringPlanOverride,
 } from '@/types/timeEntry'
 import { dayPlansByDayKey, dayPlansOnLocalDay } from '@/lib/dayPlansByDay'
-import { logger } from '@/lib/logger'
 import { hasNote } from '@/lib/richText/notes'
 import type { NoteFields } from '@/types/richText'
 import {
@@ -340,107 +339,13 @@ export const plannedMinutesThroughDayForMonth = (
   return count
 }
 
-export const precomputeRecurringPlansForRange = (
-  recurringPlans: RecurringPlan[],
-  minDate: moment.Moment,
-  maxDate: moment.Moment
-): Map<string, { plan: RecurringPlan; effectiveMinutes: number }[]> => {
-  const perfStart = performance.now()
-  const cache = new Map<
-    string,
-    { plan: RecurringPlan; effectiveMinutes: number }[]
-  >()
-
-  logger.log(
-    `[precomputeRecurringPlans] Starting pre-computation for ${recurringPlans.length} plans from ${minDate.format('YYYY-MM-DD')} to ${maxDate.format('YYYY-MM-DD')}`
-  )
-
-  recurringPlans.forEach((plan) => {
-    const current = minDate.clone()
-
-    while (current.isSameOrBefore(maxDate)) {
-      const currentDate = current.toDate()
-      const plansForDay = getPlansIntersectingDay(currentDate, [plan])
-
-      if (plansForDay.length > 0) {
-        const key = current.format('YYYY-MM-DD')
-        const existing = cache.get(key) || []
-        existing.push({
-          plan,
-          effectiveMinutes: getEffectiveMinutesForRecurringPlan(
-            plan,
-            currentDate
-          ),
-        })
-        cache.set(key, existing)
-      }
-
-      current.add(1, 'd')
-    }
-  })
-
-  logger.log(
-    `[precomputeRecurringPlans] Completed in ${(performance.now() - perfStart).toFixed(2)}ms - cached ${cache.size} unique dates`
-  )
-
-  return cache
-}
-
 export const calculateMonthlyPlannedMinutesOptimized = (
   month: number,
   year: number,
   dayPlans: DayPlan[],
   recurringPlans: RecurringPlan[]
-): number => {
-  const perfStart = performance.now()
-  const selectedMonth = moment().month(month).year(year)
-  const dayOfMonth = selectedMonth.daysInMonth()
-
-  logger.log(
-    `[calculateMonthlyOptimized] Calculating for ${selectedMonth.format('MMMM YYYY')} with ${dayPlans.length} day plans and ${recurringPlans.length} recurring plans`
-  )
-
-  const dayPlanMap = new Map<string, DayPlan[]>()
-  dayPlans.forEach((p) => {
-    const key = momentStoredDate(p.date).format('YYYY-MM-DD')
-    const existing = dayPlanMap.get(key)
-    if (existing) existing.push(p)
-    else dayPlanMap.set(key, [p])
-  })
-  logger.log(
-    `[calculateMonthlyOptimized] Created day plan map with ${dayPlanMap.size} entries`
-  )
-
-  const minDate = selectedMonth.clone().startOf('month')
-  const maxDate = selectedMonth.clone().endOf('month')
-  const recurringPlanCache = precomputeRecurringPlansForRange(
-    recurringPlans,
-    minDate,
-    maxDate
-  )
-
-  let count = 0
-
-  for (let i = 0; i < dayOfMonth; i++) {
-    const day = selectedMonth.clone().date(i + 1)
-    const dayKey = day.format('YYYY-MM-DD')
-
-    const dayPlansForDay = dayPlanMap.get(dayKey) ?? []
-    const recurringPlansForDay = recurringPlanCache.get(dayKey) ?? []
-
-    count += dayPlansForDay.reduce((acc, p) => acc + p.minutes, 0)
-    count += recurringPlansForDay.reduce(
-      (acc, p) => acc + Math.max(0, p.effectiveMinutes),
-      0
-    )
-  }
-
-  logger.log(
-    `[calculateMonthlyOptimized] Completed in ${(performance.now() - perfStart).toFixed(2)}ms - total minutes: ${count}`
-  )
-
-  return count
-}
+): number =>
+  plannedMinutesThroughDayForMonth(month, year, 31, dayPlans, recurringPlans)
 
 export const skipRecurringInstancesOnDayPlanDates = (
   dayPlans: Pick<DayPlan, 'date'>[],

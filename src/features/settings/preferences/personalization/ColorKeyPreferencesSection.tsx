@@ -179,7 +179,6 @@ const ColorKeyPreferencesSection = () => {
                     borderColor: theme.colors.border,
                   }}
                 />
-                {}
                 <View
                   style={{
                     position: 'absolute',

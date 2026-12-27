@@ -70,3 +70,10 @@ export function startFailureText(error: unknown): TranslationKey {
     ? 'territories.share.startOutdated_toast'
     : 'territories.share.startFailed_toast'
 }
+
+export const territoriesFailureName = (error: unknown) =>
+  isSpaceError(error) || error instanceof TerritorySharingError
+    ? error.code
+    : error instanceof Error
+      ? error.name
+      : 'unknown'

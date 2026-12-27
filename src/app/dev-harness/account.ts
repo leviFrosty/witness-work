@@ -49,8 +49,9 @@ import {
   type PasskeyPromptReason,
 } from '@/lib/passkeys/promptRules'
 import { usePreferences } from '@/stores/preferences'
+import { createTrackedRunner } from '@/app/dev-harness/tracked'
 
-let last: unknown = null
+const accountTracker = createTrackedRunner()
 
 async function readAccount() {
   const key = await accountKey.peek()
@@ -69,49 +70,22 @@ async function readAccount() {
 }
 
 export const accountHarness = {
-  read: () => {
-    last = null
-    void readAccount()
-      .then((value) => {
-        last = value
-      })
-      .catch((error: unknown) => {
-        last = { error: String(error) }
-      })
-    return 'started'
-  },
+  read: () => accountTracker.run(readAccount),
   get last() {
-    return last
+    return accountTracker.last()
   },
 
   randomRecoveryKey: () => encodeRecoveryKey(getRandomBytes(32)),
 
-  replaceKeyBehindApp: () => {
-    last = null
-    void BuddiesKeychain.replaceRootSeed(toB64u(getRandomBytes(32))).then(
-      () => (last = 'replaced'),
-      (error: unknown) => (last = { error: String(error) })
-    )
-    return 'started'
-  },
+  replaceKeyBehindApp: () =>
+    accountTracker.run(async () => {
+      await BuddiesKeychain.replaceRootSeed(toB64u(getRandomBytes(32)))
+      return 'replaced'
+    }),
 
-  changeKeyElsewhere: () => {
-    last = null
-    void changeKeyElsewhere().then(
-      (value) => (last = value),
-      (error: unknown) => (last = { error: String(error) })
-    )
-    return 'started'
-  },
+  changeKeyElsewhere: () => accountTracker.run(changeKeyElsewhere),
 
-  renewSession: () => {
-    last = null
-    void renewSessionNow().then(
-      (value) => (last = value),
-      (error: unknown) => (last = { error: String(error) })
-    )
-    return 'started'
-  },
+  renewSession: () => accountTracker.run(renewSessionNow),
 }
 
 async function renewSessionNow() {
@@ -226,19 +200,8 @@ export const approvalHarness = {
   },
 }
 
-let backupLast: unknown = null
-
-const tracked = (work: () => Promise<unknown>) => {
-  backupLast = null
-  void work()
-    .then((value) => {
-      backupLast = value ?? { done: true }
-    })
-    .catch((error: unknown) => {
-      backupLast = { error: String(error) }
-    })
-  return 'started'
-}
+const backupTracker = createTrackedRunner()
+const tracked = backupTracker.run
 
 export const backupHarness = {
   state: () => {
@@ -287,7 +250,7 @@ export const backupHarness = {
     return 'armed'
   },
   get last() {
-    return backupLast
+    return backupTracker.last()
   },
 }
 

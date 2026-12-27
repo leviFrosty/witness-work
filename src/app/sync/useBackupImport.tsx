@@ -14,6 +14,7 @@ import {
   type LockedBackupFile,
   readLockedBackupFile,
 } from '@/lib/backupFileLock'
+import { isRecord } from '@/app/isRecord'
 import { restoreBackupFile } from '@/app/sync/backupFileRestore'
 import { unlockWithThisAccount } from '@/app/sync/lockedBackupFile'
 import { migrateServiceReports } from '@/stores/serviceReport'
@@ -49,9 +50,6 @@ const UNLOCK_ALERTS: Partial<
     'backupUnlock_otherAccount_description',
   ],
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const arrayCount = (store: unknown, key: string): number => {
   if (!isRecord(store)) return 0
@@ -220,11 +218,12 @@ export function useBackupImport({ source, entryPoint }: Options) {
 
       stage = 'migrate'
       if (
-        data.serviceReportStore &&
-        Array.isArray((data.serviceReportStore as any).serviceReports)
+        isRecord(data.serviceReportStore) &&
+        Array.isArray(data.serviceReportStore.serviceReports)
       ) {
-        ;(data.serviceReportStore as any).serviceReports =
-          migrateServiceReports((data.serviceReportStore as any).serviceReports)
+        data.serviceReportStore.serviceReports = migrateServiceReports(
+          data.serviceReportStore.serviceReports
+        )
       }
       stage = 'restore'
 

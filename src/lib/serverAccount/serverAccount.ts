@@ -300,5 +300,3 @@ export function createServerAccount(deps: ServerAccountDeps) {
     noteStatus,
   }
 }
-
-export type ServerAccount = ReturnType<typeof createServerAccount>

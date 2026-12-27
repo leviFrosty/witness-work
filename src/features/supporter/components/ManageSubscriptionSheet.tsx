@@ -6,7 +6,6 @@ import {
   MessageSquareText as MessageSquareTextIcon,
   X as XIcon,
 } from 'lucide-react-native'
-import { PostHogProvider, SurveyModal } from 'posthog-react-native'
 import { useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import Spinner from '@/components/ui/Spinner'
@@ -39,8 +38,7 @@ import { managementPage } from '@/features/supporter/lib/managementPage'
 import useCancelSurvey, {
   type CancelSurvey,
 } from '@/features/supporter/hooks/useCancelSurvey'
-import { surveyClient } from '@/lib/analytics'
-import { surveyAppearance } from '@/lib/surveySdk'
+import SupporterSurveyModal from '@/features/supporter/components/SupporterSurveyModal'
 
 interface Props {
   open: boolean
@@ -201,24 +199,7 @@ const ManageSubscriptionSheet = ({ open, setOpen, source }: Props) => {
             onClose={close}
           />
         )}
-        {survey.opened && surveyClient ? (
-          <PostHogProvider
-            client={surveyClient}
-            autocapture={false}
-            style={{ flex: 0 }}
-          >
-            <SurveyModal
-              survey={survey.opened.survey}
-              surveyLanguage={survey.opened.matchedKey}
-              appearance={{
-                ...surveyAppearance(theme.colors),
-                ...survey.opened.survey.appearance,
-              }}
-              onShow={survey.shown}
-              onClose={(submitted) => survey.finish(submitted)}
-            />
-          </PostHogProvider>
-        ) : null}
+        <SupporterSurveyModal invite={survey.opened} onClose={survey.finish} />
       </View>
     </Sheet>
   )

@@ -1,11 +1,22 @@
 type ChangeListener = (enabled: boolean) => void
 
+type Subscription = {
+  query: MediaQueryList
+  listener: (event: MediaQueryListEvent) => void
+}
+
 const mediaQuery = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia('(prefers-reduced-motion: reduce)')
     : null
 
-const handlers = new Map<ChangeListener, (event: MediaQueryListEvent) => void>()
+const handlers = new Map<ChangeListener, Subscription>()
+
+const detach = ({ query, listener }: Subscription) => {
+  if (typeof query.removeEventListener === 'function')
+    query.removeEventListener('change', listener)
+  else query.removeListener(listener)
+}
 
 const isScreenReaderEnabled = () => Promise.resolve(false)
 
@@ -16,13 +27,15 @@ const addEventListener = (eventName: string, handler: ChangeListener) => {
   if (eventName === 'reduceMotionChanged') {
     const query = mediaQuery()
     if (query) {
+      const existing = handlers.get(handler)
+      if (existing) detach(existing)
       const listener = (event: MediaQueryListEvent) => {
         handler(event.matches)
       }
       if (typeof query.addEventListener === 'function')
         query.addEventListener('change', listener)
       else query.addListener(listener)
-      handlers.set(handler, listener)
+      handlers.set(handler, { query, listener })
     }
   }
   return {
@@ -32,12 +45,9 @@ const addEventListener = (eventName: string, handler: ChangeListener) => {
 
 const removeEventListener = (eventName: string, handler: ChangeListener) => {
   if (eventName !== 'reduceMotionChanged') return
-  const listener = handlers.get(handler)
-  const query = mediaQuery()
-  if (!listener || !query) return
-  if (typeof query.removeEventListener === 'function')
-    query.removeEventListener('change', listener)
-  else query.removeListener(listener)
+  const entry = handlers.get(handler)
+  if (!entry) return
+  detach(entry)
   handlers.delete(handler)
 }
 

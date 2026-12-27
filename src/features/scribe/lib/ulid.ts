@@ -2,8 +2,6 @@ import { getRandomBytes } from 'expo-crypto'
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 
-export const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/
-
 export function ulid(
   now: number = Date.now(),
   randomBytes: (count: number) => Uint8Array = getRandomBytes

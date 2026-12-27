@@ -92,6 +92,29 @@ const PIN_STALENESS_VALUES: ContactStaleness[] = [
 const isBooleanField = (key: FieldKey): key is BooleanFieldKey =>
   key === 'isFavorite' || key === 'hasStudy' || key === 'isActiveStudy'
 
+const isChoiceField = (key: FieldKey): boolean =>
+  key === 'pinStaleness' || key === 'followUp'
+
+const isPinStalenessValue = (value: string): value is ContactStaleness =>
+  (PIN_STALENESS_VALUES as string[]).includes(value)
+
+export const nextValueForFieldChange = (
+  prevField: FieldKey,
+  nextField: FieldKey,
+  currentValue: string
+): string => {
+  if (nextField === prevField) return currentValue
+  if (
+    nextField === null ||
+    isBooleanField(nextField) ||
+    isChoiceField(nextField) ||
+    isChoiceField(prevField)
+  ) {
+    return ''
+  }
+  return currentValue
+}
+
 const isTextField = (key: FieldKey): key is TextFieldKey =>
   key !== null && (TEXT_FIELD_KEYS as string[]).includes(key as string)
 
@@ -260,21 +283,17 @@ const ContactsFilterSheet: React.FC<ContactsFilterSheetProps> = ({
     }
   }, [field, customFieldDefs, op])
 
-  useEffect(() => {
-    if (field === null) {
-      if (value !== '') setValue('')
-      return
+  const handleFieldChange = (nextField: Exclude<FieldKey, null>) => {
+    if (nextField === field) return
+    setField(nextField)
+    setValue((current) => nextValueForFieldChange(field, nextField, current))
+    const valid = operatorsForField(nextField, customFieldDefs)
+    if (valid.length === 0) {
+      setOp(null)
+    } else if (op === null || !valid.includes(op)) {
+      setOp(valid[0])
     }
-    if (isBooleanField(field)) {
-      if (value !== '') setValue('')
-    }
-  }, [field, value])
-
-  useEffect(() => {
-    if (field === 'followUp')
-      setValue((v) => (isFollowUpFilterKind(v) ? v : ''))
-    else setValue((v) => (isFollowUpFilterKind(v) ? '' : v))
-  }, [field])
+  }
 
   const availableFields: Exclude<FieldKey, null>[] = [
     ...TEXT_FIELD_KEYS,
@@ -301,15 +320,15 @@ const ContactsFilterSheet: React.FC<ContactsFilterSheetProps> = ({
     return customFieldDefs.find((d) => d.id === customFieldIdFromKey(field))
   }, [field, customFieldDefs])
 
-  const isChoiceField = field === 'pinStaleness' || field === 'followUp'
+  const choiceField = isChoiceField(field)
 
   const showOperatorRow =
-    field !== null && !isBooleanField(field) && !isChoiceField
+    field !== null && !isBooleanField(field) && !choiceField
 
   const showValueRow =
     field !== null &&
     !isBooleanField(field) &&
-    !isChoiceField &&
+    !choiceField &&
     op !== 'isSet' &&
     op !== 'notSet'
 
@@ -317,7 +336,7 @@ const ContactsFilterSheet: React.FC<ContactsFilterSheetProps> = ({
     if (field === null) return false
     if (isBooleanField(field)) return true
     if (field === 'pinStaleness') {
-      return PIN_STALENESS_VALUES.includes(value as ContactStaleness)
+      return isPinStalenessValue(value)
     }
     if (field === 'followUp') return isFollowUpFilterKind(value)
     if (op === null) return false
@@ -341,8 +360,7 @@ const ContactsFilterSheet: React.FC<ContactsFilterSheetProps> = ({
     if (field === 'hasStudy') return { kind: 'hasStudy' }
     if (field === 'isActiveStudy') return { kind: 'isActiveStudy' }
     if (field === 'pinStaleness') {
-      if (!PIN_STALENESS_VALUES.includes(value as ContactStaleness)) return null
-      return { kind: 'pinStaleness', value: value as ContactStaleness }
+      return isPinStalenessValue(value) ? { kind: 'pinStaleness', value } : null
     }
     if (field === 'followUp') {
       return isFollowUpFilterKind(value) ? { kind: value } : null
@@ -484,7 +502,7 @@ const ContactsFilterSheet: React.FC<ContactsFilterSheetProps> = ({
               </Text>
               <ChoiceChips<Exclude<FieldKey, null>>
                 value={field}
-                onChange={setField}
+                onChange={handleFieldChange}
                 options={fieldOptions}
               />
             </View>
@@ -526,7 +544,7 @@ const ContactsFilterSheet: React.FC<ContactsFilterSheetProps> = ({
                   {i18n.t('contacts_filterValue')}
                 </Text>
                 <ChoiceChips<ContactStaleness>
-                  value={value as ContactStaleness}
+                  value={isPinStalenessValue(value) ? value : null}
                   onChange={(v) => setValue(v)}
                   options={pinStalenessOptions}
                 />

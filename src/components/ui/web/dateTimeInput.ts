@@ -22,11 +22,6 @@ export function fromDateInputValue(base: Date, value: string): Date | null {
 export const withClockTime = (base: Date, hours: number, minutes: number) =>
   withTime(base, new Date(2000, 0, 1, hours, minutes))
 
-export type ClockParts = {
-  hours: number
-  minutes: number
-}
-
 export const to12Hour = (hours: number) => ({
   hour: hours % 12 === 0 ? 12 : hours % 12,
   pm: hours >= 12,

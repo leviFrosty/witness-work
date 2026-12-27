@@ -7,7 +7,6 @@ type SettingsDetailScreen = {
 
   getComponent: () => ComponentType
   title: () => string
-  headerRight?: ComponentType
 }
 
 export const settingsDetailScreens: SettingsDetailScreen[] = [

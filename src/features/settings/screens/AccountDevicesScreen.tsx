@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Platform, RefreshControl, View } from 'react-native'
-import { useIsFocused, useNavigation } from '@react-navigation/native'
+import { useNavigation } from '@react-navigation/native'
 import moment from 'moment'
 import {
   Globe as GlobeIcon,
@@ -36,9 +36,8 @@ import {
   signOutAccountDevice,
 } from '@/app/account/accountActivity'
 import type { AccountDevice } from '@/lib/serverAccount/activityClient'
+import { useFocusedReload } from '@/features/settings/hooks/useFocusedReload'
 import { analytics } from '@/lib/analytics'
-import { addForegroundListener } from '@/lib/appLifecycle'
-import { addReconnectListener } from '@/lib/http/online'
 import {
   formatDate,
   formatMonthDayCompact,
@@ -96,8 +95,7 @@ const AccountDevicesScreen = () => {
 
   const [refreshing, setRefreshing] = useState(false)
 
-  const [reloads, setReloads] = useState(0)
-  const focused = useIsFocused()
+  const { focused, reloads, reload: refresh } = useFocusedReload()
   const latest = useRef(0)
   const reported = useRef(false)
 
@@ -133,19 +131,6 @@ const AccountDevicesScreen = () => {
         setRefreshing(false)
       })
   }, [focused, reloads])
-
-  useEffect(() => {
-    if (!focused) return
-    const reload = () => setReloads((count) => count + 1)
-    const foreground = addForegroundListener(reload)
-    const reconnect = addReconnectListener(reload)
-    return () => {
-      foreground.remove()
-      reconnect.remove()
-    }
-  }, [focused])
-
-  const refresh = () => setReloads((count) => count + 1)
 
   const offerKeyChange = () =>
     showAlert(

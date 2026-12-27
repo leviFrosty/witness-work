@@ -91,23 +91,7 @@ export function useContactNoteActions({
       allowImages: false,
       onChange: (doc) => {
         const { note, noteDoc } = richTextFromDoc(doc)
-        if (entry.visibility === 'private') {
-          editPrivateNote({
-            contactId,
-            entryId: entry.id,
-            note,
-            noteDoc,
-          })
-          return
-        }
-        if (!entry.visitId) return
-        void editSharedVisitNote({
-          contactId,
-          visitId: entry.visitId,
-          entryId: entry.id,
-          note,
-          noteDoc,
-        })
+        updateInlineNoteDoc(entry, note, noteDoc)
       },
     })
   }

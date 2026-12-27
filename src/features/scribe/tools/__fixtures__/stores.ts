@@ -114,7 +114,7 @@ export const CATEGORIES: Category[] = [
   { id: 'category-bethel', name: 'Bethel', isCredit: true } as Category,
 ]
 
-const entry = (
+export const entry = (
   id: string,
   day: string,
   minutes: number,

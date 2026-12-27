@@ -341,7 +341,37 @@ describe('Play Integrity authorizer', () => {
         throw new AttestationHttpError({ kind: 'network' })
       },
     })
-    await expect(attest(harness)).rejects.toMatchObject({ code: 'network' })
+    await expect(attest(harness)).rejects.toMatchObject({
+      code: 'network',
+      timedOut: false,
+    })
+  })
+
+  it('preserves timedOut when capability probe or attested HTTP calls time out', async () => {
+    const statusTimeout = createHarness({
+      getStatus: async () => {
+        throw new AttestationHttpError({ kind: 'network', timedOut: true })
+      },
+    })
+    await expect(attest(statusTimeout)).rejects.toMatchObject({
+      code: 'network',
+      timedOut: true,
+    })
+
+    const submitTimeout = createHarness({
+      post: (endpoint, body) =>
+        endpoint === 'challenge'
+          ? {
+              attestationProvider: 'play-integrity',
+              operationId: body.operationId,
+              challenge: CHALLENGE,
+            }
+          : new AttestationHttpError({ kind: 'network', timedOut: true }),
+    })
+    await expect(attest(submitTimeout)).rejects.toMatchObject({
+      code: 'network',
+      timedOut: true,
+    })
   })
 
   it('reports a failing capability probe as protocolUnavailable', async () => {

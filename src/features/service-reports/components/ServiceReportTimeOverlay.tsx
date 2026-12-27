@@ -173,15 +173,17 @@ const TimeInsightContent = ({ onClose }: { onClose: () => void }) => {
               }}
             >
               {logged.formatted}
-              <Text
-                style={{
-                  color: theme.colors.textAlt,
-                  fontFamily: theme.fonts.semiBold,
-                }}
-              >
-                {' / '}
-                {goal.formatted}
-              </Text>
+              {goalMinutes > 0 ? (
+                <Text
+                  style={{
+                    color: theme.colors.textAlt,
+                    fontFamily: theme.fonts.semiBold,
+                  }}
+                >
+                  {' / '}
+                  {goal.formatted}
+                </Text>
+              ) : null}
             </Text>
           </View>
         </View>

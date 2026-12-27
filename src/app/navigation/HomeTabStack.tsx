@@ -218,7 +218,6 @@ const HomeTabStack = () => {
         )}
         screenLayout={screenLayout}
       >
-        {}
         {tabOrder.flatMap((name) =>
           name === 'Contacts'
             ? [
@@ -260,7 +259,6 @@ const HomeTabStack = () => {
           />
         )}
       </Tab.Navigator>
-      {}
       <ProfileDetailOverlay
         renderBuddies={(onBeforeNavigate) => (
           <BuddiesEntryRow
@@ -270,7 +268,6 @@ const HomeTabStack = () => {
           />
         )}
       />
-      {}
       <DeferredTakeoverHosts
         launchReveal={launch.action === 'update-reveal'}
         whatsNewSince={

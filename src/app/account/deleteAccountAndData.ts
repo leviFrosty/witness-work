@@ -13,6 +13,7 @@ import { setAnalyticsEventsAllowed } from '@/lib/analyticsPolicy'
 import { HttpError } from '@/lib/http/request'
 import { logger } from '@/lib/logger'
 import {
+  accountSessions,
   clearLocalServerAccountState,
   deleteServerAccount,
   peekAccountKey,
@@ -37,12 +38,6 @@ export async function deleteAccountAndAllData(): Promise<DeleteAccountOutcome> {
     return { ok: false, reason: 'key_change_unfinished' }
   }
 
-  try {
-    await buddiesEngine.leaveSharedSpacesForDeletion()
-  } catch (error) {
-    logger.warn('[account] leaving shared spaces during deletion failed', error)
-  }
-
   const accountKey = await peekAccountKey()
   if (accountKey) {
     try {
@@ -58,6 +53,23 @@ export async function deleteAccountAndAllData(): Promise<DeleteAccountOutcome> {
         return { ok: false, reason: 'server_failed' }
       }
     }
+  }
+
+  const sessionBeforeLeave = accountSessions.snapshot()?.sessionId ?? null
+  try {
+    await buddiesEngine.leaveSharedSpacesForDeletion()
+  } catch (error) {
+    logger.warn('[account] leaving shared spaces during deletion failed', error)
+  }
+  const sessionAfterLeave = accountSessions.snapshot()?.sessionId ?? null
+  if (
+    accountKey &&
+    sessionAfterLeave !== null &&
+    sessionAfterLeave !== sessionBeforeLeave
+  ) {
+    await deleteServerAccount(accountKey).catch((error) => {
+      logger.warn('[account] deleting reopened server account failed', error)
+    })
   }
 
   const transport = syncTransport()

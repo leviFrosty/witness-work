@@ -17,21 +17,11 @@ import {
   readLockedBackupFile,
   unlockWithPassword,
 } from '@/lib/backupFileLock'
+import { createTrackedRunner } from '@/app/dev-harness/tracked'
 
-let last: unknown = null
+const tracker = createTrackedRunner()
+const tracked = tracker.run
 let locked: LockedBackupFile | null = null
-
-const tracked = (work: () => Promise<unknown>) => {
-  last = null
-  void work()
-    .then((value) => {
-      last = value ?? { done: true }
-    })
-    .catch((error: unknown) => {
-      last = { error: String(error) }
-    })
-  return 'started'
-}
 
 const storeNames = (file: unknown) =>
   isBackupFile(file)
@@ -105,6 +95,6 @@ export const backupFileHarness = {
       return { uri }
     }),
   get last() {
-    return last
+    return tracker.last()
   },
 }

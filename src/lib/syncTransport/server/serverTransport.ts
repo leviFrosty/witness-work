@@ -326,7 +326,7 @@ export function createServerTransport(
 
   const readSlot = async (
     current: ServerSyncAccess,
-    slot: SyncSlot
+    slot: Pick<SyncSlot, 'slotId' | 'etag'>
   ): Promise<string | null> => {
     const cached = cache.get(slot.slotId)
     if (cached?.etag === slot.etag) return cached.json
@@ -502,8 +502,7 @@ export function createServerTransport(
           return await recordChanges.read(current, include, options, {
             filenameForSlot,
             newerPlaceholder: NEWER_PLACEHOLDER,
-            readOwnBase: (slotId, etag) =>
-              readSlot(current, { slotId, etag } as SyncSlot),
+            readOwnBase: (slotId, etag) => readSlot(current, { slotId, etag }),
           })
         } catch (error) {
           if (!refusedChanges(error)) return fail(error)

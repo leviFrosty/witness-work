@@ -353,7 +353,6 @@ export default function PetShopScreen({ navigation, route }: Props) {
       onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
       style={{ gap: 14 }}
     >
-      {}
       {cardWidth > 0 &&
         (!pattern || pattern.state === 'secret') &&
         colorTray(null)}
@@ -514,7 +513,6 @@ export default function PetShopScreen({ navigation, route }: Props) {
     Platform.OS === 'ios' ? Math.max(insets.bottom, 12) : sheetInsets.bottom + 8
   return (
     <>
-      {}
       <ScrollView
         ref={itemsScroll}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
@@ -522,7 +520,6 @@ export default function PetShopScreen({ navigation, route }: Props) {
         stickyHeaderIndices={[0]}
         contentContainerStyle={{ paddingBottom: barHeight + 16 }}
       >
-        {}
         <View>
           <GamePaper
             palette={palette}

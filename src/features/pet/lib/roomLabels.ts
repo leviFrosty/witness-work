@@ -103,12 +103,12 @@ export function shopItemLabel(entry: ShopEntry, name: string): string {
     case 'forSale':
       return i18n.t('pet.shop.itemPrice', {
         item: name,
-        price: priceText(entry.price!),
+        price: coinsText(entry.price!),
       })
     case 'short':
       return i18n.t('pet.shop.itemNotEnough', {
         item: name,
-        price: priceText(entry.price!),
+        price: coinsText(entry.price!),
       })
   }
 }

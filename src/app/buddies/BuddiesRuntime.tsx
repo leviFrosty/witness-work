@@ -209,6 +209,7 @@ export default function BuddiesRuntime() {
 
   useEffect(() => {
     if (!running) return
+    let cancelled = false
     let publishTimer: ReturnType<typeof setTimeout> | null = null
     let replyTimer: ReturnType<typeof setTimeout> | null = null
     let followTimer: ReturnType<typeof setTimeout> | null = null
@@ -230,6 +231,7 @@ export default function BuddiesRuntime() {
       void buddiesEngine.deliverReplies().catch(logFailure)
     }
     const scheduleSharesPublish = () => {
+      if (cancelled) return
       if (sharesTimer) clearTimeout(sharesTimer)
       sharesTimer = setTimeout(publishSharesOnly, PUBLISH_DEBOUNCE_MS)
     }
@@ -271,6 +273,7 @@ export default function BuddiesRuntime() {
     }
 
     const schedulePublish = () => {
+      if (cancelled) return
       if (publishTimer) clearTimeout(publishTimer)
       publishTimer = setTimeout(publishNow, PUBLISH_DEBOUNCE_MS)
     }
@@ -288,6 +291,7 @@ export default function BuddiesRuntime() {
     const scheduleHeldReplies = () => {
       if (replyTimer) clearTimeout(replyTimer)
       replyTimer = null
+      if (cancelled) return
       const now = Date.now()
 
       const next = nextReplyAttempt(
@@ -332,7 +336,7 @@ export default function BuddiesRuntime() {
       })
 
     void refreshAvatar().then((changed) => {
-      if (changed) schedulePublish()
+      if (!cancelled && changed) schedulePublish()
     })
     dropRefusedInboxes()
     syncNow()
@@ -354,6 +358,7 @@ export default function BuddiesRuntime() {
     const background = addBackgroundListener(() => {
       live.stop()
       if (publishTimer) publishNow()
+      else if (sharesTimer) publishSharesOnly()
 
       void buddiesEngine.sendHeldReplies().catch(logFailure)
     })
@@ -417,7 +422,9 @@ export default function BuddiesRuntime() {
 
       if (state.name !== previous.name) schedulePublish()
       if (state.avatar !== previous.avatar)
-        void refreshAvatar().then(schedulePublish)
+        void refreshAvatar().then(() => {
+          if (!cancelled) schedulePublish()
+        })
     })
 
     setBuddyHatGrowthSource(hatGrowthNow)
@@ -513,6 +520,7 @@ export default function BuddiesRuntime() {
       }
     )
     return () => {
+      cancelled = true
       if (publishTimer) clearTimeout(publishTimer)
       if (sharesTimer) clearTimeout(sharesTimer)
       if (followTimer) clearTimeout(followTimer)

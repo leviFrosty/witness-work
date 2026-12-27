@@ -44,22 +44,38 @@ import i18n, { TranslationKey } from '@/lib/locales'
 import { RootStackNavigation } from '@/types/rootStack'
 import { MILESTONE_UPDATE_VERSION } from '@/features/milestones/constants/milestoneUpdate'
 import { tracking } from '@/lib/tracking'
+import { hasCapability } from '@/lib/platformCapabilities'
 
-const HERO_FEATURES = (
-  ['liquidGlass', 'widgets', 'progress', 'contacts', 'iCloudSync'] as const
-).filter(
-  (id) =>
-    Platform.OS === 'ios' ||
-    id === 'progress' ||
-    id === 'contacts' ||
-    id === 'iCloudSync'
-)
+const ALL_HERO_FEATURES = [
+  'liquidGlass',
+  'widgets',
+  'progress',
+  'contacts',
+  'iCloudSync',
+] as const
 
-const heroKey = (
-  id: (typeof HERO_FEATURES)[number],
+export type HeroFeatureId = (typeof ALL_HERO_FEATURES)[number]
+
+export const getHeroFeatures = (): HeroFeatureId[] =>
+  ALL_HERO_FEATURES.filter((id) => {
+    switch (id) {
+      case 'liquidGlass':
+        return Platform.OS === 'ios'
+      case 'widgets':
+        return hasCapability('homeScreenWidgets')
+      case 'iCloudSync':
+        return hasCapability('iCloudSync') || hasCapability('googleDriveSync')
+      case 'progress':
+      case 'contacts':
+        return true
+    }
+  })
+
+export const heroKey = (
+  id: HeroFeatureId,
   part: 'title' | 'description'
-) =>
-  (Platform.OS === 'android' && id === 'iCloudSync'
+): TranslationKey =>
+  (id === 'iCloudSync' && hasCapability('googleDriveSync')
     ? `milestoneHero_iCloudSync_${part}Android`
     : `milestoneHero_${id}_${part}`) as TranslationKey
 
@@ -83,6 +99,7 @@ const MilestoneShowcaseScreen = () => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<RootStackNavigation>()
+  const heroFeatures = getHeroFeatures()
 
   const handleClose = () => {
     if (navigation.canGoBack()) {
@@ -120,7 +137,7 @@ const MilestoneShowcaseScreen = () => {
       >
         <ShowcaseHeader />
 
-        {HERO_FEATURES.map((id, index) => (
+        {heroFeatures.map((id, index) => (
           <HeroSection key={id} id={id} index={index} />
         ))}
 
@@ -189,7 +206,7 @@ const ShowcaseHeader = () => {
 }
 
 interface HeroSectionProps {
-  id: (typeof HERO_FEATURES)[number]
+  id: HeroFeatureId
   index: number
 }
 
@@ -249,7 +266,7 @@ const HeroSection = ({ id, index }: HeroSectionProps) => {
   )
 }
 
-const HeroVisual = ({ id }: { id: (typeof HERO_FEATURES)[number] }) => {
+const HeroVisual = ({ id }: { id: HeroFeatureId }) => {
   switch (id) {
     case 'liquidGlass':
       return <LiquidGlassVisual />

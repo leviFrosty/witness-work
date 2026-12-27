@@ -42,7 +42,6 @@ const DOWNLOADING_TOAST_MS = 60_000
 
 let checking = false
 let downloadingSelected = false
-let pendingUpdate: Awaited<ReturnType<typeof checkHotUpdate>> = null
 let backgroundCheck: Promise<void> | undefined
 let lastBackgroundCheckAt = 0
 let reportedBackgroundFailure = false
@@ -101,7 +100,6 @@ export function checkForUpdateInBackground(): Promise<void> {
 }
 
 export function startUpdateChecks() {
-  if (Platform.OS !== 'web') registerAppUpdateAction(checkOrApplyUpdate)
   if (!otaEnabled || checksStarted) return
   checksStarted = true
   onPullToRefresh(() => {
@@ -130,8 +128,7 @@ export async function downloadSelectedUpdate(): Promise<boolean> {
   downloadingSelected = true
   try {
     await backgroundCheck
-    const update = pendingUpdate ?? (await checkHotUpdate())
-    pendingUpdate = null
+    const update = await checkHotUpdate()
     if (update && !(await update.updateBundle()))
       throw new Error('Could not prepare update')
 
@@ -232,8 +229,6 @@ export async function checkOrApplyUpdate(): Promise<UpdateCheckOutcome> {
     checking = false
   }
 }
-
-export const fetchUpdate = checkOrApplyUpdate
 
 if (Platform.OS !== 'web') {
   registerAppUpdateAction(checkOrApplyUpdate)

@@ -12,6 +12,8 @@ import {
   badgeReactionSchema,
   carInviteEventSchema,
   carReplyEventSchema,
+  contactTransferReplyEventSchema,
+  followUpProposalReplyEventSchema,
   territoryHandoffEventSchema,
   territoryInviteEventSchema,
   joinRequestSchema,
@@ -432,20 +434,29 @@ export function describeBuddyEvent(
     case 'contactTransfer':
       return { alert: { type: 'contactTransfer', name } }
     case 'contactTransferReply': {
-      const accepted =
-        typeof body === 'object' &&
-        body !== null &&
-        (body as { status?: unknown }).status === 'accepted'
-      return { alert: { type: 'contactTransferReply', name, accepted } }
+      const reply = parsed(contactTransferReplyEventSchema, body)
+      if (!reply) return failed('unreadable')
+      if (reply.status === 'cancelled') return { quiet: true }
+      return {
+        alert: {
+          type: 'contactTransferReply',
+          name,
+          accepted: reply.status === 'accepted',
+        },
+      }
     }
     case 'followUpProposal':
       return { alert: { type: 'followUpProposal', name } }
     case 'followUpProposalReply': {
-      const accepted =
-        typeof body === 'object' &&
-        body !== null &&
-        (body as { decision?: unknown }).decision === 'accepted'
-      return { alert: { type: 'followUpProposalReply', name, accepted } }
+      const reply = parsed(followUpProposalReplyEventSchema, body)
+      if (!reply) return failed('unreadable')
+      return {
+        alert: {
+          type: 'followUpProposalReply',
+          name,
+          accepted: reply.decision === 'accepted',
+        },
+      }
     }
   }
 }

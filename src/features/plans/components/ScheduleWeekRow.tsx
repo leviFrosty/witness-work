@@ -84,7 +84,6 @@ function ScheduleWeekRow({
           <View key={`empty-${column}`} style={{ flex: 1 }} />
         )
       )}
-      {}
       <FocusVeil key={row.key} row={row} focusedOrdinal={focusedOrdinal} />
     </View>
   )

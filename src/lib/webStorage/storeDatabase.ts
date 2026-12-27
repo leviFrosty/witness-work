@@ -176,6 +176,7 @@ export function createStoreDatabase({
     await transactionDone(tx)
     const all = values.result as StoredValue[]
     ;(keys.result as [string, string][]).forEach(([id, key], index) => {
+      if (cleared.has(id)) return
       const entries = entriesOf(id)
 
       if (!entries.has(key) && !dirty.get(id)?.has(key)) {
@@ -375,10 +376,15 @@ export function createStoreDatabase({
       rewrite = new Set()
       if (mode === 'memoryOnly' || mode === 'idle') return
       mode = 'stopped'
-      const connection = db ?? (await openDatabase())
-      const tx = connection.transaction(ENTRIES, 'readwrite')
-      tx.objectStore(ENTRIES).clear()
-      await transactionDone(tx)
+      let opened: IDBDatabase | undefined
+      const connection = db ?? (opened = await openDatabase())
+      try {
+        const tx = connection.transaction(ENTRIES, 'readwrite')
+        tx.objectStore(ENTRIES).clear()
+        await transactionDone(tx)
+      } finally {
+        opened?.close()
+      }
     },
 
     problems: (): StoreProblem[] => [...reported],

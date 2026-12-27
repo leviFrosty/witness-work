@@ -1,5 +1,34 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { toB64u } from '@/lib/bytes'
+import type { SlotStore } from '@/lib/syncTransport/server/serverTypes'
+
+export const memorySlotStore = () => {
+  const slots = new Map<
+    string,
+    { accountId: string; etag: string; blob: Uint8Array }
+  >()
+  const store: SlotStore = {
+    read: (accountId, slotId) => {
+      const slot = slots.get(slotId)
+      return slot?.accountId === accountId
+        ? { etag: slot.etag, blob: slot.blob }
+        : null
+    },
+    write: (accountId, slotId, etag, blob) => {
+      slots.set(slotId, { accountId, etag, blob: blob.slice() })
+    },
+    remove: (slotId) => {
+      slots.delete(slotId)
+    },
+    prune: (accountId, keep) => {
+      for (const [slotId, slot] of slots)
+        if (!keep.has(slotId) || slot.accountId !== accountId)
+          slots.delete(slotId)
+    },
+    clear: () => slots.clear(),
+  }
+  return { slots, store }
+}
 
 export type FakeSyncServer = ReturnType<typeof createFakeSyncServer>
 

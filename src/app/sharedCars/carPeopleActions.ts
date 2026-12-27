@@ -151,5 +151,3 @@ export function createCarPeopleActions(deps: CarPeopleActionsDeps) {
 
   return { shareCar, invite, cancelInvite, leave, stopSharing, remove }
 }
-
-export type CarPeopleActions = ReturnType<typeof createCarPeopleActions>

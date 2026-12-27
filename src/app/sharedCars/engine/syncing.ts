@@ -44,6 +44,7 @@ import {
   type SharedCarProfile,
   wantedMemberData,
 } from '@/app/sharedCars/profile'
+import { pushSpaceBatches } from '@/app/sharedSpaces/engineHelpers'
 import type { EngineContext } from '@/app/sharedCars/engine/context'
 import type {
   CarSync,
@@ -532,73 +533,49 @@ export function createCarSync(ctx: EngineContext, parts: EngineParts): CarSync {
     return changed ? next : car
   }
 
-  async function push(
-    spaceId: string,
-    member: SpaceMemberKeys,
-    tried = { resealed: false, restamped: false, refused: false }
-  ): Promise<void> {
-    if (ctx.puts.held()) return
-    for (let round = 0; round < MAX_ROUNDS; round++) {
-      const car = ctx.cars()[spaceId]
-      if (!car) return
-      if (car.pendingPuts.length === 0) {
-        ctx.setCarStatus(spaceId, { held: 0, tooLarge: 0 })
-        return
-      }
-
-      const key = parts.keys.sealingKey(car)
-      if (!key) return
-      const { wires, nothing } = wireRecords(
-        car,
-        car.pendingPuts,
-        member.memberId
-      )
-      const { batches, tooLarge, held } = seal(member, car.epoch, key, wires)
-      if (nothing.length > 0) {
-        const none = new Set(nothing)
-        ctx.update(spaceId, (c) => ({
-          ...c,
-          pendingPuts: c.pendingPuts.filter((id) => !none.has(id)),
-        }))
-      }
-      ctx.setCarStatus(spaceId, {
-        held: held.length,
-        tooLarge: tooLarge.length,
-      })
-      if (batches.length === 0) return
-      for (const batch of batches) {
-        const before = ctx.cars()[spaceId]?.seq
-        let result
-        try {
-          result = await client.put(ctx.auth(member), batch.records, ctx.call())
-        } catch (error) {
-          if (isSpaceError(error, 'stale_key') && !tried.resealed) {
-            await pull(spaceId, member)
-            return push(spaceId, member, { ...tried, resealed: true })
-          }
-          if (isSpaceError(error, 'bad_request') && !tried.restamped) {
-            await restamp(spaceId)
-            return push(spaceId, member, { ...tried, restamped: true })
-          }
-          if (isSpaceError(error, 'forbidden') && !tried.refused) {
-            const refused = new Set(
-              batch.records
-                .map((record) => record.recordId)
-                .filter((id) => !mayPutRecord(id, member.memberId, false))
-            )
-            if (refused.size === 0) throw error
-            ctx.update(spaceId, (c) => ({
-              ...c,
-              pendingPuts: c.pendingPuts.filter((id) => !refused.has(id)),
-            }))
-            return push(spaceId, member, { ...tried, refused: true })
-          }
-          if (isSpaceError(error, 'suspended')) {
-            ctx.puts.suspended(SUSPENDED_PUT_WAIT_MS)
-            return
-          }
-          throw error
+  async function push(spaceId: string, member: SpaceMemberKeys): Promise<void> {
+    await pushSpaceBatches({
+      maxRounds: MAX_ROUNDS,
+      isHeld: () => ctx.puts.held(),
+      nextBatches: () => {
+        const car = ctx.cars()[spaceId]
+        if (!car) return null
+        if (car.pendingPuts.length === 0) {
+          ctx.setCarStatus(spaceId, { held: 0, tooLarge: 0 })
+          return null
         }
+
+        const key = parts.keys.sealingKey(car)
+        if (!key) return null
+        const { wires, nothing } = wireRecords(
+          car,
+          car.pendingPuts,
+          member.memberId
+        )
+        const { batches, tooLarge, held } = seal(member, car.epoch, key, wires)
+        if (nothing.length > 0) {
+          const none = new Set(nothing)
+          ctx.update(spaceId, (c) => ({
+            ...c,
+            pendingPuts: c.pendingPuts.filter((id) => !none.has(id)),
+          }))
+        }
+        ctx.setCarStatus(spaceId, {
+          held: held.length,
+          tooLarge: tooLarge.length,
+        })
+        return batches
+      },
+      put: async (batch) => {
+        const before = ctx.cars()[spaceId]?.seq
+        const result = await client.put(
+          ctx.auth(member),
+          batch.records,
+          ctx.call()
+        )
+        return { before, result }
+      },
+      onStored: (batch, { before, result }) => {
         ctx.noteAnswered()
         ctx.puts.stored()
         ctx.engineWrite(() =>
@@ -617,8 +594,23 @@ export function createCarSync(ctx: EngineContext, parts: EngineParts): CarSync {
             ? keepSealed(c, batch, result, memberRecordId(member.memberId))
             : c
         )
-      }
-    }
+      },
+      onStaleKey: () => pull(spaceId, member),
+      onBadRequest: () => restamp(spaceId),
+      onForbidden: async (batch, error) => {
+        const refused = new Set(
+          batch.records
+            .map((record) => record.recordId)
+            .filter((id) => !mayPutRecord(id, member.memberId, false))
+        )
+        if (refused.size === 0) throw error
+        ctx.update(spaceId, (c) => ({
+          ...c,
+          pendingPuts: c.pendingPuts.filter((id) => !refused.has(id)),
+        }))
+      },
+      onSuspended: () => ctx.puts.suspended(SUSPENDED_PUT_WAIT_MS),
+    })
   }
 
   function keepSealed(

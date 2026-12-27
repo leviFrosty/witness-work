@@ -10,8 +10,8 @@ import InputRowButton from '@/components/ui/inputs/InputRowButton'
 import type { RootStackNavigation } from '@/types/rootStack'
 import LucideIcon from '@/components/ui/LucideIcon'
 import PointerHover, { HoverTint } from '@/components/ui/PointerHover'
-import { useEffect, useRef, useState } from 'react'
-import { Pressable, TextInput as RNTextInput, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Pressable, View } from 'react-native'
 import i18n from '@/lib/locales'
 import { analytics } from '@/lib/analytics'
 import { setHoursLogging } from '@/lib/hoursLogging'
@@ -88,7 +88,6 @@ const PublisherPreferencesSection = () => {
     onSave: (publisher) =>
       set((s) => ({ publisherHours: { ...s.publisherHours, publisher } })),
   })
-  const logHoursGoalInput = useRef<RNTextInput>(null)
 
   useEffect(() => {
     if (!hasCompletedProfileSetup && hasName) {
@@ -164,7 +163,6 @@ const PublisherPreferencesSection = () => {
         {isCheckboxMode && logsHours && (
           <SettingsSearchTarget id='logHoursGoal'>
             <TextInputRow
-              ref={logHoursGoalInput}
               label={i18n.t('logHoursGoal')}
               info={i18n.t('logHoursGoal_description')}
               controlStyle={{ width: 96 }}

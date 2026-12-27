@@ -1,4 +1,5 @@
 import { HttpError } from '@/lib/http/request'
+import { isRecord } from '@/lib/isRecord'
 import { AccountSessionError } from '@/lib/serverAccount/session'
 import type { ScribeError, ScribeErrorCode } from '@/features/scribe/types'
 import type { UsageSnapshotWire } from '@/features/scribe/lib/wire'
@@ -86,9 +87,6 @@ export const REPORTED_SERVER_CODES = new Set([
 ])
 
 const NO_RETRY_SERVER_CODES = new Set(['invalid_tools', 'step_retry_limit'])
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function fromHttpError(error: HttpError): ScribeClientError {
   if (error.kind === 'cancelled') return new ScribeClientError('cancelled')

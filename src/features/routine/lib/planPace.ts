@@ -31,14 +31,13 @@ export function planPace(
       finishOn: estimatedFinish(progress, today, readToday),
     }
   if (run.finishBy < today) return { kind: 'passed' }
-  const days = Math.max(
-    1,
-    daysBetween(today, run.finishBy) + (readToday ? 0 : 1)
-  )
-  const perDay = Math.ceil(remaining / days)
-  return perDay <= 1
-    ? { kind: 'onPace' }
-    : { kind: 'faster', perDay, extra: remaining - days }
+  const scheduledDays = daysBetween(today, run.finishBy) + (readToday ? 0 : 1)
+  if (remaining <= scheduledDays) return { kind: 'onPace' }
+  return {
+    kind: 'faster',
+    perDay: Math.ceil(remaining / Math.max(1, scheduledDays)),
+    extra: remaining - scheduledDays,
+  }
 }
 
 export function defaultFinishBy(

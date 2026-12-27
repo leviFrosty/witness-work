@@ -13,7 +13,7 @@ import {
   fakeSpacesClient,
   type FakeSpacesServer,
 } from '@/lib/sharedSpaces/testing/fakeSpacesServer'
-import { doorData, readDoor } from '@/features/territories/guest/codecs'
+import { doorData } from '@/features/territories/guest/codecs'
 import {
   createGuestSession,
   type GuestSession,
@@ -22,32 +22,19 @@ import {
   createGuestLinkStore,
   GUEST_CURRENT_KEY,
   GUEST_STORE_PREFIX,
-  type GuestStorage,
 } from '@/features/territories/guest/store'
 import {
   createGuestLinkSpace,
   type GuestLinkSpace,
   putOwnerDoor,
 } from '@/features/territories/guest/testing/guestLinkSpace'
+import { memoryStorage } from '@/features/territories/guest/testing/memoryStorage'
+import { readDoorData } from '@/features/territories/lib/shared/territoryRecords'
 
 vi.mock('@/lib/logger', () => import('@/__tests__/mocks/logger'))
 
 const random = (length: number) => new Uint8Array(nodeRandomBytes(length))
 const HOUR = 60 * 60 * 1000
-
-function memoryStorage(): GuestStorage & { map: Map<string, string> } {
-  const map = new Map<string, string>()
-  return {
-    map,
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => void map.set(key, value),
-    removeItem: (key) => void map.delete(key),
-    key: (index) => [...map.keys()][index] ?? null,
-    get length() {
-      return map.size
-    },
-  }
-}
 
 let clock: number
 let skew: number
@@ -242,7 +229,7 @@ describe('guest session', () => {
     })
     await session.sync()
     const record = session.getState().records.get(recordId)
-    expect(readDoor(record!.data!)).toMatchObject({
+    expect(readDoorData(record!.data!)).toMatchObject({
       label: '6',
       byName: 'Joe',
     })

@@ -204,6 +204,7 @@ const MonthReport = ({
   const bothMonthsMetGoal =
     hasMetGoal &&
     lastMonthMinutes !== null &&
+    previousMonthGoalHours > 0 &&
     lastMonthMinutes / 60 >= previousMonthGoalHours
 
   const scheduleStatus = useScheduleStatus({ month, year })
@@ -435,9 +436,6 @@ const MonthReport = ({
         })
 
   const editable = monthEditTargets({ month, year, baseGoalHours })
-  const editFromMenu = (target: MonthEditTarget) => {
-    setEditing(target)
-  }
   const cardMenu: ContextMenuEntries = [
     [
       {
@@ -454,13 +452,13 @@ const MonthReport = ({
         id: 'change_status',
         title: i18n.t('changeStatusEllipsis'),
         systemImage: 'person.crop.circle',
-        onPress: () => editFromMenu('status'),
+        onPress: () => setEditing('status'),
       },
       editable.goal && {
         id: 'change_goal',
         title: i18n.t('changeGoalEllipsis'),
         systemImage: 'target',
-        onPress: () => editFromMenu('goal'),
+        onPress: () => setEditing('goal'),
       },
     ],
     [

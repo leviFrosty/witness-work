@@ -11,6 +11,9 @@ export const serviceYearOf = ({ year, month }: YearMonth): number =>
   month < 8 ? year - 1 : year
 
 export const getServiceYearFromDate = (date: moment.Moment | Date): number => {
+  if (date instanceof Date && !Number.isNaN(date.getTime())) {
+    return serviceYearOf({ year: date.getFullYear(), month: date.getMonth() })
+  }
   const m = moment.isMoment(date) ? date : moment(date)
   return serviceYearOf({ year: m.year(), month: m.month() })
 }

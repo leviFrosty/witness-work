@@ -6,7 +6,7 @@ import { formatMinutesCompact, formatMinutesSpoken } from '@/lib/minutes'
 import {
   getEffectiveNoteForRecurringPlan,
   getPlansIntersectingDay,
-  plannedMinutesForDay,
+  plannedMinutesForIntersectingPlans,
   type RecurringPlan,
 } from '@/lib/recurrence'
 import { hasNote as noteExists } from '@/lib/richText/notes'
@@ -58,7 +58,7 @@ export function buildCalendarDayModel({
     0
   )
   const plannedMinutes = planned
-    ? plannedMinutesForDay(localDay, dayPlans, recurringForDay)
+    ? plannedMinutesForIntersectingPlans(localDay, dayPlans, recurringForDay)
     : 0
   const hasNote =
     reports.some(noteExists) ||

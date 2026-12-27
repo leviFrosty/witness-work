@@ -10,7 +10,11 @@ import { hasCategory, isLdcEntry } from '@/lib/serviceReportCategory'
 import moment from 'moment'
 import { monthCreditMaxMinutes } from '@/constants/serviceReports'
 import { creditCapMinutesFor } from '@/lib/publisherCapabilities'
-import { isStoredDateAnchored, momentStoredDate } from '@/lib/normalizeDate'
+import {
+  momentStoredDate,
+  storedDateParts,
+  storedDayKey,
+} from '@/lib/normalizeDate'
 import { getServiceYearFromDate, serviceYearOf } from '@/lib/serviceYear'
 import { entryMinutes } from '@/lib/entryMinutes'
 
@@ -28,35 +32,61 @@ export const timeEntryMode = (
   entry: Pick<TimeEntry, 'hours' | 'minutes'>
 ): 'hours' | 'checkbox' => (entry.hours || entry.minutes ? 'hours' : 'checkbox')
 
+const isReportInMonth = (
+  report: TimeEntry,
+  month: number,
+  year: number
+): boolean => {
+  const parts = storedDateParts(report.date)
+  return parts !== null && parts.month === month && parts.year === year
+}
+
 export const getTotalMinutesDetailedForSpecificMonth = (
   monthsReports: TimeEntry[],
   month: number,
   year: number
 ) => {
-  const standard = standardMinutesForSpecificMonth(monthsReports, month, year)
-  const ldc = ldcMinutesForSpecificMonth(monthsReports, month, year)
-  const other = otherMinutesForSpecificMonth(monthsReports, month, year)
+  let standard = 0
+  let ldc = 0
+  let otherWithNonCreditMinutes = 0
+  let otherWithCreditMinutes = 0
+  let totalOtherMinutes = 0
+  const other: OtherReports = []
 
-  const reportsForMonth = monthsReports.filter((report) => {
-    const m = momentStoredDate(report.date)
-    return m.month() === month && m.year() === year
-  })
+  for (let i = 0; i < monthsReports.length; i++) {
+    const report = monthsReports[i]
+    if (!isReportInMonth(report, month, year)) continue
+    const mins = entryMinutes(report)
 
-  const otherWithNonCreditMinutes = reportsForMonth.reduce((prev, report) => {
-    if (hasCategory(report) && !isLdcEntry(report) && !report.credit) {
-      return prev + entryMinutes(report)
+    if (isLdcEntry(report)) {
+      ldc += mins
+    } else if (hasCategory(report)) {
+      if (report.credit) otherWithCreditMinutes += mins
+      else otherWithNonCreditMinutes += mins
+
+      const groupKey = report.categoryId ?? report.tag
+      if (groupKey) {
+        totalOtherMinutes += mins
+        const existingTag = other.find((item) =>
+          report.categoryId
+            ? item.categoryId === report.categoryId
+            : item.tag === report.tag
+        )
+        if (existingTag) {
+          existingTag.minutes += mins
+        } else {
+          other.push({
+            categoryId: report.categoryId,
+            tag: report.tag ?? report.categoryId ?? '',
+            minutes: mins,
+            credit: report.credit,
+          })
+        }
+      }
+    } else {
+      standard += mins
     }
-    return prev
-  }, 0)
-
-  const otherWithCreditMinutes = reportsForMonth.reduce((prev, report) => {
-    if (hasCategory(report) && !isLdcEntry(report) && report.credit) {
-      return prev + entryMinutes(report)
-    }
-    return prev
-  }, 0)
-
-  const totalOtherMinutes = other.reduce((p, c) => p + c.minutes, 0)
+  }
 
   return {
     standard: standard + otherWithNonCreditMinutes,
@@ -114,18 +144,11 @@ export const adjustedMinutesForSpecificMonth = (
     monthCreditCapMinutes(publisher, creditLimitOverride)
   )
 
-export const adjustedMinutesWithCreditCap = (
-  monthsReports: TimeEntry[],
-  targetMonth: number,
-  targetYear: number,
+export const adjustedMinutesFromDetailed = (
+  detailed: { standard: number; credit: number },
   creditCapMinutes: number | null
 ): AdjustedMinutes => {
-  const { credit, standard } = getTotalMinutesDetailedForSpecificMonth(
-    monthsReports,
-    targetMonth,
-    targetYear
-  )
-
+  const { standard, credit } = detailed
   const value = applyMonthCreditCap(standard, credit, creditCapMinutes)
 
   return {
@@ -137,24 +160,36 @@ export const adjustedMinutesWithCreditCap = (
   }
 }
 
+export const adjustedMinutesWithCreditCap = (
+  monthsReports: TimeEntry[],
+  targetMonth: number,
+  targetYear: number,
+  creditCapMinutes: number | null
+): AdjustedMinutes =>
+  adjustedMinutesFromDetailed(
+    getTotalMinutesDetailedForSpecificMonth(
+      monthsReports,
+      targetMonth,
+      targetYear
+    ),
+    creditCapMinutes
+  )
+
 export const ldcMinutesForSpecificMonth = (
   monthsReports: TimeEntry[],
   targetMonth: number,
   targetYear: number
 ): number => {
-  const totalMinutesForMonth = monthsReports
-    .filter((report) => {
-      const m = momentStoredDate(report.date)
-      return (
-        m.month() === targetMonth &&
-        m.year() === targetYear &&
-        isLdcEntry(report)
-      )
-    })
-    .reduce((accumulator, report) => {
-      return accumulator + entryMinutes(report)
-    }, 0)
-
+  let totalMinutesForMonth = 0
+  for (let i = 0; i < monthsReports.length; i++) {
+    const report = monthsReports[i]
+    if (
+      isLdcEntry(report) &&
+      isReportInMonth(report, targetMonth, targetYear)
+    ) {
+      totalMinutesForMonth += entryMinutes(report)
+    }
+  }
   return totalMinutesForMonth
 }
 
@@ -171,40 +206,36 @@ export const otherMinutesForSpecificMonth = (
   targetMonth: number,
   targetYear: number
 ): OtherReports => {
-  const reportsForMonth = monthsReports.filter((report) => {
-    const m = momentStoredDate(report.date)
-    return m.month() === targetMonth && m.year() === targetYear
-  })
+  const otherReportsTotalMinutes: OtherReports = []
+  for (let i = 0; i < monthsReports.length; i++) {
+    const report = monthsReports[i]
+    if (
+      !hasCategory(report) ||
+      isLdcEntry(report) ||
+      !isReportInMonth(report, targetMonth, targetYear)
+    ) {
+      continue
+    }
+    const groupKey = report.categoryId ?? report.tag
+    if (!groupKey) continue
 
-  const taggedReports = reportsForMonth.filter(
-    (report) => hasCategory(report) && !isLdcEntry(report)
-  )
-
-  const otherReportsTotalMinutes = taggedReports.reduce<OtherReports>(
-    (accumulator, report) => {
-      const groupKey = report.categoryId ?? report.tag
-      if (!groupKey) return accumulator
-
-      const existingTag = accumulator.find((item) =>
-        report.categoryId
-          ? item.categoryId === report.categoryId
-          : item.tag === report.tag
-      )
-      if (existingTag) {
-        existingTag.minutes += entryMinutes(report)
-      } else {
-        const minutes = entryMinutes(report)
-        accumulator.push({
-          categoryId: report.categoryId,
-          tag: report.tag ?? report.categoryId ?? '',
-          minutes: minutes,
-          credit: report.credit,
-        })
-      }
-      return accumulator
-    },
-    []
-  )
+    const existingTag = otherReportsTotalMinutes.find((item) =>
+      report.categoryId
+        ? item.categoryId === report.categoryId
+        : item.tag === report.tag
+    )
+    const minutes = entryMinutes(report)
+    if (existingTag) {
+      existingTag.minutes += minutes
+    } else {
+      otherReportsTotalMinutes.push({
+        categoryId: report.categoryId,
+        tag: report.tag ?? report.categoryId ?? '',
+        minutes,
+        credit: report.credit,
+      })
+    }
+  }
 
   return otherReportsTotalMinutes
 }
@@ -214,20 +245,17 @@ export const standardMinutesForSpecificMonth = (
   targetMonth: number,
   targetYear: number
 ): number => {
-  const totalMinutesForMonth = monthsReports
-    .filter((report) => {
-      const m = momentStoredDate(report.date)
-      return (
-        m.month() === targetMonth &&
-        m.year() === targetYear &&
-        !isLdcEntry(report) &&
-        !hasCategory(report)
-      )
-    })
-    .reduce((accumulator, report) => {
-      return accumulator + entryMinutes(report)
-    }, 0)
-
+  let totalMinutesForMonth = 0
+  for (let i = 0; i < monthsReports.length; i++) {
+    const report = monthsReports[i]
+    if (
+      !isLdcEntry(report) &&
+      !hasCategory(report) &&
+      isReportInMonth(report, targetMonth, targetYear)
+    ) {
+      totalMinutesForMonth += entryMinutes(report)
+    }
+  }
   return totalMinutesForMonth
 }
 
@@ -280,12 +308,14 @@ export const getServiceYearMonthlyBreakdowns = (
   return breakdowns
 }
 
-export const getLoggedDayKeys = (reports: TimeEntry[]): Set<string> =>
-  new Set(
-    reports
-      .filter(isCountableEntry)
-      .map((r) => momentStoredDate(r.date).format('YYYY-MM-DD'))
-  )
+export const getLoggedDayKeys = (reports: TimeEntry[]): Set<string> => {
+  const keys = new Set<string>()
+  for (let i = 0; i < reports.length; i++) {
+    const report = reports[i]
+    if (isCountableEntry(report)) keys.add(storedDayKey(report.date))
+  }
+  return keys
+}
 
 export const getTotalMinutesForServiceYear = (
   serviceYearReports: TimeEntriesByYear,
@@ -417,10 +447,7 @@ export const getServiceYearTotalsByEndYear = (
 ): Map<number, ServiceYearTotal> => {
   const totals = new Map<number, ServiceYearTotal>()
   for (const report of serviceReports) {
-    const instant = new Date(report.date)
-    const stored = isStoredDateAnchored(instant)
-      ? { year: instant.getUTCFullYear(), month: instant.getUTCMonth() }
-      : storedYearMonth(report.date)
+    const stored = storedDateParts(report.date) ?? storedYearMonth(report.date)
     const endYear = serviceYearOf(stored) + 1
     const total = totals.get(endYear)
     if (total) {

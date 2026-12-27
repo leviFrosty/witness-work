@@ -16,7 +16,7 @@ type DayPlanIndex = {
   offAnchor: { time: number; offset: number }[]
 }
 
-const indexes = new WeakMap<DayPlan[], DayPlanIndex>()
+const indexes = new WeakMap<readonly DayPlan[], DayPlanIndex>()
 
 const offsetAt = (time: number) => new Date(time).getTimezoneOffset()
 
@@ -24,7 +24,7 @@ const isCurrent = ({ offAnchor }: DayPlanIndex) =>
   offAnchor.every(({ time, offset }) => offsetAt(time) === offset)
 
 export function dayPlansByDayKey(
-  dayPlans: DayPlan[]
+  dayPlans: readonly DayPlan[]
 ): ReadonlyMap<string, DayPlan[]> {
   const cached = indexes.get(dayPlans)
   if (cached && isCurrent(cached)) return cached.byDay
@@ -46,7 +46,7 @@ export function dayPlansByDayKey(
 }
 
 export const dayPlansOnLocalDay = (
-  dayPlans: DayPlan[],
+  dayPlans: readonly DayPlan[],
   localDay: Date | string | moment.Moment
 ): DayPlan[] =>
   dayPlansByDayKey(dayPlans).get(localDayKey(localDay)) ?? NO_DAY_PLANS

@@ -1,12 +1,28 @@
 import moment from 'moment'
-import { storedDayKey } from '@/lib/normalizeDate'
-import { resolvePlannedContributionsForDay } from '@/lib/recurrence'
+import { dayPlansByDayKey } from '@/lib/dayPlansByDay'
+import {
+  isAnchoredIsoString,
+  isStoredDateAnchored,
+  localDayKey,
+  storedDateParts,
+  storedDayKey,
+} from '@/lib/normalizeDate'
+import {
+  daysInCalendarMonth,
+  hasPositivePlannedMinutesForDayParts,
+  weekdayFromEpochDay,
+} from '@/lib/recurrence'
 import { entryMinutes } from '@/lib/entryMinutes'
 import type {
   DayPlan,
   RecurringPlan,
   TimeEntriesByYear,
 } from '@/types/timeEntry'
+
+const MS_PER_DAY = 86_400_000
+const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n))
+const formatDayKey = (year: number, month: number, day: number) =>
+  `${year}-${pad2(month + 1)}-${pad2(day)}`
 
 export type StreakKind = 'plans' | 'months'
 
@@ -37,79 +53,177 @@ export type StreakRecords = {
   recurringPlans: RecurringPlan[]
 }
 
-export function serviceDays(reports: TimeEntriesByYear): Map<string, number> {
+type ServiceDaysCacheEntry = {
+  days: Map<string, number>
+  hasNonAnchored: boolean
+  tzOffset: number
+}
+
+const serviceDaysCache = new WeakMap<TimeEntriesByYear, ServiceDaysCacheEntry>()
+
+function cachedServiceDays(reports: TimeEntriesByYear): Map<string, number> {
+  const cached = serviceDaysCache.get(reports)
+  const tzOffset = new Date().getTimezoneOffset()
+  if (cached && (!cached.hasNonAnchored || cached.tzOffset === tzOffset)) {
+    return cached.days
+  }
   const days = new Map<string, number>()
+  let hasNonAnchored = false
   for (const year of Object.values(reports)) {
     for (const month of Object.values(year)) {
       for (const entry of month) {
         if (entry.rollover) continue
+        if (
+          !hasNonAnchored &&
+          !isAnchoredIsoString(entry.date) &&
+          !isStoredDateAnchored(entry.date)
+        ) {
+          hasNonAnchored = true
+        }
         const key = storedDayKey(entry.date)
         const minutes = entryMinutes(entry)
         days.set(key, (days.get(key) ?? 0) + minutes)
       }
     }
   }
+  serviceDaysCache.set(reports, { days, hasNonAnchored, tzOffset })
   return days
 }
 
-function plansStreak(records: StreakRecords, now: Date): ServiceStreak {
-  const days = serviceDays(records.serviceReports)
-  const dayPlans = new Map<string, DayPlan[]>()
+export function serviceDays(reports: TimeEntriesByYear): Map<string, number> {
+  return new Map(cachedServiceDays(reports))
+}
+
+function findEarliestPlanKey(
+  dayPlans: DayPlan[],
+  recurringPlans: RecurringPlan[]
+): string | null {
   let earliest: string | null = null
-  for (const plan of records.dayPlans) {
-    const key = storedDayKey(plan.date)
-    dayPlans.set(key, [...(dayPlans.get(key) ?? []), plan])
+  for (let i = 0; i < dayPlans.length; i++) {
+    const key = storedDayKey(dayPlans[i].date)
     if (!earliest || key < earliest) earliest = key
   }
-  for (const plan of records.recurringPlans) {
-    const key = storedDayKey(plan.startDate)
+  for (let i = 0; i < recurringPlans.length; i++) {
+    const key = storedDayKey(recurringPlans[i].startDate)
     if (!earliest || key < earliest) earliest = key
   }
+  return earliest
+}
+
+function plansStreak(records: StreakRecords, now: Date): ServiceStreak {
+  const days = cachedServiceDays(records.serviceReports)
+  const earliest = findEarliestPlanKey(records.dayPlans, records.recurringPlans)
   if (!earliest)
     return { kind: 'plans', count: 0, latest: null, since: null, due: null }
 
-  const isPlanned = (day: moment.Moment) =>
-    resolvePlannedContributionsForDay(
-      new Date(day.year(), day.month(), day.date(), 12),
-      dayPlans.get(day.format(DAY)) ?? [],
-      records.recurringPlans
-    ).some((contribution) => contribution.minutes > 0)
+  const dayPlansByDay = dayPlansByDayKey(records.dayPlans)
   const isKept = (key: string) => (days.get(key) ?? 0) > 0
 
-  const today = moment(now).startOf('day')
+  const todayYear = now.getFullYear()
+  const todayMonth = now.getMonth()
+  const todayDay = now.getDate()
+  const todayEpoch = Date.UTC(todayYear, todayMonth, todayDay) / MS_PER_DAY
+  const todayWeekday = weekdayFromEpochDay(todayEpoch)
+
   let count = 0
   let latest: string | null = null
   let since: string | null = null
-  const cursor = today.clone()
-  for (let i = 0; i < MAX_LOOKBACK_DAYS; i++, cursor.subtract(1, 'day')) {
-    const key = cursor.format(DAY)
+  let year = todayYear
+  let month = todayMonth
+  let day = todayDay
+  let epochDay = todayEpoch
+  let weekday = todayWeekday
+
+  for (let i = 0; i < MAX_LOOKBACK_DAYS; i++) {
+    const key = formatDayKey(year, month, day)
     if (key < earliest) break
-    if (!isPlanned(cursor)) continue
-    if (isKept(key)) {
-      count++
-      latest ??= key
-      since = key
-    } else if (i > 1) break
+    if (
+      hasPositivePlannedMinutesForDayParts(
+        year,
+        month,
+        day,
+        epochDay,
+        weekday,
+        dayPlansByDay.get(key),
+        records.recurringPlans
+      )
+    ) {
+      if (isKept(key)) {
+        count++
+        latest ??= key
+        since = key
+      } else if (i > 1) {
+        break
+      }
+    }
+    day--
+    epochDay--
+    weekday = weekday === 0 ? 6 : weekday - 1
+    if (day === 0) {
+      month--
+      if (month < 0) {
+        month = 11
+        year--
+      }
+      day = daysInCalendarMonth(year, month)
+    }
   }
 
   let due: ServiceStreak['due'] = null
-  const ahead = today.clone().subtract(1, 'day')
-  for (let i = -1; i <= PLANS_AHEAD_DAYS; i++, ahead.add(1, 'day')) {
-    const key = ahead.format(DAY)
-    if (!isPlanned(ahead) || (i <= 0 && isKept(key))) continue
-    due = {
-      period: key,
-
-      endsAt: ahead.clone().add(2, 'days').startOf('day').toDate(),
+  let aYear = todayYear
+  let aMonth = todayMonth
+  let aDay = todayDay - 1
+  if (aDay === 0) {
+    aMonth--
+    if (aMonth < 0) {
+      aMonth = 11
+      aYear--
     }
-    break
+    aDay = daysInCalendarMonth(aYear, aMonth)
+  }
+  let aMonthDays = daysInCalendarMonth(aYear, aMonth)
+  let aEpoch = todayEpoch - 1
+  let aWeekday = todayWeekday === 0 ? 6 : todayWeekday - 1
+
+  for (let i = -1; i <= PLANS_AHEAD_DAYS; i++) {
+    const key = formatDayKey(aYear, aMonth, aDay)
+    if (
+      hasPositivePlannedMinutesForDayParts(
+        aYear,
+        aMonth,
+        aDay,
+        aEpoch,
+        aWeekday,
+        dayPlansByDay.get(key),
+        records.recurringPlans
+      ) &&
+      !(i <= 0 && isKept(key))
+    ) {
+      due = {
+        period: key,
+        endsAt: new Date(aYear, aMonth, aDay + 2, 0, 0, 0, 0),
+      }
+      break
+    }
+    aDay++
+    aEpoch++
+    aWeekday = aWeekday === 6 ? 0 : aWeekday + 1
+    if (aDay > aMonthDays) {
+      aDay = 1
+      aMonth++
+      if (aMonth === 12) {
+        aMonth = 0
+        aYear++
+      }
+      aMonthDays = daysInCalendarMonth(aYear, aMonth)
+    }
   }
   return { kind: 'plans', count, latest, since, due }
 }
 
 function monthsStreak(records: StreakRecords, now: Date): ServiceStreak {
   const months = new Set<string>()
-  for (const day of serviceDays(records.serviceReports).keys())
+  for (const day of cachedServiceDays(records.serviceReports).keys())
     months.add(`${day.slice(0, 7)}-01`)
   const has = (month: moment.Moment) => months.has(month.format(DAY))
 
@@ -143,31 +257,53 @@ function monthsStreak(records: StreakRecords, now: Date): ServiceStreak {
   return { kind: 'months', count, latest, since, due }
 }
 
-let cached: {
-  kind: StreakKind
-  day: string
+const MAX_CACHED_DAYS_PER_RECORDS = 64
+
+type StreakCacheTree<T> = WeakMap<
+  TimeEntriesByYear,
+  WeakMap<DayPlan[], WeakMap<RecurringPlan[], Map<string, T>>>
+>
+
+function getRecordCacheMap<T>(
+  root: StreakCacheTree<T>,
   records: StreakRecords
-  streak: ServiceStreak
-} | null = null
+): Map<string, T> {
+  let byDayPlans = root.get(records.serviceReports)
+  if (!byDayPlans) {
+    byDayPlans = new WeakMap()
+    root.set(records.serviceReports, byDayPlans)
+  }
+  let byRecurring = byDayPlans.get(records.dayPlans)
+  if (!byRecurring) {
+    byRecurring = new WeakMap()
+    byDayPlans.set(records.dayPlans, byRecurring)
+  }
+  let byKey = byRecurring.get(records.recurringPlans)
+  if (!byKey) {
+    byKey = new Map()
+    byRecurring.set(records.recurringPlans, byKey)
+  }
+  return byKey
+}
+
+const streakCache: StreakCacheTree<ServiceStreak> = new WeakMap()
 
 export function serviceStreak(
   kind: StreakKind,
   records: StreakRecords,
   now: Date = new Date()
 ): ServiceStreak {
-  const day = moment(now).format(DAY)
-  if (
-    cached &&
-    cached.kind === kind &&
-    cached.day === day &&
-    cached.records.serviceReports === records.serviceReports &&
-    cached.records.dayPlans === records.dayPlans &&
-    cached.records.recurringPlans === records.recurringPlans
-  )
-    return cached.streak
+  const key = `${kind}:${localDayKey(now)}@${now.getTimezoneOffset()}`
+  const byKey = getRecordCacheMap(streakCache, records)
+  const hit = byKey.get(key)
+  if (hit) return hit
   const streak =
     kind === 'plans' ? plansStreak(records, now) : monthsStreak(records, now)
-  cached = { kind, day, records, streak }
+  if (byKey.size >= MAX_CACHED_DAYS_PER_RECORDS) {
+    const oldest = byKey.keys().next().value
+    if (oldest !== undefined) byKey.delete(oldest)
+  }
+  byKey.set(key, streak)
   return streak
 }
 
@@ -280,39 +416,46 @@ function plansHistory(
   now: Date,
   milestones: boolean
 ): StreakHistory {
-  const days = serviceDays(records.serviceReports)
-  const dayPlans = new Map<string, DayPlan[]>()
-  let earliest: string | null = null
-  for (const plan of records.dayPlans) {
-    const key = storedDayKey(plan.date)
-    dayPlans.set(key, [...(dayPlans.get(key) ?? []), plan])
-    if (!earliest || key < earliest) earliest = key
-  }
-  for (const plan of records.recurringPlans) {
-    const key = storedDayKey(plan.startDate)
-    if (!earliest || key < earliest) earliest = key
-  }
+  const days = cachedServiceDays(records.serviceReports)
+  const earliest = findEarliestPlanKey(records.dayPlans, records.recurringPlans)
   if (!earliest) return NO_HISTORY
 
+  const dayPlansByDay = dayPlansByDayKey(records.dayPlans)
   const today = dayKeyOf(now)
-  const from = moment(earliest, DAY)
-  const cursor = new Date(from.year(), from.month(), from.date(), 12)
+  const startParts = storedDateParts(`${earliest}T12:00:00.000Z`)
+  let year: number
+  let month: number
+  let day: number
+  if (startParts) {
+    year = startParts.year
+    month = startParts.month
+    day = startParts.day
+  } else {
+    const from = moment(earliest, DAY)
+    year = from.year()
+    month = from.month()
+    day = from.date()
+  }
+  let monthDays = daysInCalendarMonth(year, month)
+  let epochDay = Date.UTC(year, month, day) / MS_PER_DAY
+  let weekday = weekdayFromEpochDay(epochDay)
+
   const streak = streakCounter()
   const reached: StreakMilestone[] = []
   let best = 0
   let before = ''
-  for (
-    let i = 0;
-    i < MAX_LOOKBACK_DAYS;
-    i++, cursor.setDate(cursor.getDate() + 1)
-  ) {
-    const key = dayKeyOf(cursor)
+  for (let i = 0; i < MAX_LOOKBACK_DAYS; i++) {
+    const key = formatDayKey(year, month, day)
     if (key > today) break
-    const planned = resolvePlannedContributionsForDay(
-      cursor,
-      dayPlans.get(key) ?? [],
+    const planned = hasPositivePlannedMinutesForDayParts(
+      year,
+      month,
+      day,
+      epochDay,
+      weekday,
+      dayPlansByDay.get(key),
       records.recurringPlans
-    ).some((contribution) => contribution.minutes > 0)
+    )
     if (planned && (days.get(key) ?? 0) > 0) {
       const count = streak.keep(key, before)
       best = Math.max(best, count)
@@ -320,6 +463,19 @@ function plansHistory(
         reached.push({ count, on: key })
     } else if (planned) streak.miss(key)
     before = key
+
+    day++
+    epochDay++
+    weekday = weekday === 6 ? 0 : weekday + 1
+    if (day > monthDays) {
+      day = 1
+      month++
+      if (month === 12) {
+        month = 0
+        year++
+      }
+      monthDays = daysInCalendarMonth(year, month)
+    }
   }
   return { kept: streak.kept, milestones: reached, best }
 }
@@ -329,7 +485,7 @@ function monthsHistory(
   now: Date
 ): Omit<StreakHistory, 'kept'> {
   const firstDays = new Map<string, string>()
-  for (const day of serviceDays(records.serviceReports).keys()) {
+  for (const day of cachedServiceDays(records.serviceReports).keys()) {
     const month = `${day.slice(0, 7)}-01`
     const first = firstDays.get(month)
     if (!first || day < first) firstDays.set(month, day)
@@ -358,33 +514,26 @@ function monthsHistory(
   return { milestones: reached, best }
 }
 
-let cachedHistory: {
-  kind: StreakKind
-  day: string
-  records: StreakRecords
-  history: StreakHistory
-} | null = null
+const historyCache: StreakCacheTree<StreakHistory> = new WeakMap()
 
 export function streakHistory(
   kind: StreakKind,
   records: StreakRecords,
   now: Date = new Date()
 ): StreakHistory {
-  const day = moment(now).format(DAY)
-  if (
-    cachedHistory &&
-    cachedHistory.kind === kind &&
-    cachedHistory.day === day &&
-    cachedHistory.records.serviceReports === records.serviceReports &&
-    cachedHistory.records.dayPlans === records.dayPlans &&
-    cachedHistory.records.recurringPlans === records.recurringPlans
-  )
-    return cachedHistory.history
+  const key = `${kind}:${localDayKey(now)}@${now.getTimezoneOffset()}`
+  const byKey = getRecordCacheMap(historyCache, records)
+  const hit = byKey.get(key)
+  if (hit) return hit
   const plans = plansHistory(records, now, kind === 'plans')
   const history =
     kind === 'plans'
       ? plans
       : { kept: plans.kept, ...monthsHistory(records, now) }
-  cachedHistory = { kind, day, records, history }
+  if (byKey.size >= MAX_CACHED_DAYS_PER_RECORDS) {
+    const oldest = byKey.keys().next().value
+    if (oldest !== undefined) byKey.delete(oldest)
+  }
+  byKey.set(key, history)
   return history
 }

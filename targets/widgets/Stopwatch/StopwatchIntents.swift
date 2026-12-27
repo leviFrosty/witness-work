@@ -18,9 +18,7 @@ public struct StopwatchPauseIntent: LiveActivityIntent {
 
   public func perform() async throws -> some IntentResult {
     let next = StopwatchStore.pause()
-    if #available(iOS 16.2, *) {
-      await StopwatchActivityController.update(next)
-    }
+    await StopwatchActivityController.update(next)
     return .result()
   }
 }
@@ -33,9 +31,7 @@ public struct StopwatchResumeIntent: LiveActivityIntent {
 
   public func perform() async throws -> some IntentResult {
     let next = StopwatchStore.start()
-    if #available(iOS 16.2, *) {
-      await StopwatchActivityController.update(next)
-    }
+    await StopwatchActivityController.update(next)
     return .result()
   }
 }
@@ -48,9 +44,7 @@ public struct StopwatchStopIntent: LiveActivityIntent {
 
   public func perform() async throws -> some IntentResult {
     let next = StopwatchStore.stop()
-    if #available(iOS 16.2, *) {
-      await StopwatchActivityController.end(finalState: next)
-    }
+    await StopwatchActivityController.end(finalState: next)
     return .result()
   }
 }

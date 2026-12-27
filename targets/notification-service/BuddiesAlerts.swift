@@ -356,7 +356,7 @@ func describe(context: AlertContext, event: SealedEvent) -> AlertOutcome {
     return displayName(body["name"]) != nil ? .alert(.paired(name: name)) : .failed("unreadable")
 
   case .reconnect:
-    guard isVersion1(body), relayId(body["inboxId"]) != nil,
+    guard relayId(body["inboxId"]) != nil,
       relayId(body["secret"]) != nil, number(body["expiresAt"]) != nil
     else { return .failed("unreadable") }
     return .alert(.reconnect(name: name))

@@ -10,6 +10,9 @@ import Foundation
 public enum StopwatchStore {
   private static let stateKey = "stopwatch.state.v1"
   private static let commandCounterKey = "stopwatch.commandCounter.v1"
+  /// Serializes read-modify-write sequences and state/counter reads within this
+  /// process; notifications always fire after the lock is released.
+  private static let lock = NSLock()
 
   /// Posted in the saving process after every state change, so observers in
   /// that process (the JS event emitter, the watch connection) react at once.
@@ -33,6 +36,21 @@ public enum StopwatchStore {
   // MARK: State I/O
 
   public static func load() -> StopwatchAttributes.ContentState {
+    lock.withLock { loadLocked() }
+  }
+
+  @discardableResult
+  public static func save(_ state: StopwatchAttributes.ContentState) -> Bool {
+    let saved = lock.withLock { saveLocked(state) }
+    if saved { notifyDidChange() }
+    return saved
+  }
+
+  public static var commandCounter: Int {
+    lock.withLock { defaults()?.integer(forKey: commandCounterKey) ?? 0 }
+  }
+
+  private static func loadLocked() -> StopwatchAttributes.ContentState {
     guard
       let defaults = defaults(),
       let data = defaults.data(forKey: stateKey),
@@ -44,62 +62,63 @@ public enum StopwatchStore {
     return state
   }
 
-  @discardableResult
-  public static func save(_ state: StopwatchAttributes.ContentState) -> Bool {
+  private static func saveLocked(_ state: StopwatchAttributes.ContentState) -> Bool {
     guard let defaults = defaults(),
           let data = try? JSONEncoder().encode(state)
     else { return false }
     defaults.set(data, forKey: stateKey)
-    bumpCommandCounter()
+    let next = defaults.integer(forKey: commandCounterKey) &+ 1
+    defaults.set(next, forKey: commandCounterKey)
+    return true
+  }
+
+  private static func notifyDidChange() {
     NotificationCenter.default.post(name: didChangeNotification, object: nil)
     if let name = changedElsewhereNotificationName {
       CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name as CFString),
         nil, nil, true)
     }
-    return true
   }
 
-  /// Incremented on every state mutation so observers (the expo module's
-  /// event emitter, or a Darwin notification fan-out) can detect changes.
-  private static func bumpCommandCounter() {
-    guard let defaults = defaults() else { return }
-    let next = defaults.integer(forKey: commandCounterKey) &+ 1
-    defaults.set(next, forKey: commandCounterKey)
-  }
-
-  public static var commandCounter: Int {
-    defaults()?.integer(forKey: commandCounterKey) ?? 0
+  private static func mutate(
+    _ change: (StopwatchAttributes.ContentState) -> StopwatchAttributes.ContentState?
+  ) -> StopwatchAttributes.ContentState {
+    let (result, changed) = lock.withLock { () -> (StopwatchAttributes.ContentState, Bool) in
+      let current = loadLocked()
+      guard let next = change(current) else { return (current, false) }
+      return (next, saveLocked(next))
+    }
+    if changed { notifyDidChange() }
+    return result
   }
 
   // MARK: Mutations (pure; no ActivityKit side effects)
 
   public static func start(now: Date = Date()) -> StopwatchAttributes.ContentState {
-    let current = load()
-    // Idempotent: starting while running is a no-op.
-    guard !current.isRunning else { return current }
-    let next = StopwatchAttributes.ContentState(
-      startedAt: now.timeIntervalSince1970,
-      accumulatedMs: current.accumulatedMs,
-      isRunning: true,
-      updatedAt: now.timeIntervalSince1970
-    )
-    save(next)
-    return next
+    mutate { current in
+      // Idempotent: starting while running is a no-op.
+      guard !current.isRunning else { return nil }
+      return StopwatchAttributes.ContentState(
+        startedAt: now.timeIntervalSince1970,
+        accumulatedMs: current.accumulatedMs,
+        isRunning: true,
+        updatedAt: now.timeIntervalSince1970
+      )
+    }
   }
 
   public static func pause(now: Date = Date()) -> StopwatchAttributes.ContentState {
-    let current = load()
-    guard current.isRunning, let startedAt = current.startedAt else { return current }
-    let segmentMs = max(0, (now.timeIntervalSince1970 - startedAt) * 1000)
-    let next = StopwatchAttributes.ContentState(
-      startedAt: nil,
-      accumulatedMs: current.accumulatedMs + segmentMs,
-      isRunning: false,
-      updatedAt: now.timeIntervalSince1970
-    )
-    save(next)
-    return next
+    mutate { current in
+      guard current.isRunning, let startedAt = current.startedAt else { return nil }
+      let segmentMs = max(0, (now.timeIntervalSince1970 - startedAt) * 1000)
+      return StopwatchAttributes.ContentState(
+        startedAt: nil,
+        accumulatedMs: current.accumulatedMs + segmentMs,
+        isRunning: false,
+        updatedAt: now.timeIntervalSince1970
+      )
+    }
   }
 
   /// Stop = pause + end-of-activity. State mutation is identical to pause.
@@ -121,18 +140,17 @@ public enum StopwatchStore {
     startRunning: Bool = false,
     now: Date = Date()
   ) -> StopwatchAttributes.ContentState {
-    let current = load()
-    let clamped = elapsedMs.isFinite ? max(0, elapsedMs) : 0
-    let running = current.isRunning || startRunning
-    let ts = now.timeIntervalSince1970
-    let next = StopwatchAttributes.ContentState(
-      startedAt: running ? ts : nil,
-      accumulatedMs: clamped,
-      isRunning: running,
-      updatedAt: ts
-    )
-    save(next)
-    return next
+    mutate { current in
+      let clamped = elapsedMs.isFinite ? max(0, elapsedMs) : 0
+      let running = current.isRunning || startRunning
+      let ts = now.timeIntervalSince1970
+      return StopwatchAttributes.ContentState(
+        startedAt: running ? ts : nil,
+        accumulatedMs: clamped,
+        isRunning: running,
+        updatedAt: ts
+      )
+    }
   }
 }
 

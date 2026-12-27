@@ -21,7 +21,6 @@ final class WatchModel {
 
   private(set) var context: PhoneContext? = WatchStorage.loadContext()
   private(set) var outbox: [OutboxItem] = WatchStorage.loadOutbox()
-  private(set) var isReachable = false
   /// Translation key of a message to show, if any.
   var alertKey: String?
 
@@ -55,14 +54,12 @@ final class WatchModel {
   }
 
   func connectionChanged() {
-    isReachable = PhoneSession.shared.isReachable
-    if isReachable { Task { await refresh() } }
+    if PhoneSession.shared.isReachable { Task { await refresh() } }
   }
 
   /// Asks the iPhone for fresh data and resends anything it hasn't accepted.
   func refresh() async {
-    isReachable = PhoneSession.shared.isReachable
-    guard isReachable else {
+    guard PhoneSession.shared.isReachable else {
       resendQueued()
       return
     }

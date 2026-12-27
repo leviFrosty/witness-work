@@ -455,7 +455,6 @@ test.describe('sheets', () => {
 test('Tab walks a form with a visible focus ring', async ({ app, shot }) => {
   await openCreatePlan(app)
   await app.getByRole('button', { name: LEAVE_FORM }).focus()
-  let stops = 0
   for (let press = 0; press < 8; press++) {
     await app.keyboard.press('Tab')
 
@@ -468,9 +467,7 @@ test('Tab walks a form with a visible focus ring', async ({ app, shot }) => {
       })
       .toBe('solid')
     expect((await focusRing(app)).width).toBeGreaterThanOrEqual(2)
-    stops++
   }
-  expect(stops).toBe(8)
   await shot('focus-ring')
 })
 

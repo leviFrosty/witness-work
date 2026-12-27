@@ -5,16 +5,20 @@ import { fileURLToPath } from 'node:url'
 import {
   CONFIG,
   HOME,
+  fresh,
   groupAlive,
   killTree,
   liveBuilds,
   memoryLevel,
   pidAlive,
+  readJson,
   readLeases,
   readWarm,
+  round,
   sleep,
   usage,
   withMutex,
+  writeJsonAtomic as writeJson,
 } from './leases.mjs'
 
 const JOBS = path.join(HOME, 'jobs.json')
@@ -28,24 +32,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url)).replace(
   ''
 )
 
-function readJson(file, fallback) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'))
-  } catch {
-    return fallback
-  }
-}
-
-function writeJson(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`)
-  fs.renameSync(tmp, file)
-}
-
-const round = (gb) => Math.round(gb * 10) / 10
 const alive = (j) => pidAlive(j.pid) || groupAlive(j.pgid)
-const fresh = (now) => (w) => pidAlive(w.pid) && now - w.seenAt < 2 * 60_000
 
 export const liveJobs = () => readJson(JOBS, []).filter(alive)
 export const liveJobWaiters = (now = Date.now()) =>
@@ -215,7 +202,7 @@ export function reserveWebPort(pid = process.pid, busy = listening) {
     const jobs = liveJobs()
     const taken = new Set(jobs.map((j) => j.port).filter(Boolean))
     const port = CONFIG.jobs.webPorts.find((p) => !taken.has(p) && !busy(p))
-    if (port)
+    if (port && jobs.some((j) => j.pid === pid))
       writeJson(
         JOBS,
         jobs.map((j) => (j.pid === pid ? { ...j, port } : j))
@@ -308,7 +295,14 @@ export async function runJob({
     throw new Error(
       `Unknown job class "${cls}"; use ${Object.keys(CONFIG.jobs.classes).join(', ')}`
     )
-  if (direct(env)) return exec(argv, { cwd, env, detached: false }).status
+  if (direct(env)) {
+    const extra = await prepare()
+    return exec(argv, {
+      cwd,
+      env: { ...env, ...extra },
+      detached: false,
+    }).status
+  }
   const pid = process.pid
   try {
     const admitted = await acquire({

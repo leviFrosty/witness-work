@@ -98,9 +98,9 @@ export function webBuildKey(profile, root = ROOT) {
   return hash.digest('hex')
 }
 
-const readStamp = () => {
+const readJson = (file) => {
   try {
-    return JSON.parse(fs.readFileSync(STAMP, 'utf8'))
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch {
     return null
   }
@@ -117,7 +117,7 @@ function profileOf(args) {
 export async function webBuild(args = []) {
   const profile = profileOf(args)
   const key = webBuildKey(profile)
-  const stamp = readStamp()
+  const stamp = readJson(STAMP)
   if (
     !args.includes('--force') &&
     stamp?.key === key &&
@@ -146,16 +146,8 @@ export async function webBuild(args = []) {
 const has = (args, name) =>
   args.some((arg) => arg === name || arg.startsWith(`${name}=`))
 
-const readDev = () => {
-  try {
-    return JSON.parse(fs.readFileSync(DEV_STATE, 'utf8'))
-  } catch {
-    return null
-  }
-}
-
 function liveDev() {
-  const state = readDev()
+  const state = readJson(DEV_STATE)
   if (!state || !pidAlive(state.pid)) return null
   return liveJobs().some((j) => j.pid === state.pid) ? state : null
 }
@@ -323,7 +315,7 @@ export async function webDev(args = []) {
 }
 
 export function webDown() {
-  const state = readDev()
+  const state = readJson(DEV_STATE)
   if (!state) return false
   stopDev(state)
   return true

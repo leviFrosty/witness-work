@@ -17,8 +17,6 @@
 # Usage: scripts/release-api.sh [--env beta|production] [--dry-run]
 #   --env      Which API to bring up to date (default production).
 #   --dry-run  Report what would deploy without deploying or waiting.
-# --branch and --bump are accepted and ignored: the API no longer has its own
-# repo, branches or version tags.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,9 +26,6 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --env)
       ENVIRONMENT=${2:-}
-      shift 2
-      ;;
-    --branch | --bump)
       shift 2
       ;;
     --dry-run)

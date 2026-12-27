@@ -1,6 +1,7 @@
 import type { Frame, Page } from '@playwright/test'
 import { contentHash } from '../../src/lib/contentHash'
-import { expect, readStoreRow, strings, test } from './fixtures'
+import { expect, strings, test } from './fixtures'
+import { openContact, storedVisit } from './notePhotos'
 
 const en = strings('en-US')
 
@@ -42,17 +43,6 @@ const visit = {
 
 type Node = { type?: string; attrs?: { id?: string }; content?: Node[] }
 
-const storedVisit = async (page: Page) => {
-  const row = (await readStoreRow(
-    page,
-    'mmkv.default',
-    'conversations'
-  )) as string
-  return JSON.parse(row).state.conversations.find(
-    (conversation: { id: string }) => conversation.id === VISIT
-  )
-}
-
 const storedImages = (doc: Node): string[] => {
   const ids: string[] = []
   const walk = (node: Node) => {
@@ -64,12 +54,7 @@ const storedImages = (doc: Node): string[] => {
 }
 
 async function openNoteEditor(page: Page): Promise<Frame> {
-  await page.getByRole('button', { name: 'Contacts', exact: true }).click()
-  await page.getByText('Daniel Okafor').first().click()
-  await page
-    .getByText('Done', { exact: true })
-    .click({ timeout: 8000 })
-    .catch(() => undefined)
+  await openContact(page)
   await page.getByTestId(`visit-card-${VISIT}`).first().click()
   await expect(
     page.getByRole('heading', { name: en.visitDetails_title })
@@ -120,8 +105,12 @@ test.describe('the note editor with a photo the page does not hold', () => {
     await app.getByTestId('note-editor-done').click()
     await app.waitForTimeout(800)
     await app.getByRole('button', { name: en.save }).last().click()
-    await expect.poll(async () => (await storedVisit(app)).note).toContain('Q')
-    expect(storedImages((await storedVisit(app)).noteDoc.doc)).toEqual([PHOTO])
+    await expect
+      .poll(async () => (await storedVisit(app, VISIT)).note)
+      .toContain('Q')
+    expect(storedImages((await storedVisit(app, VISIT)).noteDoc.doc)).toEqual([
+      PHOTO,
+    ])
     expect(errors.filter((message) => /mismatched/.test(message))).toEqual([])
   })
 })

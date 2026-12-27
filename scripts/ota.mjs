@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import { loadLocalEnv, validateLocalEnv } from './with-local-env.mjs'
@@ -64,7 +64,59 @@ export function signingKeyRead(channel, inherited = process.env) {
   return { args, env }
 }
 
-function withSigningKey(channel, run) {
+export function signalExitCode(signal) {
+  const code = signal && os.constants.signals[signal]
+  return code ? 128 + code : 1
+}
+
+export function runChild(command, args, options) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, options)
+    let settled = false
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      process.off('SIGINT', forward)
+      process.off('SIGTERM', forward)
+      resolve(result)
+    }
+    const forward = (signal) => {
+      try {
+        child.kill(signal)
+      } catch {}
+    }
+    process.on('SIGINT', forward)
+    process.on('SIGTERM', forward)
+    child.on('error', (error) => finish({ status: null, signal: null, error }))
+    child.on('exit', (status, signal) =>
+      finish({ status, signal, error: null })
+    )
+  })
+}
+
+export async function withTempSigningKey(pem, run) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ww-ota-key-'))
+
+  let interruptedSignal = null
+  const interrupted = (signal) => {
+    interruptedSignal ??= signal
+    process.exitCode = signalExitCode(interruptedSignal)
+  }
+  process.on('SIGINT', interrupted)
+  process.on('SIGTERM', interrupted)
+  try {
+    const file = path.join(directory, 'private-key.pem')
+    fs.writeFileSync(file, `${pem}\n`, { mode: 0o600 })
+    const result = await run(file, () => interruptedSignal !== null)
+    return { result, interruptedSignal }
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+    process.off('SIGINT', interrupted)
+    process.off('SIGTERM', interrupted)
+  }
+}
+
+async function withSigningKey(channel, run) {
   const { args, env } = signingKeyRead(channel)
   const read = spawnSync('op', args, {
     env,
@@ -83,23 +135,10 @@ function withSigningKey(channel, run) {
         ? `Couldn't read "${signingKeyItem(channel)}" through the 1Password app; approve the prompt on this Mac (see docs/ota-updates.md)`
         : `Couldn't read "${signingKeyItem(channel)}" from the Agents vault`
     )
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ww-ota-key-'))
-
-  const interrupted = () => (process.exitCode = 130)
-  process.on('SIGINT', interrupted)
-  process.on('SIGTERM', interrupted)
-  try {
-    const file = path.join(directory, 'private-key.pem')
-    fs.writeFileSync(file, `${pem}\n`, { mode: 0o600 })
-    return run(file)
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true })
-    process.off('SIGINT', interrupted)
-    process.off('SIGTERM', interrupted)
-  }
+  return withTempSigningKey(pem, run)
 }
 
-function main() {
+async function main() {
   const [variant, platform, ...args] = process.argv.slice(2)
   const plan = deploymentPlan(variant, platform, args)
   if (plan.dryRun) {
@@ -169,32 +208,44 @@ function main() {
     { cwd: root, encoding: 'utf8' }
   ).stdout.trim()
 
-  const result = withSigningKey(plan.channel, (signingKey) => {
-    const signing = { ...env, HOT_UPDATER_SIGNING_KEY_PATH: signingKey }
-    const fingerprint = spawnSync(
-      process.execPath,
-      [path.join(root, 'scripts/ota-fingerprint.mjs'), '--write'],
-      { cwd: root, env: signing, stdio: 'inherit' }
-    )
-    if (fingerprint.error) throw fingerprint.error
-    if (fingerprint.status !== 0)
-      throw new Error('Could not prepare the selected environment fingerprint')
-    return spawnSync(
-      path.join(root, 'node_modules/.bin/hot-updater'),
-      [
-        'deploy',
-        '--platform',
-        platform,
-        '--channel',
-        plan.channel,
-        '--bundle-output-path',
-        'dist/hot-updater',
-        ...(plan.message ? ['--message', plan.message] : []),
-      ],
-      { cwd: root, env: signing, stdio: 'inherit' }
-    )
-  })
+  const { result, interruptedSignal } = await withSigningKey(
+    plan.channel,
+    async (signingKey, isInterrupted) => {
+      if (isInterrupted()) return { status: null, signal: null, error: null }
+      const signing = { ...env, HOT_UPDATER_SIGNING_KEY_PATH: signingKey }
+      const fingerprint = await runChild(
+        process.execPath,
+        [path.join(root, 'scripts/ota-fingerprint.mjs'), '--write'],
+        { cwd: root, env: signing, stdio: 'inherit' }
+      )
+      if (fingerprint.error) throw fingerprint.error
+      if (fingerprint.signal || isInterrupted()) return fingerprint
+      if (fingerprint.status !== 0)
+        throw new Error(
+          'Could not prepare the selected environment fingerprint'
+        )
+      return runChild(
+        path.join(root, 'node_modules/.bin/hot-updater'),
+        [
+          'deploy',
+          '--platform',
+          platform,
+          '--channel',
+          plan.channel,
+          '--bundle-output-path',
+          'dist/hot-updater',
+          ...(plan.message ? ['--message', plan.message] : []),
+        ],
+        { cwd: root, env: signing, stdio: 'inherit' }
+      )
+    }
+  )
   if (result.error) throw result.error
+  const signal = interruptedSignal ?? result.signal
+  if (signal) {
+    process.exitCode = signalExitCode(signal)
+    return
+  }
   process.exitCode = result.status ?? 1
   if (result.status === 0 && env.POSTHOG_CLI_API_KEY?.trim()) {
     const output = path.join(root, '.hot-updater/output')
@@ -236,4 +287,4 @@ if (
   process.argv[1] &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 )
-  main()
+  await main()

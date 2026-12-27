@@ -141,7 +141,7 @@ async function serveFile(request: Request, env: Env): Promise<Response> {
   }
   const response = brotli ?? (await fileResponse(request, asset))
   if (brotli) PRECOMPRESSED_BODIES.add(response)
-  const { pathname } = new URL(request.url)
+  const { pathname } = url
 
   if (PRECOMPRESSED_TYPES[extension(pathname) ?? ''])
     response.headers.set('Vary', 'Accept-Encoding')

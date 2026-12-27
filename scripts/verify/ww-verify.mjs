@@ -35,6 +35,7 @@ import {
   heartbeat,
   killTree,
   parkWarm,
+  readJson,
   readLeases,
   reapBuilds,
   release,
@@ -43,6 +44,7 @@ import {
   reservePort,
   setBuildGroup,
   shutdownWarm,
+  sleep,
   snapshot,
   updateLeases,
   withLock,
@@ -106,8 +108,6 @@ const slugOf = (root) =>
     .basename(root)
     .replace(/[^a-zA-Z0-9]+/g, '-')
     .toLowerCase()
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 class Failure extends Error {}
 function fail(message) {
@@ -228,14 +228,6 @@ function toolEnv() {
     if (jdk) env.JAVA_HOME = path.join(jdks, jdk, 'Contents/Home')
   }
   return env
-}
-
-function readJson(file, fallback) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'))
-  } catch {
-    return fallback
-  }
 }
 
 function writeJson(file, value) {
@@ -3822,6 +3814,7 @@ export {
   killIosRunner,
   leaseDevice,
   log,
+  parseFlags,
   readJson,
   readState,
   reapExpired,

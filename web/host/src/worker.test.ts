@@ -154,6 +154,32 @@ describe('files the app loads by URL', () => {
     expect(response.status).toBe(500)
     expect(await response.text()).toBe('')
   })
+
+  it('applies header overrides to normalized paths when requests are percent-encoded', async () => {
+    const sw = await call('/%73%77.js')
+    expect(sw.status).toBe(200)
+    expect(sw.headers.get('Cache-Control')).toBe('no-cache')
+    expect(sw.headers.get('Vary')).toBe('Accept-Encoding')
+
+    const aasa = await call('/.well-known/%61pple-app-site-association')
+    expect(aasa.status).toBe(200)
+    expect(aasa.headers.get('Content-Type')).toBe('application/json')
+
+    const manifest = await call('/%6danifest.webmanifest')
+    expect(manifest.status).toBe(200)
+    expect(manifest.headers.get('Content-Type')).toBe(
+      'application/manifest+json'
+    )
+    expect(manifest.headers.get('Vary')).toBe('Accept-Encoding')
+
+    const chunk = await call(CHUNK.replace(/\.js$/, '.%6a%73'), {
+      headers: { 'Accept-Encoding': 'br' },
+    })
+    expect(chunk.status).toBe(200)
+    expect(chunk.headers.get('Content-Encoding')).toBe('br')
+    expect(chunk.headers.get('Cache-Control')).toBe(IMMUTABLE)
+    expect(chunk.headers.get('Vary')).toBe('Accept-Encoding')
+  })
 })
 
 describe('installing and updating', () => {

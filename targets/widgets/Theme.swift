@@ -23,8 +23,6 @@ enum WidgetSpacing {
 enum WidgetRadius {
   static let sm: CGFloat = 6
   static let md: CGFloat = 10
-  static let lg: CGFloat = 14
-  static let pill: CGFloat = 100
 }
 
 /// App-matched colors. Hex values are copied from `src/constants/theme.ts`

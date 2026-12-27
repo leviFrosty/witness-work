@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { contentHash } from '../../src/lib/contentHash'
-import { expect, readStoreRow, strings, test } from './fixtures'
+import { expect, strings, test } from './fixtures'
+import { imagesIn, openContact, shownPhotos, storedVisit } from './notePhotos'
 import { makePng } from './testFiles'
 
 const en = strings('en-US')
@@ -35,42 +36,6 @@ const visit = {
     },
   },
   updatedAt: 1793403316101,
-}
-
-type Node = {
-  type?: string
-  attrs?: Record<string, unknown>
-  content?: Node[]
-}
-
-const storedVisit = async (page: Page) => {
-  const row = (await readStoreRow(
-    page,
-    'mmkv.default',
-    'conversations'
-  )) as string
-  return JSON.parse(row).state.conversations.find(
-    (conversation: { id: string }) => conversation.id === VISIT
-  )
-}
-
-const imagesIn = (doc: Node): Record<string, unknown>[] => {
-  const found: Record<string, unknown>[] = []
-  const walk = (node: Node) => {
-    if (node.type === 'image') found.push(node.attrs ?? {})
-    node.content?.forEach(walk)
-  }
-  walk(doc)
-  return found
-}
-
-async function openContact(page: Page) {
-  await page.getByRole('button', { name: 'Contacts', exact: true }).click()
-  await page.getByText('Daniel Okafor').first().click()
-  await page
-    .getByText('Done', { exact: true })
-    .click({ timeout: 8000 })
-    .catch(() => undefined)
 }
 
 async function openNoteEditor(page: Page) {
@@ -136,14 +101,6 @@ const png = async (
   type: 'image/png',
   base64: (await makePng(width, height, { flat })).toString('base64'),
 })
-
-const shownPhotos = (page: Page) =>
-  page.evaluate(
-    () =>
-      [
-        ...document.querySelectorAll<HTMLImageElement>('.note-image img'),
-      ].filter((img) => img.complete && img.naturalWidth > 0).length
-  )
 
 async function dragBetween(
   page: Page,
@@ -260,7 +217,7 @@ test.describe('arranging photos into rows and grids in notes', () => {
 
     await expect
       .poll(async () => {
-        const saved = await storedVisit(app)
+        const saved = await storedVisit(app, VISIT)
         return imagesIn(saved.noteDoc.doc).map((img) => Boolean(img.sameRow))
       })
       .toEqual([false, true, false, true])

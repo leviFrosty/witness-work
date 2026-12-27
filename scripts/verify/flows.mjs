@@ -130,10 +130,6 @@ export function readFlow(source) {
 }
 
 export async function runSteps(steps, agentDevice, evalApp, platform) {
-  return runList(steps, agentDevice, evalApp, platform)
-}
-
-async function runList(steps, agentDevice, evalApp, platform) {
   let lastTapped
   for (const [index, step] of steps.entries()) {
     let commands
@@ -164,7 +160,7 @@ async function runList(steps, agentDevice, evalApp, platform) {
             String(when.timeout ?? 3000),
           ]).status === 0
         if (!shown) continue
-        const result = await runList(nested, agentDevice, evalApp, platform)
+        const result = await runSteps(nested, agentDevice, evalApp, platform)
         if (result.ok) continue
         return { ...result, step: `${index + 1}.${result.step}` }
       }
@@ -210,12 +206,8 @@ async function runList(steps, agentDevice, evalApp, platform) {
       }
       if (entry[0] === 'press') lastTapped = entry[1]
       if (entry.any) {
-        const results = entry.any.map((command) => ({ command }))
-        const hit = results.find(
-          (attempt) =>
-            (attempt.result = agentDevice(attempt.command)).status === 0
-        )
-        if (hit) continue
+        if (entry.any.some((command) => agentDevice(command).status === 0))
+          continue
         return {
           ok: false,
           step: index + 1,

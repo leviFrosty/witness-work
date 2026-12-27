@@ -13,6 +13,7 @@ final class PhoneSession: NSObject, WCSessionDelegate, @unchecked Sendable {
   static let shared = PhoneSession()
 
   private let lock = NSLock()
+  private let contextLock = NSLock()
   private var backgroundTasks: [WKWatchConnectivityRefreshBackgroundTask] = []
 
   /// Idempotent. Also called from App Intents, which can run before any UI.
@@ -87,9 +88,13 @@ final class PhoneSession: NSObject, WCSessionDelegate, @unchecked Sendable {
 
   /// Stores a context from the iPhone and refreshes everything that shows it.
   func receive(_ context: PhoneContext) {
-    let previous = WatchStorage.loadContext()?.snapshot
-    guard WatchStorage.saveContextIfNewer(context) else { return }
-    if previous != context.snapshot {
+    let snapshotChanged: Bool? = contextLock.withLock {
+      let previous = WatchStorage.loadContext()?.snapshot
+      guard WatchStorage.saveContextIfNewer(context) else { return nil }
+      return previous != context.snapshot
+    }
+    guard let snapshotChanged else { return }
+    if snapshotChanged {
       WidgetCenter.shared.reloadAllTimelines()
     }
     Task { @MainActor in WatchModel.shared.apply(context) }

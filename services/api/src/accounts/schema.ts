@@ -34,7 +34,6 @@ const createdAt = () =>
 
 /** Where an account was created: by a phone opening a session, or on the web. */
 export const ACCOUNT_ORIGINS = ['app', 'web'] as const
-export type AccountOrigin = (typeof ACCOUNT_ORIGINS)[number]
 
 export const accounts = sqliteTable('accounts', {
   /** b64u of 16 random bytes, minted here. An identifier, not a secret. */

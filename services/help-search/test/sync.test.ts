@@ -163,6 +163,42 @@ describe('runSync', () => {
     expect(kv.store.has('index:es-ES')).toBe(false)
   })
 
+  it('syncs zero-embedding locales even after the first locale exceeds the budget', async () => {
+    const spanish = bundle(
+      bundle().entries.map((e) => ({ ...e, fallback: true })),
+      { locale: 'es-ES', hash: 'cccc' }
+    )
+    const french = bundle(
+      [entry({ question: 'Une nouvelle question ?', plainText: 'Oui.' })],
+      { locale: 'fr-FR', hash: 'dddd' }
+    )
+    const summary = await runSync(env(), {
+      bundles: [bundle(), spanish, french],
+      budget: 2,
+    })
+    expect(summary.locales['en-US']).toMatchObject({
+      status: 'synced',
+      embedded: 3,
+      reused: 0,
+      remaining: 0,
+    })
+    expect(summary.locales['es-ES']).toMatchObject({
+      status: 'synced',
+      embedded: 0,
+      reused: 3,
+      remaining: 0,
+    })
+    expect(summary.locales['fr-FR']).toMatchObject({
+      status: 'deferred',
+      embedded: 0,
+      reused: 0,
+      remaining: 1,
+    })
+    expect(summary.remaining).toBe(1)
+    expect(kv.store.has('index:es-ES')).toBe(true)
+    expect(kv.store.has('index:fr-FR')).toBe(false)
+  })
+
   it('embeds in batches', async () => {
     const entries = Array.from({ length: 45 }, (_, i) =>
       entry({ slug: `a-${i}`, question: `Question ${i}?` })

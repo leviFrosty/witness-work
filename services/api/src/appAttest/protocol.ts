@@ -1,6 +1,7 @@
 import {
   base64ToBytes,
   bytesToBase64Url,
+  concatBytes,
   sha256Bytes,
   sha256Hex,
 } from '../crypto'
@@ -273,13 +274,6 @@ export const buildV2ChallengeDescriptor = (
       : []),
   ].join('|')
 
-const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
-  const out = new Uint8Array(a.length + b.length)
-  out.set(a, 0)
-  out.set(b, a.length)
-  return out
-}
-
 export interface RecoveryTokenMaterial {
   /** SHA-256(token bytes), base64url without padding; this is signed by the client. */
   tokenHash: string
@@ -313,7 +307,7 @@ export const deriveRecoveryTokenMaterial = async (
   const verifierDomain = new TextEncoder().encode(
     `${APP_ATTEST_V2_DOMAIN}|2|recovery-verifier|`
   )
-  const verifier = await sha256Bytes(concat(verifierDomain, tokenHashBytes))
+  const verifier = await sha256Bytes(concatBytes(verifierDomain, tokenHashBytes))
   return {
     tokenHash: bytesToBase64Url(tokenHashBytes),
     verifier: bytesToBase64Url(verifier),

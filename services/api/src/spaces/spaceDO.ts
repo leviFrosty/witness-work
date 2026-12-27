@@ -834,7 +834,9 @@ export class SharedSpace extends DurableObject<Environment> {
                 seq: space.seq,
                 epoch: space.epoch,
                 joinedAt: member.joinedAt,
-                ...(args.claimTransfer && space.ownerId === args.memberId
+                ...(space.mode !== 'scoped' &&
+                args.claimTransfer &&
+                space.ownerId === args.memberId
                   ? { ownerId: space.ownerId }
                   : {}),
               }),
@@ -862,6 +864,8 @@ export class SharedSpace extends DurableObject<Environment> {
         return refusal('forbidden')
       }
       if (member) return refusal('conflict')
+      const scoped = space.mode === 'scoped'
+      if (scoped && args.claimTransfer === true) return refusal('bad_request')
       // An open invite was made at the current epoch (a rekey closes them
       // all), so another epoch means the invitation carries another key.
       if (args.epoch !== space.epoch) return refusal('stale_key')
@@ -870,7 +874,6 @@ export class SharedSpace extends DurableObject<Environment> {
         logSpacesLimitHit('spaces/join', 'maxMembers')
         return refusal('limit')
       }
-      const scoped = space.mode === 'scoped'
       this.#insertMember(
         {
           ...args,
@@ -897,21 +900,23 @@ export class SharedSpace extends DurableObject<Environment> {
         )
       // Bind (or atomically execute) a pending ownership transfer targeting this invite.
       let transferredOwnerId: string | undefined
-      const pending = this.#pendingTransfer()
-      if (pending && pending.inviteId === args.inviteId) {
-        if (args.claimTransfer === true) {
-          this.#sql.exec(
-            'UPDATE space SET owner_id = ? WHERE singleton = 1',
-            args.memberId
-          )
-          this.#sql.exec('DELETE FROM pending_transfer WHERE id = 1')
-          transferredOwnerId = args.memberId
-        } else {
-          this.#sql.exec(
-            `UPDATE pending_transfer SET target_member_id = ?, invite_id = NULL
-             WHERE id = 1`,
-            args.memberId
-          )
+      if (!scoped) {
+        const pending = this.#pendingTransfer()
+        if (pending && pending.inviteId === args.inviteId) {
+          if (args.claimTransfer === true) {
+            this.#sql.exec(
+              'UPDATE space SET owner_id = ? WHERE singleton = 1',
+              args.memberId
+            )
+            this.#sql.exec('DELETE FROM pending_transfer WHERE id = 1')
+            transferredOwnerId = args.memberId
+          } else {
+            this.#sql.exec(
+              `UPDATE pending_transfer SET target_member_id = ?, invite_id = NULL
+               WHERE id = 1`,
+              args.memberId
+            )
+          }
         }
       }
       const seq = this.#advance()
@@ -1466,16 +1471,17 @@ export class SharedSpace extends DurableObject<Environment> {
 
   /**
    * Starts a 2-phase consented ownership transfer to an existing member
-   * (`targetMemberId`) or an open unexpired invite (`inviteId`). Owner-only.
-   * Idempotent if an unexpired transfer with the same `transferId` and target
-   * is already pending; otherwise `conflict`.
+   * (`targetMemberId`) or an open unexpired invite (`inviteId`). Owner-only,
+   * and refused with `bad_request` on scoped spaces (a territory's owner
+   * never changes). Idempotent if an unexpired transfer with the same
+   * `transferId` and target is already pending; otherwise `conflict`.
    */
   async createTransfer(
     args: CreateTransferArgs
   ): Promise<SpacesResult<{ seq: number; transfer: SpacePendingTransferView }>> {
     return this.#commit(
       (now): Change<{ seq: number; transfer: SpacePendingTransferView }> => {
-        const auth = this.#authenticateOwner(args)
+        const auth = this.#authenticateUnscopedOwner(args)
         if (!auth.ok) return { result: auth }
         this.#prune(now)
         const existing = this.#pendingTransfer()
@@ -1535,7 +1541,7 @@ export class SharedSpace extends DurableObject<Environment> {
   ): Promise<SpacesResult<{ seq: number; cancelled: boolean }>> {
     return this.#commit(
       (now): Change<{ seq: number; cancelled: boolean }> => {
-        const auth = this.#authenticate(args)
+        const auth = this.#authenticateUnscoped(args)
         if (!auth.ok) return { result: auth }
         this.#prune(now)
         const space = this.#space()!
@@ -1567,7 +1573,7 @@ export class SharedSpace extends DurableObject<Environment> {
   ): Promise<SpacesResult<{ seq: number; ownerId: string }>> {
     return this.#commit(
       (now): Change<{ seq: number; ownerId: string }> => {
-        const auth = this.#authenticate(args)
+        const auth = this.#authenticateUnscoped(args)
         if (!auth.ok) return { result: auth }
         this.#prune(now)
         const pending = this.#pendingTransfer()
@@ -2169,6 +2175,20 @@ export class SharedSpace extends DurableObject<Environment> {
   /** `#authenticateScoped`, then only the owner (`forbidden`). */
   #authenticateScopedOwner(auth: MemberAuth): SpacesResult<SpaceRow> {
     const space = this.#authenticateScoped(auth)
+    if (space.ok && space.value.ownerId !== auth.memberId) return fail('forbidden')
+    return space
+  }
+
+  /** `#authenticate`, then only a space without a mode (`bad_request` for a scoped space). */
+  #authenticateUnscoped(auth: MemberAuth): SpacesResult<SpaceRow> {
+    const space = this.#authenticate(auth)
+    if (space.ok && space.value.mode === 'scoped') return fail('bad_request')
+    return space
+  }
+
+  /** `#authenticateUnscoped`, then only the owner (`forbidden`). */
+  #authenticateUnscopedOwner(auth: MemberAuth): SpacesResult<SpaceRow> {
+    const space = this.#authenticateUnscoped(auth)
     if (space.ok && space.value.ownerId !== auth.memberId) return fail('forbidden')
     return space
   }
@@ -2948,7 +2968,7 @@ export class SharedSpace extends DurableObject<Environment> {
       scoped ? this.#scopedFilter(access!, caller!) : EVERY_RECORD
     )
     const records = page.records
-    const pendingTransfer = this.#pendingTransfer()
+    const pendingTransfer = scoped ? null : this.#pendingTransfer()
     const base: SpaceSyncView = {
       seq: page.more ? records[records.length - 1].seq : space.seq,
       epoch: space.epoch,

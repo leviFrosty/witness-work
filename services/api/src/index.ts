@@ -9,6 +9,20 @@ import { pruneSupporterRecords } from "./accounts/supporter";
 import { pruneUsedTokens } from "./accounts/passkeyStore";
 import { pruneInboxSuccessors } from "./accounts/inboxSuccessors";
 
+const ACCOUNT_PRUNE_TASKS: ReadonlyArray<
+  readonly [
+    prune: (db: ReturnType<typeof accountsDb>) => Promise<unknown>,
+    label: string,
+    operation: string,
+  ]
+> = [
+  [pruneEndedSessions, "ended sessions", "session prune"],
+  [pruneActivity, "activity", "activity prune"],
+  [pruneSupporterRecords, "supporter records", "supporter prune"],
+  [pruneUsedTokens, "used token ids", "used token prune"],
+  [pruneInboxSuccessors, "inbox successors", "inbox successor prune"],
+];
+
 /**
  * Deletes account sessions that ended over a week ago, activity entries
  * over 400 days old, RevenueCat webhook event ids over 30 days old,
@@ -19,35 +33,13 @@ import { pruneInboxSuccessors } from "./accounts/inboxSuccessors";
 async function pruneAccountSessions(environment: Environment): Promise<void> {
   if (!environment.ACCOUNTS_DB) return;
   const db = accountsDb(environment.ACCOUNTS_DB);
-  try {
-    await pruneEndedSessions(db);
-  } catch (error) {
-    console.error("accounts: pruning ended sessions failed");
-    captureFailure(error, "session prune");
-  }
-  try {
-    await pruneActivity(db);
-  } catch (error) {
-    console.error("accounts: pruning activity failed");
-    captureFailure(error, "activity prune");
-  }
-  try {
-    await pruneSupporterRecords(db);
-  } catch (error) {
-    console.error("accounts: pruning supporter records failed");
-    captureFailure(error, "supporter prune");
-  }
-  try {
-    await pruneUsedTokens(db);
-  } catch (error) {
-    console.error("accounts: pruning used token ids failed");
-    captureFailure(error, "used token prune");
-  }
-  try {
-    await pruneInboxSuccessors(db);
-  } catch (error) {
-    console.error("accounts: pruning inbox successors failed");
-    captureFailure(error, "inbox successor prune");
+  for (const [prune, label, operation] of ACCOUNT_PRUNE_TASKS) {
+    try {
+      await prune(db);
+    } catch (error) {
+      console.error(`accounts: pruning ${label} failed`);
+      captureFailure(error, operation);
+    }
   }
 }
 

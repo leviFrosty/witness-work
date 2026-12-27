@@ -14,6 +14,3 @@ export function screenSrcSet(name: ScreenName) {
     height,
   }
 }
-
-export const screenAspect = (name: ScreenName) =>
-  manifest[name].width / manifest[name].height

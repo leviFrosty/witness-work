@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { accessTokenKeys, signAccessToken } from '../accounts/tokens'
+import { mintIosToken } from './iosToken'
 import {
   ACCOUNT_TOKEN_SECRET,
   DEV_BYPASS_TOKEN,
@@ -10,7 +10,6 @@ import {
   http,
   openSession,
   writeTranscript,
-  type E2ESession,
 } from '../test/e2e'
 
 /**
@@ -70,20 +69,6 @@ afterAll(async () => {
   fake?.closeAllConnections()
   await new Promise<void>((resolve) => (fake ? fake.close(() => resolve()) : resolve()))
 })
-
-/** The session's account as an iOS session would carry it (dev sessions skip Supporter checks). */
-const iosHeaders = async (session: E2ESession) => {
-  const keys = await accessTokenKeys({
-    ACCOUNT_TOKEN_SECRET: ACCOUNT_TOKEN_SECRET!,
-    APP_ATTEST_ENVIRONMENT: 'development',
-  })
-  const { accessToken } = await signAccessToken(keys!, {
-    accountId: session.accountId,
-    sessionId: session.sessionId,
-    platform: 'ios',
-  })
-  return { authorization: `Bearer ${accessToken}` }
-}
 
 const route = {
   start: { lat: 39.1, lng: -84.5 },
@@ -147,8 +132,10 @@ describe.skipIf(
 
     // Route planning passes the Supporter check from the stored record. With
     // no HERE key locally, HERE then fails (502), which is past the gate.
-    const ios = await iosHeaders(session)
-    const planned = await http('POST', '/route-planning/optimize', { headers: ios, body: route })
+    const planned = await http('POST', '/route-planning/optimize', {
+      headers: { authorization: `Bearer ${await mintIosToken(ACCOUNT_TOKEN_SECRET!, session)}` },
+      body: route,
+    })
     expect([200, 502]).toContain(planned.status)
     expect(reads).toEqual([RC_ID])
 
@@ -162,7 +149,7 @@ describe.skipIf(
     const after = await http('GET', '/accounts/v1/supporter', { headers: bearerHeaders(session) })
     expect(after.body).toMatchObject({ supporter: false, customers: 1 })
     const refused = await http('POST', '/route-planning/optimize', {
-      headers: await iosHeaders(session),
+      headers: { authorization: `Bearer ${await mintIosToken(ACCOUNT_TOKEN_SECRET!, session)}` },
       body: route,
     })
     expect(refused.status).toBe(403)

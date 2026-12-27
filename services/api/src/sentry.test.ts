@@ -515,10 +515,21 @@ describe('trace sampling', () => {
     }
   )
   it('keeps full tracing on a development worker without changing error sampling or redaction', () => {
-    expect(sample('GET /notes-import/status', true)).toBe(1)
-    expect(config.sampleRate).toBeUndefined()
-    expect(config.beforeSend).toBeTypeOf('function')
-    expect(config.beforeSendTransaction).toBeTypeOf('function')
+    const devConfig = createSentryConfig({
+      APP_ATTEST_ENVIRONMENT: 'development',
+    } as Environment)
+    expect(
+      devConfig.tracesSampler!({
+        name: 'GET /notes-import/status',
+        transactionContext: { name: 'GET /notes-import/status' },
+      })
+    ).toBe(1)
+    expect(devConfig.sampleRate).toBeUndefined()
+    expect(devConfig.beforeSend).toBeTypeOf('function')
+    expect(devConfig.beforeSendTransaction).toBeTypeOf('function')
+    expect(devConfig.beforeSend).toBe(config.beforeSend)
+    expect(devConfig.beforeSendTransaction).toBe(config.beforeSendTransaction)
+    expect(devConfig.beforeBreadcrumb).toBe(config.beforeBreadcrumb)
   })
 })
 

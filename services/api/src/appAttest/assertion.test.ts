@@ -9,13 +9,6 @@ import { base64ToBytes, bytesToBase64Url, sha256Bytes } from '../crypto'
 const TEAM = 'ABCDE12345'
 const BUNDLE = 'com.example.app'
 
-const concat = (a: Uint8Array, b: Uint8Array) => {
-  const out = new Uint8Array(a.length + b.length)
-  out.set(a, 0)
-  out.set(b, a.length)
-  return out
-}
-
 /** Encode a WebCrypto raw (r||s) ECDSA signature as DER, like Apple does. */
 const rawEcdsaToDer = (raw: Uint8Array): Uint8Array => {
   const derInt = (b: Uint8Array): Uint8Array => {
@@ -29,7 +22,7 @@ const rawEcdsaToDer = (raw: Uint8Array): Uint8Array => {
     }
     return new Uint8Array([0x02, v.length, ...v])
   }
-  const body = concat(derInt(raw.subarray(0, 32)), derInt(raw.subarray(32, 64)))
+  const body = [...derInt(raw.subarray(0, 32)), ...derInt(raw.subarray(32, 64))]
   return new Uint8Array([0x30, body.length, ...body])
 }
 
@@ -63,7 +56,7 @@ const setup = async () => {
     const clientDataHash = await sha256Bytes(
       new TextEncoder().encode(opts.clientData)
     )
-    const nonce = await sha256Bytes(concat(authData, clientDataHash))
+    const nonce = await sha256Bytes(new Uint8Array([...authData, ...clientDataHash]))
     const rawSig = new Uint8Array(
       await crypto.subtle.sign(
         { name: 'ECDSA', hash: 'SHA-256' },

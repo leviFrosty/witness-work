@@ -1,7 +1,7 @@
 // reflect-metadata must load before @peculiar/x509 (its tsyringe DI needs it).
 import 'reflect-metadata'
 import { X509Certificate, cryptoProvider } from '@peculiar/x509'
-import { base64ToBytes, bytesToBase64Url, sha256Bytes } from '../crypto'
+import { base64ToBytes, bytesToBase64Url, concatBytes, sha256Bytes } from '../crypto'
 import { APPLE_APP_ATTEST_ROOT_CA_PEM } from './appleRootCa'
 import { decodeAttestation, parseAuthData } from './decode'
 import { extractAttestationNonce } from './der'
@@ -13,13 +13,6 @@ cryptoProvider.set(crypto as Crypto)
 
 const APPLE_APP_ATTEST_OID = '1.2.840.113635.100.8.2'
 const ECDSA_P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const
-
-const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
-  const out = new Uint8Array(a.length + b.length)
-  out.set(a, 0)
-  out.set(b, a.length)
-  return out
-}
 
 const decodeEnvironment = (
   aaguid: Uint8Array | undefined
@@ -84,7 +77,7 @@ const verify = async ({
 
   // 1. clientDataHash = SHA256(clientData); nonce = SHA256(authData || hash).
   const clientDataHash = await sha256Bytes(new TextEncoder().encode(clientData))
-  const nonce = await sha256Bytes(concat(att.authData, clientDataHash))
+  const nonce = await sha256Bytes(concatBytes(att.authData, clientDataHash))
 
   // 2. Validate the certificate chain leaf → intermediate → pinned Apple root.
   const leaf = new X509Certificate(att.attStmt.x5c[0])

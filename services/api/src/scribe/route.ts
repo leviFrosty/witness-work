@@ -12,14 +12,8 @@ import {
   allowBuddiesCaller,
   buddiesCallerKey,
 } from '../buddies/limits'
-import {
-  ANALYTICS_OPT_OUT_HEADER,
-  analyticsDistinctId,
-  analyticsEnabled,
-  analyticsOptedOut,
-  captureAnalyticsEvent,
-  type AnalyticsEvent,
-} from '../analytics'
+import { analyticsDistinctId } from '../analytics'
+import { trackAnalyticsEvent } from '../trackAnalytics'
 import {
   resolveDevSession,
   resolveScribeConfig,
@@ -74,7 +68,6 @@ import {
   scribeTranscribeEvent,
   scribeTranscribeLogLine,
   turnGap,
-  type ScribePlatform,
   type StepLogFields,
   type SuggestionsLogFields,
   type TerritoryNotesLogFields,
@@ -110,11 +103,19 @@ const waitUntilOf = (ctx: AppContext): ((promise: Promise<unknown>) => void) | u
   }
 }
 
-const track = (ctx: AppContext, event: AnalyticsEvent) => {
-  if (!analyticsEnabled(ctx.env)) return
-  if (analyticsOptedOut(ctx.req.header(ANALYTICS_OPT_OUT_HEADER))) return
-  const delivery = captureAnalyticsEvent(ctx.env, event)
-  waitUntilOf(ctx)?.(delivery)
+const createScribeRefuse = (
+  log: { errorCode: string | null; rule?: string | null },
+  emit: () => void
+) => (
+  status: number,
+  code: ScribeErrorCode,
+  options: ScribeErrorOptions = {},
+  rule: string | null = null
+) => {
+  log.errorCode = code
+  if ('rule' in log) log.rule = rule
+  emit()
+  return scribeError(status, code, options)
 }
 
 const meterFor = (env: Environment, accountId: string) =>
@@ -139,8 +140,6 @@ const authRefusal = (error: AccountAuthError): Response => {
 
 const readEdgeAllowed = (ctx: AppContext) =>
   allowBuddiesCaller(ctx.env, 'inbox/sync', buddiesCallerKey(ctx.req.header('CF-Connecting-IP')))
-
-const platformOf = (account: AccountAuth): ScribePlatform => account.platform
 
 /**
  * The limits a session is metered under: a dev session's are unlimited unless
@@ -220,7 +219,7 @@ const emptyStepLog = (account: AccountAuth): StepLogFields => ({
   protocol: null,
   step: null,
   plan: null,
-  platform: platformOf(account),
+  platform: account.platform,
   appVersion: null,
   conversationId: null,
   turnId: null,
@@ -286,19 +285,9 @@ export async function handleScribeStepRequest(ctx: AppContext) {
   const emit = () => {
     log.latencyMs = Date.now() - startedAt
     console.info(scribeStepLogLine(log))
-    track(ctx, scribeStepEvent(distinctId, log))
+    trackAnalyticsEvent(ctx, scribeStepEvent(distinctId, log))
   }
-  const refuse = (
-    status: number,
-    code: ScribeErrorCode,
-    options: ScribeErrorOptions = {},
-    rule: string | null = null
-  ) => {
-    log.errorCode = code
-    log.rule = rule
-    emit()
-    return scribeError(status, code, options)
-  }
+  const refuse = createScribeRefuse(log, emit)
 
   const availability = await resolveScribeAvailability({ env: ctx.env, waitUntil: waitUntilOf(ctx) })
   if (!availability.enabled || !availability.target) {
@@ -541,7 +530,7 @@ export async function handleScribeTranscribeRequest(ctx: AppContext) {
   const distinctId = await analyticsDistinctId(account.accountId)
   const log: TranscribeLogFields = {
     plan: null,
-    platform: platformOf(account),
+    platform: account.platform,
     mimeType: null,
     bytes: null,
     textChars: 0,
@@ -560,13 +549,9 @@ export async function handleScribeTranscribeRequest(ctx: AppContext) {
   const emit = () => {
     log.latencyMs = Date.now() - startedAt
     console.info(scribeTranscribeLogLine(log))
-    track(ctx, scribeTranscribeEvent(distinctId, log))
+    trackAnalyticsEvent(ctx, scribeTranscribeEvent(distinctId, log))
   }
-  const refuse = (status: number, code: ScribeErrorCode, options: ScribeErrorOptions = {}) => {
-    log.errorCode = code
-    emit()
-    return scribeError(status, code, options)
-  }
+  const refuse = createScribeRefuse(log, emit)
 
   const availability = await resolveScribeAvailability({ env: ctx.env, waitUntil: waitUntilOf(ctx) })
   if (!availability.enabled) {
@@ -696,7 +681,7 @@ export async function handleScribeTerritoryNotesRequest(ctx: AppContext) {
   const distinctId = await analyticsDistinctId(account.accountId)
   const log: TerritoryNotesLogFields = {
     plan: null,
-    platform: platformOf(account),
+    platform: account.platform,
     lines: 0,
     notesChars: 0,
     streets: 0,
@@ -722,19 +707,9 @@ export async function handleScribeTerritoryNotesRequest(ctx: AppContext) {
   const emit = () => {
     log.latencyMs = Date.now() - startedAt
     console.info(scribeTerritoryNotesLogLine(log))
-    track(ctx, scribeTerritoryNotesEvent(distinctId, log))
+    trackAnalyticsEvent(ctx, scribeTerritoryNotesEvent(distinctId, log))
   }
-  const refuse = (
-    status: number,
-    code: ScribeErrorCode,
-    options: ScribeErrorOptions = {},
-    rule: string | null = null
-  ) => {
-    log.errorCode = code
-    log.rule = rule
-    emit()
-    return scribeError(status, code, options)
-  }
+  const refuse = createScribeRefuse(log, emit)
 
   const availability = await resolveScribeAvailability({ env: ctx.env, waitUntil: waitUntilOf(ctx) })
   if (!availability.enabled || !availability.target) {
@@ -888,19 +863,9 @@ export async function handleScribeSuggestionsRequest(ctx: AppContext) {
   const emit = () => {
     log.latencyMs = Date.now() - startedAt
     console.info(scribeSuggestionsLogLine(log))
-    track(ctx, scribeSuggestionsEvent(distinctId, log))
+    trackAnalyticsEvent(ctx, scribeSuggestionsEvent(distinctId, log))
   }
-  const refuse = (
-    status: number,
-    code: ScribeErrorCode,
-    options: ScribeErrorOptions = {},
-    rule: string | null = null
-  ) => {
-    log.errorCode = code
-    log.rule = rule
-    emit()
-    return scribeError(status, code, options)
-  }
+  const refuse = createScribeRefuse(log, emit)
 
   const availability = await resolveScribeAvailability({
     env: ctx.env,
@@ -961,7 +926,7 @@ export async function handleScribeSuggestionsRequest(ctx: AppContext) {
         Sentry.captureException(toScribeModelError(bg.error))
       }
       console.info(scribeSuggestionsLogLine(bgLog))
-      track(ctx, scribeSuggestionsEvent(distinctId, bgLog))
+      trackAnalyticsEvent(ctx, scribeSuggestionsEvent(distinctId, bgLog))
     },
   })
 

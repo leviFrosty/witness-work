@@ -362,7 +362,6 @@ export class NotesImportRun extends DurableObject<Environment> {
         devBypass: input.devBypass,
         apiKey: this.env.REVENUECAT_API_KEY,
         appUserId: input.uuid,
-        entitlementId: config.entitlementId,
         countWebSandbox: countsWebSandboxSubscriptions(this.env),
         account: input.account && { accountId: input.uuid, env: this.env },
       })

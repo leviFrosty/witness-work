@@ -27,8 +27,43 @@ export type WaypointsSequenceResult =
   /** HERE failed, timed out, or answered with something we can't read. */
   | { kind: 'upstream_error'; status: number | null }
 
-const point = ({ lat, lng }: Coordinate) =>
+export const formatHereCoordinate = ({ lat, lng }: Coordinate): string =>
   `${Number(lat.toFixed(6))},${Number(lng.toFixed(6))}`
+
+export type HereJsonResult =
+  | { kind: 'ok'; ok: boolean; status: number; body: unknown }
+  | { kind: 'upstream_error'; status: number | null }
+
+export const fetchHereJson = async (
+  url: string,
+  init: RequestInit,
+  fetchImpl: typeof fetch,
+  timeoutMs: number
+): Promise<HereJsonResult> => {
+  let response: Response
+  let body: unknown
+  try {
+    response = await fetchImpl(url, {
+      ...init,
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    const text = await response.text()
+    try {
+      body = JSON.parse(text)
+    } catch {
+      // HERE sits behind Cloudflare; outages arrive as plain-text pages.
+      return { kind: 'upstream_error', status: response.status }
+    }
+  } catch {
+    return { kind: 'upstream_error', status: null }
+  }
+
+  const { status } = response
+  // Bad key, quota, or HERE-side failure: nothing the user can fix.
+  if (status === 401 || status === 403 || status === 429 || status >= 500)
+    return { kind: 'upstream_error', status }
+  return { kind: 'ok', ok: response.ok, status, body }
+}
 
 export const buildWaypointsSequenceRequest = (
   input: WaypointsSequenceInput,
@@ -40,9 +75,11 @@ export const buildWaypointsSequenceRequest = (
     improveFor: 'time',
     apiKey,
   })
-  const body = new URLSearchParams({ start: `start;${point(input.start)}` })
+  const body = new URLSearchParams({
+    start: `start;${formatHereCoordinate(input.start)}`,
+  })
   input.stops.forEach((stop, index) => {
-    body.set(`destination${index}`, `s${index};${point(stop)}`)
+    body.set(`destination${index}`, `s${index};${formatHereCoordinate(stop)}`)
   })
   return {
     url: `${HERE_API.WAYPOINTS_SEQUENCE_URL}?${query.toString()}`,
@@ -122,31 +159,12 @@ export const fetchWaypointsSequence = async (
   timeoutMs: number
 ): Promise<WaypointsSequenceResult> => {
   const { url, init } = buildWaypointsSequenceRequest(input, apiKey)
-  let response: Response
-  let body: unknown
-  try {
-    response = await fetchImpl(url, {
-      ...init,
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-    const text = await response.text()
-    try {
-      body = JSON.parse(text)
-    } catch {
-      // HERE sits behind Cloudflare; outages arrive as plain-text pages.
-      return { kind: 'upstream_error', status: response.status }
-    }
-  } catch {
-    return { kind: 'upstream_error', status: null }
-  }
-
-  const { status } = response
-  // Bad key, quota, or HERE-side failure: nothing the user can fix.
-  if (status === 401 || status === 403 || status === 429 || status >= 500)
-    return { kind: 'upstream_error', status }
+  const fetched = await fetchHereJson(url, init, fetchImpl, timeoutMs)
+  if (fetched.kind !== 'ok') return fetched
+  const { ok, status, body } = fetched
   const parsed = parseWaypointsSequence(body, input.stops.length)
-  if (response.ok && parsed?.kind === 'ok') return parsed
+  if (ok && parsed?.kind === 'ok') return parsed
   // A readable refusal (no sequence, or a 4xx about the points themselves).
-  if (parsed?.kind === 'none' || !response.ok) return { kind: 'no_route', status }
+  if (parsed?.kind === 'none' || !ok) return { kind: 'no_route', status }
   return { kind: 'upstream_error', status }
 }

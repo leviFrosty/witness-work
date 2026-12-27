@@ -33,8 +33,6 @@ export const routeOptimizeRequestSchema = routeOptimizeBearerRequestSchema
   })
   .strict()
 
-export type RouteOptimizeRequest = z.infer<typeof routeOptimizeRequestSchema>
-
 export interface RouteOptimizeResponse {
   /** Indices into the request's `stops`, in visiting order. */
   order: number[]

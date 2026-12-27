@@ -8,7 +8,6 @@ import {
   envelope,
   liveHeaders,
   randomId,
-  unsignedEnvelope,
   relayError,
   type ApiResponse,
   type Harness,

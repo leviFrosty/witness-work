@@ -99,7 +99,7 @@ export const isSyncChangesOn = async (env: SyncSwitchEnv): Promise<boolean> => {
 export const isPlatformSealingOn = async (
   env: Pick<SyncSwitchEnv, 'NOTES_KV'>
 ): Promise<boolean> => {
-  const value = await read(env as SyncSwitchEnv, SYNC_PLATFORM_SEALING_KEY)
+  const value = await read(env, SYNC_PLATFORM_SEALING_KEY)
   return !OFF.has((value ?? '').trim().toLowerCase())
 }
 

@@ -28,7 +28,6 @@ vi.mock('cloudflare:workers', () => ({
 
 const accounts = createAccountsRoutes()
 const START = Date.UTC(2026, 10, 29, 12)
-const HOUR = 60 * 60_000
 
 let h: Harness
 
@@ -391,6 +390,5 @@ describe('POST /spaces/v1/member/rotate on real SharedSpace DO', () => {
     const onDeleted = await rotate(owner, next)
     expect(onDeleted.status).toBe(410)
     expect(onDeleted.body).toMatchObject({ code: 'gone', reason: 'deleted' })
-    void HOUR
   })
 })

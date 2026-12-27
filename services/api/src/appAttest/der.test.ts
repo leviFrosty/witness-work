@@ -21,6 +21,18 @@ describe('extractAttestationNonce', () => {
     const ext = new Uint8Array(octet([1, 2, 3]))
     expect(() => extractAttestationNonce(ext)).toThrow(DerError)
   })
+
+  it('rejects a 4-byte DER length with the high bit set instead of overflowing negative', () => {
+    const ext = new Uint8Array([0x30, 0x84, 0x80, 0x00, 0x00, 0x00])
+    expect(() => extractAttestationNonce(ext)).toThrow(DerError)
+  })
+
+  it('supports valid multi-byte DER lengths', () => {
+    const nonce = Array.from({ length: 32 }, (_, i) => i)
+    const inner = ctx1([0x04, 0x84, 0x00, 0x00, 0x00, 0x20, ...nonce])
+    const ext = new Uint8Array(seq(inner))
+    expect(Array.from(extractAttestationNonce(ext))).toEqual(nonce)
+  })
 })
 
 describe('derEcdsaSignatureToRaw', () => {
@@ -45,5 +57,10 @@ describe('derEcdsaSignatureToRaw', () => {
     const raw = derEcdsaSignatureToRaw(der)
     expect(raw[31]).toBe(5)
     expect(raw[63]).toBe(0x80)
+  })
+
+  it('rejects a 4-byte DER length with the high bit set instead of wrapping negative', () => {
+    const der = new Uint8Array([0x30, 0x06, 0x02, 0x84, 0xff, 0xff, 0xff, 0xfa])
+    expect(() => derEcdsaSignatureToRaw(der)).toThrow(DerError)
   })
 })

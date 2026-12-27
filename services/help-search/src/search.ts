@@ -77,8 +77,6 @@ const BM25_B = 0.75
 
 export type Scored = {
   slug: string
-
-  score: number
   vectorScore?: number
   keywordScore?: number
 }
@@ -130,7 +128,6 @@ export function scoreAll(
     .filter((entry) => eligible(entry, params))
     .map((entry) => ({
       slug: entry.slug,
-      score: 0,
       vectorScore: query ? dot(entry.vector, query) : undefined,
       keywordScore: keywordScore(index, entry, tokens),
     }))

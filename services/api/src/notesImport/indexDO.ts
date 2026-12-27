@@ -243,7 +243,6 @@ export class NotesImportIndex extends DurableObject<Environment> {
       )
       emitNotesImportOperationalEvent(
         allowanceDeniedEvent({
-          objectId: this.ctx.id.toString(),
           kind:
             decision.reason === 'refinement_limit' ? 'refinement' : 'import',
           isSupporter: args.isSupporter,
@@ -308,7 +307,6 @@ export class NotesImportIndex extends DurableObject<Environment> {
     if (commit.rollover) {
       emitNotesImportOperationalEvent(
         windowRolledOverEvent({
-          objectId: this.ctx.id.toString(),
           isSupporter: args.isSupporter,
           previousUsed: commit.rollover.previousCount,
           previousLimit: args.importLimit,

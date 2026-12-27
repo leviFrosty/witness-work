@@ -615,19 +615,7 @@ const binary = (description: string) => ({
 });
 
 const keyPayloadFields = (op: string, fields: z.ZodRawShape) =>
-  fieldTable(
-    z.object({
-      accountPub: b64u(
-        "Ed25519 public key of the account signing key, 32 bytes",
-      ),
-      ts: z.number().int().meta({
-        description:
-          "Client time in epoch milliseconds; must be within 5 minutes of the server’s.",
-      }),
-      nonce: buddiesId("A fresh random nonce"),
-      ...fields,
-    }),
-  ) +
+  fieldTable(z.object({ ...keyPayloadShape, ...fields })) +
   `\n\nSigned over \`ww-account/v1\\n${op}\\n\` followed by the decoded \`payload\` bytes.`;
 
 export const backupPutDocs = describeRoute({
@@ -1642,14 +1630,6 @@ const syncNotes =
   "A suspended account keeps syncing. A slot not written for 30 days whose writer’s session has ended, or not written for 400 days, is deleted.";
 const SYNC_ENTITLED =
   "Needs Cloud Sync on (KV `sync:enabled`) and an entitled account: everyone (witness-work ADR 0040) on a session that sent the `sync-everyone` capability, unless KV `sync:entitlement` is `supporter`; otherwise Supporters only (the account’s own status, ADR 0029).";
-const syncBinary = (description: string) => ({
-  description,
-  content: {
-    "application/octet-stream": {
-      schema: { type: "string" as const, format: "binary" },
-    },
-  },
-});
 
 export const syncStatusDocs = describeRoute({
   tags: ["Accounts"],
@@ -1820,7 +1800,7 @@ ${ID_IN_BODY}`,
         "The sequence of this slot’s last change the snapshot includes; see above. Not with `x-ww-reseal`.",
     },
   ],
-  requestBody: { required: true, ...syncBinary("The encrypted snapshot.") },
+  requestBody: { required: true, ...binary("The encrypted snapshot.") },
   responses: {
     200: jsonResponse(
       "Stored. Also sent as `ETag`.",
@@ -1927,7 +1907,7 @@ ${ID_IN_BODY}`,
   requestBody: jsonBody(z.object({ slotId: syncSlotId }), "The slot to read."),
   responses: {
     200: {
-      ...syncBinary("The encrypted snapshot."),
+      ...binary("The encrypted snapshot."),
       headers: {
         ETag: {
           description: "The slot’s ETag, quoted.",
@@ -2425,7 +2405,7 @@ Limits: 25 MiB a blob, 20,000 live photos (new names only), one put a name at a 
     },
     photoSlotHeader,
   ],
-  requestBody: { required: true, ...syncBinary("The encrypted photo.") },
+  requestBody: { required: true, ...binary("The encrypted photo.") },
   responses: {
     200: jsonResponse(
       "Stored, or already there (`existed`).",
@@ -2530,7 +2510,7 @@ Limits: 50,000 gets an account a rolling day (\`rate_limited\`, with \`Retry-Aft
   requestBody: jsonBody(z.object({ name: photoName }), "The photo to read."),
   responses: {
     200: {
-      ...syncBinary("The encrypted photo."),
+      ...binary("The encrypted photo."),
       headers: {
         ETag: {
           description: "The photo’s `sha256`, quoted.",

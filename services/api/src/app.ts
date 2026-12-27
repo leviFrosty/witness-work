@@ -109,14 +109,6 @@ import {
 
 export const app = new Hono<AppEnv>();
 
-async function handleGeocodeRequest(context: AppContext) {
-  return proxyRequestToHereApi(context, HERE_API.GEOCODE_URL);
-}
-
-async function handleAutocompleteRequest(context: AppContext) {
-  return proxyRequestToHereApi(context, HERE_API.AUTOCOMPLETE_URL);
-}
-
 /**
  * Liveness plus the server clock. Clients calibrate against `Date` (and
  * `serverTime`, epoch ms) before signing time-bound requests (Buddies `ts`),
@@ -203,8 +195,12 @@ app.use("/route-planning/*", rateLimit("route-planning"));
 app.use("/maps/*", rateLimit("maps"));
 app.use("/app/v1/*", rateLimit("app"));
 
-app.get("/geocode", geocodeDocs, handleGeocodeRequest);
-app.get("/autocomplete", autocompleteDocs, handleAutocompleteRequest);
+app.get("/geocode", geocodeDocs, (context) =>
+  proxyRequestToHereApi(context, HERE_API.GEOCODE_URL)
+);
+app.get("/autocomplete", autocompleteDocs, (context) =>
+  proxyRequestToHereApi(context, HERE_API.AUTOCOMPLETE_URL)
+);
 // Points of interest for the web app's place field (HERE Discover), shaped
 // rather than passed through.
 app.route("/places/v1", createPlacesRoutes());

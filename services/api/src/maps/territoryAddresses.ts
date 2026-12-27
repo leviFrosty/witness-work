@@ -3,6 +3,7 @@ import {
   TERRITORY_ADDRESS_LIMITS as LIMITS,
   OVERPASS_USER_AGENT,
 } from './config'
+import { record, retryAfter } from './shared'
 
 /**
  * House-number address points inside a territory outline, from
@@ -42,10 +43,6 @@ export const territoryAddressRequestSchema = z
       .max(LIMITS.maxOutlinePoints),
   })
   .strict()
-
-export type TerritoryAddressRequest = z.infer<
-  typeof territoryAddressRequestSchema
->
 
 export type TerritoryAddressField = 'body' | 'outline'
 
@@ -163,11 +160,6 @@ export const territoryAddressCacheKey = async (
   )
 }
 
-const record = (value: unknown): Record<string, unknown> | null =>
-  value != null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-
 const trimmed = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined
 
@@ -244,14 +236,6 @@ export type OverpassResult =
  * at capacity with its queue full (502, 503, 504).
  */
 const BUSY_STATUSES = new Set([429, 502, 503, 504])
-
-/** Overpass's own `Retry-After` in whole seconds, when it sent a number. */
-const retryAfter = (response: Response): number | undefined => {
-  const seconds = Number(response.headers.get('Retry-After') ?? NaN)
-  return Number.isFinite(seconds) && seconds >= 0
-    ? Math.max(1, Math.ceil(seconds))
-    : undefined
-}
 
 /**
  * Asks Overpass for the outline's address points. The outline goes in a form

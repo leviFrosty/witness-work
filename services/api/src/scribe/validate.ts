@@ -34,7 +34,7 @@ const encoder = new TextEncoder()
 export const utf8Bytes = (text: string): number => encoder.encode(text).byteLength
 const jsonBytes = (value: unknown): number => utf8Bytes(JSON.stringify(value))
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   value != null && typeof value === 'object' && !Array.isArray(value)
 
 export const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/

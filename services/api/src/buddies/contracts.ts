@@ -497,9 +497,6 @@ export interface PushTemplate {
   body: string
 }
 
-/** How a device gets pushes: APNs (iOS, the default) or FCM (Android). */
-export type PushService = 'apns' | 'fcm'
-
 /** A device's push address. `apnsTopic` null means the worker's `IOS_BUNDLE_ID`. */
 export type PushAddress =
   | {

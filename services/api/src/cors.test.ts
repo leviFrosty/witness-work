@@ -6,14 +6,6 @@ import { makeMemoryKv } from './test/memoryKv'
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }))
 
-// The HERE proxy captures `fetch` when its module loads, so its stub has to be
-// in place before the import below.
-const here = vi.hoisted(() => {
-  const state: { fetch?: typeof fetch } = {}
-  globalThis.fetch = ((...args: Parameters<typeof fetch>) => state.fetch!(...args)) as typeof fetch
-  return state
-})
-
 import worker from './index'
 import { withCors } from './cors'
 

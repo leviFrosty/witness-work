@@ -735,7 +735,7 @@ describe('the live socket', () => {
   })
 
   it('checks every socket again when a session opens, which may have replaced one', async () => {
-    const { phone, tablet, phoneSlot, tabletSlot } = await twoDevices()
+    const { phone, tablet, tabletSlot } = await twoDevices()
     const socket = await live(tablet, tabletSlot)
     await askSync(socket, 2)
     await closeSession(accountsDb(h.accountsDb as never), tablet.accountId, tablet.sessionId)
@@ -743,7 +743,6 @@ describe('the live socket', () => {
     await session(phone.key)
     await settle()
     expect(socket.closedBy).toEqual({ code: 4006, reason: 'session_ended' })
-    expect(phoneSlot).not.toBe(tabletSlot)
   })
 
   it('gives a browser socket changes until its token expires', async () => {

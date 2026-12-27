@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { SigningKey, b64u, randomBytes, randomId } from '../test/buddiesClient'
-import { accountSignedMessage, rekeyNewKeyMessage } from '../accounts/contracts'
+import { SigningKey, b64u, randomId } from '../test/buddiesClient'
+import { accountSignedMessage } from '../accounts/contracts'
 import {
   DEV_BYPASS_TOKEN,
   REVENUECAT_API_URL,
@@ -11,6 +11,7 @@ import {
   writeTranscript,
   type E2ESession,
 } from '../test/e2e'
+import { rekeyPayload } from './e2eHelpers'
 
 /**
  * Supporter links across a key change (witness-work ADR 0039 §9) over real
@@ -76,6 +77,16 @@ const supporter = (session: Pick<E2ESession, 'accessToken'>) =>
     headers: { authorization: `Bearer ${session.accessToken}` },
   })
 
+const rekey = async (session: E2ESession): Promise<E2ESession> => {
+  const newKey = await SigningKey.generate()
+  const changed = await http('POST', '/accounts/v1/account/rekey', {
+    headers: bearerHeaders(session),
+    body: await rekeyPayload(session.key, newKey, 0, 200),
+  })
+  expect(changed.status).toBe(200)
+  return { ...session, key: newKey, accessToken: changed.body.accessToken as string }
+}
+
 describe.skipIf(!DEV_BYPASS_TOKEN || !REVENUECAT_API_URL)('Supporter links across a key change', () => {
   it('unlinks the customer from accounts that linked it later and locks it to this one', async () => {
     const owner = await openSession()
@@ -87,27 +98,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN || !REVENUECAT_API_URL)('Supporter links acros
     expect((await link(thief)).body).toMatchObject({ ok: true, supporter: true })
     expect((await link(aliasThief, RC_ALIAS)).body).toMatchObject({ ok: true, supporter: true })
 
-    const newKey = await SigningKey.generate()
-    const bytes = encoder.encode(
-      JSON.stringify({
-        accountPub: owner.key.publicKey,
-        ts: Date.now(),
-        nonce: randomId(),
-        newAccountPub: newKey.publicKey,
-        keyEpoch: 0,
-        history: b64u(randomBytes(200)),
-      })
-    )
-    const changed = await http('POST', '/accounts/v1/account/rekey', {
-      headers: bearerHeaders(owner),
-      body: {
-        payload: b64u(bytes),
-        signature: b64u(await owner.key.sign(accountSignedMessage('account/rekey', bytes))),
-        newSignature: b64u(await newKey.sign(rekeyNewKeyMessage(bytes))),
-      },
-    })
-    expect(changed.status).toBe(200)
-    const ownerNow = { accessToken: changed.body.accessToken as string }
+    const ownerNow = await rekey(owner)
 
     // The other account lost the link and can't take it back.
     expect((await supporter(thief)).body).toMatchObject({ supporter: false, customers: 0 })
@@ -131,26 +122,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN || !REVENUECAT_API_URL)('Supporter links acros
     await new Promise((resolve) => setTimeout(resolve, 5))
     expect((await link(attacker, RC_OWNED)).status).toBe(200)
 
-    const newKey = await SigningKey.generate()
-    const bytes = encoder.encode(
-      JSON.stringify({
-        accountPub: attacker.key.publicKey,
-        ts: Date.now(),
-        nonce: randomId(),
-        newAccountPub: newKey.publicKey,
-        keyEpoch: 0,
-        history: b64u(randomBytes(200)),
-      })
-    )
-    const changed = await http('POST', '/accounts/v1/account/rekey', {
-      headers: bearerHeaders(attacker),
-      body: {
-        payload: b64u(bytes),
-        signature: b64u(await attacker.key.sign(accountSignedMessage('account/rekey', bytes))),
-        newSignature: b64u(await newKey.sign(rekeyNewKeyMessage(bytes))),
-      },
-    })
-    expect(changed.status).toBe(200)
+    await rekey(attacker)
 
     // The owner keeps it, and the owner's new account links it too.
     expect((await supporter(owner)).body).toMatchObject({ supporter: true, customers: 1 })

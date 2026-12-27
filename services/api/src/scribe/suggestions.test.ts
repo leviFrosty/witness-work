@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   SUGGESTIONS_FRESH_MS,
+  SUGGESTIONS_ISOLATE_TTL_MS,
+  SUGGESTIONS_STALE_MAX_MS,
   extractTemplateSlots,
   parseSuggestionsOutput,
   resetSuggestionsCache,
@@ -168,6 +170,170 @@ describe('resolveSharedSuggestions & generateScribeSuggestions', () => {
     if (!stale.ok) throw new Error('expected ok')
     expect(stale.cacheStatus).toBe('stale')
     await backgroundPromise
+    expect(mocks.generateText).toHaveBeenCalledTimes(2)
+  })
+
+  it('serves stale-while-revalidate from isolateCache without duplicate refreshes while in flight or after failure', async () => {
+    const target = { model: 'openai/gpt-6-luna', providers: ['azure'] }
+    const now = Date.now()
+    const staleGeneratedAt = now - SUGGESTIONS_FRESH_MS - 1_000
+    const { kv, map } = makeKv()
+    map.set(
+      suggestionsKvKey('en-US'),
+      JSON.stringify({
+        model: target.model,
+        locale: 'en-US',
+        templates: SAMPLE_TEMPLATES,
+        generatedAt: staleGeneratedAt,
+      })
+    )
+
+    let rejectFirst!: (err: Error) => void
+    mocks.generateText
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectFirst = reject
+          })
+      )
+      .mockResolvedValueOnce({
+        text: JSON.stringify({ templates: SAMPLE_TEMPLATES }),
+        usage: { inputTokens: 480, outputTokens: 140, totalTokens: 620 },
+        providerMetadata: { openrouter: { provider: 'Azure', usage: { cost: 0.00021 } } },
+        finishReason: 'stop',
+      })
+
+    let firstBg: Promise<unknown> | undefined
+    const first = await resolveSharedSuggestions({
+      kv,
+      apiKey: 'sk-test',
+      target,
+      locale: 'en-US',
+      now,
+      waitUntil: (p) => {
+        firstBg = p
+      },
+    })
+    expect(first).toMatchObject({ ok: true, cacheStatus: 'stale', generatedAt: staleGeneratedAt })
+    expect(kv.get).toHaveBeenCalledTimes(1)
+    expect(mocks.generateText).toHaveBeenCalledTimes(1)
+
+    // While the first refresh is still in flight, another request on this isolate hits isolateCache.
+    const duringFlight = await resolveSharedSuggestions({
+      kv,
+      apiKey: 'sk-test',
+      target,
+      locale: 'en-US',
+      now: now + 500,
+    })
+    expect(duringFlight).toMatchObject({
+      ok: true,
+      cacheStatus: 'stale',
+      generatedAt: staleGeneratedAt,
+    })
+    expect(kv.get).toHaveBeenCalledTimes(1)
+    expect(mocks.generateText).toHaveBeenCalledTimes(1)
+
+    // Even after the background refresh fails, isolateCache throttles retries for SUGGESTIONS_ISOLATE_TTL_MS.
+    rejectFirst(new Error('upstream down'))
+    await firstBg
+    const afterFailure = await resolveSharedSuggestions({
+      kv,
+      apiKey: 'sk-test',
+      target,
+      locale: 'en-US',
+      now: now + 30_000,
+    })
+    expect(afterFailure).toMatchObject({
+      ok: true,
+      cacheStatus: 'stale',
+      generatedAt: staleGeneratedAt,
+    })
+    expect(kv.get).toHaveBeenCalledTimes(1)
+    expect(mocks.generateText).toHaveBeenCalledTimes(1)
+
+    // Once SUGGESTIONS_ISOLATE_TTL_MS elapses, the next request rechecks KV and retries the background refresh.
+    let secondBg: Promise<unknown> | undefined
+    const retry = await resolveSharedSuggestions({
+      kv,
+      apiKey: 'sk-test',
+      target,
+      locale: 'en-US',
+      now: now + SUGGESTIONS_ISOLATE_TTL_MS,
+      waitUntil: (p) => {
+        secondBg = p
+      },
+    })
+    expect(retry).toMatchObject({ ok: true, cacheStatus: 'stale', generatedAt: staleGeneratedAt })
+    expect(kv.get).toHaveBeenCalledTimes(2)
+    expect(mocks.generateText).toHaveBeenCalledTimes(2)
+
+    // Once that refresh succeeds, isolateCache serves the fresh catalog as a hit.
+    await secondBg
+    const refreshed = await resolveSharedSuggestions({
+      kv,
+      apiKey: 'sk-test',
+      target,
+      locale: 'en-US',
+      now: Date.now() + 1_000,
+    })
+    expect(refreshed.ok).toBe(true)
+    if (!refreshed.ok) throw new Error('expected ok')
+    expect(refreshed.cacheStatus).toBe('hit')
+    expect(refreshed.generatedAt).toBeGreaterThan(staleGeneratedAt)
+    expect(kv.get).toHaveBeenCalledTimes(2)
+    expect(mocks.generateText).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not serve a stale isolateCache entry past SUGGESTIONS_STALE_MAX_MS', async () => {
+    const target = { model: 'openai/gpt-6-luna', providers: ['azure'] }
+    const now = Date.now()
+    const nearlyExpiredAt = now - SUGGESTIONS_STALE_MAX_MS + 10_000
+    const { kv, map } = makeKv()
+    map.set(
+      suggestionsKvKey('en-US'),
+      JSON.stringify({
+        model: target.model,
+        locale: 'en-US',
+        templates: SAMPLE_TEMPLATES,
+        generatedAt: nearlyExpiredAt,
+      })
+    )
+
+    mocks.generateText
+      .mockRejectedValueOnce(new Error('bg failed'))
+      .mockResolvedValueOnce({
+        text: JSON.stringify({ templates: SAMPLE_TEMPLATES }),
+        usage: { inputTokens: 480, outputTokens: 140, totalTokens: 620 },
+        providerMetadata: { openrouter: { provider: 'Azure', usage: { cost: 0.00021 } } },
+        finishReason: 'stop',
+      })
+
+    let bg: Promise<unknown> | undefined
+    const stale = await resolveSharedSuggestions({
+      kv,
+      apiKey: 'sk-test',
+      target,
+      locale: 'en-US',
+      now,
+      waitUntil: (p) => {
+        bg = p
+      },
+    })
+    expect(stale).toMatchObject({ ok: true, cacheStatus: 'stale' })
+    await bg
+
+    // 10s later (< SUGGESTIONS_ISOLATE_TTL_MS), the entry crosses SUGGESTIONS_STALE_MAX_MS and must miss.
+    const expired = await resolveSharedSuggestions({
+      kv,
+      apiKey: 'sk-test',
+      target,
+      locale: 'en-US',
+      now: now + 10_000,
+    })
+    expect(expired.ok).toBe(true)
+    if (!expired.ok) throw new Error('expected ok')
+    expect(expired.cacheStatus).toBe('miss')
     expect(mocks.generateText).toHaveBeenCalledTimes(2)
   })
 

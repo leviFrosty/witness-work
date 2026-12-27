@@ -1,14 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { accountSignedMessage } from '../accounts/contracts'
-import { SigningKey, b64u, randomId } from '../test/buddiesClient'
+import { randomId } from '../test/buddiesClient'
 import {
   DEV_BYPASS_TOKEN,
   LOCAL_LAUNCHER,
+  bearerHeaders,
   configured,
   enableLegacyNotesImport,
   http,
   localKv,
+  openSession,
   writeTranscript,
+  type E2ESession,
 } from '../test/e2e'
 
 /**
@@ -36,7 +38,6 @@ afterAll(() => {
   restoreLegacy()
 })
 
-const encoder = new TextEncoder()
 const CONTEXT = {
   now: '2026-10-15T08:00:00-04:00',
   timeZone: 'America/New_York',
@@ -44,45 +45,14 @@ const CONTEXT = {
   existingCategories: [],
 }
 
-interface Session {
-  accountId: string
-  accessToken: string
-}
-
-/**
- * Opens a session with the dev bypass in place of attestation; `key` opens
- * another session on that key's account (a second device).
- */
-const openSession = async (
-  existing?: SigningKey
-): Promise<Session & { key: SigningKey }> => {
-  const key = existing ?? (await SigningKey.generate())
-  const bytes = encoder.encode(
-    JSON.stringify({ accountPub: key.publicKey, ts: Date.now(), nonce: randomId() })
-  )
-  const res = await http('POST', '/accounts/v1/sessions', {
-    headers: { 'x-ww-dev-bypass': DEV_BYPASS_TOKEN ?? '' },
-    body: {
-      payload: b64u(bytes),
-      signature: b64u(await key.sign(accountSignedMessage('session/open', bytes))),
-    },
-  })
-  expect(res.status).toBe(201)
-  return { ...res.body, key }
-}
-
-const bearer = (session: Session) => ({
-  authorization: `Bearer ${session.accessToken}`,
-})
-
-const runRoute = (importId: string, op: string, session: Session) =>
+const runRoute = (importId: string, op: string, session: E2ESession) =>
   http(op === 'events' || op === 'result' ? 'GET' : 'POST', `/notes-import/${importId}/${op}`, {
-    headers: bearer(session),
+    headers: bearerHeaders(session),
   })
 
 const TERMINAL = ['done', 'error', 'cancelled']
 
-const waitForTerminal = async (importId: string, session: Session) => {
+const waitForTerminal = async (importId: string, session: E2ESession) => {
   let result = await runRoute(importId, 'result', session)
   const deadline = Date.now() + 25_000
   while (!TERMINAL.includes(result.body.status) && Date.now() < deadline) {
@@ -116,11 +86,11 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('Notes Import with a bearer token', () => {
     for (const notesText of ['', ' \n\t ']) {
       const refused = [
         await http('POST', '/notes-import/kickoff', {
-          headers: bearer(session),
+          headers: bearerHeaders(session),
           body: { notesText, context: CONTEXT },
         }),
         await http('POST', '/notes-import', {
-          headers: bearer(session),
+          headers: bearerHeaders(session),
           body: { notesText, context: CONTEXT },
         }),
         await http('POST', '/notes-import/kickoff', {
@@ -150,7 +120,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('Notes Import with a bearer token', () => {
       const stranger = await openSession()
       const body = { notesText: `Field service 1 hour ${randomId()}`, context: CONTEXT }
       const kickoff = await http('POST', '/notes-import/kickoff', {
-        headers: bearer(owner),
+        headers: bearerHeaders(owner),
         body,
       })
       expect(kickoff.status).toBe(200)
@@ -184,7 +154,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('Notes Import with a bearer token', () => {
 
       // The same notes again: the same run object, recreated after deleteAll().
       const again = await http('POST', '/notes-import/kickoff', {
-        headers: bearer(owner),
+        headers: bearerHeaders(owner),
         body,
       })
       expect(again.status).toBe(200)
@@ -201,8 +171,8 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('GET /notes-import/usage', () => {
     const tablet = await openSession(phone.key)
     expect(tablet.accountId).toBe(phone.accountId)
     const answers = [
-      await http('GET', '/notes-import/usage', { headers: bearer(phone) }),
-      await http('GET', '/notes-import/usage', { headers: bearer(tablet) }),
+      await http('GET', '/notes-import/usage', { headers: bearerHeaders(phone) }),
+      await http('GET', '/notes-import/usage', { headers: bearerHeaders(tablet) }),
     ]
     for (const res of answers) {
       expect(res.status).toBe(200)
@@ -243,7 +213,7 @@ describe.skipIf(!DEV_BYPASS_TOKEN)('GET /notes-import/usage', () => {
       const ip = `198.18.250.${Math.floor(Math.random() * 250) + 1}`
       for (let i = 0; i < 61; i++) {
         const res = await http('GET', '/notes-import/usage', {
-          headers: { ...bearer(session), 'cf-connecting-ip': ip },
+          headers: { ...bearerHeaders(session), 'cf-connecting-ip': ip },
         })
         expect(res.status).toBe(200)
       }

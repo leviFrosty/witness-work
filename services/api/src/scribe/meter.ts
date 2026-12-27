@@ -104,26 +104,37 @@ export const usedNow = (state: WindowState, length: number, now: number): number
   isRunning(state, length, now) ? state.used : 0
 
 /**
- * A free account's weekly limit: `welcome` in its first window (and before
- * it has started one), when larger.
+ * A free account's weekly limit: `welcome` while its first window is running
+ * (and before it has started one), when larger.
  */
-const freeWeeklyLimit = (limits: ScribeLimits, state: WindowState): number => {
+const freeWeeklyLimit = (
+  limits: ScribeLimits,
+  state: WindowState,
+  running: boolean
+): number => {
   const { weekly, welcome } = limits.free
-  if (!state.welcome && state.startedAt != null) return weekly
+  if (state.startedAt != null && (!state.welcome || !running)) return weekly
   return weekly === -1 || welcome === -1 ? -1 : Math.max(weekly, welcome)
 }
 
 /**
  * The limit of one of a plan's windows (`planWindows`), given the window's
- * state; -1 is unlimited.
+ * state at `now`; -1 is unlimited.
  */
 export const windowLimit = (
   limits: ScribeLimits,
   plan: ScribePlan,
   id: UsageWindowId,
-  state: WindowState
+  state: WindowState,
+  now: number
 ): number => {
-  if (plan === 'free') return freeWeeklyLimit(limits, state)
+  if (plan === 'free') {
+    return freeWeeklyLimit(
+      limits,
+      state,
+      isRunning(state, windowLengthsMs(limits)[id], now)
+    )
+  }
   return id === 'session' ? limits.supporter.session : limits.supporter.weekly
 }
 
@@ -189,7 +200,7 @@ export const usageSnapshot = ({
     const state = windows[id]
     const running = isRunning(state, lengths[id], now)
     const used = running ? state.used : 0
-    const limit = windowLimit(limits, plan, id, state)
+    const limit = windowLimit(limits, plan, id, state, now)
     const windowResetsAt = running ? state.startedAt! + lengths[id] : null
     if (isFull(used, limit)) {
       limited = true
@@ -251,7 +262,7 @@ export const decideAdmission = ({
   const lengths = windowLengthsMs(limits)
   const usage = planWindows(plan).map((id) => ({
     used: usedNow(windows[id], lengths[id], now),
-    limit: windowLimit(limits, plan, id, windows[id]),
+    limit: windowLimit(limits, plan, id, windows[id], now),
   }))
   const under = (slack: number) =>
     usage.every(({ used, limit }) => limit === -1 || used < limit + slack)

@@ -1168,9 +1168,7 @@ removal.
 
 This change requires an app/OTA release to reduce deployed traffic. Existing
 clients continue sending their old events. No hosted dashboards, billing limits,
-or campaigns are mutated by the code change. Use
-[`posthog-audit-events-report.md`](../posthog-audit-events-report.md) for the
-pre-change event volumes and dashboard dependencies. Review dashboard denominators
+or campaigns are mutated by the code change. Review dashboard denominators
 at rollout and compare production event counts by app/build/update version.
 
 ## Surveys

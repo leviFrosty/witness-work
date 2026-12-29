@@ -2,7 +2,6 @@ import { View } from 'react-native'
 import SwipeableRow from '@/components/ui/SwipeableRow'
 import { useNavigation } from '@react-navigation/native'
 import useTheme from '@/contexts/theme'
-import Haptics from '@/lib/haptics'
 import i18n from '@/lib/locales'
 import Text from '@/components/ui/MyText'
 import ContextMenu from '@/components/ui/ContextMenu'
@@ -47,7 +46,6 @@ export default function TripRow({ trip, vehicleName, loggedBy }: Props) {
 
   return (
     <SwipeableRow
-      onSwipeableWillOpen={() => Haptics.light()}
       containerStyle={{
         backgroundColor: theme.colors.background,
         borderRadius: cardStyle.borderRadius,

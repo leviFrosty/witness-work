@@ -1,8 +1,10 @@
+import { isRtlLayout } from '@/lib/direction'
 import { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   Easing,
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -200,11 +202,23 @@ export default function ToastView({
       cancelled = true
     }
   }, [toast.intent, toast.durationMs, screenReader])
+  const lifetime = useSharedValue(1)
+  const showLifetime = toast.intent === 'undo' && !reduceMotion
+  const lifetimeStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: lifetime.value }],
+  }))
   const remaining = useRef<number | null>(null)
   useEffect(() => {
     if (duration === null || hidden || paused || leaving || !measured || !front)
       return
     remaining.current ??= duration
+    if (showLifetime && duration > 0) {
+      lifetime.value = remaining.current / duration
+      lifetime.value = withTiming(0, {
+        duration: remaining.current,
+        easing: Easing.linear,
+      })
+    }
     const started = Date.now()
     const timer = setTimeout(
       () => onLeave(toast.id, { reason: 'timeout' }),
@@ -212,12 +226,24 @@ export default function ToastView({
     )
     return () => {
       clearTimeout(timer)
+      if (showLifetime) cancelAnimation(lifetime)
       remaining.current = Math.max(
         0,
         (remaining.current ?? duration) - (Date.now() - started)
       )
     }
-  }, [duration, hidden, paused, leaving, measured, front, toast.id, onLeave])
+  }, [
+    duration,
+    hidden,
+    paused,
+    leaving,
+    measured,
+    front,
+    toast.id,
+    onLeave,
+    lifetime,
+    showLifetime,
+  ])
 
   const open = () => {
     if (!expanded && index !== null && index > 0) {
@@ -385,6 +411,25 @@ export default function ToastView({
                 />
               </View>
             </PointerHover>
+            {showLifetime && (
+              <Animated.View
+                pointerEvents='none'
+                style={[
+                  {
+                    position: 'absolute',
+                    bottom: 3,
+                    start: 22,
+                    end: 22,
+                    height: 3,
+                    borderRadius: 2,
+                    backgroundColor: theme.colors.background,
+                    opacity: 0.52,
+                    transformOrigin: isRtlLayout() ? 'right' : 'left',
+                  },
+                  lifetimeStyle,
+                ]}
+              />
+            )}
           </Animated.View>
         </View>
       </Animated.View>

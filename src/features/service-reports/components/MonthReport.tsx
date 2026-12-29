@@ -482,6 +482,7 @@ const MonthReport = ({
     <MonthServiceReportProgressBar month={month} year={year} />
   ) : (
     <GoalProgressStats
+      period={`${year}-${month}`}
       hoursCompleted={hoursCompleted}
       goalHours={goalHours}
       hasMetGoal={hasMetGoal}

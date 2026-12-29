@@ -53,6 +53,7 @@ vi.mock('@/components/ui/layout/Header', () => ({
 vi.mock('@/components/ui/touchTarget', () => ({
   MIN_TOUCH_TARGET: 44,
 }))
+vi.mock('@/components/ui/ListRowMotion', () => ({ default: 'ListRowMotion' }))
 vi.mock('@/components/ui/Card', () => ({
   default: ({ children }: { children?: React.ReactNode }) =>
     React.createElement('Card', null, children),

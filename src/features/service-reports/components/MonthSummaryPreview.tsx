@@ -1,3 +1,4 @@
+import useProgressMinutes from '@/hooks/useProgressMinutes'
 import { View } from 'react-native'
 import { BookOpenCheck as StudyIcon } from 'lucide-react-native'
 import moment from 'moment'
@@ -42,7 +43,9 @@ const MonthSummaryPreview = ({
     conversations,
     month: moment({ year, month }).toDate(),
   })
-  const completed = useFormattedMinutes(completedMinutes)
+  const completed = useFormattedMinutes(
+    useProgressMinutes(completedMinutes, `${year}-${month}`)
+  )
   const goal = useFormattedMinutes(goalMinutes)
 
   return (

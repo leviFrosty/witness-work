@@ -121,13 +121,20 @@ const GoalBar = ({
             />
           )}
           {plannedPercent > 0 && (
-            <View style={{ width: `${plannedPercent}%`, height: '100%' }}>
-              <StripedFill
-                key={plannedPercent}
-                color={theme.colors.accent}
-                size={dims.stripe}
-                strokeWidth={dims.stripeWidth}
-              />
+            <View
+              style={{
+                width: `${plannedPercent}%`,
+                height: '100%',
+                overflow: 'hidden',
+              }}
+            >
+              <View style={{ width: trackWidth, height: '100%' }}>
+                <StripedFill
+                  color={theme.colors.accent}
+                  size={dims.stripe}
+                  strokeWidth={dims.stripeWidth}
+                />
+              </View>
             </View>
           )}
         </View>

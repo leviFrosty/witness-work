@@ -1,6 +1,9 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react'
 import Animated, {
   useAnimatedStyle,
+  useAnimatedReaction,
+  useReducedMotion,
+  withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
 import Swipeable, {
@@ -8,6 +11,9 @@ import Swipeable, {
   type SwipeableMethods,
   type SwipeableProps,
 } from 'react-native-gesture-handler/ReanimatedSwipeable'
+import { scheduleOnRN } from 'react-native-worklets'
+import Haptics from '@/lib/haptics'
+import useTheme from '@/contexts/theme'
 import { isRtlLayout } from '@/lib/direction'
 
 export type SwipeSide = 'leading' | 'trailing'
@@ -20,40 +26,79 @@ export type SwipeableRowProps = Omit<
   | 'renderLeftActions'
   | 'renderRightActions'
   | 'onSwipeableOpen'
+  | 'leftThreshold'
+  | 'rightThreshold'
   | 'onSwipeableWillOpen'
 > & {
   renderLeadingActions?: RenderActions
 
   renderTrailingActions?: RenderActions
   onSwipeableOpen?: (side: SwipeSide, swipeable: SwipeableMethods) => void
-  onSwipeableWillOpen?: (side: SwipeSide) => void
+  trailingTone?: 'destructive' | 'neutral'
 }
 
 function SwipeActions({
   progress,
+  destructive,
   children,
 }: {
   progress: SharedValue<number>
+  destructive: boolean
   children: ReactNode
 }) {
+  const theme = useTheme()
+  const reduced = useReducedMotion()
+  const color = destructive ? theme.colors.error : theme.colors.accent
+  useAnimatedReaction(
+    () => progress.value > 0.5,
+    (armed, previous) => {
+      if (armed && previous === false) scheduleOnRN(Haptics.light)
+    }
+  )
   const style = useAnimatedStyle(() => ({
-    opacity: progress.value > 0 ? 1 : 0,
+    backgroundColor: progress.value > 0.5 ? color : 'transparent',
+  }))
+  const content = useAnimatedStyle(() => ({
+    opacity: reduced
+      ? Number(progress.value > 0)
+      : Math.min(1, progress.value * 2),
+    transform: [
+      {
+        scale: reduced
+          ? 1
+          : withTiming(progress.value > 0.5 ? 1.07 : 0.94, { duration: 100 }),
+      },
+    ],
   }))
   return (
     <Animated.View
       accessibilityElementsHidden
       importantForAccessibility='no-hide-descendants'
-      style={[{ flexDirection: 'row' }, style]}
+      style={{ flexDirection: 'row' }}
     >
-      {children}
+      <Animated.View
+        pointerEvents='none'
+        style={[
+          {
+            position: 'absolute',
+            inset: 0,
+            borderRadius: theme.numbers.borderRadiusSm,
+          },
+          style,
+          { opacity: 0.24 },
+        ]}
+      />
+      <Animated.View style={[{ flexDirection: 'row' }, content]}>
+        {children}
+      </Animated.View>
     </Animated.View>
   )
 }
 
 const wrapActions =
-  (render: RenderActions): RenderActions =>
+  (render: RenderActions, destructive: boolean): RenderActions =>
   (progress, ...rest) => (
-    <SwipeActions progress={progress}>
+    <SwipeActions progress={progress} destructive={destructive}>
       {render?.(progress, ...rest)}
     </SwipeActions>
   )
@@ -64,7 +109,7 @@ const SwipeableRow = forwardRef<SwipeableMethods, SwipeableRowProps>(
       renderLeadingActions,
       renderTrailingActions,
       onSwipeableOpen,
-      onSwipeableWillOpen,
+      trailingTone = 'destructive',
       ...props
     },
     ref
@@ -72,8 +117,11 @@ const SwipeableRow = forwardRef<SwipeableMethods, SwipeableRowProps>(
     const swipeable = useRef<SwipeableMethods>(null)
     useImperativeHandle(ref, () => swipeable.current as SwipeableMethods)
     const rtl = isRtlLayout()
-    const leading = renderLeadingActions && wrapActions(renderLeadingActions)
-    const trailing = renderTrailingActions && wrapActions(renderTrailingActions)
+    const leading =
+      renderLeadingActions && wrapActions(renderLeadingActions, false)
+    const trailing =
+      renderTrailingActions &&
+      wrapActions(renderTrailingActions, trailingTone === 'destructive')
 
     const side = (direction: SwipeDirection): SwipeSide =>
       (direction === SwipeDirection.RIGHT) !== rtl ? 'leading' : 'trailing'
@@ -89,10 +137,6 @@ const SwipeableRow = forwardRef<SwipeableMethods, SwipeableRowProps>(
             if (swipeable.current)
               onSwipeableOpen(side(direction), swipeable.current)
           })
-        }
-        onSwipeableWillOpen={
-          onSwipeableWillOpen &&
-          ((direction) => onSwipeableWillOpen(side(direction)))
         }
       />
     )

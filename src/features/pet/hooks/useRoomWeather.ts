@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  peekRegionalForecast,
   readRegionalForecast,
   type Forecast,
 } from '@/features/pet/lib/regionalWeather'
@@ -14,7 +15,9 @@ export function useWeatherOption() {
 
 export function useRoomWeather(enabled: boolean, mode: Forecast | 'off') {
   const allowed = useWeatherOption() && enabled && mode === 'auto'
-  const [weather, setWeather] = useState<Forecast>('auto')
+  const [weather, setWeather] = useState<Forecast>(
+    () => peekRegionalForecast() ?? 'auto'
+  )
   useEffect(() => {
     if (!allowed) return
     let stopped = false

@@ -4,6 +4,8 @@ import { Cadence } from './cadence'
 import { createPipeline } from './pipeline'
 import { gpuTimer } from './timer'
 
+let sharedAutoTier = 2
+
 export function createRoom(canvas: HTMLCanvasElement, initial: Props) {
   const gl = canvas.getContext('webgl2', {
     alpha: false,
@@ -23,15 +25,23 @@ export function createRoom(canvas: HTMLCanvasElement, initial: Props) {
     throw error
   }
 
+  const makeCadence = (profile: string, limit: number) =>
+    new Cadence(profile, limit, sharedAutoTier, 1500)
+
   let props = initial
-  let cadence = new Cadence(props.settings.profile, props.settings.limit)
-  let climate = new RoomUniforms()
+  let cadence = makeCadence(props.settings.profile, props.settings.limit)
+  const climate = new RoomUniforms()
   let request: number | undefined
   let stopped = false
+  let drawn = false
 
   function cancel() {
     if (request !== undefined) cancelAnimationFrame(request)
     request = undefined
+  }
+
+  function onVisibility() {
+    refresh()
   }
 
   function dispose() {
@@ -39,7 +49,7 @@ export function createRoom(canvas: HTMLCanvasElement, initial: Props) {
     stopped = true
     cancel()
     canvas.removeEventListener('webglcontextlost', fail)
-    document.removeEventListener('visibilitychange', refresh)
+    document.removeEventListener('visibilitychange', onVisibility)
     timer?.dispose()
     pipeline.dispose()
     release?.loseContext()
@@ -51,72 +61,105 @@ export function createRoom(canvas: HTMLCanvasElement, initial: Props) {
     props.onUnavailable()
   }
 
+  function paint(now: number, measureCadence: boolean) {
+    const { settings } = props
+    const uniforms = climate.sample(
+      settings,
+      cadence.tier,
+      now / 1000,
+      pipeline.inputs[1],
+      pipeline.inputs[3]
+    )
+    const measure =
+      measureCadence &&
+      !settings.still &&
+      (settings.diagnostics || settings.profile === 'auto')
+    const gpu = measure ? timer?.begin() : undefined
+    pipeline.draw(uniforms)
+    drawn = true
+    if (measure) timer?.end()
+    if (measureCadence && !settings.still) {
+      cadence.record(now, gpu, settings.diagnostics ? props.onStats : undefined)
+      if (settings.profile === 'auto') sharedAutoTier = cadence.tier
+    }
+  }
+
   function draw(now: number) {
     request = undefined
     const { settings } = props
     if (stopped || !settings.active || document.hidden) return
     try {
-      if (settings.still || cadence.due(now)) {
-        const uniforms = climate.sample(
-          settings,
-          cadence.tier,
-          now / 1000,
-          pipeline.inputs[1],
-          pipeline.inputs[3]
-        )
-        const measure =
-          !settings.still &&
-          (settings.diagnostics || settings.profile === 'auto')
-        const gpu = measure ? timer?.begin() : undefined
-        pipeline.draw(uniforms)
-        if (measure) timer?.end()
-        if (!settings.still)
-          cadence.record(
-            now,
-            gpu,
-            settings.diagnostics ? props.onStats : undefined
-          )
-      }
+      if (settings.still || cadence.due(now)) paint(now, true)
       if (!settings.still) refresh()
     } catch {
       fail()
     }
   }
 
-  function refresh() {
+  function refresh(drawOnce = false) {
     if (stopped || !pipeline.inputs.length) return
-    const { active, profile, limit } = props.settings
+    const { active, profile, limit, still } = props.settings
     if (!active || document.hidden) {
       cancel()
       pipeline.resetHistory()
-      climate = new RoomUniforms()
-      cadence = new Cadence(profile, limit)
-    } else if (request === undefined) request = requestAnimationFrame(draw)
+      cadence = makeCadence(profile, limit)
+      if (drawOnce && !document.hidden) {
+        try {
+          paint(performance.now(), false)
+        } catch {
+          fail()
+        }
+      }
+      return
+    }
+    if (!drawn || still) {
+      try {
+        paint(performance.now(), false)
+      } catch {
+        fail()
+        return
+      }
+    }
+    if (!still && request === undefined) request = requestAnimationFrame(draw)
   }
 
   function configure(next: Props) {
+    const prev = props.settings
     const { profile, limit, still } = next.settings
+    const appearanceChanged =
+      prev.time !== next.settings.time ||
+      prev.season !== next.settings.season ||
+      prev.weather !== next.settings.weather ||
+      prev.still !== still ||
+      prev.lampX !== next.settings.lampX ||
+      prev.lampY !== next.settings.lampY ||
+      prev.lampHeight !== next.settings.lampHeight ||
+      prev.flame !== next.settings.flame ||
+      prev.openFlame !== next.settings.openFlame ||
+      prev.effects !== next.settings.effects ||
+      prev.debug !== next.settings.debug ||
+      prev.profile !== profile
     if (
-      profile !== props.settings.profile ||
-      limit !== props.settings.limit ||
-      still !== props.settings.still
+      profile !== prev.profile ||
+      limit !== prev.limit ||
+      still !== prev.still
     )
-      cadence = new Cadence(profile, limit)
+      cadence = makeCadence(profile, limit)
     props = next
-    refresh()
+    refresh(appearanceChanged || !drawn)
   }
 
   function submit(...maps: Parameters<LightHandle['submit']>) {
     if (stopped) return
     try {
       pipeline.submit(...maps)
-      refresh()
+      refresh(true)
     } catch {
       fail()
     }
   }
 
   canvas.addEventListener('webglcontextlost', fail)
-  document.addEventListener('visibilitychange', refresh)
+  document.addEventListener('visibilitychange', onVisibility)
   return { submit, configure, dispose }
 }

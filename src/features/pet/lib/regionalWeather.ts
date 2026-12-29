@@ -24,7 +24,7 @@ export function createRegionalForecast() {
     return { weather, expires: Date.now() + minutes * 60_000 }
   }
 
-  return () => {
+  const read = () => {
     if (cached && cached.expires > Date.now()) return Promise.resolve(cached)
     pending ??= fetchReading().then((reading) => {
       pending = undefined
@@ -33,6 +33,13 @@ export function createRegionalForecast() {
     })
     return pending
   }
+
+  return Object.assign(read, {
+    peek: (): Forecast | undefined =>
+      cached && cached.expires > Date.now() ? cached.weather : undefined,
+  })
 }
 
 export const readRegionalForecast = createRegionalForecast()
+
+export const peekRegionalForecast = () => readRegionalForecast.peek()

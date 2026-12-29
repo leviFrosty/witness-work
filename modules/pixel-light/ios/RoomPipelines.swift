@@ -2,8 +2,34 @@ import Metal
 
 final class RoomPipelines {
   static let shared = MTLCreateSystemDefaultDevice().flatMap { try? RoomPipelines(device: $0) }
+  private static let readyLock = NSLock()
+  private static var ready = false
+  private static var cachedValue: RoomPipelines?
+
+  static var isReady: Bool {
+    readyLock.lock()
+    defer { readyLock.unlock() }
+    return ready
+  }
+
+  static var cached: RoomPipelines? {
+    readyLock.lock()
+    defer { readyLock.unlock() }
+    return ready ? cachedValue : nil
+  }
+
+  static func load() -> RoomPipelines? {
+    let value = shared
+    readyLock.lock()
+    cachedValue = value
+    ready = true
+    readyLock.unlock()
+    return value
+  }
+
   let device: MTLDevice
   let color: MTLRenderPipelineState
+  let present: MTLRenderPipelineState
   let shadows: MTLComputePipelineState?
   let projectedShadows: MTLComputePipelineState
   let illuminate: MTLComputePipelineState
@@ -36,6 +62,8 @@ final class RoomPipelines {
     descriptor.fragmentFunction = library.makeFunction(name: "lightRoom")
     descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
     color = try device.makeRenderPipelineState(descriptor: descriptor)
+    descriptor.fragmentFunction = library.makeFunction(name: "presentRoom")
+    present = try device.makeRenderPipelineState(descriptor: descriptor)
     #if targetEnvironment(simulator)
     shadows = nil
     #else

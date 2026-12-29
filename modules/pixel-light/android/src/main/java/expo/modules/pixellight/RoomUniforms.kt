@@ -1,14 +1,16 @@
 package expo.modules.pixellight
 
-import kotlin.random.Random
+private object RoomClock {
+  private val origin = System.nanoTime() / 1e9 - 10.0
+
+  fun now(nowSeconds: Double): Double = maxOf(0.001, nowSeconds - origin)
+}
 
 internal class RoomUniforms {
   private val light = FloatArray(36)
   private var mask: ByteArray? = null
   private var optics: ByteArray? = null
   private var decor = false
-  private var clock = Random.nextDouble(500.0)
-  private var lastTick = 0.0
   private var nextSample = 0.0
   private var previous: RoomSettings? = null
   private var current: RoomClimate? = null
@@ -74,12 +76,11 @@ internal class RoomUniforms {
       this.optics = optics
     }
     climate(settings, nowSeconds)
-    if (!settings.still && lastTick > 0) clock += minOf(0.1, nowSeconds - lastTick)
-    lastTick = nowSeconds
+    val elapsed = RoomClock.now(nowSeconds)
     light[0] = settings.lampX.toFloat()
     light[1] = settings.lampY.toFloat()
     light[2] = settings.flame.toFloat()
-    light[3] = if (settings.still) 0f else clock.toFloat()
+    light[3] = if (settings.still) 0f else elapsed.toFloat()
     light[12] = when { settings.still -> 0f; tier == 2 -> 0.64f; else -> 0.35f }
     light[13] = settings.lampHeight.toFloat()
     light[14] = 22f

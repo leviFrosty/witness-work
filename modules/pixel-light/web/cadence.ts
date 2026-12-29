@@ -24,6 +24,7 @@ export class Cadence {
   private tick?: number
   private last?: number
   private start = 0
+  private warmupUntil?: number
   private ticks: number[] = []
   private frames: number[] = []
   private gpuTime = 0
@@ -31,9 +32,18 @@ export class Cadence {
 
   constructor(
     private profile: string,
-    private limit: number
+    private limit: number,
+    initialAutoTier = 2,
+    private warmupMs = 0
   ) {
-    this.tier = profile === 'low' ? 0 : profile === 'medium' ? 1 : 2
+    this.tier =
+      profile === 'low'
+        ? 0
+        : profile === 'medium'
+          ? 1
+          : profile === 'high'
+            ? 2
+            : Math.max(0, Math.min(2, initialAutoTier))
   }
 
   due(now: number) {
@@ -65,7 +75,10 @@ export class Cadence {
   record(now: number, gpuMs: number | undefined, report?: Props['onStats']) {
     const last = this.last
     this.last = now
-    if (last === undefined) return this.reset(now)
+    if (last === undefined) {
+      if (this.warmupMs > 0) this.warmupUntil = now + this.warmupMs
+      return this.reset(now)
+    }
     this.frames.push(now - last)
     if (gpuMs !== undefined) {
       this.gpuTime += gpuMs
@@ -94,7 +107,10 @@ export class Cadence {
         },
       })
     }
-    if (this.profile === 'auto') {
+    if (
+      this.profile === 'auto' &&
+      (this.warmupUntil === undefined || now >= this.warmupUntil)
+    ) {
       const ratio = fps / targetFps
       const load = ((gpu ?? 0) * targetFps) / 1000
       this.slow = ratio < 0.89 || load > 0.86 ? this.slow + 1 : 0

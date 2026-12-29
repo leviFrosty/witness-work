@@ -372,6 +372,15 @@ enum RoomShader {
     }
     return float4(color, 1.);
   }
+
+  fragment float4 presentRoom(float4 position [[position]],
+                              texture2d<float, access::read> room [[texture(0)]],
+                              constant float2& viewport [[buffer(0)]]) {
+    uint2 extent = uint2(room.get_width(), room.get_height());
+    float2 uv = position.xy / max(viewport, float2(1.));
+    uint2 pixel = min(uint2(uv * float2(extent)), extent - 1);
+    return room.read(pixel);
+  }
   """
 
   static let contact = common + """

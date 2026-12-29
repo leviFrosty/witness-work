@@ -73,4 +73,15 @@ describe('projected room uniforms', () => {
     vi.setSystemTime(947182440000 + 29.53059 * 43200000)
     expect(room.sample(settings, 1, 1, mask, optics)[4]).toBeCloseTo(0.185)
   })
+
+  it('keeps the animation clock continuous across room instances', () => {
+    const home = new RoomUniforms()
+    const locker = new RoomUniforms()
+    const t0 = home.sample(settings, 2, 12.5, mask, optics)[3]
+    const t1 = locker.sample(settings, 2, 12.5, mask, optics)[3]
+    const t2 = home.sample(settings, 2, 17.5, mask, optics)[3]
+    expect(t0).toBeGreaterThan(0)
+    expect(t1).toBe(t0)
+    expect(t2 - t0).toBeCloseTo(5)
+  })
 })

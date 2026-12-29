@@ -44,7 +44,9 @@ export default function PlanFinishedCelebration({
         })
 
   useEffect(() => {
-    void Haptics.success().catch(() => {})
+    void Haptics.for('celebrations')
+      .success()
+      .catch(() => {})
     AccessibilityInfo.announceForAccessibility(
       [title, caption, coins, next].filter(Boolean).join('. ')
     )

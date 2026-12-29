@@ -36,7 +36,6 @@ test('sends nothing that says iOS to a service, and links to no store', async ({
   for (const hidden of [en.shareApp_title, en.rateWitnessWorkOnAppStore])
     await expect(app.getByText(hidden, { exact: true })).toHaveCount(0)
 
-  await app.getByText(en.preferences, { exact: true }).first().click()
   await app.getByText(en.audioAndHaptics, { exact: true }).first().click()
   await expect(app.getByText(en.playSounds, { exact: true })).toBeVisible()
   await expect(app.getByText(en.haptics, { exact: true })).toHaveCount(0)

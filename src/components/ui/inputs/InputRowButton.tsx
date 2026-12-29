@@ -46,6 +46,8 @@ interface Props {
 
   checked?: boolean
 
+  expanded?: boolean
+
   wrapValue?: boolean
   indented?: boolean
   style?: ViewStyle
@@ -64,6 +66,7 @@ const InputRowButton: React.FC<PropsWithChildren<Props>> = ({
   footnote,
   selected,
   checked,
+  expanded,
   wrapValue,
   indented,
   style,
@@ -186,6 +189,7 @@ const InputRowButton: React.FC<PropsWithChildren<Props>> = ({
           ? {
               disabled: !!disabled,
               ...(checked !== undefined && { selected: checked }),
+              ...(expanded !== undefined && { expanded }),
             }
           : undefined
       }

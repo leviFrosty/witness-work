@@ -1,6 +1,7 @@
 import { Platform } from 'react-native'
 import * as BuddiesKeychain from '../../../../modules/buddies-keychain'
 import { calendarSyncSupported } from '../../../../modules/calendar-bridge'
+import * as Speech from '../../../../modules/speech-transcription'
 import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
 import usePublisher from '@/hooks/usePublisher'
 import { useScribeOffered } from '@/hooks/useScribeEnabled'
@@ -64,6 +65,7 @@ export default function useAvailableSettingsSearchItems() {
     addressLookup: !dataProtection,
     deviceNotifications: hasCapability('deviceNotifications'),
     haptics: hasCapability('haptics'),
+    speech: Speech.isSupported(),
     appLock: hasCapability('appLock'),
   }
 

@@ -9,6 +9,7 @@ import LucideIcon from '@/components/ui/LucideIcon'
 import useTheme from '@/contexts/theme'
 import { playRewardSample } from '@/lib/actionRewards'
 import { analytics } from '@/lib/analytics'
+import { isSoundFeatureAudible } from '@/lib/audioHaptics'
 import { previewRewardSounds } from '@/lib/audio'
 import i18n from '@/lib/locales'
 import {
@@ -47,6 +48,12 @@ export default function PreferencesRewardsScreen() {
     knownRewardSoundSet(state.rewardSounds)
   )
   const audioEnabled = usePreferences((state) => state.audioEnabled)
+  const audioVolume = usePreferences((state) => state.audioVolume)
+  const soundVolumes = usePreferences((state) => state.soundVolumes)
+  const rewardsAudible = isSoundFeatureAudible(
+    { audioEnabled, audioVolume, soundVolumes },
+    'rewards'
+  )
   const set = usePreferences((state) => state.set)
 
   const chooseSounds = (sounds: RewardSoundSet) => {
@@ -70,7 +77,7 @@ export default function PreferencesRewardsScreen() {
       {rewardAnimations && (
         <GroupedListSection
           title={i18n.t('rewardSounds')}
-          footer={audioEnabled ? undefined : i18n.t('rewardSounds_audioOff')}
+          footer={rewardsAudible ? undefined : i18n.t('rewardSounds_audioOff')}
         >
           {rewardSoundSets.map((sounds) => (
             <GroupedListRow

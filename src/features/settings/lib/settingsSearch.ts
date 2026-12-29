@@ -77,6 +77,7 @@ export type SettingsSearchRequirement =
   | 'addressLookup'
   | 'deviceNotifications'
   | 'haptics'
+  | 'speech'
   | 'appLock'
 
 export type SettingsSearchAvailability = Readonly<
@@ -161,7 +162,6 @@ export const SETTINGS_SEARCH_PAGES: Readonly<
   },
   PreferencesAudioAndHaptics: {
     title: 'audioAndHaptics',
-    parent: 'Preferences',
   },
   PetSettings: {
     title: 'pet.settings.title',
@@ -601,11 +601,63 @@ export const SETTINGS_SEARCH_ITEMS = [
     keywords: 'settingsSearch.keywords.sounds',
   },
   {
+    id: 'audioVolume',
+    title: 'audio_masterVolume',
+    page: 'PreferencesAudioAndHaptics',
+  },
+  {
+    id: 'soundVolumeRewards',
+    title: 'audio_featureRewards',
+    page: 'PreferencesAudioAndHaptics',
+    requires: ['pet'],
+  },
+  {
+    id: 'soundVolumeCelebrations',
+    title: 'audio_featureCelebrations',
+    page: 'PreferencesAudioAndHaptics',
+  },
+  {
+    id: 'soundVolumeScribe',
+    title: 'audio_featureScribe',
+    page: 'PreferencesAudioAndHaptics',
+    requires: ['scribeOffered', 'scribeOn', 'speech'],
+  },
+  {
+    id: 'reminderSounds',
+    title: 'audio_featureReminders',
+    page: 'PreferencesAudioAndHaptics',
+    requires: ['deviceNotifications'],
+  },
+  {
     id: 'haptics',
     title: 'haptics',
     page: 'PreferencesAudioAndHaptics',
     keywords: 'settingsSearch.keywords.haptics',
     requires: ['haptics'],
+  },
+  {
+    id: 'hapticControls',
+    title: 'haptics_featureControls',
+    page: 'PreferencesAudioAndHaptics',
+    requires: ['haptics'],
+  },
+  {
+    id: 'hapticCelebrations',
+    title: 'haptics_featureCelebrations',
+    page: 'PreferencesAudioAndHaptics',
+    requires: ['haptics'],
+  },
+  {
+    id: 'hapticRewards',
+    title: 'haptics_featureRewards',
+    page: 'PreferencesAudioAndHaptics',
+    requires: ['haptics', 'pet'],
+  },
+  {
+    id: 'hapticScribe',
+    title: 'haptics_featureScribe',
+    page: 'PreferencesAudioAndHaptics',
+    requires: ['haptics', 'scribeOffered', 'scribeOn'],
   },
 
   page('PetSettings', { keywords: 'settingsSearch.keywords.pet' }),

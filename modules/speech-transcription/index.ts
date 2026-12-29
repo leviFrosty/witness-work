@@ -53,7 +53,7 @@ interface SpeechTranscriptionNative {
   stop(): Promise<string>
   cancel(): Promise<void>
 
-  playCue?(uri: string): void
+  playCue?(uri: string, volume?: number): void
   addListener<E extends keyof Events>(
     event: E,
     listener: Events[E]
@@ -123,8 +123,13 @@ export function cancel(): Promise<void> {
   return native ? native.cancel() : Promise.resolve()
 }
 
-export function playCue(uri: string): void {
-  if ((native?.speechTranscriptionVersion ?? 0) < 2) return
+export function playCue(uri: string, volume = 1): void {
+  const version = native?.speechTranscriptionVersion ?? 0
+  if (version < 2 || volume <= 0) return
+  if (version >= 3) {
+    void native?.playCue?.(uri, volume)
+    return
+  }
   void native?.playCue?.(uri)
 }
 

@@ -223,7 +223,7 @@ const useWelcomeChoreography = ({
     link.value = withDelay(t.linkAt, withTiming(1, { duration: 500 }))
 
     setHeadline('welcome')
-    schedule(timers, landAt, () => Haptics.light())
+    schedule(timers, landAt, () => Haptics.for('celebrations').light())
     schedule(timers, t.doneAt, () => {
       perf.mark('welcome:done')
       setSplashVisible(false)

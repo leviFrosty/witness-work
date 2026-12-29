@@ -44,9 +44,9 @@ public class SpeechTranscriptionModule: Module {
     Name("SpeechTranscription")
 
     // JS checks this so OTA updates never call into a binary without the module.
-    // 2: playCue.
+    // 2: playCue. 3: playCue volume.
     Constant("speechTranscriptionVersion") {
-      2
+      3
     }
 
     Events("onTranscript", "onLevel", "onPreparing", "onEnd")
@@ -98,8 +98,8 @@ public class SpeechTranscriptionModule: Module {
       await self.slot.take()?.cancel()
     }
 
-    AsyncFunction("playCue") { (uri: String) in
-      self.cues.play(uri)
+    AsyncFunction("playCue") { (uri: String, volume: Double?) in
+      self.cues.play(uri, volume: volume ?? 1.0)
     }.runOnQueue(.main)
 
     OnDestroy {

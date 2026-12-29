@@ -7,6 +7,7 @@ import {
   Settings as SettingsIcon,
   ShieldCheck as ShieldCheckIcon,
   User as UserIcon,
+  Volume2 as Volume2Icon,
 } from 'lucide-react-native'
 import * as BuddiesKeychain from '../../../../../modules/buddies-keychain'
 import { GroupedListRow, GroupedListSection } from '@/components/ui/GroupedList'
@@ -75,6 +76,13 @@ const PreferencesSection = ({
             testID='settings-notifications'
           />
         )}
+        <GroupedListRow
+          icon={Volume2Icon}
+          label={i18n.t('audioAndHaptics')}
+          onPress={() => handleNavigate('PreferencesAudioAndHaptics')}
+          selected={selectedDestination === 'PreferencesAudioAndHaptics'}
+          testID='settings-audio-and-haptics'
+        />
         <GroupedListRow
           icon={PaletteIcon}
           label={i18n.t('personalization')}

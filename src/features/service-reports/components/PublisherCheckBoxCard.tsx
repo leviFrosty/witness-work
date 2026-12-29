@@ -94,8 +94,11 @@ export default function PublisherCheckBoxCard() {
       entry_mode: 'checkbox',
     })
     setUndoReport(report)
-    Haptics.heavy()
-    setTimeout(() => Haptics.success(), CONFETTI_DELAY_MS + 100)
+    Haptics.for('celebrations').heavy()
+    setTimeout(
+      () => Haptics.for('celebrations').success(),
+      CONFETTI_DELAY_MS + 100
+    )
     playConfetti()
   }
 

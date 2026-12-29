@@ -1,10 +1,8 @@
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import { useNavigation } from '@react-navigation/native'
-import { View } from 'react-native'
 import type { ContextMenuEntries } from '@/components/ui/ContextMenu'
 import LucideIcon from '@/components/ui/LucideIcon'
 import PullDownMenu from '@/components/ui/PullDownMenu'
-import StreakBadge from '@/components/StreakBadge'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { RootStackNavigation } from '@/types/rootStack'
@@ -17,27 +15,22 @@ import {
   confirmRemoveBuddy,
   confirmWithdrawRequest,
 } from '@/features/buddies/lib/buddyConfirmations'
-import {
-  buddyDisplayName,
-  buddyStreakCount,
-  buddyTenureLabel,
-} from '@/features/buddies/lib/buddyProfile'
+import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 import { type Buddy, buddySettings } from '@/features/buddies/lib/state'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
-import { usePreferences } from '@/stores/preferences'
 
 export default function BuddyRow({
   buddy,
+  subtitle,
   last,
 }: {
   buddy: Buddy
+  subtitle?: string
   last: boolean
 }) {
   const theme = useTheme()
   const navigation = useNavigation<RootStackNavigation>()
   const awaiting = buddy.status === 'awaitingConfirm'
-  const showStreaks = usePreferences((state) => state.showStreaks)
-  const streak = showStreaks ? buddyStreakCount(buddy.streak) : 0
   const open = () => navigation.navigate('Buddy', { inboxId: buddy.inboxId })
   const shownOnCalendar = useBuddies(
     (state) => buddySettings(state.sharing, buddy).settings.showOnCalendar
@@ -125,22 +118,17 @@ export default function BuddyRow({
           ? i18n.t('buddies_awaitingConfirm', { name: buddyDisplayName(buddy) })
           : reconnecting
             ? i18n.t('buddies_reconnectAsked')
-            : buddy.tenure
-              ? buddyTenureLabel(buddy.tenure)
-              : i18n.t('buddies_sharingPlans')
+            : subtitle
       }
       onPress={awaiting ? undefined : open}
       actions={awaiting ? withdraw : actions}
       accessory={
         awaiting || reconnecting ? undefined : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            {streak > 0 && <StreakBadge count={streak} size='sm' />}
-            <LucideIcon
-              icon={ChevronForwardIcon}
-              size={18}
-              color={theme.colors.textAlt}
-            />
-          </View>
+          <LucideIcon
+            icon={ChevronForwardIcon}
+            size={18}
+            color={theme.colors.textAlt}
+          />
         )
       }
       trailing={

@@ -35,12 +35,15 @@ function pauseEnd(choice: 'week' | 'month' | 'indefinite'): number {
     .valueOf()
 }
 
-export default function BuddiesPlansSharingSection() {
+export default function BuddiesPlansSharingSection({
+  review = false,
+}: { review?: boolean } = {}) {
   const { buddy, record } = useBuddySettingsScope()
   const plans = useScopedSetting('plans')
   const planTimes = useScopedSetting('planTimes')
   const pausedUntil = useBuddies((state) => state.sharing.pausedUntil)
   const paused = isSharingPaused({ pausedUntil }, Date.now())
+  const showPause = !buddy && (!review || paused)
 
   const planTimeChoices: { value: BuddyPlanTimes; label: string }[] = [
     { value: 'exact', label: i18n.t('buddies_planTimesExact') },
@@ -88,7 +91,7 @@ export default function BuddiesPlansSharingSection() {
         leftIcon={CalendarClockIcon}
         label={i18n.t('buddies_shareMyPlans')}
         info={i18n.t('buddies_shareMyPlansInfo')}
-        lastInSection={!plans.value && !!buddy}
+        lastInSection={!plans.value && !showPause}
       />
       {plans.value && (
         <ScopedSelectRow
@@ -97,10 +100,10 @@ export default function BuddiesPlansSharingSection() {
           info={i18n.t('buddies_planTimesInfo')}
           choices={planTimeChoices}
           indented
-          lastInSection={!!buddy}
+          lastInSection={!showPause}
         />
       )}
-      {!buddy && (
+      {showPause && (
         <InputRowSelect
           leftIcon={CirclePauseIcon}
           label={i18n.t('buddies_pauseSharing')}

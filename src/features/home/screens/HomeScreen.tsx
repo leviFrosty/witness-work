@@ -145,6 +145,7 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
   const buddiesAvailable = useBuddiesEnabled()
   const homeEditing = useHomeEditing({ lifecycle: true, buddiesAvailable })
   const { editing } = homeEditing
+  const GreetingContainer = editing ? Pressable : View
   const [dragging, setDragging] = useState(false)
   const scroll = useReorderScroller(weekStrip.scrollRef, {
     obscuredBottom: hasBottomBar ? insets.bottom + TAB_BAR_HEIGHT : 0,
@@ -327,9 +328,8 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
         }
       >
         {anchorScroll.origin}
-        <Pressable
-          disabled={!editing}
-          onPress={homeEditing.finish}
+        <GreetingContainer
+          onPress={editing ? homeEditing.finish : undefined}
           accessible={false}
           focusable={false}
           importantForAccessibility='no'
@@ -353,7 +353,7 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
               </View>
             )}
           </View>
-        </Pressable>
+        </GreetingContainer>
         {editing ? (
           <Text
             style={{

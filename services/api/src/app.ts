@@ -77,6 +77,9 @@ import {
 } from "./scribe/openapi";
 import { handleAppStoreRatingsRequest } from "./appStoreRatings/route";
 import { handleAppConfigRequest } from "./appConfig";
+import { requireAccount } from "./accounts/auth";
+import { handleWeatherRequest } from "./weather/route";
+import { weatherDocs } from "./weather/openapi";
 import { Sentry, reportableError } from "./sentry";
 import { createBuddiesRoutes } from "./buddies/route";
 import { createAccountsRoutes } from "./accounts/route";
@@ -207,6 +210,7 @@ app.route("/places/v1", createPlacesRoutes());
 app.get("/health", healthDocs, handleHealthCheckRequest);
 // The app's minimum version (Update Required), read at launch and foreground.
 app.get("/app/v1/config", appConfigDocs, handleAppConfigRequest);
+app.get("/app/v1/weather", weatherDocs, requireAccount(), handleWeatherRequest);
 // Paywall social proof (App Store ratings), edge-cached; refreshed by cron.
 app.get(
   "/app-store/ratings",

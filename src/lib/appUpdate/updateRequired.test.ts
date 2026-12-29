@@ -139,6 +139,19 @@ describe('fetchAppConfig', () => {
     ).resolves.toEqual({ minAppVersion: null, sync: null })
   })
 
+  it.each([true, false, 'true', null])(
+    'only enables regional weather on explicit true (%s)',
+    async (regionalWeather) => {
+      const config = await fetchAppConfig(
+        'https://api.test/app/v1/config',
+        answer({ ok: true, regionalWeather }) as unknown as typeof fetch
+      )
+      expect(config.regionalWeather).toBe(
+        regionalWeather === true ? true : undefined
+      )
+    }
+  )
+
   it("reads Cloud Sync's switches", async () => {
     await expect(
       fetchAppConfig(

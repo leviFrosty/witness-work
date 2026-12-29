@@ -8,6 +8,7 @@ import {
 import type { StudyId, TimeOfDay } from '@/types/pet'
 
 import { blend, glow } from '../fx'
+import { OPTIC, writeOptics } from '../optics'
 import {
   sinceCoins,
   sincePat,
@@ -23,6 +24,7 @@ import {
   FORT_LANTERN,
   FORT_REST,
   fortBulbColor,
+  fortCategory,
   inFort,
   inFortDoor,
   paintFort,
@@ -122,25 +124,29 @@ const swell = (since: number, riseMs: number, fallMs: number): number =>
 const breath = (tMs: number, periodMs: number): number =>
   Math.round(Math.sin((tMs / periodMs) * 2 * Math.PI) * 4) / 4
 
+type Visible = (x: number, y: number) => boolean
+
 function sparkle(
   buf: PixelBuffer,
+  visible: Visible,
   x: number,
   y: number,
   a: number,
   big: boolean
 ): void {
-  blend(buf, x, y, FX.coinLight, a)
+  if (visible(x, y)) blend(buf, x, y, FX.coinLight, a)
   if (!big) return
-  blend(buf, x - 1, y, FX.coin, a * 0.8)
-  blend(buf, x + 1, y, FX.coin, a * 0.8)
-  blend(buf, x, y - 1, FX.coin, a * 0.8)
-  blend(buf, x, y + 1, FX.coin, a * 0.8)
+  if (visible(x - 1, y)) blend(buf, x - 1, y, FX.coin, a * 0.8)
+  if (visible(x + 1, y)) blend(buf, x + 1, y, FX.coin, a * 0.8)
+  if (visible(x, y - 1)) blend(buf, x, y - 1, FX.coin, a * 0.8)
+  if (visible(x, y + 1)) blend(buf, x, y + 1, FX.coin, a * 0.8)
 }
 
 const SPARKLE_MS = 420
 
 function sparkles(
   buf: PixelBuffer,
+  visible: Visible,
   since: number,
   spots: readonly (readonly [number, number])[],
   staggerMs: number,
@@ -153,6 +159,7 @@ function sparkles(
       const p = age / SPARKLE_MS
       sparkle(
         buf,
+        visible,
         x + STUDY_SHIFT_X,
         y - Math.round(p * rise),
         Math.min(1, 2.4 * (1 - p)),
@@ -173,27 +180,52 @@ const DESK_GLINTS: readonly (readonly [number, number])[] = [
 ]
 const COIN_MS = 2400
 
-function lampdeskFx(buf: PixelBuffer, m: RoomMoment): void {
+function deskLight(m: RoomMoment) {
   const pat = sincePat(m)
   const coins = sinceCoins(m)
   const flash = within(coins, 220) || (coins >= 420 && coins < 640) ? 1 : 0
   const lift = Math.max(swell(pat, 160, 1500), flash)
   const base = LIGHT[m.time] * (1 + 0.06 * breath(m.tMs, 4200))
-  const a = base * (1 + 0.9 * lift)
+  return { lift, intensity: base * (1 + 0.9 * lift) }
+}
+
+function lampdeskFx(buf: PixelBuffer, m: RoomMoment, subject: PixelMask): void {
+  const visible = (x: number, y: number) =>
+    !subject.data[y * buf.width + x] && !m.bed?.data[y * buf.width + x]
+  const coins = sinceCoins(m)
+  const { lift, intensity: a } = deskLight(m)
+  let lit = false
+  for (let col = LAMP_X - 4; col < LAMP_X + 4; col++) {
+    if (!visible(col, 54)) continue
+    lit = true
+    if (m.optics)
+      writeOptics(
+        m.optics,
+        54 * buf.width + col,
+        OPTIC.hard,
+        FX.warm,
+        Math.min(1, a)
+      )
+  }
+  if (!lit) return
   glow(buf, LAMP_X, 57, 17 + 6 * lift, FX.warm, 0.24 * a)
   for (let y = 55; y <= 61; y++) {
     const half = 4 + (y - 54) * (1.5 + 0.4 * lift)
     for (let x = Math.round(LAMP_X - half); x <= LAMP_X + half; x++) {
+      if (!visible(x, y)) continue
       const d = (x - LAMP_X) / half
       blend(buf, x, y, FX.warm, Math.min(0.7, 0.42 * a * (1 - d * d)))
     }
   }
   for (let y = 50; y < 53; y++)
     for (let x = 18; x < 28; x++)
-      blend(buf, x + STUDY_SHIFT_X, y, FX.glass, Math.min(0.5, 0.26 * a))
-  for (let x = 19; x < 27; x++)
-    blend(buf, x + STUDY_SHIFT_X, 54, FX.bright, Math.min(1, 0.5 + 0.5 * a))
-  if (within(coins, COIN_MS)) sparkles(buf, coins, DESK_GLINTS, 170, 0)
+      if (visible(x + STUDY_SHIFT_X, y))
+        blend(buf, x + STUDY_SHIFT_X, y, FX.glass, Math.min(0.5, 0.26 * a))
+  for (let x = 19; x < 27; x++) {
+    if (visible(x + STUDY_SHIFT_X, 54))
+      blend(buf, x + STUDY_SHIFT_X, 54, FX.bright, Math.min(1, 0.5 + 0.5 * a))
+  }
+  if (within(coins, COIN_MS)) sparkles(buf, visible, coins, DESK_GLINTS, 170, 0)
 }
 
 const [HOME_X, HOME_Y] = FORT_BUNNY_HOME
@@ -270,44 +302,6 @@ function fortBunny(m: RoomMoment): FortBunny {
   }
 }
 
-const FORT_W = FORT_BOX.x1 - FORT_BOX.x0 + 1
-const FORT_H = FORT_BOX.y1 - FORT_BOX.y0 + 1
-const fortAt = (x: number, y: number): number =>
-  x < FORT_BOX.x0 || x > FORT_BOX.x1 || y < FORT_BOX.y0 || y > FORT_BOX.y1
-    ? -1
-    : (y - FORT_BOX.y0) * FORT_W + (x - FORT_BOX.x0)
-
-let fortRest: Int32Array | null = null
-
-function restFort(): Int32Array {
-  if (!fortRest) {
-    const rest = new Int32Array(FORT_W * FORT_H).fill(-1)
-    paintFort((x, y, c) => {
-      const at = fortAt(x, y)
-      if (at >= 0) rest[at] = c
-    })
-    fortRest = rest
-  }
-  return fortRest
-}
-
-const fortCovered = new Uint8Array(FORT_W * FORT_H)
-
-function markFortShown(buf: PixelBuffer): void {
-  const rest = restFort()
-  for (let y = FORT_BOX.y0; y <= FORT_BOX.y1; y++) {
-    for (let x = FORT_BOX.x0; x <= FORT_BOX.x1; x++) {
-      const at = fortAt(x, y)
-      fortCovered[at] = rest[at] >= 0 && readRgb(buf, x, y) !== rest[at] ? 1 : 0
-    }
-  }
-}
-
-const fortShown = (x: number, y: number): boolean => {
-  const at = fortAt(x, y)
-  return at < 0 || fortCovered[at] === 0
-}
-
 const BULB_HALO: readonly (readonly [number, number])[] = [
   [-1, 0],
   [1, 0],
@@ -356,7 +350,12 @@ const FORT_SPARKS: readonly (readonly [number, number])[] = [
   [46, 53],
 ]
 
-function fortBulbLevel(m: RoomMoment, i: number): number {
+function fortBulbLevel(m: RoomMoment, i: number, lit: number): number {
+  const on = lit & (1 << i) ? 0.6 : 0
+  return Math.min(1.4, LIGHT[m.time] * fortTwinkle(m, i) + on)
+}
+
+function fortTwinkle(m: RoomMoment, i: number): number {
   const coins = sinceCoins(m)
   if (within(coins, COIN_MS)) {
     const wave = Math.cos(((coins / 110 - i) * Math.PI) / 3)
@@ -373,7 +372,7 @@ function fortFx(buf: PixelBuffer, m: RoomMoment, subject: PixelMask): void {
   const grow = swell(sincePat(m), 220, 1600)
   const s = LIGHT[m.time] * (1 + 0.1 * breath(m.tMs, 3200)) * (1 + 0.6 * grow)
   const free = (x: number, y: number) =>
-    fortShown(x, y) && !subject.data[y * buf.width + x]
+    !m.bed?.data[y * buf.width + x] && !subject.data[y * buf.width + x]
   const [lx, ly] = FORT_LANTERN
 
   const inner = Math.min(1, Math.max(0, (s - 0.3) / 0.6))
@@ -384,7 +383,7 @@ function fortFx(buf: PixelBuffer, m: RoomMoment, subject: PixelMask): void {
     }
   paintFortInside(lit(inner), pose)
   paintFortBunnyOut(lit(Math.max(inner, 0.55)), pose)
-  glow(buf, lx, ly, 6, FX.bright, 0.45 * s)
+  if (free(lx, ly)) glow(buf, lx, ly, 6, FX.bright, 0.45 * s)
 
   for (let y = FORT_BOX.y0; y <= FORT_BOX.y1; y++) {
     for (let x = FORT_BOX.x0; x <= FORT_BOX.x1; x++) {
@@ -393,7 +392,7 @@ function fortFx(buf: PixelBuffer, m: RoomMoment, subject: PixelMask): void {
       if (d < 1) blend(buf, x, y, FX.amber, 0.55 * s * (1 - d))
     }
   }
-  glow(buf, lx - 4, ly - 4, 20 + 5 * grow, FX.amber, 0.16 * s)
+  if (free(lx, ly)) glow(buf, lx - 4, ly - 4, 20 + 5 * grow, FX.amber, 0.16 * s)
 
   const rx = 13 + 4 * grow
   const ry = 4.5 + grow
@@ -408,43 +407,80 @@ function fortFx(buf: PixelBuffer, m: RoomMoment, subject: PixelMask): void {
   }
 
   FORT_BULBS.forEach(([x, y], i) => {
-    const on = pose.lit & (1 << i) ? 0.6 : 0
-    const a = Math.min(1.4, LIGHT[m.time] * fortBulbLevel(m, i) + on)
+    if (!free(x, y) && !free(x, y + 1)) return
+    const a = fortBulbLevel(m, i, pose.lit)
     const c = fortBulbColor(i)
     glow(buf, x, y + 0.5, 5.5, c, 0.3 * a)
-    for (const [dx, dy] of BULB_HALO) blend(buf, x + dx, y + dy, c, 0.45 * a)
-    blend(buf, x, y, FX.bright, 0.9 * a)
-    blend(buf, x, y + 1, c, a)
+    for (const [dx, dy] of BULB_HALO)
+      if (free(x + dx, y + dy)) blend(buf, x + dx, y + dy, c, 0.45 * a)
+    if (free(x, y)) blend(buf, x, y, FX.bright, 0.9 * a)
+    if (free(x, y + 1)) blend(buf, x, y + 1, c, a)
   })
-  if (within(coins, COIN_MS)) sparkles(buf, coins, FORT_SPARKS, 150, 3)
+  if (within(coins, COIN_MS)) sparkles(buf, free, coins, FORT_SPARKS, 150, 3)
+}
+
+function rocker(buf: PixelBuffer, m: RoomMoment) {
+  paintRocker(buf, rockerTilt(m.tMs))
+}
+
+function turningPage(buf: PixelBuffer, m: RoomMoment) {
+  const step = pageStep(m)
+  if (step >= 0) paintLampdeskPage(buf, step)
 }
 
 export const STUDY_LIVE: RoomLiveSet<StudyId> = {
-  rocker: {
-    back(buf, m) {
-      paintRocker(buf, rockerTilt(m.tMs))
-    },
-  },
-  typewriter: {
-    back(buf, m) {
-      typewriter(buf, m)
-    },
-  },
+  rocker: { solid: { part: 'study', paint: rocker } },
+  typewriter: { solid: { part: 'study', paint: typewriter } },
   lampdesk: {
-    back(buf, m) {
-      const step = pageStep(m)
-      if (step >= 0) paintLampdeskPage(buf, step)
-    },
-    fx(buf, m) {
-      lampdeskFx(buf, m)
-    },
+    solid: { part: 'study', paint: turningPage },
+    fx: lampdeskFx,
   },
   fort: {
+    solid: {
+      part: 'bunny',
+      paint(layer, moment) {
+        const pose = fortPose(moment)
+        paintFortBunnyOut((x, y, color) => {
+          if (!moment.bed?.data[y * layer.width + x]) plot(layer, x, y, color)
+        }, pose)
+      },
+    },
     back(buf, m) {
-      markFortShown(buf)
+      const fortShown = (x: number, y: number) =>
+        !m.bed?.data[y * buf.width + x]
+      const pose = fortPose(m)
+      const optics = m.optics
       paintFort((x, y, c) => {
-        if (fortShown(x, y)) plot(buf, x, y, c)
-      }, fortPose(m))
+        if (!fortShown(x, y)) return
+        plot(buf, x, y, c)
+        if (optics) writeOptics(optics, y * buf.width + x, fortCategory(c))
+      }, pose)
+      if (optics) {
+        FORT_BULBS.forEach(([left, top], index) => {
+          const intensity = Math.min(1, fortBulbLevel(m, index, pose.lit))
+          for (let row = top; row <= top + 1; row++) {
+            if (fortShown(left, row))
+              writeOptics(
+                optics,
+                row * buf.width + left,
+                OPTIC.soft,
+                fortBulbColor(index),
+                intensity
+              )
+          }
+        })
+        const [col, bottom] = FORT_LANTERN
+        for (let row = bottom - 1; row <= bottom; row++) {
+          if (fortShown(col, row) && readRgb(buf, col, row) === FX.bright)
+            writeOptics(
+              optics,
+              row * buf.width + col,
+              OPTIC.hard,
+              FX.warm,
+              LIGHT[m.time]
+            )
+        }
+      }
     },
     fx: fortFx,
   },

@@ -271,7 +271,9 @@ function backGlow(buf: PixelBuffer, c: Rgb, t: number): void {
   }
 }
 
-const FLOORS: Readonly<Record<FloorId, (buf: PixelBuffer) => void>> = {
+const FLOORS: Readonly<
+  Record<FloorId, (buf: PixelBuffer, unlit?: boolean) => void>
+> = {
   wood(buf) {
     const W = buf.width
     fillRect(buf, 0, FLOOR_TOP, W, buf.height, C.wood)
@@ -362,7 +364,7 @@ const FLOORS: Readonly<Record<FloorId, (buf: PixelBuffer) => void>> = {
     }
     backGlow(buf, L.tip, 0.14)
   },
-  shore(buf) {
+  shore(buf, unlit) {
     const W = buf.width
     fillRect(buf, 0, FLOOR_TOP, W, buf.height, B.sand)
     const r = createRng(17)
@@ -428,9 +430,9 @@ const FLOORS: Readonly<Record<FloorId, (buf: PixelBuffer) => void>> = {
       plot(buf, x, y, mix(c, WHITE, 0.3))
       plot(buf, x + 2, y, dim(c, 0.8))
     }
-    backGlow(buf, B.sandLight, 0.3)
+    if (!unlit) backGlow(buf, B.sandLight, 0.3)
   },
-  koi(buf) {
+  koi(buf, unlit) {
     const W = buf.width
     fillRect(buf, 0, FLOOR_TOP, W, buf.height, K.water)
     const r = createRng(207)
@@ -454,7 +456,7 @@ const FLOORS: Readonly<Record<FloorId, (buf: PixelBuffer) => void>> = {
       const y = FLOOR_TOP + 6 + Math.floor(r() * 32)
       fillRect(buf, x, y, x + 2 + Math.floor(r() * 3), y + 1, K.glint)
     }
-    backGlow(buf, K.glint, 0.22)
+    if (!unlit) backGlow(buf, K.glint, 0.22)
     fillRect(buf, 0, FLOOR_TOP, W, FLOOR_TOP + 4, K.bank)
     let x = -Math.floor(r() * 4)
     while (x < W) {
@@ -835,7 +837,7 @@ const FLOORS: Readonly<Record<FloorId, (buf: PixelBuffer) => void>> = {
       }
     }
   },
-  lilypond(buf) {
+  lilypond(buf, unlit) {
     const W = buf.width
     fillRect(buf, 0, FLOOR_TOP, W, buf.height, S.pondWater)
     const r = createRng(64)
@@ -913,10 +915,32 @@ const FLOORS: Readonly<Record<FloorId, (buf: PixelBuffer) => void>> = {
         plot(buf, bx, by - 1, S.lilyHeart)
       }
     }
-    backGlow(buf, S.pondRipple, 0.28)
+    if (!unlit) backGlow(buf, S.pondRipple, 0.28)
   },
 }
 
 export function drawFloor(buf: PixelBuffer, floor: FloorId): void {
   FLOORS[floor](buf)
+}
+
+const reflectiveFloors: Partial<Record<FloorId, readonly Rgb[]>> = {
+  koi: [K.water, K.deep, K.bedStone, K.bedSand, K.glint],
+  lilypond: [S.pondWater, S.pondDeep, S.pondRipple],
+  shore: [B.wet],
+}
+
+export function visitWaterPixels(
+  layer: PixelBuffer,
+  floor: FloorId,
+  visit: (index: number) => void
+) {
+  const wet = reflectiveFloors[floor]
+  if (!wet) return
+  FLOORS[floor](layer, true)
+  for (let row = FLOOR_TOP; row < layer.height; row++) {
+    for (let col = 0; col < layer.width; col++) {
+      if (wet.includes(readRgb(layer, col, row))) visit(row * layer.width + col)
+    }
+  }
+  layer.data.fill(0)
 }

@@ -9,16 +9,17 @@ import type { FloorId } from '@/types/pet'
 
 import { blend, isDarkTime, showStrength } from '../fx'
 import { SCENE_H, SCENE_W } from '../layout'
+import { OPTIC, writeOptics } from '../optics'
 import { FLOOR_TOP, LAWN_FLOWERS } from './floor'
 import { drawForestLife, hash01, wander } from './forestLife'
 import {
+  isOpen,
   sinceCoins,
   sincePat,
   within,
   type RoomLiveSet,
   type RoomMoment,
 } from './live'
-import { isWindowPane } from './window'
 
 const TAU = Math.PI * 2
 
@@ -944,7 +945,8 @@ const CAUSTIC = {
 function drawPondLight(
   buf: PixelBuffer,
   m: RoomMoment,
-  subject: PixelMask
+  subject: PixelMask,
+  open: PixelMask
 ): void {
   const k = m.tMs * 0.0009
   for (let x = 0; x < SCENE_W; x++) CAUSTIC.x[x] = Math.sin(x * 0.27 + k)
@@ -964,9 +966,8 @@ function drawPondLight(
     for (let x = 0; x < SCENE_W; x++) {
       const v = CAUSTIC.x[x] + row + CAUSTIC.mix[x + lean]
       if (v < 1.1 || v > 1.45) continue
-      if (isWindowPane(x, y)) continue
       const p = y * SCENE_W + x
-      if (subject.data[p]) continue
+      if (!open.data[p] || subject.data[p]) continue
       const i = p * 4
       d[i] += (r - d[i]) * a
       d[i + 1] += (g - d[i + 1]) * a
@@ -1053,10 +1054,13 @@ function poseLeap(flight: number, tMs: number): [body: number, all: number] {
 function drawKoiLeap(
   buf: PixelBuffer,
   m: RoomMoment,
-  subject: PixelMask
+  subject: PixelMask,
+  open: PixelMask
 ): void {
   const since = sinceCoins(m)
   if (!within(since, KOI_LEAP_MS)) return
+  const visible = (col: number, row: number) =>
+    isOpen(open, col, row) && !subject.data[row * SCENE_W + col]
   const flight = (since - LEAP_START_MS) / LEAP_FLIGHT_MS
   const [body, all] = flight > 0 ? poseLeap(flight, m.tMs) : [0, 0]
   if (all > 0) {
@@ -1077,7 +1081,7 @@ function drawKoiLeap(
     const bottom = Math.min(SCENE_H - 1, Math.ceil(y1))
     for (let y = top; y <= bottom; y++) {
       for (let x = left; x <= right; x++) {
-        if (subject.data[y * SCENE_W + x]) continue
+        if (!visible(x, y)) continue
         if (all > body) {
           const fin = capField(x, y, body, all)
           blend(buf, x, y, POND.goldDark, clamp01(0.5 - fin))
@@ -1106,7 +1110,7 @@ function drawKoiLeap(
       const tl = Math.hypot(LEAP_TO[0] - LEAP_FROM[0], slope)
       const ex = jointX[0] + ((LEAP_TO[0] - LEAP_FROM[0]) / tl) * 0.5
       const ey = jointY[0] + (slope / tl) * 0.5 - 0.6
-      if (!subject.data[Math.round(ey) * SCENE_W + Math.round(ex)])
+      if (visible(Math.round(ex), Math.round(ey)))
         blend(buf, ex, ey, POND.eye, 1)
     }
   }
@@ -1121,11 +1125,12 @@ function drawKoiLeap(
       const side = i - (count - 1) / 2
       const vx = side * 0.013
       const vy = -0.036 - (i % 3) * 0.01
-      const x = at[0] + vx * age
-      const y = at[1] + vy * age + 0.0001 * age * age
+      const x = Math.round(at[0] + vx * age)
+      const y = Math.round(at[1] + vy * age + 0.0001 * age * age)
       if (y > at[1] + 1) continue
-      blend(buf, x, y, POND.splash, a)
-      blend(buf, x, y - 1, POND.splash, a * (i % 2 ? 0.5 : 0.9))
+      if (visible(x, y)) blend(buf, x, y, POND.splash, a)
+      if (visible(x, y - 1))
+        blend(buf, x, y - 1, POND.splash, a * (i % 2 ? 0.5 : 0.9))
     }
   }
 }
@@ -1207,7 +1212,8 @@ const GATHER_AT: readonly [number, number] = [101, 43]
 function drawFireflies(
   buf: PixelBuffer,
   m: RoomMoment,
-  subject: PixelMask
+  subject: PixelMask,
+  open: PixelMask
 ): void {
   const t = m.tMs
   const show = showStrength(m)
@@ -1255,7 +1261,11 @@ function drawFireflies(
     const ix = Math.round(x)
     const iy = Math.round(y)
     if (ix < 1 || iy < 5 || ix >= SCENE_W - 1 || iy >= SCENE_H - 1) continue
-    if (fly.behind && subject.data[iy * SCENE_W + ix]) continue
+    if (
+      fly.behind &&
+      (!isOpen(open, ix, iy) || subject.data[iy * SCENE_W + ix])
+    )
+      continue
     const glowing = Math.max(show, gather, fly.early ? 0.25 : 0)
     const lit = Math.max(blink, flash, gather * 0.8, pull * 0.7)
     const gold = gather > 0.02
@@ -1269,6 +1279,14 @@ function drawFireflies(
     blend(buf, ix, iy, core, rest + (1 - rest) * lit)
     const a = glowing * (0.1 + 0.58 * lit)
     if (a <= 0.02) continue
+    if (m.optics)
+      writeOptics(
+        m.optics,
+        iy * SCENE_W + ix,
+        OPTIC.background,
+        core,
+        glowing * (0.12 + 0.88 * lit)
+      )
     blend(buf, ix - 1, iy, halo, a)
     blend(buf, ix + 1, iy, halo, a)
     blend(buf, ix, iy - 1, halo, a)
@@ -1293,9 +1311,9 @@ export const FLOOR_LIVE: RoomLiveSet<FloorId> = {
   shore: { back: drawShore },
   koi: {
     back: drawKoi,
-    fx(buf, m, subject) {
-      drawPondLight(buf, m, subject)
-      drawKoiLeap(buf, m, subject)
+    fx(buf, m, subject, open) {
+      drawPondLight(buf, m, subject, open)
+      drawKoiLeap(buf, m, subject, open)
     },
   },
   forest: {

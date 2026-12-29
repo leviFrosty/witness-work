@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pet room lighting</title>
+  </head>
+  <body>
+    <div id="pixel-light-room">
+      <style>
+        #pixel-light-room {
+          font: 14px/1.4 var(--font-sans, system-ui);
+          color: var(--foreground);
+          display: grid;
+          gap: 12px;
+          min-width: 0;
+        }
+        #pixel-light-room .stage {
+          position: relative;
+          overflow: hidden;
+          border-radius: var(--radius, 10px);
+          background: var(--secondary);
+        }
+        #pixel-light-room canvas {
+          display: block;
+          width: 100%;
+          height: auto;
+          image-rendering: pixelated;
+          touch-action: none;
+          cursor: crosshair;
+        }
+        #pixel-light-room canvas:active {
+          cursor: grabbing;
+        }
+        #pixel-light-room .tools {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 8px;
+        }
+        #pixel-light-room .tools > :last-child {
+          margin-left: auto;
+        }
+        #pixel-light-room button,
+        #pixel-light-room select {
+          color: inherit;
+          font: inherit;
+          background: var(--card);
+          padding: 6px 10px;
+          border: 1px solid var(--border);
+          border-radius: 8px;
+          min-height: 34px;
+        }
+        #pixel-light-room button[aria-pressed='true'] {
+          background: var(--primary);
+          color: var(--primary-foreground);
+          border-color: var(--primary);
+        }
+        #pixel-light-room button:disabled {
+          opacity: 0.5;
+        }
+        #pixel-light-room button:not(:disabled):hover {
+          border-color: var(--ring);
+        }
+        #pixel-light-room .lights {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 18px;
+        }
+        #pixel-light-room .lights label {
+          display: grid;
+          grid-template-columns: 1fr auto;
+          align-items: center;
+          gap: 5px;
+        }
+        #pixel-light-room output,
+        #pixel-light-room .readout {
+          font: 12px/1.5 var(--font-mono, monospace);
+          color: var(--muted-foreground);
+          font-variant-numeric: tabular-nums;
+        }
+        #pixel-light-room .lights input {
+          margin: 0;
+          width: 100%;
+          min-width: 0;
+          grid-column: 1/-1;
+          accent-color: var(--tone);
+        }
+        #pixel-light-room .lights span::before {
+          content: '';
+          display: inline-block;
+          border-radius: 50%;
+          width: 9px;
+          height: 9px;
+          margin-right: 7px;
+          background: var(--tone);
+        }
+        #pixel-light-room .note {
+          font-size: 12px;
+          color: var(--muted-foreground);
+          display: flex;
+          justify-content: space-between;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        #pixel-light-room .warm {
+          --tone: var(--chart-3, #df9638);
+        }
+        #pixel-light-room .cool {
+          --tone: var(--chart-2, #38a999);
+        }
+        #pixel-light-room .sky {
+          --tone: var(--chart-1, #7296e1);
+        }
+        @media (max-width: 540px) {
+          #pixel-light-room .lights {
+            grid-template-columns: 1fr;
+            gap: 3px;
+          }
+          #pixel-light-room .lights label {
+            grid-template-columns: 92px minmax(0, 1fr) 44px;
+          }
+          #pixel-light-room .lights input {
+            grid-column: 2;
+            grid-row: 1;
+          }
+          #pixel-light-room output {
+            text-align: right;
+          }
+          #pixel-light-room .tools > :last-child {
+            margin-left: 0;
+          }
+        }
+        @media (pointer: coarse) {
+          #pixel-light-room button,
+          #pixel-light-room select,
+          #pixel-light-room .lights input {
+            min-height: 44px;
+          }
+        }
+      </style>
+      <div class="stage">
+        <canvas
+          width="146"
+          height="90"
+          aria-label="Pet room. Drag either light or use arrow keys on its button."
+        ></canvas>
+      </div>
+      <div class="note">
+        <span>Drag either light or tap to place the selected one.</span
+        ><span class="readout"></span>
+      </div>
+      <div class="tools">
+        <button
+          class="btn"
+          data-source="0"
+          aria-pressed="true"
+          aria-label="Move candle with arrow keys"
+        >
+          Candle
+        </button>
+        <button
+          class="btn"
+          data-source="1"
+          aria-pressed="false"
+          aria-label="Move wisp with arrow keys"
+        >
+          Wisp
+        </button>
+        <button class="btn orbit" aria-pressed="false">Orbit</button>
+        <select class="form-select" aria-label="Room occupancy">
+          <option>Cat + dog</option>
+          <option>20 buddies</option>
+        </select>
+      </div>
+      <div class="lights">
+        <label class="warm"
+          ><span>Candle</span><output></output
+          ><input
+            class="form-range"
+            type="range"
+            aria-label="Candle brightness"
+            max="200"
+            value="145"
+        /></label>
+        <label class="cool"
+          ><span>Wisp</span><output></output
+          ><input
+            class="form-range"
+            type="range"
+            aria-label="Wisp brightness"
+            max="200"
+            value="75"
+        /></label>
+        <label class="sky"
+          ><span>Moonlight</span><output></output
+          ><input
+            class="form-range"
+            type="range"
+            aria-label="Moonlight brightness"
+            max="100"
+            value="38"
+        /></label>
+      </div>
+      <div class="tools">
+        <button class="btn pin">Pin look</button>
+        <button class="btn swap" disabled>Swap looks</button>
+        <span class="note" role="status">Metal samples · blended live</span>
+      </div>
+      <script>
+        ;(async () => {
+          const root = document.getElementById('pixel-light-room')
+          const find = (selector) => root.querySelector(selector)
+          const canvas = find('canvas')
+          const context = canvas.getContext('2d')
+          const { width, height } = canvas
+          const pixels = width * height
+          const result = context.createImageData(width, height)
+          const sources = [...root.querySelectorAll('[data-source]')]
+          const sliders = [...root.querySelectorAll('input')]
+          const selector = find('select')
+          const orbit = find('.orbit')
+          const swap = find('.swap')
+          const status = find('[role=status]')
+          const readout = find('.readout')
+          const { columns, rows, anchor, candle, samples, crowd } =
+            '__SAMPLES__'
+          selector.options[1].textContent = `${crowd} buddies`
+          const decode = (value) =>
+            Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
+          const sprite = document.createElement('canvas')
+          sprite.width = candle[0]
+          sprite.height = candle[1]
+          sprite
+            .getContext('2d')
+            .putImageData(
+              new ImageData(
+                new Uint8ClampedArray(decode(candle[2])),
+                sprite.width,
+                sprite.height
+              ),
+              0,
+              0
+            )
+          const rooms = await Promise.all(
+            samples.map(async ({ sample, eyes }) => {
+              const stream = new Blob([decode(sample)])
+                .stream()
+                .pipeThrough(new DecompressionStream('deflate'))
+              const buffer = await new Response(stream).arrayBuffer()
+              return {
+                base: new Uint8Array(buffer, 0, pixels * 3),
+                moon: new Uint8Array(buffer, pixels * 3, pixels * 3),
+                grid: new Int8Array(buffer, pixels * 6),
+                eyes: eyes.map((eye) => ({ ...eye, lamp: decode(eye.lamp) })),
+              }
+            })
+          )
+          const tints = [
+            [1, 0.53, 0.19],
+            [0.28, 0.92, 1],
+          ]
+          let state = {
+            room: 0,
+            selected: 0,
+            points: [
+              [104, 52],
+              [27, 34],
+            ],
+            power: sliders.map((input) => input.valueAsNumber),
+          }
+          let pinned = null
+          let animation = 0
+          let pointer = null
+          const clamp = (value, max) =>
+            Math.min(max, Math.max(0, Math.round(value)))
+          function valid(look) {
+            return (
+              look &&
+              [0, 1].includes(look.room) &&
+              [0, 1].includes(look.selected) &&
+              Array.isArray(look.points) &&
+              look.points.length === 2 &&
+              look.points.every(
+                (point) =>
+                  Array.isArray(point) &&
+                  point.length === 2 &&
+                  point.every(
+                    (value, axis) =>
+                      value === clamp(value, axis ? height - 1 : width - 1)
+                  )
+              ) &&
+              Array.isArray(look.power) &&
+              look.power.length === 3 &&
+              look.power.every(
+                (value, index) => value === clamp(value, +sliders[index].max)
+              )
+            )
+          }
+          function save() {
+            window.openai
+              ?.setWidgetState?.({
+                modelContent: structuredClone(state),
+                privateContent: { pinned },
+              })
+              ?.catch(() => {})
+          }
+          function restore(saved) {
+            if (valid(saved?.modelContent)) {
+              stop()
+              state = structuredClone(saved.modelContent)
+              pinned = valid(saved.privateContent?.pinned)
+                ? structuredClone(saved.privateContent.pinned)
+                : null
+            }
+            update()
+          }
+          function weights([left, top]) {
+            const horizontal = (left * (columns - 1)) / (width - 1)
+            const vertical = (top * (rows - 1)) / (height - 1)
+            const col = Math.min(columns - 2, Math.floor(horizontal))
+            const row = Math.min(rows - 2, Math.floor(vertical))
+            const mixX = horizontal - col,
+              mixY = vertical - row
+            return { start: row * columns + col, mixX, mixY }
+          }
+          function sampleLight({ start, mixX, mixY }, power, grid, tint) {
+            if (!power) return
+            const upper = start * pixels
+            const lower = upper + columns * pixels
+            for (let pixel = 0; pixel < pixels; pixel++) {
+              const above =
+                grid[upper + pixel] * (1 - mixX) +
+                grid[upper + pixels + pixel] * mixX
+              const below =
+                grid[lower + pixel] * (1 - mixX) +
+                grid[lower + pixels + pixel] * mixX
+              const contribution =
+                (((1 - mixY) * above + mixY * below) * 3 * power) / 100
+              for (let channel = 0; channel < 3; channel++) {
+                result.data[4 * pixel + channel] += contribution * tint[channel]
+              }
+            }
+          }
+          function reflect({ pixel, limit, ambient, sky, lamp }, lights, moon) {
+            const incident = ambient.map(
+              (value, channel) => value + sky[channel] * moon
+            )
+            lights.forEach(({ start, mixX, mixY }, index) => {
+              const lower = start + columns
+              const above = lamp[start] * (1 - mixX) + lamp[start + 1] * mixX
+              const below = lamp[lower] * (1 - mixX) + lamp[lower + 1] * mixX
+              const energy =
+                ((above * (1 - mixY) + below * mixY) * state.power[index]) /
+                (100 * 64)
+              for (let channel = 0; channel < 3; channel++)
+                incident[channel] += energy * tints[index][channel]
+            })
+            const response = 1 / Math.hypot(1, ...incident)
+            for (let channel = 0; channel < 3; channel++)
+              result.data[pixel * 4 + channel] +=
+                limit[channel] * incident[channel] * response
+          }
+          function draw() {
+            const { base, moon, grid, eyes } = rooms[state.room]
+            const strength = state.power[2] / 100
+            for (let pixel = 0; pixel < pixels; pixel++) {
+              for (let channel = 0; channel < 3; channel++) {
+                const index = pixel * 3 + channel
+                result.data[pixel * 4 + channel] =
+                  base[index] + (moon[index] - base[index]) * strength
+              }
+              result.data[pixel * 4 + 3] = 255
+            }
+            const lights = state.points.map(weights)
+            lights.forEach((light, index) =>
+              sampleLight(light, state.power[index], grid, tints[index])
+            )
+            for (const eye of eyes) reflect(eye, lights, strength)
+            context.putImageData(result, 0, 0)
+            const [warm, cool] = state.points
+            if (state.power[0])
+              context.drawImage(
+                sprite,
+                warm[0] - anchor[0],
+                warm[1] - anchor[1]
+              )
+            if (state.power[1]) {
+              context.fillStyle = '#57d6ea'
+              context.fillRect(cool[0] - 2, cool[1] - 1, 5, 3)
+              context.fillRect(cool[0] - 1, cool[1] - 2, 3, 5)
+              context.fillStyle = '#e2fffb'
+              context.fillRect(cool[0], cool[1] - 3, 1, 5)
+              context.fillRect(cool[0] - 1, cool[1], 3, 1)
+            }
+            readout.textContent = `${state.selected ? 'Wisp' : 'Candle'} · ${state.points[state.selected].join(', ')}`
+          }
+          function update() {
+            selector.selectedIndex = state.room
+            swap.disabled = !pinned
+            sources.forEach((button, index) =>
+              button.setAttribute('aria-pressed', index === state.selected)
+            )
+            sliders.forEach((input, index) => {
+              input.value = state.power[index]
+              input.previousElementSibling.textContent = `${input.value}%`
+            })
+            draw()
+          }
+          function stop() {
+            cancelAnimationFrame(animation)
+            animation = 0
+            orbit.setAttribute('aria-pressed', false)
+          }
+          function move(left, top) {
+            state.points[state.selected] = [
+              clamp(left, width - 1),
+              clamp(top, height - 1),
+            ]
+            draw()
+          }
+          function coords(event) {
+            const bounds = canvas.getBoundingClientRect()
+            return [
+              ((event.clientX - bounds.left) * width) / bounds.width,
+              ((event.clientY - bounds.top) * height) / bounds.height,
+            ]
+          }
+          canvas.onpointerdown = (event) => {
+            if (pointer !== null) return
+            stop()
+            pointer = event.pointerId
+            canvas.setPointerCapture(pointer)
+            const [left, top] = coords(event)
+            const distances = state.points.map(([posX, posY], index) =>
+              state.power[index]
+                ? Math.hypot(left - posX, top - posY)
+                : Infinity
+            )
+            if (Math.min(...distances) < 10)
+              state.selected = distances.indexOf(Math.min(...distances))
+            if (!state.power[state.selected]) state.power[state.selected] = 100
+            move(left, top)
+            update()
+          }
+          canvas.onpointermove = (event) => {
+            if (event.pointerId === pointer) move(...coords(event))
+          }
+          canvas.onlostpointercapture = () => {
+            pointer = null
+            save()
+          }
+          sources.forEach((button, index) => {
+            button.onclick = () => {
+              stop()
+              state.selected = index
+              update()
+              save()
+            }
+            button.onkeydown = (event) => {
+              const shift = {
+                ArrowLeft: [-1, 0],
+                ArrowRight: [1, 0],
+                ArrowUp: [0, -1],
+                ArrowDown: [0, 1],
+              }[event.key]
+              if (!shift) return
+              event.preventDefault()
+              stop()
+              state.selected = index
+              const step = event.shiftKey ? 8 : 1
+              move(
+                state.points[index][0] + shift[0] * step,
+                state.points[index][1] + shift[1] * step
+              )
+              update()
+              save()
+            }
+          })
+          sliders.forEach((input, index) => {
+            input.oninput = () => {
+              state.power[index] = input.valueAsNumber
+              update()
+            }
+            input.onchange = save
+          })
+          selector.onchange = () => {
+            state.room = selector.selectedIndex
+            draw()
+            save()
+          }
+          orbit.onclick = () => {
+            if (animation) {
+              stop()
+              save()
+              return
+            }
+            if (!state.power[state.selected]) state.power[state.selected] = 100
+            update()
+            orbit.setAttribute('aria-pressed', true)
+            const start = performance.now()
+            function tick(now) {
+              const angle = ((now - start) * Math.PI) / 4500
+              move(61 + 52 * Math.cos(angle), 54 + 32 * Math.sin(angle))
+              animation = requestAnimationFrame(tick)
+            }
+            animation = requestAnimationFrame(tick)
+          }
+          find('.pin').onclick = () => {
+            pinned = structuredClone(state)
+            swap.disabled = false
+            status.textContent = 'Look pinned'
+            save()
+          }
+          swap.onclick = () => {
+            stop()
+            ;[state, pinned] = [pinned, state]
+            status.textContent = 'Looks swapped'
+            update()
+            save()
+          }
+          restore(window.openai?.widgetState)
+          window.addEventListener('openai:set_globals', (event) => {
+            if (event.detail?.globals?.widgetState)
+              restore(event.detail.globals.widgetState)
+          })
+        })().catch((error) => {
+          document
+            .getElementById('pixel-light-room')
+            .querySelector('[role=status]').textContent =
+            'Could not load lighting samples.'
+          console.error(error)
+        })
+      </script>
+    </div>
+  </body>
+</html>

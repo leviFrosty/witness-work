@@ -2,6 +2,7 @@ import {
   createBuffer,
   createLru,
   createMask,
+  maskOpaque,
   type PixelBuffer,
   type PixelMask,
 } from '@/lib/pixelArt'
@@ -23,6 +24,7 @@ import {
   drawKeepsake,
   drawSill,
   RUG_GIFT_POS,
+  SILL_SLOTS,
   type GiftKind,
 } from './keepsakes'
 import { drawStool, LAMP_IDS, LAMPS, type LampId } from './lamp'
@@ -39,6 +41,7 @@ import {
 } from './wall'
 import {
   drawWindow,
+  isWindowPane,
   SEASONS,
   TIMES_OF_DAY,
   type Season,
@@ -179,26 +182,57 @@ export function paintRoomBase(
   paintRoomFurniture(buf, room, sign, decor)
 }
 
-function paintRoomFurniture(
+export type FurniturePart =
+  | 'window'
+  | 'shelf'
+  | 'sign'
+  | 'sill'
+  | 'plant'
+  | 'stool'
+  | 'study'
+  | 'bed'
+  | 'gift'
+
+export function paintRoomFurniture(
   buf: PixelBuffer,
   room: ResolvedRoom,
   sign: SignData,
-  decor: RoomDecor
+  decor: RoomDecor,
+  finishGeometry?: (part: FurniturePart) => void,
+  shadows: PixelBuffer | null = finishGeometry ? null : buf
 ): void {
   drawWindow(buf, {
     time: room.time,
     season: room.season,
     rainbow: decor.rainbow,
   })
+  finishGeometry?.('window')
   drawShelf(buf, room.shelf)
-  drawSign(buf, room.sign, sign, room.wallColor)
-  if (decor.sill?.length) drawSill(buf, decor.sill)
+  finishGeometry?.('shelf')
+  if (room.sign !== 'none') {
+    drawSign(buf, room.sign, sign, room.wallColor)
+    finishGeometry?.('sign')
+  }
+  if (decor.sill?.length) {
+    drawSill(buf, decor.sill)
+    finishGeometry?.('sill')
+  }
   drawPlant(buf)
-  if (LAMPS[room.lamp].stool) drawStool(buf)
-  drawStudy(buf, room.study)
-  drawBedBack(buf, room.bed)
-  if (decor.gift)
-    drawKeepsake(buf, decor.gift, RUG_GIFT_POS[0], RUG_GIFT_POS[1])
+  finishGeometry?.('plant')
+  if (LAMPS[room.lamp].stool) {
+    drawStool(buf)
+    finishGeometry?.('stool')
+  }
+  if (room.study && room.study !== 'none') {
+    drawStudy(buf, room.study, shadows)
+    finishGeometry?.('study')
+  }
+  drawBedBack(buf, room.bed, shadows)
+  finishGeometry?.('bed')
+  if (decor.gift) {
+    drawKeepsake(buf, decor.gift, ...RUG_GIFT_POS)
+    finishGeometry?.('gift')
+  }
 }
 
 const bases = createLru<PixelBuffer>(8)
@@ -236,7 +270,7 @@ export function roomBaseKey(
   sign: SignData,
   decor: RoomDecor = {}
 ): string {
-  const sill = decor.sill?.slice(0, 5).join(',') ?? ''
+  const sill = decor.sill?.slice(0, SILL_SLOTS).join(',') ?? ''
   return `${roomSignKey(room, sign)}|${decor.rainbow ? 1 : 0}|${sill}|${decor.gift ?? ''}`
 }
 
@@ -252,19 +286,47 @@ export function drawRoomBase(
   })
 }
 
-const openMasks = createLru<PixelMask>(4)
+export interface RoomLayerMasks {
+  readonly open: PixelMask
+  readonly glass: PixelMask
+  readonly bed: PixelMask
+}
 
-export function roomOpenMask(
+const layerMasks = createLru<RoomLayerMasks>(4)
+
+export function roomLayerMasks(
   room: ResolvedRoom,
   sign: SignData,
   decor: RoomDecor = {}
-): PixelMask {
-  return openMasks.getOrCreate(roomBaseKey(room, sign, decor), () => {
-    const over = createBuffer(SCENE_W, SCENE_H)
-    paintRoomFurniture(over, room, sign, decor)
-    const mask = createMask(SCENE_W, SCENE_H)
-    for (let p = 0; p < mask.data.length; p++)
-      mask.data[p] = over.data[p * 4 + 3] === 0 ? 1 : 0
-    return mask
+): RoomLayerMasks {
+  return layerMasks.getOrCreate(roomBaseKey(room, sign, decor), () => {
+    const open = createMask(SCENE_W, SCENE_H)
+    const glass = createMask(SCENE_W, SCENE_H)
+    const bed = createMask(SCENE_W, SCENE_H)
+    const layer = createBuffer(SCENE_W, SCENE_H)
+    const shadows = createBuffer(SCENE_W, SCENE_H)
+    open.data.fill(1)
+    paintRoomFurniture(
+      layer,
+      room,
+      sign,
+      decor,
+      (part) => {
+        const coversStudy = part === 'bed' || part === 'gift'
+        for (let index = 0; index < open.data.length; index++) {
+          if (!layer.data[index * 4 + 3]) continue
+          open.data[index] = 0
+          glass.data[index] = Number(
+            part === 'window' &&
+              isWindowPane(index % SCENE_W, Math.floor(index / SCENE_W))
+          )
+          bed.data[index] = Number(coversStudy)
+        }
+        layer.data.fill(0)
+      },
+      shadows
+    )
+    maskOpaque(open, shadows, 0, 0, false)
+    return { open, glass, bed }
   })
 }

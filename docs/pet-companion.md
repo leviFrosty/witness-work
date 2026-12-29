@@ -290,6 +290,22 @@ it. Tapping it goes back to the pattern itself.
   keeps to common items. Visitors bring no room items, and a device on an older build shows a room
   item it doesn't know as that part's default.
 
+  For the iOS lighting lab, keep solid pixels separate from painted shadows, steam, sparkles and
+  other effects. Furniture in an existing slot uses that slot's surface rules. For a moving object
+  behind the pet, use `RoomLive.solid` to draw the object. If `back` also paints effects, share
+  the solid painter between the two. In `front`, assign each layer its surface or `overlay` for
+  nonblocking effects. A new slot needs a support surface and height in `art/roomSurfaces.ts`
+  and must participate in `roomBaseKey` if cached.
+
+  Check **Render view → Masks**: mint means upright furniture, lavender means horizontal support,
+  pink means wall decor, yellow means lamp, orange means pets and blue means clear glass.
+  Visiting buddies and their hats cast at their own paw depth. Check a crowded room as well
+  as one visitor, then remove the visitors to confirm that their shadows disappear.
+  Check **Occlusion** for contact, then **Scene** with shadows and indirect light toggled
+  separately. For a luminous item, write its source color and intensity into the optics map
+  where it actually emits, not over its painted halo. A foreground pixel replaces any source
+  behind it. Check a second pose and swap the item out to catch stale silhouettes or light.
+
 - Owned = starters ∪ `earnedRoomItems` ∪ `purchases`. `earnedRoomItems` holds found secrets and
   anything opened under the old streak and months rules before the Shop, which stays owned. An owned
   item never locks again.
@@ -583,8 +599,28 @@ widget images), `src/app/buddies/BuddyPetRoomSection.tsx` for a buddy's room on 
    lighting over all of it (cached per lamp × level × time of day × breathing phase; the pets'
    pixels, a `PixelMask`, take half the room's darkness so a dark coat reads at night) → the hat's and the live layer's room effects (`drawHatRoom`, `fx`) → window moments (paradise walkers, shooting star) and the gift sparkle →
    particles and dust.
-4. `render/PetSceneView` uploads the buffer as an `SkImage` and draws it scaled with
+4. `render/PetSceneView` normally uploads the buffer as an `SkImage` and draws it scaled with
    `FilterMode.Nearest`. The scene is 180×100 logical pixels; views crop it with a viewport.
+   With the iOS Pet lighting lab on, the kitten's Home and locker cards instead send that same
+   frame, a material mask, a relief map and an optics map to Metal. The lighting clock is independent of the 10 fps art
+   clock and stops with the scene. Reduce Motion renders on demand without lightning.
+   The live window follows local time. Seasonal fronts drive clouds, mist, wind and precipitation.
+   If the server enables regional weather, players can opt in to approximate conditions instead.
+   Data protection mode, unavailable forecasts and offline play use the seasonal simulation.
+   Pet Settings → Graphics controls
+   the device-local profile, frame cap, weather and glow. Developer tools add effect isolation,
+   weather previews and the locker performance overlay. To inspect ambient occlusion, select
+   **Render view → Occlusion**. White means unoccluded; darker pixels show three times the
+   blocked fraction. Use **Scene** and toggle **Ambient occlusion** for a matched comparison
+   with the same shadows and indirect light. For a night scene with Northern lights, choose
+   **High** and leave **Indirect light** and **Light from decor** on. **Emitters** shows source
+   pixels. **Decor light** shows their contribution to the room, excluding the dedicated lamp
+   and window passes. **Rim & scatter** isolates the light on and just inside silhouettes.
+   The last two views amplify the result fourfold. On a Metal-capable Mac, run
+   `node scripts/pixel-light/reel/build.mjs` to capture seven scenes and matched stills in
+   `.verify/atmosphere-reel/`. The before frames use the same light transport but the earlier
+   atmosphere. `node scripts/pixel-light/build.mjs` generates a separate draggable-light
+   playground from sampled Metal frames. See [ADR 0070](adr/0070-light-the-existing-pixel-room.md).
 5. Widgets reuse steps 1–3 and encode PNGs, one per future state, written into the App Group.
 
 ## Widgets (iOS only)

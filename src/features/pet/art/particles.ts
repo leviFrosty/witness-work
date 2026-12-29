@@ -10,6 +10,7 @@ import {
 } from '@/lib/pixelArt'
 
 import { PET_X, PET_Y } from './layout'
+import { overlayOptics } from './optics'
 import type { PetMood } from './types'
 
 export type ParticleKind = 'heart' | 'zzz' | 'sparkle'
@@ -196,6 +197,7 @@ const COLORS = rgbPalette({
 
 function stampAt(
   buf: PixelBuffer,
+  optics: PixelBuffer | undefined,
   pattern: StampPattern,
   x: number,
   y: number,
@@ -205,12 +207,15 @@ function stampAt(
     const row = pattern[j]
     for (let i = 0; i < row.length; i++) {
       const c = colors[row[i]]
-      if (c !== undefined) setPixel(buf, x + i, y + j, c)
+      if (c === undefined) continue
+      setPixel(buf, x + i, y + j, c)
+      if (optics) overlayOptics(optics, x + i, y + j)
     }
   }
 }
 
 export interface DrawParticleOptions {
+  readonly optics?: PixelBuffer
   readonly frozen?: boolean
 }
 
@@ -232,6 +237,7 @@ export function draw(
       const centre = k === 1 ? 1 : 0
       stampAt(
         buf,
+        options.optics,
         pattern,
         Math.round(p.x) - centre + ox,
         Math.round(p.y) - centre + oy,
@@ -247,11 +253,11 @@ export function draw(
       p.x + (p.kind === 'zzz' ? drift * 4 : Math.sin(drift * 6) * 1.2)
     )
     if (p.kind === 'heart') {
-      stampAt(buf, HEART, x + ox, y + oy, {
+      stampAt(buf, options.optics, HEART, x + ox, y + oy, {
         r: a > 0.7 ? COLORS.heartFade : COLORS.heart,
       })
     } else {
-      stampAt(buf, ZED, x + ox, y + oy, {
+      stampAt(buf, options.optics, ZED, x + ox, y + oy, {
         z: a > 0.7 ? COLORS.zzzFade : COLORS.zzz,
       })
     }
@@ -262,9 +268,11 @@ export function draw(
     const X = Math.round(p.x + p.vx * a * 6)
     const Y = Math.round(p.y - a * 3)
     const c = a < 0.5 ? COLORS.dust : COLORS.dustFade
-    setPixel(buf, X, Y, c)
-    setPixel(buf, X + 1, Y, c)
-    setPixel(buf, X, Y - 1, c)
-    setPixel(buf, X + 1, Y - 1, c)
+    for (let row = Y - 1; row <= Y; row++) {
+      for (let col = X; col <= X + 1; col++) {
+        setPixel(buf, col, row, c)
+        if (options.optics) overlayOptics(options.optics, col, row)
+      }
+    }
   }
 }

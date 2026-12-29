@@ -3,7 +3,8 @@ import i18n from '@/lib/locales'
 import useTheme from '@/contexts/theme'
 import Text from '@/components/ui/MyText'
 import { GroupedListRow, GroupedListSection } from '@/components/ui/GroupedList'
-import { labIds, resolveLab, useLabsStore } from '@/lib/labs'
+import { resolveLab, useLabsStore } from '@/lib/labs'
+import { availableLabs } from '@/features/settings/lib/availableLabs'
 import { SettingsSectionProps } from '@/features/settings/screens/settingScreen'
 
 const LabsSection = ({
@@ -12,7 +13,7 @@ const LabsSection = ({
 }: SettingsSectionProps) => {
   const theme = useTheme()
   const choices = useLabsStore((state) => state.choices)
-  const ids = labIds()
+  const ids = availableLabs()
   if (ids.length === 0) return null
 
   const enabled = ids.filter((id) => resolveLab(choices, id)).length

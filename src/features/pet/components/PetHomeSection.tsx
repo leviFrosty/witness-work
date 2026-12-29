@@ -165,6 +165,7 @@ export default function PetHomeSection({
         </HomeSectionMenu>
         <View ref={sceneBoxRef} collapsable={false}>
           <PetSceneView
+            lightRoom
             ref={scene.sceneRef}
             input={scene.input}
             pauseOffScreen

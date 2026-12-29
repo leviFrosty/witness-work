@@ -2,6 +2,8 @@ import type { PixelBuffer, PixelMask } from '@/lib/pixelArt'
 import type { Season, TimeOfDay, WallColor } from '@/types/pet'
 
 export interface RoomMoment {
+  readonly optics?: PixelBuffer
+  readonly bed?: PixelMask
   readonly tMs: number
   readonly time: TimeOfDay
   readonly season: Season
@@ -11,10 +13,25 @@ export interface RoomMoment {
   readonly coinsMs: number
 }
 
+export interface LiveLayer {
+  readonly part:
+    | 'study'
+    | 'hourglass'
+    | 'volcano'
+    | 'boat'
+    | 'bunny'
+    | 'bed'
+    | 'bedFront'
+    | 'overlay'
+  readonly paint: (layer: PixelBuffer, moment: RoomMoment) => void
+}
+
 export interface RoomLive {
+  readonly solid?: LiveLayer
+
   readonly back?: (buf: PixelBuffer, m: RoomMoment, open: PixelMask) => void
 
-  readonly front?: (layer: PixelBuffer, m: RoomMoment) => void
+  readonly front?: readonly LiveLayer[]
 
   readonly fx?: (
     buf: PixelBuffer,

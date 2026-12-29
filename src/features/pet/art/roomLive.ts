@@ -2,7 +2,7 @@ import type { ResolvedRoom } from './room'
 import { BED_LIVE } from './room/bedLive'
 import { FLOOR_LIVE } from './room/floorLive'
 import { LAMP_LIVE } from './room/lampLive'
-import type { RoomLive, RoomMoment } from './room/live'
+import type { LiveLayer, RoomLive, RoomMoment } from './room/live'
 import { SHELF_LIVE } from './room/shelfLive'
 import { STUDY_LIVE } from './room/studyLive'
 import { WALL_LIVE } from './room/wallLive'
@@ -10,8 +10,8 @@ import { WALL_LIVE } from './room/wallLive'
 export type { RoomLive, RoomMoment }
 
 export interface RoomLiveParts {
-  readonly back: readonly NonNullable<RoomLive['back']>[]
-  readonly front: readonly NonNullable<RoomLive['front']>[]
+  readonly back: readonly RoomLive[]
+  readonly front: readonly LiveLayer[]
   readonly fx: readonly NonNullable<RoomLive['fx']>[]
   readonly dim: readonly NonNullable<RoomLive['dim']>[]
 }
@@ -44,8 +44,8 @@ export function roomLiveParts(room: ResolvedRoom): RoomLiveParts {
       items.length === 0
         ? NONE
         : {
-            back: pick('back'),
-            front: pick('front'),
+            back: items.filter(({ back, solid }) => back || solid),
+            front: pick('front').flat(),
             fx: pick('fx'),
             dim: pick('dim'),
           }

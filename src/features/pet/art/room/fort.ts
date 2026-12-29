@@ -7,6 +7,7 @@ import {
   type Rgb,
   type StampPattern,
 } from '@/lib/pixelArt'
+import { OPTIC } from '../optics'
 
 const C = rgbPalette({
   quilt: '#6a8fb3',
@@ -53,6 +54,14 @@ const C = rgbPalette({
 
 export type FortPut = (x: number, y: number, c: Rgb) => void
 
+const bunnyColors = new Set([C.fur, C.furShade, C.ear, C.eye, C.nose])
+const frameColors = new Set([C.wood, C.woodLight, C.peg, C.pegDark, C.brass])
+
+export function fortCategory(color: Rgb) {
+  if (bunnyColors.has(color)) return OPTIC.fur
+  return frameColors.has(color) ? OPTIC.hard : OPTIC.soft
+}
+
 const LEFT = 22
 const RIGHT = 61
 const MID = (LEFT + RIGHT) / 2
@@ -60,6 +69,7 @@ const HALF = (RIGHT - LEFT) / 2
 const APEX_Y = 49
 const EAVE_Y = 62
 const FLOOR_Y = 76
+export const FORT_BASELINE = FLOOR_Y + 1
 const DOOR_Y = EAVE_Y + 1
 const DOOR_HALF = 12
 

@@ -10,6 +10,7 @@ import {
 import { webSignupAvailable } from './accounts/webSignup'
 import { turnstileSiteKey } from './accounts/turnstile'
 import { BUDDIES_LIMITS } from './buddies/contracts'
+import { regionalWeatherEnabled } from './weather/route'
 
 /**
  * `GET /app/v1/config` (witness-work ADR 0027, `docs/accounts-protocol.md`,
@@ -153,26 +154,17 @@ export const handleAppConfigRequest = async (c: AppContext) => {
   // (witness-work ADR 0067 §6). Apart from `sync`, which is Cloud Sync's.
   const platformSync = { sealing: sealingOn }
   return c.json(
-    minAppVersion
-      ? {
-          ok: true,
-          minAppVersion,
-          sync,
-          platformSync,
-          webSignup,
-          buddies,
-          country,
-          regionCode,
-        }
-      : {
-          ok: true,
-          sync,
-          platformSync,
-          webSignup,
-          buddies,
-          country,
-          regionCode,
-        },
+    {
+      ok: true,
+      ...(minAppVersion && { minAppVersion }),
+      ...(regionalWeatherEnabled(c.env) && { regionalWeather: true }),
+      sync,
+      platformSync,
+      webSignup,
+      buddies,
+      country,
+      regionCode,
+    },
     200,
     { 'Cache-Control': 'no-store' }
   )

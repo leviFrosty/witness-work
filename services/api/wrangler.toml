@@ -112,6 +112,7 @@ binding = "CF_VERSION_METADATA"
 crons = ["17 * * * *"]
 
 [env.beta.vars]
+REGIONAL_WEATHER_ENABLED = "false"
 # "Continue on the web" on the contact and Buddies invite pages.
 WEB_APP_ORIGIN = "https://beta.app.witnesswork.app"
 # Named environments do not inherit the production model override.
@@ -282,6 +283,10 @@ class_name = "AccountRateCounter"
 name = "ACCOUNT_APPROVAL"
 class_name = "AccountApproval"
 
+[[env.beta.durable_objects.bindings]]
+name = "REGIONAL_WEATHER"
+class_name = "RegionalWeather"
+
 # Buddies note photos (encrypted blobs), separate from prod's bucket. Not
 # inherited, like every binding. The Beta deploy creates it and sets its
 # lifecycle rule (scripts/r2-lifecycle.mjs).
@@ -369,6 +374,10 @@ new_sqlite_classes = ["AccountRateCounter"]
 [[env.beta.migrations]]
 tag = "v12"
 new_sqlite_classes = ["AccountApproval"]
+
+[[env.beta.migrations]]
+tag = "v13"
+new_sqlite_classes = ["RegionalWeather"]
 
 [[env.beta.ratelimits]]
 name = "RATE_LIMITER"
@@ -485,6 +494,7 @@ binding = "CF_VERSION_METADATA"
 crons = ["17 * * * *"]
 
 [env.dev.vars]
+REGIONAL_WEATHER_ENABLED = "false"
 # "Continue on the web" on the contact and Buddies invite pages.
 WEB_APP_ORIGIN = "http://localhost:8081"
 # Named environments do not inherit the production model override.
@@ -663,6 +673,10 @@ class_name = "AccountRateCounter"
 name = "ACCOUNT_APPROVAL"
 class_name = "AccountApproval"
 
+[[env.dev.durable_objects.bindings]]
+name = "REGIONAL_WEATHER"
+class_name = "RegionalWeather"
+
 # Buddies note photos (encrypted blobs), separate from prod's bucket. Not
 # inherited, like every binding. Simulated on disk locally.
 [[env.dev.r2_buckets]]
@@ -749,6 +763,10 @@ new_sqlite_classes = ["AccountApproval"]
 [[env.dev.migrations]]
 tag = "v12"
 new_sqlite_classes = ["SharedSpace"]
+
+[[env.dev.migrations]]
+tag = "v13"
+new_sqlite_classes = ["RegionalWeather"]
 
 [[env.dev.ratelimits]]
 name = "RATE_LIMITER"
@@ -840,6 +858,7 @@ head_sampling_rate = 1
   head_sampling_rate = 1
 
 [vars]
+REGIONAL_WEATHER_ENABLED = "false"
 # "Continue on the web" on the contact and Buddies invite pages: unset in
 # production until the web app is live at https://app.witnesswork.app (the
 # launch runbook sets it then); the link is hidden while it's unset. Dev sets
@@ -1325,6 +1344,10 @@ class_name = "AccountRateCounter"
 name = "ACCOUNT_APPROVAL"
 class_name = "AccountApproval"
 
+[[durable_objects.bindings]]
+name = "REGIONAL_WEATHER"
+class_name = "RegionalWeather"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["NotesImportRun", "NotesImportIndex"]
@@ -1380,6 +1403,10 @@ new_sqlite_classes = ["AccountRateCounter"]
 [[migrations]]
 tag = "v12"
 new_sqlite_classes = ["AccountApproval"]
+
+[[migrations]]
+tag = "v13"
+new_sqlite_classes = ["RegionalWeather"]
 
 # Workers Logs keep the Worker's own console lines (ops tune from them, for
 # example `buddies: limit hit`), never invocation logs: those would keep every

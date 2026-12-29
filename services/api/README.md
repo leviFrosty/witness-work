@@ -259,6 +259,28 @@ Older app versions authenticate the pre-session way (signed envelopes,
 `GET /app/v1/config` (no auth) tells the app its minimum version, so it can
 show Update Required first. The runbook is in [`docs/operations.md`](docs/operations.md#turning-off-backward-compatibility-authlegacy).
 
+### Regional weather (`GET /app/v1/weather`)
+
+Off by default. Before enabling `REGIONAL_WEATHER_ENABLED = "true"` in Beta
+or production, an authorized human must read, understand and accept the
+[MET Norway terms](https://api.met.no/doc/TermsOfService). Confirm the app
+credits MET Norway, links [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+and identifies the adaptation from forecast symbols to Pet room effects.
+Local development never calls MET. Only enabled workers advertise
+`regionalWeather: true` in `GET /app/v1/config`.
+
+Call only on opt-in while the room is in use. Send an account bearer token
+and no parameters. The Worker rounds Cloudflare’s network estimate to whole
+degrees. A single `RegionalWeather` Durable Object per environment receives
+only that grid, not the request. It stores hourly effects and freshness
+metadata under a grid hash. It returns `{ "weather": "rain" }`, for example,
+or `{ "weather": null }` if unavailable. No GPS or client coordinates.
+
+Each environment allows six upstream attempts per rolling second including
+redirects. On demand, revalidate [Locationforecast compact](https://api.met.no/weatherapi/locationforecast/2.0/documentation)
+no sooner than three hours or `Expires`, whichever comes later, using
+`If-Modified-Since` when available. A 429 pauses all grids in that environment.
+
 ### Shared Spaces (`/spaces/v1/*`)
 
 The server half of Shared Cars (witness-work ADR 0037): one Durable Object

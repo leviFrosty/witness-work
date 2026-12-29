@@ -896,6 +896,17 @@ const RootStackComponent = () => {
           getComponent={() => require('@/app/pet/PetSettingsScreen').default}
         />
         <RootStack.Screen
+          name='PetGraphics'
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [1],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 18,
+            headerShown: false,
+          }}
+          getComponent={() => require('@/app/pet/RoomGraphicsScreen').default}
+        />
+        <RootStack.Screen
           options={
             Platform.OS === 'ios'
               ? {

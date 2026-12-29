@@ -94,6 +94,7 @@ describe('redactSecretQueryParameters', () => {
       '?qq=[redacted]&at=[redacted]&lang=en',
     ],
     ['Q=12+Oak+Rd&limit=5', 'Q=[redacted]&limit=5'],
+    ['?lat=49&lon=-123', '?lat=[redacted]&lon=[redacted]'],
     // Hono and URLSearchParams decode names, so these are `token` too. The
     // raw name stays.
     [`${EVENTS}?to%6ben=s3cr3t`, `${EVENTS}?to%6ben=[redacted]`],
@@ -492,7 +493,7 @@ describe('trace sampling', () => {
       expect(sample(name, false, true)).toBe(0.1)
     }
   )
-  it.each(['GET /c/private-payload', 'GET /c', 'GET /contacts', 'GET /health', 'GET /app/v1/config', 'GET /accounts/v1/supporter', 'scheduled'])(
+  it.each(['GET /c/private-payload', 'GET /c', 'GET /contacts', 'GET /health', 'GET /app/v1/config', 'GET /app/v1/weather', 'GET /accounts/v1/supporter', 'scheduled'])(
     'never traces %s, even with a sampled parent', (name) => {
       expect(sample(name)).toBe(0)
       expect(sample(name, false, true)).toBe(0)

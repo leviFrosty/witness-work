@@ -123,6 +123,7 @@ export function petSceneInput(args: PetSceneArgs): {
   return {
     input: {
       room: { ...resolveRoom(args.room, window), ...o.window },
+      liveTime: args.window.liveTime && !o.window?.time,
       sign: args.sign,
       lampLevel: o.lampLevel ?? args.lampLevel,
       pet: {

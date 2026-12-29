@@ -57,4 +57,15 @@ describe('WebGL room cadence', () => {
     expect(automatic.cadence.tier).toBe(0)
     expect(manual.cadence.tier).toBe(1)
   })
+
+  it('starts from the shared auto tier and ignores drops during warmup', () => {
+    const cadence = new Cadence('auto', 0, 1, 2500)
+    expect(cadence.tier).toBe(1)
+    let now = 0
+    for (let tick = 1; tick <= 60; tick++) {
+      now = tick * (1000 / 30)
+      if (cadence.due(now)) cadence.record(now, 20)
+    }
+    expect(cadence.tier).toBe(1)
+  })
 })

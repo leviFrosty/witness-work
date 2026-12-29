@@ -1,12 +1,13 @@
 import {
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactElement,
   type Ref,
 } from 'react'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { useReducedMotion } from 'react-native-reanimated'
 import ContextMenu, {
@@ -195,7 +196,7 @@ export default function PetSceneView({
   }, [lighting, active, onStats])
   const settings = resolveGraphics(graphics, developer)
   const weather = useRoomWeather(
-    !!lighting && active && width > 0 && graphics.regional,
+    !!lighting && active && graphics.regional,
     settings.weather
   )
   const level = Math.min(5, Math.max(0, Math.round(input.lampLevel)))
@@ -213,6 +214,7 @@ export default function PetSceneView({
     onTwirl,
     visitorLines,
     targeted,
+    active,
   })
 
   const [scene] = useState(() => {
@@ -223,6 +225,7 @@ export default function PetSceneView({
 
     const recent: PixelImage[] = []
     let latestImage: PixelImage | null = null
+    let submitFailures = 0
     let bubbleId = 0
     const showBubble = (moment: PetSoundMoment) => {
       latest.current.onSay?.(moment)
@@ -259,8 +262,11 @@ export default function PetSceneView({
           layers.set(surfaces.material.data)
           layers.set(surfaces.underlay.data, SCENE_W * SCENE_H)
           const pixels = new Uint8Array(frame.buffer.data.buffer)
-          const fallback = () => {
-            if (renderer === lightRef.current) setUnavailable(true)
+          const onSubmitError = () => {
+            if (renderer !== lightRef.current) return
+            submitFailures += 1
+            if (submitFailures >= 3) setUnavailable(true)
+            else loop.kick()
           }
           try {
             renderer
@@ -270,9 +276,12 @@ export default function PetSceneView({
                 surfaces.relief.data,
                 new Uint8Array(surfaces.optics.data.buffer)
               )
-              .catch(fallback)
+              .then(() => {
+                if (renderer === lightRef.current) submitFailures = 0
+              })
+              .catch(onSubmitError)
           } catch {
-            fallback()
+            onSubmitError()
           }
         }
         const next = renderer ? null : createPixelImage(frame.buffer)
@@ -285,11 +294,13 @@ export default function PetSceneView({
             if (evicted) disposePixelImage(evicted)
           }
         }
-        if (frame.say) showBubble(frame.say)
-        if (state.visitorsDue && !frame.hearts && !player.isBusy()) {
-          state.visitorsDue = false
-          if (latest.current.visitorLines?.length)
-            setVisitorBubble({ index: 0, id: ++bubbleId })
+        if (latest.current.active) {
+          if (frame.say) showBubble(frame.say)
+          if (state.visitorsDue && !frame.hearts && !player.isBusy()) {
+            state.visitorsDue = false
+            if (latest.current.visitorLines?.length)
+              setVisitorBubble({ index: 0, id: ++bubbleId })
+          }
         }
         return player.isBusy()
       },
@@ -304,6 +315,7 @@ export default function PetSceneView({
       loop,
       state,
       showBubble,
+      latestImage: () => latestImage,
       paintLatest: () => {
         if (latestImage) canvasRef.current?.setImage(latestImage)
       },
@@ -317,10 +329,47 @@ export default function PetSceneView({
     }
   })
 
+  const synced = useRef({
+    mounted: false,
+    active: false,
+    input,
+    targeted,
+    lighting,
+  })
   useEffect(() => {
-    latest.current = { input, onSay, onTrick, onTwirl, visitorLines, targeted }
-    scene.loop.kick()
-  }, [scene, input, onSay, onTrick, onTwirl, visitorLines, targeted])
+    latest.current = {
+      input,
+      onSay,
+      onTrick,
+      onTwirl,
+      visitorLines,
+      targeted,
+      active,
+    }
+    const prev = synced.current
+    const activeChanged = !prev.mounted || prev.active !== active
+    const contentChanged =
+      prev.input !== input ||
+      prev.targeted !== targeted ||
+      prev.lighting !== lighting
+    synced.current = { mounted: true, active, input, targeted, lighting }
+    if (activeChanged) {
+      scene.loop.setActive(active)
+      if (!prev.mounted && !active) scene.loop.drawNow()
+    } else if (contentChanged) {
+      scene.loop.drawNow()
+    }
+  }, [
+    scene,
+    active,
+    input,
+    onSay,
+    onTrick,
+    onTwirl,
+    visitorLines,
+    targeted,
+    lighting,
+  ])
 
   useEffect(() => () => clearTimeout(hold.current.timer), [])
 
@@ -328,10 +377,6 @@ export default function PetSceneView({
     scene.player.setReduceMotion(reduceMotion)
     scene.loop.setIdleStops(reduceMotion)
   }, [scene, reduceMotion])
-
-  useEffect(() => {
-    scene.loop.setActive(active)
-  }, [scene, active])
 
   useEffect(() => () => scene.dispose(), [scene])
 
@@ -437,10 +482,10 @@ export default function PetSceneView({
   const height = scale * viewport[3]
   const hasCanvas = scale > 0
 
-  useEffect(() => {
-    if (!hasCanvas) return
+  useLayoutEffect(() => {
+    if (!hasCanvas || lighting) return
     scene.paintLatest()
-    scene.loop.kick()
+    if (!scene.latestImage()) scene.loop.drawNow()
   }, [scene, hasCanvas, lighting])
 
   const takeGift = () => {
@@ -543,11 +588,11 @@ export default function PetSceneView({
               }}
               style={{ flex: 1 }}
             >
-              {scale > 0 && lighting && PixelLight ? (
+              {lighting && PixelLight ? (
                 <PixelLight
                   ref={lightRef}
                   pointerEvents='none'
-                  style={{ width, height }}
+                  style={StyleSheet.absoluteFill}
                   settings={{
                     ...settings,
                     ...lampProfile(input.room.lamp),
@@ -570,6 +615,7 @@ export default function PetSceneView({
                 scale > 0 && (
                   <LivePixelCanvas
                     ref={canvasRef}
+                    initialImage={scene.latestImage()}
                     width={width}
                     height={height}
                     viewport={viewport}

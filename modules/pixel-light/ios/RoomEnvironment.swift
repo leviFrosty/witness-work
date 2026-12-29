@@ -1,9 +1,13 @@
 import Foundation
 
 struct RoomQuality {
-  private(set) var tier = 2
+  private(set) var tier: Int
   private var slow = 0
   private var stable = 0
+
+  init(tier: Int = 2) {
+    self.tier = min(2, max(0, tier))
+  }
 
   mutating func update(profile: String, constrained: Bool, fps: Double, target: Int, gpuMs: Double?) {
     if profile != "auto" || constrained {

@@ -186,8 +186,6 @@ export class RoomUniforms {
   private mask?: Uint8Array
   private optics?: Uint8Array
   private decor = false
-  private clock = Math.random() * 500
-  private lastTick?: number
   private previous?: Settings
   private current?: Front
   private fading?: { from: Front; start: number }
@@ -243,14 +241,12 @@ export class RoomUniforms {
       this.nextSample =
         now + (current.flash > 0 ? 0 : weather === 'off' ? 1 : 0.05)
     }
-    if (!still && this.lastTick !== undefined)
-      this.clock += Math.min(0.1, now - this.lastTick)
-    this.lastTick = now
+    const clock = Math.max(0.001, 10 + now)
     this.previous = settings
     light[0] = settings.lampX
     light[1] = settings.lampY
     light[2] = settings.flame
-    light[3] = still ? 0 : this.clock
+    light[3] = still ? 0 : clock
     light[12] = still ? 0 : tier === 2 ? 0.64 : 0.35
     light[13] = settings.lampHeight
     light[14] = 22

@@ -92,6 +92,17 @@ export function createFrameLoop({
       if (handle === null) start()
       else drawSoon()
     },
+    drawNow(ms = IDLE_KEEP_ALIVE_MS) {
+      if (disposed) return
+      aliveUntil = Math.max(aliveUntil, now() + ms)
+      failed = false
+      if (soon !== null) {
+        timers.clearTimeout(soon)
+        soon = null
+      }
+      if (active && handle === null) start()
+      else tick()
+    },
     isRunning: () => handle !== null,
 
     dispose() {

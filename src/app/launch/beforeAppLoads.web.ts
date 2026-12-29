@@ -12,6 +12,7 @@ export function beforeAppLoads(loadApp: () => void) {
   const storage = webStorageBoot.prepare()
 
   void storage.then(async (launch) => {
+    require('@/lib/appUpdate/localOnlyStorage').restoreLocalOnly()
     const translations = (
       require('@/lib/locales') as typeof import('@/lib/locales')
     ).translationsLoaded()

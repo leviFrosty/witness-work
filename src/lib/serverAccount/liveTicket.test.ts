@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { HttpError } from '@/lib/http/request'
+import { useLocalOnly } from '@/lib/appUpdate/localOnly'
 import type { AccountAuthorize } from '@/lib/serverAccount/client'
 import {
   LIVE_SOCKET_PROTOCOL,
@@ -42,6 +43,7 @@ function setup(answers: (() => Response)[]) {
 }
 
 class FakeSocket {
+  close = vi.fn()
   static opened: FakeSocket[] = []
   constructor(
     readonly url: string,
@@ -52,6 +54,28 @@ class FakeSocket {
 }
 
 describe('live tickets', () => {
+  it('closes active sockets when online services are turned off', async () => {
+    const { options } = setup([
+      () => json(200, { ok: true, ticket: TICKET, expiresAt: 5 }),
+    ])
+    const socket = await openTicketedSocket(
+      { url: 'wss://api.test/live', socket: 'buddies', id: 'inbox' },
+      { ...options, WebSocket: FakeSocket as unknown as typeof WebSocket }
+    )
+    try {
+      useLocalOnly.setState({
+        restriction: {
+          source: 'server',
+          currentVersion: '1.0.0',
+          minVersion: null,
+        },
+      })
+      expect(socket.close).toHaveBeenCalledOnce()
+    } finally {
+      useLocalOnly.setState({ restriction: null })
+    }
+  })
+
   it('mints a ticket for one socket, with the session’s token', async () => {
     const { calls, options } = setup([
       () => json(200, { ok: true, ticket: TICKET, expiresAt: 5 }),

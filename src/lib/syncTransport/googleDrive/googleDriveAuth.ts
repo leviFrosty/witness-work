@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { AppState } from 'react-native'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import { usePreferences } from '@/stores/preferences'
 import { logger } from '@/lib/logger'
 import { analytics } from '@/lib/analytics'
@@ -98,6 +99,7 @@ function withTimeout<T>(promise: Promise<T>, error: () => Error): Promise<T> {
 }
 
 async function currentAccount(token: string): Promise<string> {
+  if (isLocalOnly()) throw new SyncTransportError('network', 'Offline')
   const controller =
     typeof AbortController === 'undefined' ? null : new AbortController()
   const timer = controller
@@ -274,6 +276,7 @@ export async function googleDriveAccessToken({
   account?: string | null
 }): Promise<string> {
   const expected = account === undefined ? connectedAccount() : account
+  if (isLocalOnly()) throw new SyncTransportError('network', 'Offline')
   const forExpected = (grant: Grant) => {
     if (grant.account !== expected || connectedAccount() !== expected)
       throw unauthorized('Google Account changed')
@@ -302,6 +305,7 @@ export type GoogleDriveConnectOutcome =
 export async function connectGoogleDrive({
   selectAccount = false,
 }: { selectAccount?: boolean } = {}): Promise<GoogleDriveConnectOutcome> {
+  if (isLocalOnly()) return 'network'
   generation++
   let token: string
   try {

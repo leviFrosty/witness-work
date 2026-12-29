@@ -1,3 +1,4 @@
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import { mmkvStorage } from '@/stores/mmkv'
 import { isHttpUrl } from '@/lib/linkDetection'
 import { hasCapability } from '@/lib/platformCapabilities'
@@ -269,6 +270,7 @@ const isRetryableStatus = (status: number) =>
   status === 408 || status === 429 || status >= 500
 
 async function requestPreview(url: string): Promise<PreviewResult> {
+  if (isLocalOnly()) return { preview: null, retryable: true }
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
   try {

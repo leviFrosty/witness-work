@@ -1,4 +1,5 @@
 import { isRelayError, type LiveSocket } from '@/features/buddies/lib/relay'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 
 const STEP_TIMEOUT_MS = 8 * 1000
 
@@ -128,6 +129,7 @@ export async function runRelayCheck(
     steps.push({ name, ok: false, skipped: true, ms: 0, detail })
 
   await step('health', async () => {
+    if (isLocalOnly()) throw new Error('offline')
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {

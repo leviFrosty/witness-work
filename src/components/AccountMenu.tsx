@@ -17,6 +17,9 @@ import {
   useAppUpdate,
 } from '@/stores/appUpdate'
 import Avatar from '@/components/ui/Avatar'
+import { useStoreUpdate } from '@/stores/storeUpdate'
+import { storeBuild } from '@/lib/appUpdate/iosRelease'
+import { useLocalOnly } from '@/lib/appUpdate/localOnly'
 import Text from '@/components/ui/MyText'
 import PullDownMenu from '@/components/ui/PullDownMenu'
 import PointerTooltip from '@/components/ui/PointerTooltip'
@@ -55,9 +58,14 @@ export default function AccountMenu({
   const streak = shownStreak(useServiceStreak())
   const hasCompletedProfileSetup = useProfile((s) => s.hasCompletedProfileSetup)
   const updateStatus = useAppUpdate(effectiveAppUpdateStatus)
-  const updateMenu = appUpdateMenuPresentation(updateStatus)
-  const hasUpdateReady = updateStatus === 'ready'
-  const showAvatarBadge = !hasCompletedProfileSetup || hasUpdateReady
+  const localOnly = useLocalOnly((state) => !!state.restriction)
+  const hasUpdateReady = !localOnly && updateStatus === 'ready'
+  const storeReminder = useStoreUpdate((state) => !localOnly && state.reminder)
+  const updateMenu = appUpdateMenuPresentation(
+    localOnly || (hasUpdateReady && storeBuild()) ? 'idle' : updateStatus
+  )
+  const showAvatarBadge =
+    !hasCompletedProfileSetup || hasUpdateReady || !!storeReminder
   const setOverlayOrigin = useProfileOverlay((s) => s.setOrigin)
   const showOverlay = useProfileOverlay((s) => s.show)
   const avatarRef = useRef<View>(null)
@@ -155,6 +163,7 @@ export default function AccountMenu({
           i18n.t('accountMenu'),
           !hasCompletedProfileSetup && i18n.t('profileIncompleteTitle'),
           hasUpdateReady && i18n.t('pendingUpdateCard_title'),
+          storeReminder && i18n.t('iosUpdate_title'),
         ]
           .filter(Boolean)
           .join(', ')}
@@ -204,7 +213,13 @@ export default function AccountMenu({
           [
             {
               id: 'check_update',
-              title: i18n.t(updateMenu.titleKey),
+              title: i18n.t(
+                localOnly
+                  ? webAccount
+                    ? 'updateRequired_actionWeb'
+                    : 'updateRequired_action'
+                  : updateMenu.titleKey
+              ),
               systemImage: updateMenu.systemImage,
               disabled: updateMenu.disabled,
               onPress: () => void runAppUpdateAction(),

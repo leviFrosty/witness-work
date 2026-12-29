@@ -1,4 +1,5 @@
 import Constants from 'expo-constants'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import { Platform } from 'react-native'
 import type PostHog from 'posthog-react-native'
 import { AnonymousPostHog } from '@/lib/anonymousPostHog'
@@ -37,6 +38,7 @@ const projectToken = extra?.posthogProjectToken
 const host = extra?.posthogHost
 
 function createClient(): PostHog | null {
+  if (isLocalOnly()) return null
   setAnalyticsProduction(
     extra?.appVariant === 'production' &&
       (typeof __DEV__ === 'undefined' || !__DEV__)
@@ -71,7 +73,7 @@ function createClient(): PostHog | null {
         },
       },
       before_send: (event) => {
-        if (!event) return event
+        if (!event || isLocalOnly()) return null
 
         if (!analyticsEventAllowed(event.event, event.properties)) return null
         if (isAnalyticsEvent(event.event)) {

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { usePreferences } from '@/stores/preferences'
 import { effectiveAppUpdateStatus, useAppUpdate } from '@/stores/appUpdate'
+import { storeBuild } from '@/lib/appUpdate/iosRelease'
 import usePublisher from '@/hooks/usePublisher'
 import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import { navigationRef } from '@/features/contacts/lib/linking'
@@ -21,7 +22,8 @@ export default function SystemMenu({ language }: { language: string }) {
   const scribe = useScribeAvailability()
   const voice = useScribeVoiceAvailability()
   const showsScribe = scribe.status !== 'hidden'
-  const updateStatus = useAppUpdate(effectiveAppUpdateStatus)
+  const status = useAppUpdate(effectiveAppUpdateStatus)
+  const updateStatus = status === 'ready' && storeBuild() ? 'idle' : status
 
   useEffect(() => {
     if (!SystemMenuBridge.isAvailable) return

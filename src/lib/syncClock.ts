@@ -1,4 +1,5 @@
 import apis from '@/constants/apis'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 
 let offsetMs = 0
 let calibratedOffset = false
@@ -69,6 +70,7 @@ export function refreshSyncClock({ force = false } = {}): Promise<
   )
     return Promise.resolve(null)
   calibration = (async () => {
+    if (isLocalOnly()) return null
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 3000)
     const started = elapsedNow()

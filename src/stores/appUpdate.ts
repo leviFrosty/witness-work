@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import type { ContextMenuAction } from '@/components/ui/ContextMenu.types'
 import type { TranslationKey } from '@/lib/locales'
 
@@ -69,6 +70,11 @@ export function registerAppUpdateAction(action: AppUpdateAction | null) {
 }
 
 export function runAppUpdateAction(): Promise<unknown> {
+  if (isLocalOnly()) {
+    const { openAppUpdate } =
+      require('@/lib/storeListing') as typeof import('@/lib/storeListing')
+    return openAppUpdate()
+  }
   if (!registeredAction) return Promise.resolve()
   return registeredAction()
 }

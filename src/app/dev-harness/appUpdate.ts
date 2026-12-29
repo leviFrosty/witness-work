@@ -1,5 +1,21 @@
 import apis from '@/constants/apis'
+import { useLocalOnly } from '@/lib/appUpdate/localOnly'
+import { mmkvStorage } from '@/stores/mmkv'
 import { checkAppConfig, useUpdateRequired } from '@/lib/appUpdate'
+import { nativeApplicationVersion } from 'expo-application'
+import { useStoreUpdate } from '@/stores/storeUpdate'
+import {
+  checkOrApplyUpdate,
+  presentUpdateResult,
+  UPDATE_TOAST_KEY,
+} from '@/features/updates/lib/updates'
+import {
+  registerAppUpdateAction,
+  resetAppUpdateState,
+  useAppUpdate,
+} from '@/stores/appUpdate'
+import { toast } from '@/stores/toasts'
+import i18n from '@/lib/locales'
 
 type Logged = { at: number; method: string; path: string; status: number }
 
@@ -7,6 +23,73 @@ let realFetch: typeof fetch | null = null
 let floor: string | null | undefined
 let refusing: string | null = null
 let log: Logged[] = []
+let previewing = false
+
+type UpdateScenario =
+  | 'reminder'
+  | 'available'
+  | 'both'
+  | 'ready'
+  | 'current'
+  | 'failed'
+  | 'partial'
+  | 'checking'
+  | 'downloading'
+  | 'offline'
+
+function previewUpdate(scenario: UpdateScenario) {
+  previewing = true
+  resetAppUpdateState()
+  toast.dismissKey(UPDATE_TOAST_KEY)
+  const release = {
+    kind: 'available' as const,
+    installed: nativeApplicationVersion ?? '1.52.2',
+    version: '1.53.0',
+    releasedAt: Date.now() - 4 * 86_400_000,
+  }
+  useStoreUpdate.setState({
+    reminder: scenario === 'reminder' ? release : null,
+    result: null,
+  })
+  registerAppUpdateAction(async () =>
+    previewUpdate(scenario === 'failed' ? 'current' : 'available')
+  )
+  if (scenario === 'reminder') return 'ok'
+  if (
+    scenario === 'checking' ||
+    scenario === 'downloading' ||
+    scenario === 'offline'
+  ) {
+    if (scenario !== 'offline') useAppUpdate.setState({ status: scenario })
+    toast.info(
+      i18n.t(
+        scenario === 'offline'
+          ? 'common_offlineTitle'
+          : scenario === 'checking'
+            ? 'update_checking'
+            : 'update_downloading'
+      ),
+      {
+        key: UPDATE_TOAST_KEY,
+        durationMs: 30000,
+        message: scenario === 'offline' ? i18n.t('update_offline') : undefined,
+      }
+    )
+    return 'ok'
+  }
+  const ready = ['ready', 'partial', 'both'].includes(scenario)
+  return presentUpdateResult(
+    scenario === 'available' || scenario === 'both'
+      ? release
+      : {
+          kind:
+            scenario === 'failed' || scenario === 'partial'
+              ? 'failed'
+              : 'current',
+        },
+    ready
+  )
+}
 
 const apiOrigin = () => new URL(apis.appConfig).origin
 
@@ -49,6 +132,7 @@ function install() {
 }
 
 export const appUpdateHarness = {
+  previewUpdate,
   minAppVersion: (version: string | null) => {
     install()
     floor = version
@@ -65,6 +149,18 @@ export const appUpdateHarness = {
   requests: (since = 0) => log.filter((entry) => entry.at >= since),
 
   clear: () => {
+    if (useLocalOnly.getState().restriction) {
+      mmkvStorage.delete('offlineUntilUpdate')
+      useLocalOnly.setState({ restriction: null })
+      useUpdateRequired.setState({ required: null })
+    }
+    if (previewing) {
+      registerAppUpdateAction(checkOrApplyUpdate)
+      resetAppUpdateState()
+      useStoreUpdate.setState({ reminder: null, result: null })
+      toast.dismissKey(UPDATE_TOAST_KEY)
+      previewing = false
+    }
     if (realFetch) globalThis.fetch = realFetch
     realFetch = null
     floor = undefined

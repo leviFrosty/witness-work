@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import * as Network from 'expo-network'
+import { isLocalOnly, useLocalOnly } from '@/lib/appUpdate/localOnly'
 
 export type Online = boolean | null
 
-let online: Online = null
+let online: Online = isLocalOnly() ? false : null
 
 let reported: Online = null
 
@@ -13,12 +14,15 @@ const listeners = new Set<() => void>()
 const reconnectListeners = new Set<() => void>()
 
 function publish(next: Online) {
+  if (isLocalOnly()) next = false
   if (next === online) return
   const cameBack = online === false && next === true
   online = next
   listeners.forEach((listener) => listener())
   if (cameBack) reconnectListeners.forEach((listener) => listener())
 }
+
+useLocalOnly.subscribe(() => publish(simulatedOffline ? false : reported))
 
 function update(state: Network.NetworkState) {
   reported =

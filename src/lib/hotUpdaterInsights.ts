@@ -1,4 +1,5 @@
 import { insights } from '@hot-updater/react-native'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import { analyticsEventsAllowed } from '@/lib/analyticsPolicy'
 
 type InsightsPlugin = ReturnType<typeof insights>
@@ -18,7 +19,7 @@ export function anonymousInsights(
         Object.entries(setup.hooks).map(([name, hook]) => [
           name,
           (payload: never) => {
-            if (!allowed()) return undefined
+            if (isLocalOnly() || !allowed()) return undefined
             if (
               name === 'onAppReady' &&
               (payload as { status?: unknown } | null)?.status === 'UNCHANGED'

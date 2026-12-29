@@ -1,4 +1,5 @@
 import { AppState, type AppStateStatus } from 'react-native'
+import { isLocalOnly, onLocalOnly } from '@/lib/appUpdate/localOnly'
 import { logger } from '@/lib/logger'
 import {
   SyncTransportError,
@@ -64,6 +65,8 @@ async function withCancel<T>(
   cancel: () => Promise<void>,
   what: string
 ): Promise<T> {
+  if (isLocalOnly()) throw new SyncTransportError('network', 'Offline')
+  const unsubscribe = onLocalOnly(() => void cancel().catch(() => {}))
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true
@@ -71,11 +74,13 @@ async function withCancel<T>(
   }, TRANSFER_TIMEOUT_MS)
   try {
     const result = await run()
+    if (isLocalOnly()) throw new SyncTransportError('network', 'Offline')
     if (timedOut) throw new Error(`${what} timed out`)
     return result
   } catch (error) {
     throw timedOut ? new Error(`${what} timed out`) : error
   } finally {
+    unsubscribe()
     clearTimeout(timer)
   }
 }

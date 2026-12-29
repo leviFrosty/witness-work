@@ -12,15 +12,18 @@ import {
   useUpdateRequired,
 } from '@/lib/appUpdate'
 import i18n from '@/lib/locales'
+import { useLocalOnly } from '@/lib/appUpdate/localOnly'
+import { continueOffline } from '@/lib/appUpdate/localOnlyStorage'
 import { openAppUpdate } from '@/lib/storeListing'
 import { useAppLockSession, useAppLockSettings } from '@/stores/appLock'
 import UpdateRequiredScreen from '@/app/update-required/UpdateRequiredScreen'
 
 export default function UpdateRequiredGate() {
   const required = useUpdateRequired((s) => s.required)
+  const localOnly = useLocalOnly((state) => !!state.restriction)
   const appLockOn = useAppLockSettings((s) => s.enabled)
   const appLocked = useAppLockSession((s) => s.locked) && appLockOn
-  useTakeoverHold('updateRequired', required !== null)
+  useTakeoverHold('updateRequired', required !== null && !localOnly)
 
   useEffect(() => {
     void checkAppConfig()
@@ -38,14 +41,14 @@ export default function UpdateRequiredGate() {
   }, [])
 
   useEffect(() => {
-    if (required)
+    if (required && !localOnly)
       analytics.capture('update_required_shown', {
         source: required.source,
         min_version: required.minVersion,
       })
-  }, [required])
+  }, [required, localOnly])
 
-  if (!required || appLocked) return null
+  if (!required || appLocked || localOnly) return null
 
   const openStore = () => {
     analytics.capture('update_required_store_opened', {
@@ -56,7 +59,16 @@ export default function UpdateRequiredGate() {
 
   return (
     <FullWindowOverlay onClose={() => BackHandler.exitApp()}>
-      <UpdateRequiredScreen required={required} onUpdate={openStore} />
+      <UpdateRequiredScreen
+        required={required}
+        onUpdate={openStore}
+        onOffline={() => {
+          analytics.capture('update_required_offline_selected', {
+            source: required.source,
+          })
+          continueOffline(required)
+        }}
+      />
     </FullWindowOverlay>
   )
 }

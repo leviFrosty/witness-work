@@ -1,4 +1,5 @@
 import { perf } from '@/lib/perf'
+import { isLocalOnly, useLocalOnly } from '@/lib/appUpdate/localOnly'
 import {
   PropsWithChildren,
   useCallback,
@@ -37,8 +38,10 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
   const [ready, setReady] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   const hasInitialized = useRef(false)
+  const localOnly = useLocalOnly((state) => !!state.restriction)
 
   const getCustomerInfo = useCallback(async () => {
+    if (isLocalOnly()) return
     try {
       const { default: Purchases } = await loadPurchases()
       const customerInfo = await Purchases.getCustomerInfo()
@@ -55,7 +58,7 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
   }, [])
 
   useEffect(() => {
-    if (hasInitialized.current) return
+    if (hasInitialized.current || isLocalOnly()) return
 
     const apiKey =
       Platform.OS === 'android'
@@ -96,7 +99,7 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
     }
 
     const startWith = (mod: PurchasesModule) => {
-      if (hasInitialized.current) return
+      if (hasInitialized.current || isLocalOnly()) return
       hasInitialized.current = true
 
       let accountId: string | undefined
@@ -237,8 +240,8 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
     revalidate: getCustomerInfo,
     hasPurchasedBefore,
     setCustomer,
-    ready,
-    unavailable,
+    ready: ready && !localOnly,
+    unavailable: unavailable || localOnly,
   }
 
   return (

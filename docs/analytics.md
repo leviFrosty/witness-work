@@ -1661,10 +1661,11 @@ Settings → Import Data, or Settings → Account). One per sign-in the User sta
 These answer how many people an app version floor or a 426 from ww-api blocks,
 and whether they go update.
 
-| Event                          | When                                                                                    | Properties                                                                                                                                         |
-| ------------------------------ | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `update_required_shown`        | Update Required covered the app. Once per session and source.                           | `source: config \| server` (`config`: below `minAppVersion` from `GET /app/v1/config`; `server`: ww-api answered 426), `min_version` (when known). |
-| `update_required_store_opened` | The User tapped Update WitnessWork (Reload WitnessWork on the web, which has no store). | `source`.                                                                                                                                          |
+| Event                              | When                                                                                              | Properties                                                                                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `update_required_shown`            | The choice to update or work offline appeared.                                                    | `source: config \| server` (`config`: below `minAppVersion` from `GET /app/v1/config`; `server`: ww-api answered 426), `min_version` (when known). |
+| `update_required_offline_selected` | The User confirmed offline-only use. No flush is forced; delivery is not guaranteed once offline. | `source`.                                                                                                                                          |
+| `update_required_store_opened`     | The User tapped Update WitnessWork (Reload WitnessWork on the web, which has no store).           | `source`.                                                                                                                                          |
 
 ### Session replay on the web
 
@@ -2015,6 +2016,14 @@ the queue first so the restart doesn't drop it. It answers whether people take
 an update right away instead of on the next cold launch: compare it with Hot
 Updater Insights' downloaded-bundle reports. Dismissing the item sends nothing
 of its own.
+
+### Optional App Store updates
+
+`ios_update_checked` records a manual check's `result` (available, current or failed)
+and `in_app_ready` (boolean). `ios_update_opened` and `ios_update_dismissed` record
+the `source` (home or manual) of a successful store handoff or dismissal. Opening
+the store does not imply installation. No storefront, account or device identifiers
+are included. Automatic checks send no events.
 
 ### Update delivery diagnostics
 

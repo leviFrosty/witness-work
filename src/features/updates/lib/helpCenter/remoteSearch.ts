@@ -1,4 +1,5 @@
 import links from '@/constants/links'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import type { HelpEntry, HelpLocale } from '@/features/updates/types/helpCenter'
 
 export const REMOTE_SEARCH_TIMEOUT_MS = 8000
@@ -19,6 +20,7 @@ export async function searchHelpRemote(
     fetch?: typeof fetch
   } = {}
 ): Promise<string[] | null> {
+  if (isLocalOnly()) return null
   const controller = new AbortController()
   const abort = () => controller.abort()
   options.signal?.addEventListener('abort', abort)

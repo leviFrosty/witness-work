@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
+import sharp from 'sharp'
 import { expect, test } from './fixtures'
 
 const today = new Date().toISOString().slice(0, 10)
@@ -219,4 +220,52 @@ test('Pet Room, Pet Shop, and Pet Share render crisply via 2D canvas without Web
     return imgs.filter((img) => img.complete && img.naturalWidth > 0).length
   })
   expect(shareImgCount).toBeGreaterThanOrEqual(2)
+})
+
+test('Pet Picker renders every species sprite above its card frame', async ({
+  app,
+}) => {
+  await app.getByText('Navi', { exact: true }).first().click()
+  await expect(app.getByRole('button', { name: 'Settings' })).toBeVisible({
+    timeout: 20_000,
+  })
+  await app.getByRole('button', { name: 'Settings' }).click()
+  await expect(app.getByText('Change pet', { exact: true })).toBeVisible({
+    timeout: 15_000,
+  })
+  await app.getByText('Change pet', { exact: true }).click()
+
+  const species = ['Lion cub', 'Pup', 'Kitten', 'Donkey', 'Lamb']
+  for (const label of species) {
+    const card = app.getByRole('radio', { name: label })
+    await expect(card).toBeVisible({ timeout: 15_000 })
+    const sprite = card.locator('canvas[width="32"][height="32"]')
+    await expect(sprite).toBeVisible()
+
+    const state = await sprite.evaluate((canvas: HTMLCanvasElement) => {
+      const style = getComputedStyle(canvas)
+      const ctx = canvas.getContext('2d')
+      const data = ctx?.getImageData(0, 0, canvas.width, canvas.height).data
+      let nonEmpty = 0
+      if (data) {
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] !== 0) nonEmpty++
+        }
+      }
+      return { position: style.position, nonEmpty }
+    })
+    expect(state.position).not.toBe('static')
+    expect(state.nonEmpty).toBeGreaterThan(100)
+
+    const png = await sprite.screenshot()
+    const { data, info } = await sharp(png)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    const colors = new Set<number>()
+    for (let i = 0; i < data.length; i += info.channels) {
+      colors.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2])
+    }
+    expect(colors.size).toBeGreaterThan(5)
+  }
 })

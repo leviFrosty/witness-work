@@ -1,4 +1,9 @@
-import { useImperativeHandle, useLayoutEffect, useRef } from 'react'
+import {
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+} from 'react'
 import type { Viewport } from '@/lib/pixelArt'
 import type { PixelImage } from '@/features/pet/render/pixelImage'
 import type { WebPixelImage } from '@/features/pet/render/pixelImage.web'
@@ -39,6 +44,14 @@ function paintBuffer(
   }
 }
 
+const CANVAS_STYLE: CSSProperties = {
+  display: 'block',
+  position: 'relative',
+  zIndex: 0,
+  pointerEvents: 'none',
+  imageRendering: 'pixelated',
+}
+
 export function PixelCanvas({ image, width, height }: PixelCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
@@ -54,13 +67,7 @@ export function PixelCanvas({ image, width, height }: PixelCanvasProps) {
     <canvas
       ref={canvasRef}
       aria-hidden
-      style={{
-        display: 'block',
-        width,
-        height,
-        pointerEvents: 'none',
-        imageRendering: 'pixelated',
-      }}
+      style={{ ...CANVAS_STYLE, width, height }}
     />
   )
 }
@@ -110,13 +117,7 @@ export function LivePixelCanvas({
     <canvas
       ref={canvasRef}
       aria-hidden
-      style={{
-        display: 'block',
-        width,
-        height,
-        pointerEvents: 'none',
-        imageRendering: 'pixelated',
-      }}
+      style={{ ...CANVAS_STYLE, width, height }}
     />
   )
 }

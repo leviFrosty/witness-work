@@ -261,6 +261,38 @@ test.describe('the web paywall', () => {
     await targets[2].scrollIntoViewIfNeeded()
     await shot('paywall-targets-prices')
   })
+
+  test('renders the Annual billing option and Save badge on a single line', async ({
+    app,
+  }) => {
+    await openPaywall(app)
+    await expect(app.getByText('$14.99').first()).toBeVisible()
+
+    const annualButton = app.getByRole('button', {
+      name: new RegExp(`^${en.paywallBillingAnnual}`),
+    })
+    const label = annualButton.getByText(en.paywallBillingAnnual, {
+      exact: true,
+    })
+    const save = annualButton.getByText(en.paywallBillingAnnualSave, {
+      exact: true,
+    })
+
+    const [labelBox, saveBox] = await Promise.all([
+      label.boundingBox(),
+      save.boundingBox(),
+    ])
+    expect(labelBox).not.toBeNull()
+    expect(saveBox).not.toBeNull()
+    expect(saveBox!.x).toBeGreaterThanOrEqual(labelBox!.x + labelBox!.width)
+
+    const saveLineCount = await save.evaluate((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return range.getClientRects().length
+    })
+    expect(saveLineCount).toBe(1)
+  })
 })
 
 async function expectRegionNotice(app: Page) {

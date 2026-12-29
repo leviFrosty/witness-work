@@ -10,6 +10,7 @@ import {
   securityHeaders,
   type WebProfile,
 } from './headers'
+import holdingWorker from './holdingWorker'
 import worker, { type Env } from './worker'
 
 const CHUNK = '/_expo/static/js/web/index-8ee1e5e4af138582a02721ff781b6161.js'
@@ -51,12 +52,18 @@ const assets = {
       .join('/')
     if (encoded !== pathname)
       return new Response(null, { status: 307, headers: { Location: encoded } })
-    const [type, body] = FILES[pathname] ?? FILES['/index.html']
+    if (pathname === '/index.html')
+      return new Response(null, { status: 307, headers: { Location: '/' } })
+    const entry = pathname === '/' ? FILES['/index.html'] : FILES[pathname]
+    if (!entry) return new Response(null, { status: 404 })
+    const [type, body] = entry
     const headers = new Headers({
       'Cache-Control': REVALIDATE,
       ETag: '"etag"',
     })
     if (type) headers.set('Content-Type', type)
+    if (request.headers.get('If-None-Match') === '"etag"')
+      return new Response(null, { status: 304, headers })
     return new Response(request.method === 'HEAD' ? null : body, { headers })
   },
 } as unknown as Fetcher
@@ -141,12 +148,26 @@ describe('files the app loads by URL', () => {
   })
 
   it('serves index.html for SPA app routes when present', async () => {
-    const response = await call('/contacts')
-    expect(response.status).toBe(200)
-    expect(response.headers.get('Content-Type')).toMatch(/text\/html/)
-    expect(response.headers.get('Cache-Control')).toBe(HTML_CACHE)
-    expect(await response.text()).toBe('<!doctype html>')
-    expectSecurityHeaders(response)
+    for (const route of ['/contacts', '/home/Dashboard']) {
+      const response = await call(route)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('Content-Type')).toMatch(/text\/html/)
+      expect(response.headers.get('Cache-Control')).toBe(HTML_CACHE)
+      expect(await response.text()).toBe('<!doctype html>')
+      expectSecurityHeaders(response)
+    }
+
+    const head = await call('/home/Dashboard', { method: 'HEAD' })
+    expect(head.status).toBe(200)
+    expect(head.headers.get('Content-Type')).toMatch(/text\/html/)
+    expect(await head.text()).toBe('')
+
+    const notModified = await call('/home/Dashboard', {
+      headers: { 'If-None-Match': '"etag"' },
+    })
+    expect(notModified.status).toBe(304)
+    expect(notModified.headers.get('Cache-Control')).toBe(HTML_CACHE)
+    expect(await notModified.text()).toBe('')
   })
 
   it('fails closed when the Worker has no known profile', async () => {
@@ -245,16 +266,21 @@ describe('/.well-known', () => {
       fetch: async (input: Request | string) => {
         const request = typeof input === 'string' ? new Request(input) : input
         const { pathname } = new URL(request.url)
-        return pathname.startsWith('/.well-known/') && FILES[pathname]
+        return pathname === '/' ||
+          pathname === '/index.html' ||
+          (pathname.startsWith('/.well-known/') && FILES[pathname])
           ? assets.fetch(request)
           : new Response(null, { status: 404 })
       },
     } as unknown as Fetcher
     const fetchHolding = (path: string) =>
-      worker.fetch(new Request(`https://app.witnesswork.app${path}`) as never, {
-        ASSETS: holding,
-        WW_WEB_PROFILE: 'production',
-      })
+      holdingWorker.fetch(
+        new Request(`https://app.witnesswork.app${path}`) as never,
+        {
+          ASSETS: holding,
+          WW_WEB_PROFILE: 'production',
+        }
+      )
     for (const path of [
       '/.well-known/apple-app-site-association',
       '/.well-known/assetlinks.json',
@@ -264,7 +290,13 @@ describe('/.well-known', () => {
       expect(response.headers.get('Content-Type')).toBe('application/json')
       expect(response.headers.get('Location')).toBeNull()
     }
-    for (const path of ['/contacts', CHUNK, '/canvaskit.wasm', '/_expo/x']) {
+    for (const path of [
+      '/contacts',
+      '/home/Dashboard',
+      CHUNK,
+      '/canvaskit.wasm',
+      '/_expo/x',
+    ]) {
       const response = await fetchHolding(path)
       expect(response.status).toBe(404)
       expect(response.headers.get('Cache-Control')).toBe('no-store')
@@ -414,14 +446,20 @@ describe('headers', () => {
       ...Object.entries(securityHeaders(beta)).map(([n, v]) => `  ${n}: ${v}`),
       `  Cache-Control: ${HTML_CACHE}`,
     ])
-    expect(sections).toContain(`/_expo/static/*\n  Cache-Control: ${IMMUTABLE}`)
-    expect(sections).toContain(`/assets/*\n  Cache-Control: ${IMMUTABLE}`)
-    expect(sections).toContain(`/sw.js\n  Cache-Control: no-cache`)
     expect(sections).toContain(
-      `/manifest.webmanifest\n  Content-Type: application/manifest+json\n  Cache-Control: ${REVALIDATE}`
+      `/_expo/static/*\n  ! Cache-Control\n  Cache-Control: ${IMMUTABLE}`
     )
     expect(sections).toContain(
-      `/canvaskit.wasm\n  Cache-Control: ${REVALIDATE}`
+      `/assets/*\n  ! Cache-Control\n  Cache-Control: ${IMMUTABLE}`
+    )
+    expect(sections).toContain(
+      `/sw.js\n  ! Cache-Control\n  Cache-Control: no-cache`
+    )
+    expect(sections).toContain(
+      `/manifest.webmanifest\n  Content-Type: application/manifest+json\n  ! Cache-Control\n  Cache-Control: ${REVALIDATE}`
+    )
+    expect(sections).toContain(
+      `/canvaskit.wasm\n  ! Cache-Control\n  Cache-Control: ${REVALIDATE}`
     )
   })
 })

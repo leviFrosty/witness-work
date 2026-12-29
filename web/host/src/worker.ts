@@ -167,8 +167,8 @@ const isFilePath = (pathname: string): boolean =>
 async function serveSpaFallback(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD')
     return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } })
-  const indexUrl = new URL('/index.html', request.url)
-  const asset = await env.ASSETS.fetch(new Request(indexUrl, request))
+  const rootUrl = new URL('/', request.url)
+  const asset = await env.ASSETS.fetch(new Request(rootUrl, request))
   if (![200, 304].includes(asset.status)) {
     await asset.body?.cancel()
     return notFound(request.method)
@@ -178,17 +178,25 @@ async function serveSpaFallback(request: Request, env: Env): Promise<Response> {
   return response
 }
 
-export default {
-  async fetch(request, env): Promise<Response> {
-    const profile = profiles[env.WW_WEB_PROFILE]
-    if (!profile) return new Response(null, { status: 500 })
-    const { pathname } = new URL(request.url)
-    const response =
-      pathname === REPORT_PATH
-        ? await receiveReport(request)
-        : isFilePath(pathname)
-          ? await serveFile(request, env)
-          : await serveSpaFallback(request, env)
-    return withHeaders(response, profile)
-  },
-} satisfies ExportedHandler<Env>
+export function createWorker({
+  spaFallback = true,
+}: {
+  spaFallback?: boolean
+} = {}) {
+  return {
+    async fetch(request, env): Promise<Response> {
+      const profile = profiles[env.WW_WEB_PROFILE]
+      if (!profile) return new Response(null, { status: 500 })
+      const { pathname } = new URL(request.url)
+      const response =
+        pathname === REPORT_PATH
+          ? await receiveReport(request)
+          : !spaFallback || isFilePath(pathname)
+            ? await serveFile(request, env)
+            : await serveSpaFallback(request, env)
+      return withHeaders(response, profile)
+    },
+  } satisfies ExportedHandler<Env>
+}
+
+export default createWorker()

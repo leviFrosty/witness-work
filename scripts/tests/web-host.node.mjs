@@ -519,8 +519,16 @@ test('the well-known-only Workers are the app’s, and 404 anything without a fi
     ].filter((key) => !util.isDeepStrictEqual(app[key], holding[key]))
     assert.deepEqual(
       differing.sort(),
-      ['assets', 'configPath', 'userConfigPath'],
+      ['assets', 'configPath', 'main', 'userConfigPath'],
       target
+    )
+    assert.equal(
+      path.resolve(root, 'web/host', app.main),
+      path.join(root, 'web/host/src/worker.ts')
+    )
+    assert.equal(
+      path.resolve(root, 'web/host', holding.main),
+      path.join(root, 'web/host/src/holdingWorker.ts')
     )
     assert.equal(holding.assets.binding, app.assets.binding)
     assert.equal(

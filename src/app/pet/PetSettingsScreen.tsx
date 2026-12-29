@@ -85,7 +85,7 @@ export default function PetSettingsScreen({ navigation }: Props) {
         />
       </GameSection>
       <GameSection palette={palette}>
-        {lighting && pet.species === 'cat' && (
+        {lighting && (
           <GameRow
             label={i18n.t('pet.graphics.title')}
             onPress={() => navigation.navigate('PetGraphics')}

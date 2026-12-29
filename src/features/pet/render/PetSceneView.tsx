@@ -107,7 +107,7 @@ export type PetSceneHandle = {
 export type PetSceneViewProps = {
   input: PlayerInput
   lightRoom?: boolean
-  onStats?: (stats: RoomStats) => void
+  onStats?: (stats: RoomStats | undefined) => void
 
   viewport?: Viewport
 
@@ -188,7 +188,10 @@ export default function PetSceneView({
     lightRoom &&
     !unavailable &&
     viewport === VIEW_CARD &&
-    input.pet?.species === 'cat'
+    input.pet != null
+  useEffect(() => {
+    if (!lighting || !active) onStats?.(undefined)
+  }, [lighting, active, onStats])
   const settings = resolveGraphics(graphics, developer)
   const weather = useRoomWeather(
     !!lighting && active && width > 0 && graphics.regional,
@@ -233,8 +236,8 @@ export default function PetSceneView({
     const loop = createFrameLoop({
       onFrame: (tMs) => {
         const { input: shown, targeted: target } = latest.current
-        const native = lightRef.current
-        if (native) surfaces ??= createRoomSurfaces()
+        const renderer = lightRef.current
+        if (renderer) surfaces ??= createRoomSurfaces()
         const frame = player.frame(
           target === null || !shown.visitors?.[target]
             ? shown
@@ -246,23 +249,28 @@ export default function PetSceneView({
               },
           tMs,
           buffer,
-          native ? surfaces : undefined
+          renderer ? surfaces : undefined
         )
         state.petBox = frame.petBox
-        if (native && surfaces) {
+        if (renderer && surfaces) {
           const pixels = new Uint8Array(frame.buffer.data.buffer)
-          native
-            .submit(
-              pixels,
-              surfaces.material.data,
-              surfaces.relief.data,
-              new Uint8Array(surfaces.optics.data.buffer)
-            )
-            .catch(() => {
-              if (native === lightRef.current) setUnavailable(true)
-            })
+          const fallback = () => {
+            if (renderer === lightRef.current) setUnavailable(true)
+          }
+          try {
+            renderer
+              .submit(
+                pixels,
+                surfaces.material.data,
+                surfaces.relief.data,
+                new Uint8Array(surfaces.optics.data.buffer)
+              )
+              .catch(fallback)
+          } catch {
+            fallback()
+          }
         }
-        const next = native ? null : createPixelImage(frame.buffer)
+        const next = renderer ? null : createPixelImage(frame.buffer)
         if (next) {
           latestImage = next
           canvasRef.current?.setImage(next)

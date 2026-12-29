@@ -290,7 +290,7 @@ it. Tapping it goes back to the pattern itself.
   keeps to common items. Visitors bring no room items, and a device on an older build shows a room
   item it doesn't know as that part's default.
 
-  For the iOS lighting lab, keep solid pixels separate from painted shadows, steam, sparkles and
+  For the lighting lab, keep solid pixels separate from painted shadows, steam, sparkles and
   other effects. Furniture in an existing slot uses that slot's surface rules. For a moving object
   behind the pet, use `RoomLive.solid` to draw the object. If `back` also paints effects, share
   the solid painter between the two. In `front`, assign each layer its surface or `overlay` for
@@ -601,8 +601,10 @@ widget images), `src/app/buddies/BuddyPetRoomSection.tsx` for a buddy's room on 
    particles and dust.
 4. `render/PetSceneView` normally uploads the buffer as an `SkImage` and draws it scaled with
    `FilterMode.Nearest`. The scene is 180×100 logical pixels; views crop it with a viewport.
-   With the iOS Pet lighting lab on, the kitten's Home and locker cards instead send that same
-   frame, a material mask, a relief map and an optics map to Metal. The lighting clock is independent of the 10 fps art
+   With the Pet lighting lab on, every pet's Home and locker cards instead send that same
+   frame, a material mask, a relief map and an optics map to Metal (iOS), Vulkan (Android) or
+   WebGL2 (web). The original canvas takes over if the renderer fails. Previews stay on canvas.
+   The lighting clock is independent of the 10 fps art
    clock and stops with the scene. Reduce Motion renders on demand without lightning.
    The live window follows local time. Seasonal fronts drive clouds, mist, wind and precipitation.
    If the server enables regional weather, players can opt in to approximate conditions instead.

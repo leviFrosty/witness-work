@@ -1,5 +1,5 @@
 import { useImperativeHandle, useState, type Ref } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Platform, StyleSheet, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   useAnimatedStyle,
@@ -13,7 +13,7 @@ import PointerStyleView from '../../../../modules/pointer-style'
 import type { RoomStats } from '../../../../modules/pixel-light'
 
 type Panel = ReturnType<typeof useRoomGraphics.getState>['panel']
-export type MonitorHandle = { sample: (stats: RoomStats) => void }
+export type MonitorHandle = { sample: (stats: RoomStats | undefined) => void }
 
 function fit(panel: Panel, width: number, height: number) {
   'worklet'
@@ -28,6 +28,7 @@ function fit(panel: Panel, width: number, height: number) {
 }
 
 const states = ['nominal', 'fair', 'serious', 'critical'] as const
+const backends = { metal: 'Metal', vulkan: 'Vulkan', webgl2: 'WebGL2' }
 
 export default function RoomMonitor({ ref }: { ref: Ref<MonitorHandle> }) {
   const [stats, sample] = useState<RoomStats>()
@@ -76,8 +77,9 @@ export default function RoomMonitor({ ref }: { ref: Ref<MonitorHandle> }) {
       })
       .onEnd(() => scheduleOnRN(save, panel.value))
   if (!stats) return null
-  const budget = 1000 / stats.targetFps
+  const budget = stats.targetFps > 0 ? 1000 / stats.targetFps : undefined
   const quality = qualities[stats.tier + 1]
+  const backend = stats.backend ?? (Platform.OS === 'ios' ? 'metal' : undefined)
   const mode = !shadows ? 'off' : stats.traced ? 'traced' : 'projected'
   const lines = [
     i18n.t('pet.graphics.timing', {
@@ -86,14 +88,20 @@ export default function RoomMonitor({ ref }: { ref: Ref<MonitorHandle> }) {
     }),
     i18n.t('pet.graphics.gpu', {
       time: stats.gpu?.toFixed(2) ?? '—',
-      share: stats.gpu == null ? '—' : ((stats.gpu * 100) / budget).toFixed(1),
+      share:
+        stats.gpu == null || !budget
+          ? '—'
+          : ((stats.gpu * 100) / budget).toFixed(1),
     }),
     i18n.t('pet.graphics.cpu', {
       load: stats.cpu?.toFixed(0) ?? '—',
       memory: stats.memory?.toFixed(0) ?? '—',
     }),
     i18n.t('pet.graphics.thermal', {
-      state: i18n.t(`pet.graphics.${states[stats.thermal]}`),
+      state:
+        stats.thermal == null || !states[stats.thermal]
+          ? '—'
+          : i18n.t(`pet.graphics.${states[stats.thermal]}`),
     }),
     `${i18n.t(`pet.graphics.${quality}`)} · ${i18n.t(`pet.graphics.${mode}`)}`,
   ]
@@ -114,6 +122,7 @@ export default function RoomMonitor({ ref }: { ref: Ref<MonitorHandle> }) {
           >
             <Text style={styles.rate}>
               {i18n.t('pet.graphics.fps', { count: Math.round(stats.fps) })}
+              {backend && ` · ${backends[backend]}`}
             </Text>
             {lines.map((line) => (
               <Text
@@ -131,9 +140,9 @@ export default function RoomMonitor({ ref }: { ref: Ref<MonitorHandle> }) {
                   key={index}
                   style={{
                     flex: 1,
-                    height: `${Math.min(100, (50 * time) / budget)}%`,
+                    height: `${Math.min(100, (50 * time) / (budget ?? stats.frame))}%`,
                     backgroundColor:
-                      time > budget * 1.25 ? '#ffc582' : '#8edbb7',
+                      budget && time > budget * 1.25 ? '#ffc582' : '#8edbb7',
                   }}
                 />
               ))}
@@ -184,8 +193,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
     bottom: 0,
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     justifyContent: 'center',
     alignItems: 'center',
   },

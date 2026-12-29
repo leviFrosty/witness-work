@@ -227,6 +227,15 @@ const HomeTabStack = () => {
                   name='Map'
                   getComponent={homeTabScreens.Map.getComponent}
                 />,
+                ...(hasSidebar
+                  ? [
+                      <Tab.Screen
+                        key='Territories'
+                        name='Territories'
+                        getComponent={homeTabScreens.Territories.getComponent}
+                      />,
+                    ]
+                  : []),
               ]
             : [renderTabScreen(name)]
         )}

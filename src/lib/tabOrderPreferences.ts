@@ -1,16 +1,10 @@
-export type TabOrderKey =
-  | 'Home'
-  | 'Contacts'
-  | 'Progress'
-  | 'Schedule'
-  | 'Territories'
+export type TabOrderKey = 'Home' | 'Contacts' | 'Progress' | 'Schedule'
 
 export const DEFAULT_TAB_ORDER: TabOrderKey[] = [
   'Home',
   'Contacts',
   'Progress',
   'Schedule',
-  'Territories',
 ]
 
 export type TabAvailability = {

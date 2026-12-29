@@ -25,7 +25,7 @@ export const homeTabScreens: Record<
   },
   Territories: {
     getComponent: () =>
-      require('@/features/territories/screens/TerritoriesScreen').default,
+      require('@/app/territories/TerritoriesTabScreen').default,
   },
   Buddies: {
     getComponent: () => require('@/app/buddies/BuddiesTabScreen').default,

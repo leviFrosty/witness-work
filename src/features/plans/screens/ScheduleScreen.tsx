@@ -28,7 +28,6 @@ import { daySheetPlanDetails } from '@/features/plans/components/DaySheetPlanDet
 import SelectedDateSheet, {
   SelectedDateSheetState,
 } from '@/features/service-reports/components/SelectedDateSheet'
-import BuddiesEntryRow from '@/features/buddies/components/BuddiesEntryRow'
 import BuddyPlansForDay from '@/features/buddies/components/BuddyPlansForDay'
 import PlanBuddiesLine from '@/features/buddies/components/PlanBuddiesLine'
 import useBuddyCalendarMarkers from '@/features/buddies/hooks/useBuddyCalendarMarkers'
@@ -37,7 +36,8 @@ import TodayRouteEntry from '@/features/route-planning/components/TodayRouteEntr
 import MonthGoalEditor from '@/features/plans/components/MonthGoalEditor'
 import ScheduleCalendarStage from '@/features/plans/components/ScheduleCalendarStage'
 import ScheduleTrailingPanel from '@/features/plans/components/ScheduleTrailingPanel'
-import ScheduleViewToggle from '@/features/plans/components/ScheduleViewToggle'
+import type { ScheduleView } from '@/features/plans/components/ScheduleViewToggle'
+import SegmentedControl from '@/components/ui/SegmentedControl'
 import useEditableMonthGoal from '@/features/plans/hooks/useEditableMonthGoal'
 import useScheduleCalendar from '@/features/plans/hooks/useScheduleCalendar'
 import useScheduleDayIndex from '@/features/plans/hooks/useScheduleDayIndex'
@@ -214,30 +214,33 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
     <ScrollAwayHeader hidden={bars.hidden} motion={scrollAway.motion}>
       <RootHeader
         title={i18n.t('Schedule')}
-        actions={
-          <ScheduleViewToggle
-            value={view}
-            onChange={(next) => changeView(next, 'toggle')}
-          />
-        }
         contentStyle={
           isWide ? { paddingHorizontal: 0 } : [{ maxWidth: 720 }, foldColumn]
         }
       >
-        {}
         <View
           style={
             isWide
-              ? undefined
+              ? { paddingBottom: 10 }
               : [
-                  { width: '100%', maxWidth: 720, alignSelf: 'center' },
+                  {
+                    width: '100%',
+                    maxWidth: 720,
+                    alignSelf: 'center',
+                    paddingHorizontal: 15,
+                    paddingBottom: 6,
+                  },
                   foldColumn,
                 ]
           }
         >
-          <BuddiesEntryRow
-            source='schedule_row'
-            style={{ marginHorizontal: 15, marginBottom: 8 }}
+          <SegmentedControl<ScheduleView>
+            value={view}
+            onChange={(next) => changeView(next, 'toggle')}
+            options={[
+              { key: 'month', label: i18n.t('month') },
+              { key: 'year', label: i18n.t('year') },
+            ]}
           />
         </View>
       </RootHeader>

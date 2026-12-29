@@ -194,7 +194,7 @@ const ProgressScreen = ({ route, navigation }: Props) => {
                   reportSentLabel !== null ? theme.colors.accent : undefined
                 }
                 variant='neutral'
-                label={i18n.t('reportShort')}
+                label={i18n.t('submit')}
                 accessibilityLabel={i18n.t('viewReport')}
                 onPress={() => {
                   rootNavigation.navigate('ServiceReportView', {

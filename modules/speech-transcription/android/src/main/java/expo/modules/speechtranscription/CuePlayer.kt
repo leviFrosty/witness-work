@@ -11,7 +11,9 @@ import android.net.Uri
  * the recording through `AudioFocus`.
  */
 internal object CuePlayer {
-  fun play(context: Context, uri: String) {
+  fun play(context: Context, uri: String, volume: Double = 1.0) {
+    val level = volume.coerceIn(0.0, 1.0).toFloat()
+    if (level <= 0f) return
     val player = MediaPlayer()
     runCatching {
       player.setAudioAttributes(
@@ -20,6 +22,7 @@ internal object CuePlayer {
           .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
           .build(),
       )
+      player.setVolume(level, level)
       player.setDataSource(context, Uri.parse(uri))
       player.setOnPreparedListener { it.start() }
       player.setOnCompletionListener { it.release() }

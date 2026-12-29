@@ -99,6 +99,12 @@ import {
   type AutoRescheduleGrace,
 } from '@/lib/autoRescheduleFollowUps'
 import { PASSKEY_PROMPT_INITIAL } from '@/lib/passkeys/promptRules'
+import {
+  DEFAULT_HAPTIC_FEATURES,
+  DEFAULT_SOUND_VOLUMES,
+  type HapticFeatureSettings,
+  type SoundVolumes,
+} from '@/lib/audioHaptics'
 
 export {
   DEFAULT_AUTO_RESCHEDULE_GRACE,
@@ -628,7 +634,15 @@ export const PREFERENCE_DEFAULTS = {
 
   audioEnabled: typeof __DEV__ === 'undefined' || !__DEV__,
 
+  audioVolume: 1,
+
+  soundVolumes: { ...DEFAULT_SOUND_VOLUMES } as SoundVolumes,
+
+  reminderSoundsEnabled: true,
+
   hapticsEnabled: true,
+
+  hapticFeatures: { ...DEFAULT_HAPTIC_FEATURES } as HapticFeatureSettings,
 
   scribeAiEnabled: true,
 

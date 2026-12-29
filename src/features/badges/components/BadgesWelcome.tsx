@@ -66,7 +66,9 @@ export default function BadgesWelcome({
   const scale = Math.min(height < 700 ? 1.2 : 1.45, (width - 48) / 272)
 
   useEffect(() => {
-    Haptics.success().catch(() => {})
+    Haptics.for('celebrations')
+      .success()
+      .catch(() => {})
     AccessibilityInfo.announceForAccessibility(announcement)
     if (reduceMotion) return
     appear.value = withTiming(1, {

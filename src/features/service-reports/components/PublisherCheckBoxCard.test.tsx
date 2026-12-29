@@ -73,9 +73,10 @@ vi.mock('@/hooks/useLocalDay', () => ({
 vi.mock('@/hooks/usePublisher', () => ({
   default: () => ({ type: 'publisher', showsTimeEntry: true }),
 }))
-vi.mock('@/lib/haptics', () => ({
-  default: { heavy: vi.fn(), success: vi.fn() },
-}))
+vi.mock('@/lib/haptics', () => {
+  const player = { heavy: vi.fn(), success: vi.fn() }
+  return { default: { ...player, for: () => player } }
+})
 vi.mock('@/lib/locales', () => ({
   default: { t: (key: string) => key },
 }))

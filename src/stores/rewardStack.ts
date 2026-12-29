@@ -240,12 +240,16 @@ function next() {
     if (useRewardStack.getState().run?.id !== run.id) return
     if (line.tone === 'milestone') {
       playRewardSound('heavy')
-      void Haptics.heavy().catch(() => {})
+      void Haptics.for('rewards')
+        .heavy()
+        .catch(() => {})
     } else {
       playRewardSound('hit', { rate: semitones(Math.min(index, 8) * 1.5) })
-      void (line.amount >= 4 ? Haptics.medium() : Haptics.light()).catch(
-        () => {}
-      )
+      void (
+        line.amount >= 4
+          ? Haptics.for('rewards').medium()
+          : Haptics.for('rewards').light()
+      ).catch(() => {})
     }
   })
   later(LINE_GAPS_MS[index] ?? LINE_GAPS_MS[LINE_GAPS_MS.length - 1], next)
@@ -270,7 +274,9 @@ function finish() {
     update({ phase: 'slam' })
     later(SLAM_HIT_MS, () => {
       playRewardSound('slam')
-      void Haptics.success().catch(() => {})
+      void Haptics.for('rewards')
+        .success()
+        .catch(() => {})
     })
     later(AFTER_SLAM_MS + COLLAPSE_MS, fly)
   })
@@ -296,7 +302,9 @@ function countUp() {
   if (gain >= 3)
     later(landed + 60, () => {
       playRewardSound('land')
-      void Haptics.light().catch(() => {})
+      void Haptics.for('rewards')
+        .light()
+        .catch(() => {})
     })
   later(landed + 700, endRun)
 }

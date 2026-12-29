@@ -183,10 +183,10 @@ const YearMilestoneCard = ({
     }
     if (part === 'milestones') return
     if (isJustHitAnnualGoal) {
-      Haptics.heavy()
+      Haptics.for('celebrations').heavy()
       fireworks.fire()
     } else {
-      Haptics.light()
+      Haptics.for('celebrations').light()
     }
     for (const m of justHitMilestones) {
       markMilestoneCelebrated(serviceYearKey, m)

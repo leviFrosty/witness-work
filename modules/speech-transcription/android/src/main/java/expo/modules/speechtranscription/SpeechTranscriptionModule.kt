@@ -55,9 +55,9 @@ class SpeechTranscriptionModule : Module() {
     Name("SpeechTranscription")
 
     // JS checks this so OTA updates never call into a binary without the module.
-    // 2: playCue.
+    // 2: playCue. 3: playCue volume.
     Constant("speechTranscriptionVersion") {
-      2
+      3
     }
 
     Events("onTranscript", "onLevel", "onPreparing", "onEnd")
@@ -120,8 +120,8 @@ class SpeechTranscriptionModule : Module() {
       withContext(Dispatchers.Main) { cancelSession() }
     }
 
-    Function("playCue") { uri: String ->
-      CuePlayer.play(context, uri)
+    Function("playCue") { uri: String, volume: Double? ->
+      CuePlayer.play(context, uri, volume ?: 1.0)
     }
 
     // Android stops the microphone for apps in the background; keep what was

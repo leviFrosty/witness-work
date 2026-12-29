@@ -88,7 +88,9 @@ export default function BadgeCelebration({
     : title
 
   useEffect(() => {
-    Haptics.success().catch(() => {})
+    Haptics.for('celebrations')
+      .success()
+      .catch(() => {})
     AccessibilityInfo.announceForAccessibility(announcement)
     if (reduceMotion) return
     appear.value = withTiming(1, {

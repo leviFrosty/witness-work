@@ -125,7 +125,7 @@ export function useScribeVoiceCapture(
       durationMs: durationMs(),
       engine: engine.current,
     })
-    if (final && reason !== 'typed') void Haptics.success()
+    if (final && reason !== 'typed') void Haptics.for('scribe').success()
     teardown()
     onFinished.current(final, reason)
   }
@@ -205,7 +205,7 @@ export function useScribeVoiceCapture(
       setPreparingPercent(null)
       moveTo('listening')
 
-      void Haptics.rigid()
+      void Haptics.for('scribe').rigid()
       playCue('scribeVoiceStart')
     } catch (thrown) {
       const code = Speech.speechErrorCode(thrown)

@@ -57,7 +57,9 @@ export default function StreakCelebration() {
         })
       } else {
         useStreakCelebration.setState({ seen: next.seen, grewAt: Date.now() })
-        void Haptics.light().catch(() => {})
+        void Haptics.for('celebrations')
+          .light()
+          .catch(() => {})
       }
     }, delay)
     return () => clearTimeout(timer)

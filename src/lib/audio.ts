@@ -8,6 +8,12 @@ import {
   soundEffectsAvailable,
 } from '../../modules/sound-effects'
 import {
+  effectiveSoundVolume,
+  isReminderSoundAudible,
+  isSoundFeatureAudible,
+  type VolumeSoundFeature,
+} from '@/lib/audioHaptics'
+import {
   knownRewardSoundSet,
   usePreferences,
   type RewardSoundSet,
@@ -58,18 +64,37 @@ const SOUNDS = {
 
 export type SoundName = keyof typeof SOUNDS
 
+const SOUND_FEATURES: Record<SoundName, VolumeSoundFeature> = {
+  successChime: 'celebrations',
+}
+
 export const isAudioEnabled = () => usePreferences.getState().audioEnabled
 
-const canPlaySound = () => isAudioEnabled() && hasUserGesture()
+export const isReminderSoundEnabled = () =>
+  isReminderSoundAudible(usePreferences.getState())
+
+export const isSoundFeatureEnabled = (feature: VolumeSoundFeature) =>
+  isSoundFeatureAudible(usePreferences.getState(), feature)
+
+const soundVolumeFor = (feature: VolumeSoundFeature, baseVolume = 1) => {
+  if (!hasUserGesture()) return 0
+  return effectiveSoundVolume(usePreferences.getState(), feature, baseVolume)
+}
+
+const playAudioPlayer = (player: AudioPlayer, volume: number) => {
+  player.volume = volume
+  player.seekTo(0)
+  player.play()
+}
 
 export function useSound(name: SoundName) {
   const player = useAudioPlayer(SOUNDS[name])
 
   return () => {
-    if (!canPlaySound()) return
+    const volume = soundVolumeFor(SOUND_FEATURES[name])
+    if (volume <= 0) return
     try {
-      player.seekTo(0)
-      player.play()
+      playAudioPlayer(player, volume)
     } catch {}
   }
 }
@@ -92,23 +117,59 @@ export function useLazySound(name: SoundName) {
   )
 
   return () => {
-    if (!canPlaySound()) return
+    const volume = soundVolumeFor(SOUND_FEATURES[name])
+    if (volume <= 0) return
     try {
       const key = soundKey(name)
-      if (effects.get(key) === 'loaded') return playSoundEffect(key, 1, 1)
+      if (effects.get(key) === 'loaded') return playSoundEffect(key, 1, volume)
       if (soundEffectsAvailable() && !effects.has(key)) prepareSound(name)
-      playFromStart(playerRef, name)
+      playFromStart(playerRef, name, volume)
     } catch {}
   }
 }
 
 const playFromStart = (
   playerRef: { current: AudioPlayer | null },
-  name: SoundName
+  name: SoundName,
+  volume: number
 ) => {
   if (!playerRef.current) playerRef.current = createAudioPlayer(SOUNDS[name])
+  playerRef.current.volume = volume
   playerRef.current.seekTo(0)
   playerRef.current.play()
+}
+
+const previewPlayers = new Map<string, AudioPlayer>()
+
+function playOneShotAsset(key: string, moduleId: number, volume: number) {
+  if (volume <= 0) return
+  try {
+    if (effects.get(key) === 'loaded') {
+      playSoundEffect(key, 1, volume)
+      return
+    }
+    if (soundEffectsAvailable() && !effects.has(key)) {
+      void loadEffect(key, moduleId)
+    }
+    let player = previewPlayers.get(key)
+    if (!player) {
+      player = createAudioPlayer(moduleId)
+      previewPlayers.set(key, player)
+    }
+    player.volume = volume
+    player.seekTo(0)
+    player.play()
+  } catch {}
+}
+
+export function previewSound(name: SoundName, volumeOverride?: number) {
+  const volume =
+    volumeOverride !== undefined
+      ? hasUserGesture() && isAudioEnabled()
+        ? Math.min(1, Math.max(0, volumeOverride))
+        : 0
+      : soundVolumeFor(SOUND_FEATURES[name])
+  playOneShotAsset(soundKey(name), SOUNDS[name], volume)
 }
 
 export type RewardSoundRole = 'hit' | 'heavy' | 'slam' | 'tick' | 'land'
@@ -190,18 +251,19 @@ export function playRewardSound(
     set = rewardSoundSet(),
   }: { rate?: number; volume?: number; set?: RewardSoundSet } = {}
 ) {
-  if (!canPlaySound() || set === 'off') return
+  const scaled = soundVolumeFor('rewards', volume)
+  if (scaled <= 0 || set === 'off') return
   try {
     const key = rewardKey(set, role)
     const clamped = Math.min(2, Math.max(0.5, rate))
     if (effects.get(key) === 'loaded')
-      return playSoundEffect(key, clamped, volume)
+      return playSoundEffect(key, clamped, scaled)
 
     if (soundEffectsAvailable() && !effects.has(key)) prepareRewardSounds(set)
     const pool = rewardPool(set, role)
     const player = pool.players[pool.next]
     pool.next = (pool.next + 1) % REWARD_POOL
-    player.volume = volume
+    player.volume = scaled
     player.setPlaybackRate(clamped)
     player.seekTo(0)
     player.play()
@@ -292,10 +354,38 @@ export async function prepareCues(...names: CueName[]) {
 }
 
 export function playCue(name: CueName) {
-  if (!canPlaySound()) return
+  const volume = soundVolumeFor('scribe')
+  if (volume <= 0) return
   const uri = cueUris.get(name)
   if (!uri) return
   try {
-    Speech.playCue(uri)
+    Speech.playCue(uri, volume)
   } catch {}
+}
+
+export function previewScribeCue() {
+  const volume = soundVolumeFor('scribe')
+  if (volume <= 0) return
+  playOneShotAsset('cue-scribeVoiceStart', CUES.scribeVoiceStart, volume)
+}
+
+export function previewMasterSound() {
+  const prefs = usePreferences.getState()
+  if (!prefs.audioEnabled || !hasUserGesture()) return
+  const master = prefs.audioVolume ?? 1
+  if (master <= 0) return
+  const set = rewardSoundSet()
+  if (set !== 'off' && effectiveSoundVolume(prefs, 'rewards') > 0) {
+    playRewardSound('hit', { set })
+    return
+  }
+  if (effectiveSoundVolume(prefs, 'celebrations') > 0) {
+    previewSound('successChime')
+    return
+  }
+  if (effectiveSoundVolume(prefs, 'scribe') > 0) {
+    previewScribeCue()
+    return
+  }
+  previewSound('successChime', master)
 }

@@ -47,6 +47,7 @@ const everything: SettingsSearchAvailability = {
   addressLookup: true,
   deviceNotifications: true,
   haptics: true,
+  speech: true,
   appLock: true,
 }
 
@@ -166,6 +167,9 @@ describe('settings search registry', () => {
       'Preferences',
       'PetSettings',
       'PetGraphics',
+    ])
+    expect(settingsSearchPath('PreferencesAudioAndHaptics')).toEqual([
+      'PreferencesAudioAndHaptics',
     ])
     expect(settingsSearchPath('SettingsRoot')).toEqual([])
   })

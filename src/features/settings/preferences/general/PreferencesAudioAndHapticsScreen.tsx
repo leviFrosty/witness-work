@@ -8,7 +8,7 @@ const PreferencesAudioAndHapticsScreen = () => {
     <SettingsInputLayout>
       <Wrapper insets='bottom'>
         <SettingsScrollView
-          contentContainerStyle={{ gap: 30, paddingTop: 30, paddingBottom: 30 }}
+          contentContainerStyle={{ gap: 24, paddingTop: 24, paddingBottom: 40 }}
         >
           <AudioAndHapticsPreferencesSection />
         </SettingsScrollView>

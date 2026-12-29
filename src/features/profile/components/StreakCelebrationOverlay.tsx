@@ -132,7 +132,13 @@ export default function StreakCelebrationOverlay({
     title.value = withDelay(T.title, withTiming(1, { duration: 420 }))
     caption.value = withDelay(T.caption, withTiming(1, { duration: 420 }))
     const timers = [
-      setTimeout(() => void Haptics.success().catch(() => {}), 160),
+      setTimeout(
+        () =>
+          void Haptics.for('celebrations')
+            .success()
+            .catch(() => {}),
+        160
+      ),
     ]
     const leaveWhenFree = () => {
       if (rewardHoldsCelebration())
@@ -171,7 +177,13 @@ export default function StreakCelebrationOverlay({
         withTiming(1, { duration: T.rollFor, easing: EASE_OUT })
       )
       timers.push(
-        setTimeout(() => void Haptics.medium().catch(() => {}), T.roll)
+        setTimeout(
+          () =>
+            void Haptics.for('celebrations')
+              .medium()
+              .catch(() => {}),
+          T.roll
+        )
       )
     }
     return () => timers.forEach(clearTimeout)

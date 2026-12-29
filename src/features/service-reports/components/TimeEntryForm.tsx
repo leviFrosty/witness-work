@@ -392,9 +392,9 @@ const TimeEntryForm = (props: Props) => {
   const submit = () => {
     if (!validation.validate()) return
     playConfetti()
-    Haptics.heavy()
+    Haptics.for('celebrations').heavy()
     setTimeout(() => {
-      Haptics.success()
+      Haptics.for('celebrations').success()
     }, CONFETTI_DELAY_MS + 100)
 
     const reportMoment = moment(serviceReport.date)

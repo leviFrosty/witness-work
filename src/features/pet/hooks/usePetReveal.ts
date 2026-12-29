@@ -228,7 +228,11 @@ export default function usePetReveal({
 
 function tierHaptic(tier: RevealTier) {
   const haptic =
-    tier === 'big' ? Haptics.success : tier === 'medium' ? Haptics.light : null
+    tier === 'big'
+      ? Haptics.for('celebrations').success
+      : tier === 'medium'
+        ? Haptics.for('celebrations').light
+        : null
   void haptic?.().catch(() => {})
 }
 

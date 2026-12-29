@@ -49,7 +49,9 @@ export default function PetUnlockReveal({
   const hat = item.startsWith('hat:')
 
   useEffect(() => {
-    Haptics.success().catch(() => {})
+    Haptics.for('celebrations')
+      .success()
+      .catch(() => {})
     AccessibilityInfo.announceForAccessibility(`${text.eyebrow}, ${text.title}`)
     if (reduceMotion) return
     appear.value = withTiming(1, {

@@ -15,11 +15,11 @@ export function maskOpaque(
   src: PixelBuffer,
   ox: number,
   oy: number,
-  on = true
+  value: boolean | number = true
 ): void {
   const sd = src.data
   const md = mask.data
-  const flag = on ? 1 : 0
+  const flag = Number(value)
   for (let y = 0; y < src.height; y++) {
     const Y = y + oy
     if (Y < 0 || Y >= mask.height) continue

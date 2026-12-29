@@ -80,14 +80,17 @@ const sections = [
         store your requests or the answers. Address searches go through our
         server to HERE, which never sees your IP address, or to your device's
         own map service from Apple or Google. Help Center searches go to
-        Cloudflare. Maps on iPhone and Android process map activity, device and
-        connection data, and location when permitted. When a note has a link,
-        the app loads its preview from that website, which sees your IP address.
-        In Data protection mode, a preview loads only when you tap it. Buddies,
-        shared territories, and shared cars share what you choose with the
-        people you invite, encrypted end to end. Apple and Google deliver
-        Buddies alerts. They see only a general notice, because the alert's
-        content is encrypted.
+        Cloudflare. If you turn on regional weather in your pet’s room, our
+        server uses the approximate area of your internet connection. It asks
+        MET Norway for a forecast using coordinates rounded to whole degrees,
+        without sending your IP address or account details. Maps on iPhone and
+        Android process map activity, device and connection data, and location
+        when permitted. When a note has a link, the app loads its preview from
+        that website, which sees your IP address. In Data protection mode, a
+        preview loads only when you tap it. Buddies, shared territories, and
+        shared cars share what you choose with the people you invite, encrypted
+        end to end. Apple and Google deliver Buddies alerts. They see only a
+        general notice, because the alert's content is encrypted.
       </p>
     ),
   },

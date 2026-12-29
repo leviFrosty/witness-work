@@ -3,10 +3,12 @@ import {
   rgbPalette,
   type PixelBuffer,
   type PixelMask,
+  type Rgb,
 } from '@/lib/pixelArt'
 import type { LampId } from '@/types/pet'
 
 import { blend, isDarkTime } from '../fx'
+import { OPTIC, overlayOptics } from '../optics'
 import { FLAME_HEIGHT, LAMPS } from './lamp'
 import {
   isOpen,
@@ -77,6 +79,19 @@ const hash = (a: number, b: number): number => {
   return v - Math.floor(v)
 }
 
+function firePixel(
+  buf: PixelBuffer,
+  moment: RoomMoment,
+  col: number,
+  row: number,
+  color: Rgb,
+  strength: number
+): void {
+  blend(buf, col, row, color, strength)
+  if (moment.optics && strength > 0)
+    overlayOptics(moment.optics, col, row, color, strength, OPTIC.lamp)
+}
+
 function drawSparks(buf: PixelBuffer, m: RoomMoment): void {
   const count = 3 + m.lampLevel
   const top = flameTop(m.lampLevel) + 3
@@ -91,8 +106,9 @@ function drawSparks(buf: PixelBuffer, m: RoomMoment): void {
     const y = top - age * (0.016 + hash(round + 3, i) * 0.008)
     if (y < 6) continue
     const flick = Math.floor(clock / 200 + i) % 3 === 0 ? 0.55 : 1
-    blend(
+    firePixel(
       buf,
+      m,
       x,
       y,
       p < 0.45 ? FX.spark : FX.sparkCool,
@@ -138,7 +154,7 @@ function drawFlare(
           : Math.abs(u) < 0.62 && v < 0.72
             ? FX.flameMid
             : FX.flameOuter
-      blend(buf, x, y, c, Math.min(1, s * 2.2))
+      firePixel(buf, m, x, y, c, Math.min(1, s * 2.2))
     }
   }
 }
@@ -154,8 +170,8 @@ function drawBurst(buf: PixelBuffer, m: RoomMoment, since: number): void {
     const x = FIRE_X + vx * travel
     const y = top + vy * travel
     const a = Math.min(1, (1 - p) * 1.6)
-    blend(buf, x, y, p < 0.35 ? FX.flameMid : FX.spark, a)
-    blend(buf, x - vx * 30, y - vy * 30, FX.sparkCool, a * 0.7)
+    firePixel(buf, m, x, y, p < 0.35 ? FX.flameMid : FX.spark, a)
+    firePixel(buf, m, x - vx * 30, y - vy * 30, FX.sparkCool, a * 0.7)
   }
 }
 

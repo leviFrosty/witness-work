@@ -5,17 +5,12 @@ import {
   GroupedListSwitchRow,
 } from '@/components/ui/GroupedList'
 import { analytics } from '@/lib/analytics'
-import {
-  labDefinition,
-  labIds,
-  setLab,
-  useLabsStore,
-  resolveLab,
-} from '@/lib/labs'
+import { availableLabs } from '@/features/settings/lib/availableLabs'
+import { labDefinition, setLab, useLabsStore, resolveLab } from '@/lib/labs'
 
 const LabSwitchesSection = () => {
   const choices = useLabsStore((state) => state.choices)
-  const ids = labIds()
+  const ids = availableLabs()
   if (ids.length === 0) return null
 
   return (

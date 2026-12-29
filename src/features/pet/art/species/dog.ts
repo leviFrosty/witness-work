@@ -1,5 +1,6 @@
 import { rgbPalette, type FeaturePixel, type Rgb } from '@/lib/pixelArt'
 
+import type { FaceState } from '../face'
 import { SPRITE_SIZE } from '../layout'
 import type { PetFace } from '../types'
 import { defineSpecies, type SpritePose } from './define'
@@ -138,8 +139,7 @@ function paint(
 }
 
 function eyes(
-  face: PetFace,
-  blink: boolean,
+  { face, blink, highlightEye }: FaceState,
   y: number,
   C: DogCoat
 ): FeaturePixel[] {
@@ -148,6 +148,11 @@ function eyes(
   for (const x of [EYE_X, SPRITE_SIZE - 2 - EYE_X]) {
     const d = (dx: number, dy: number, c = C.k) => out.push([x + dx, y + dy, c])
     const inner = x === EYE_X ? 1 : 0
+    const pupil = (top: number) => {
+      d(inner, top)
+      d(inner, top + 1)
+      highlightEye({ col: x + inner, row: y + top, width: 1 })
+    }
     if (face === 'nap' || face === 'dead') {
       d(-1, 0)
       d(0, 1)
@@ -162,17 +167,14 @@ function eyes(
       d(0, 1)
       d(1, 1)
     } else if (face === 'low') {
-      d(inner, 1)
-      d(inner, 2)
+      pupil(1)
       d(inner, -1, C.D)
       d(1 - inner, 0, C.D)
     } else if (face === 'wide') {
-      d(inner, -1)
-      d(inner, 0)
+      pupil(-1)
       d(inner, 1)
     } else {
-      d(inner, 0)
-      d(inner, 1)
+      pupil(0)
     }
   }
   return out
@@ -281,7 +283,7 @@ export const dog = defineSpecies<'dog', DogCoat>({
         ...paint(TAIL, C, 0, wag),
         ...paint(BODY, C),
         ...paint(HEAD, C, b),
-        ...eyes(st.face, st.blink, EYE_Y + b, C),
+        ...eyes(st, EYE_Y + b, C),
         ...muzzle(st, C),
       ],
     }

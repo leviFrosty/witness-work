@@ -13,6 +13,10 @@ type LabDefinition = {
 }
 
 export const LABS = {
+  pixelLight: {
+    title: 'labs_pixelLightTitle',
+    description: 'labs_pixelLightDescription',
+  },
   sharedContacts: {
     title: 'labs_sharedContactsTitle',
     description: 'labs_sharedContactsDescription',

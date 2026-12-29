@@ -17,6 +17,7 @@ import {
 import { BED_IDS, type BedId } from '@/types/pet'
 
 import { SCENE_H, SCENE_W } from '../layout'
+import { OPTIC, type Category } from '../optics'
 
 export { BED_IDS }
 export type { BedId }
@@ -139,13 +140,14 @@ function nearSegment(
 }
 
 function floorShadow(
-  buf: PixelBuffer,
+  buf: PixelBuffer | null,
   cx: number,
   cy: number,
   rx: number,
   ry: number,
   f = 0.8
 ): void {
+  if (!buf) return
   for (let y = Math.floor(cy - ry); y <= cy + ry; y++) {
     for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
       if (ell(x, y, cx, cy, rx, ry) <= 1)
@@ -1044,6 +1046,12 @@ function ring(
   })
 }
 
+function drawSoapBubbles(buf: PixelBuffer): void {
+  ring(buf, 47, 62, BUBBLE_RING)
+  ring(buf, 92, 60, BUBBLE_RING_SMALL)
+  ring(buf, 41, 57, BUBBLE_RING_SMALL)
+}
+
 function rubberDuck(buf: PixelBuffer, x: number, y: number): void {
   fillEllipse(buf, x, y + 2, 3, 1.8, TUB.duck)
   fillRect(buf, x - 3, y + 3, x + 3, y + 4, TUB.duckShade)
@@ -1424,6 +1432,28 @@ export function isBedWater(bed: WaterBed, x: number, y: number): boolean {
   )
 }
 
+const flatDetails = new Map<BedId, Uint8Array>()
+
+export function isBedSolid(bed: BedId, col: number, row: number): boolean {
+  if (bed === 'rug') return false
+  if (bed === 'pool' || bed === 'hotspring') return !isBedWater(bed, col, row)
+  if (bed !== 'bathtub' && bed !== 'leafpile') return true
+  let flat = flatDetails.get(bed)
+  if (!flat) {
+    const layer = createBuffer(SCENE_W, SCENE_H)
+    if (bed === 'bathtub') drawSoapBubbles(layer)
+    else {
+      for (const leaf of [...LOOSE_BACK, ...LOOSE_FRONT])
+        looseLeaf(layer, ...leaf)
+    }
+    flat = new Uint8Array(SCENE_W * SCENE_H)
+    for (let index = 0; index < flat.length; index++)
+      flat[index] = layer.data[index * 4 + 3]
+    flatDetails.set(bed, flat)
+  }
+  return flat[row * SCENE_W + col] === 0
+}
+
 const GARDEN = rgbPalette({
   wood: '#b78352',
   woodLight: '#d3a16b',
@@ -1578,7 +1608,37 @@ const gardenBoxAt: Paint = (x, y) => {
 
 const gardenFrontAt: Paint = (x, y) => (y >= 85 ? gardenBoxAt(x, y) : null)
 
-const BACK: Readonly<Record<BedId, (buf: PixelBuffer) => void>> = {
+type Seat = (col: number, row: number) => boolean
+
+export const BED_SEATS: Readonly<Partial<Record<BedId, Seat>>> = {
+  cushion: (col, row) => col >= 43 && col < 94 && row < 92,
+  basket: (col, row) => ell(col, row, 68, 84, 25, 6) <= 1,
+  hay: () => true,
+  leafpile: (col, row) => row < leafFrontTop(col),
+  flowerbed: (col, row) => col > 41 && col < 96 && row >= 79 && row < 85,
+  teacup: (col, row) =>
+    ell(col, row, 68, CUP_Y, CUP_IN_RX, CUP_IN_RY) <= 1 ||
+    ell(col, row, 68, 90, 31.5, 3.9) <= 1,
+  clam: (col, row) => ell(col, row, 68, 81, 25, 3.3) <= 1,
+  rowboat: (col, row) => {
+    const position = boatU(col)
+    const edge = boatGun(position)
+    return row + 0.5 >= edge - boatOpen(position) + 3 && row + 0.5 < edge
+  },
+  donut: (col, row) => ell(col, row, HOLE_X, HOLE_Y, HOLE_RX, HOLE_RY) <= 1,
+  pouf: (col, row) => ell(col, row, 68, POUF_TOP, POUF_RX, 5) <= 1,
+  nest: (col, row) => ell(col, row, 68, 84, 25, 5.5) <= 1,
+  cheese: (col, row) =>
+    ell(col, row, 68, WHEEL_TOP, WHEEL_RX, WHEEL_RY) <= 1 &&
+    !inWedge(wheelAngle(col + 0.5, row + 0.5)),
+  hammock: (col, row) => hammockInside(col, row) !== null,
+  bread: (_, row) => row < LOAF_MID,
+  bathtub: (col, row) => tubPlan(col, row, TUB_IN_RX, TUB_IN_RY) <= 1,
+}
+
+const BACK: Readonly<
+  Record<BedId, (buf: PixelBuffer, shadows: PixelBuffer | null) => void>
+> = {
   rug(buf) {
     fillEllipse(buf, 68, 85, 37, 8.5, C.rugEdge)
     fillEllipse(buf, 68, 85, 35, 7.5, C.rugRed)
@@ -1613,29 +1673,29 @@ const BACK: Readonly<Record<BedId, (buf: PixelBuffer) => void>> = {
       plot(buf, x + 1, y, C.strawLight)
     }
   },
-  leafpile(buf) {
-    floorShadow(buf, 68, 92, 35, 3.4)
+  leafpile(buf, shadows) {
+    floorShadow(shadows, 68, 92, 35, 3.4)
     for (const [x, y, deg, tone] of LOOSE_BACK) looseLeaf(buf, x, y, deg, tone)
     stampHeap(
       buf,
       leafHeap(17, 170, 36, 100, leafPileTop, () => 91.5, 0.9)
     )
   },
-  pool(buf) {
-    floorShadow(buf, 68, 94.5, 31, 2.6)
+  pool(buf, shadows) {
+    floorShadow(shadows, 68, 94.5, 31, 2.6)
     paintBox(buf, 36, 73, 100, 97, poolAt, () => POOL.outline)
     for (const [x, y, n] of POOL_GLINTS)
       fillRect(buf, x, y, x + n, y + 1, POOL.waterLight)
   },
-  hotspring(buf) {
-    floorShadow(buf, 68, 91.5, 33, 4.6)
+  hotspring(buf, shadows) {
+    floorShadow(shadows, 68, 91.5, 33, 4.6)
     paintBox(buf, 40, 73, 96, 87, springWaterAt)
     for (const [x, y, n] of SPRING_GLINTS)
       fillRect(buf, x, y, x + n, y + 1, SPRING.waterLight)
     for (const r of ROCKS) if (!r.front) drawRock(buf, r)
   },
-  flowerbed(buf) {
-    floorShadow(buf, 68, 95, 32, 2)
+  flowerbed(buf, shadows) {
+    floorShadow(shadows, 68, 95, 32, 2)
     paintBox(buf, 38, 75, 99, 95, gardenBoxAt, () => GARDEN.outline)
     stem(buf, 43, 66, 80)
     blade(buf, 43, 71, 1)
@@ -1666,8 +1726,8 @@ const BACK: Readonly<Record<BedId, (buf: PixelBuffer) => void>> = {
     blade(buf, 96, 76, -1)
     spike(buf, 96, 64, 5)
   },
-  teacup(buf) {
-    floorShadow(buf, 68, 94.5, 31, 2.6)
+  teacup(buf, shadows) {
+    floorShadow(shadows, 68, 94.5, 31, 2.6)
 
     fillEllipse(buf, 68, 91, 33, 5.2, TEA.deep)
     paintBox(
@@ -1710,8 +1770,8 @@ const BACK: Readonly<Record<BedId, (buf: PixelBuffer) => void>> = {
       return yc < CUP_Y - 3 ? TEA.goldLight : TEA.gold
     })
   },
-  clam(buf) {
-    floorShadow(buf, 68, 92, 29, 3)
+  clam(buf, shadows) {
+    floorShadow(shadows, 68, 92, 29, 3)
     paintBox(buf, 36, 50, 100, 80, clamUpper, () => CLAM.outline)
     paintBox(buf, 40, 76, 96, 86, clamInside)
     paintBox(buf, 39, 81, 97, 94, clamLower, (x, y) =>
@@ -1719,8 +1779,8 @@ const BACK: Readonly<Record<BedId, (buf: PixelBuffer) => void>> = {
     )
     bubble(buf, 89, 80.5, 2.4, CLAM.pearl, CLAM.pearlRim, CLAM.pearlGlint)
   },
-  rowboat(buf) {
-    floorShadow(buf, 67, 92.5, 30, 2.8, 0.75)
+  rowboat(buf, shadows) {
+    floorShadow(shadows, 67, 92.5, 30, 2.8, 0.75)
     paintBox(buf, 36, 68, 100, 82, boatInside, (x, y) =>
       y < 78 ? BOAT.outline : null
     )
@@ -1744,16 +1804,16 @@ const BACK: Readonly<Record<BedId, (buf: PixelBuffer) => void>> = {
       () => BOAT.outline
     )
   },
-  donut(buf) {
-    floorShadow(buf, 68, 92.5, 27, 2.6)
+  donut(buf, shadows) {
+    floorShadow(shadows, 68, 92.5, 27, 2.6)
     paintBox(buf, 40, 69, 96, 94, donutAt, () => DONUT.outline)
   },
-  pouf(buf) {
-    floorShadow(buf, 68, 94, 27, 2.6)
+  pouf(buf, shadows) {
+    floorShadow(shadows, 68, 94, 27, 2.6)
     paintBox(buf, 40, 73, 96, 96, poufAt, () => POUF.piping)
   },
-  nest(buf) {
-    floorShadow(buf, 68, 89, 31, 4.5)
+  nest(buf, shadows) {
+    floorShadow(shadows, 68, 89, 31, 4.5)
 
     fillEllipse(buf, 68, 84, 25, 5.5, NEST.moss)
     const r = createRng(23)
@@ -1778,12 +1838,12 @@ const BACK: Readonly<Record<BedId, (buf: PixelBuffer) => void>> = {
     )
     for (const p of PEBBLES) if (!p.front) drawPebble(buf, p)
   },
-  cheese(buf) {
-    floorShadow(buf, 68, 93, 28, 2.8)
+  cheese(buf, shadows) {
+    floorShadow(shadows, 68, 93, 28, 2.8)
     paintBox(buf, 40, 72, 96, 98, cheeseAt, () => CHEESE.outline)
   },
-  hammock(buf) {
-    floorShadow(buf, 68, 92, 22, 2.4, 0.84)
+  hammock(buf, shadows) {
+    floorShadow(shadows, 68, 92, 22, 2.4, 0.84)
     hammockStand(buf, 33, -1)
     hammockStand(buf, 101, 1)
 
@@ -1795,8 +1855,8 @@ const BACK: Readonly<Record<BedId, (buf: PixelBuffer) => void>> = {
     }
     paintBox(buf, HM_X0, 70, HM_X1, 82, hammockInside)
   },
-  bread(buf) {
-    floorShadow(buf, 68, 91.5, 29, 2.8)
+  bread(buf, shadows) {
+    floorShadow(shadows, 68, 91.5, 29, 2.8)
     paintBox(buf, 38, 72, 98, 94, loafAt, (x, y) =>
       y > 76 ? BREAD.crustDark : mix(BREAD.crustDark, BREAD.crust, 0.3)
     )
@@ -1808,8 +1868,8 @@ const BACK: Readonly<Record<BedId, (buf: PixelBuffer) => void>> = {
         plot(buf, x, y, BREAD.flour)
     }
   },
-  bathtub(buf) {
-    floorShadow(buf, 68, 93.5, 27, 2.4)
+  bathtub(buf, shadows) {
+    floorShadow(shadows, 68, 93.5, 27, 2.4)
 
     clawFoot(buf, 55, false)
     clawFoot(buf, 81, true)
@@ -1851,9 +1911,7 @@ const BACK: Readonly<Record<BedId, (buf: PixelBuffer) => void>> = {
 
     for (const [x, y, r] of FROTH_BACK) froth(buf, x, y, r)
     rubberDuck(buf, 90, 68.5)
-    ring(buf, 47, 62, BUBBLE_RING)
-    ring(buf, 92, 60, BUBBLE_RING_SMALL)
-    ring(buf, 41, 57, BUBBLE_RING_SMALL)
+    drawSoapBubbles(buf)
   },
 }
 
@@ -1977,8 +2035,58 @@ const FRONT: Readonly<Partial<Record<BedId, (buf: PixelBuffer) => void>>> = {
   },
 }
 
-export function drawBedBack(buf: PixelBuffer, bed: BedId): void {
-  BACK[bed](buf)
+const hardGarden = new Set([
+  GARDEN.wood,
+  GARDEN.woodLight,
+  GARDEN.woodShade,
+  GARDEN.woodDark,
+  GARDEN.outline,
+  GARDEN.soil,
+  GARDEN.soilLight,
+  GARDEN.soilDark,
+])
+
+export function bedCategory(
+  bed: BedId,
+  color: Rgb,
+  col: number,
+  row: number
+): Category {
+  switch (bed) {
+    case 'teacup':
+    case 'clam':
+    case 'rowboat':
+      return OPTIC.hard
+    case 'basket':
+      return color === C.basketCloth ? OPTIC.soft : OPTIC.hard
+    case 'hammock':
+      return color === HAMMOCK.post ||
+        color === HAMMOCK.postLight ||
+        color === HAMMOCK.postDark
+        ? OPTIC.hard
+        : OPTIC.soft
+    case 'flowerbed':
+      return hardGarden.has(color) ? OPTIC.hard : OPTIC.soft
+    case 'pool':
+    case 'hotspring':
+      if (isBedWater(bed, col, row)) return OPTIC.background
+      return bed === 'pool' ? OPTIC.soft : OPTIC.hard
+    case 'bathtub':
+      if (!isBedSolid(bed, col, row)) return OPTIC.background
+      return tubPlan(col, row, TUB_IN_RX, TUB_IN_RY) <= 1
+        ? OPTIC.soft
+        : OPTIC.hard
+    default:
+      return OPTIC.soft
+  }
+}
+
+export function drawBedBack(
+  buf: PixelBuffer,
+  bed: BedId,
+  shadows: PixelBuffer | null = buf
+): void {
+  BACK[bed](buf, shadows)
 }
 
 const frontLayers = new Map<BedId, PixelBuffer | null>()

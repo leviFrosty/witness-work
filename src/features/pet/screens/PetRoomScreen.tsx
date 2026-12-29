@@ -16,6 +16,12 @@ import useTheme from '@/contexts/theme'
 import { analytics } from '@/lib/analytics'
 import i18n from '@/lib/locales'
 import usePet from '@/stores/pet'
+import { usePreferences } from '@/stores/preferences'
+import { useRoomGraphics } from '@/features/pet/stores/roomGraphics'
+import { useRoomLighting } from '@/features/pet/hooks/useRoomLighting'
+import RoomMonitor, {
+  type MonitorHandle,
+} from '@/features/pet/components/RoomMonitor'
 import type { RootStackParamList } from '@/types/rootStack'
 import { WALL_RGB } from '@/features/pet/art'
 import { cssColor, type GamePalette } from '@/features/pet/art/gameUi'
@@ -202,6 +208,10 @@ export default function PetRoomScreen({
   }, [hasPet, focused, navigation])
 
   const sceneRef = useRef<PetSceneHandle>(null)
+  const monitorRef = useRef<MonitorHandle>(null)
+  const developer = usePreferences((state) => state.developerTools)
+  const monitorEnabled = useRoomGraphics((state) => state.monitor)
+  const lighting = useRoomLighting()
   const reduceMotion = useReducedMotion()
   const entrancePending = usePetSession((s) => s.entrance !== null)
   const visits = useShownPetVisits(realVisits)
@@ -327,6 +337,14 @@ export default function PetRoomScreen({
       <PetVisitsSummary visits={visits} palette={palette} />
     </View>
   )
+  const monitor =
+    lighting &&
+    developer &&
+    monitorEnabled &&
+    scene.input.pet?.species === 'cat' &&
+    !reduceMotion ? (
+      <RoomMonitor ref={monitorRef} />
+    ) : null
   const preview = (
     <GameFrame
       kind='preview'
@@ -339,6 +357,10 @@ export default function PetRoomScreen({
       }}
     >
       <PetSceneView
+        lightRoom
+        onStats={
+          monitor ? (stats) => monitorRef.current?.sample(stats) : undefined
+        }
         ref={sceneRef}
         input={entrancePending ? { ...scene.input, pet: null } : scene.input}
         accessibilityLabel={i18n.t('pet.a11y.scene', {
@@ -602,39 +624,43 @@ export default function PetRoomScreen({
               </View>
             }
           />
+          {monitor}
         </View>
       </GamePaper>
     )
 
   return (
-    <ScrollView
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      style={{ flex: 1, marginTop: statusBar, backgroundColor: paper }}
-      stickyHeaderIndices={[1]}
-      contentContainerStyle={{
-        paddingBottom: Platform.OS === 'ios' ? 24 : sheetInsets.bottom + 8,
-      }}
-    >
-      <GamePaper
-        palette={palette}
-        style={{
-          paddingTop: sheetInsets.top - statusBar - 8,
-          paddingHorizontal: INSET,
-          paddingBottom: 12,
+    <>
+      <ScrollView
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        style={{ flex: 1, marginTop: statusBar, backgroundColor: paper }}
+        stickyHeaderIndices={[1]}
+        contentContainerStyle={{
+          paddingBottom: Platform.OS === 'ios' ? 24 : sheetInsets.bottom + 8,
         }}
       >
-        {header}
-      </GamePaper>
-      <View>
         <GamePaper
           palette={palette}
-          style={{ paddingHorizontal: INSET, paddingBottom: 4, gap: 10 }}
+          style={{
+            paddingTop: sheetInsets.top - statusBar - 8,
+            paddingHorizontal: INSET,
+            paddingBottom: 12,
+          }}
         >
-          {preview}
-          {tabs}
+          {header}
         </GamePaper>
-      </View>
-      {grid}
-    </ScrollView>
+        <View>
+          <GamePaper
+            palette={palette}
+            style={{ paddingHorizontal: INSET, paddingBottom: 4, gap: 10 }}
+          >
+            {preview}
+            {tabs}
+          </GamePaper>
+        </View>
+        {grid}
+      </ScrollView>
+      {monitor}
+    </>
   )
 }

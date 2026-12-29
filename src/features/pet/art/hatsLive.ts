@@ -30,6 +30,7 @@ import {
   type ChickFace,
 } from './hatFrames'
 import { PLAIN_HAT_SPECS, type PlainHatId } from './hatsPlain'
+import type { Emission } from './optics'
 import type { TimeOfDay } from './room/window'
 import { idlePose, petSprite } from './sprite'
 import type { PetFace, PetSpeciesId } from './types'
@@ -1088,6 +1089,20 @@ const STRIPES = [
   .map(([c, dark]) => [rgb(c), rgb(dark)] as const)
 
 const BULB_TINTS = ['#fff2b8', '#ffd3e0', '#c6f3ec', '#ffe08a'].map(rgb)
+
+const domeLight = rgb('#ffe9a6')
+const litHats: Partial<Record<BigHatId, Emission>> = {
+  cottage: (color) => (color === INK.glassLit ? 0.85 : 0),
+  dome: (color) =>
+    color === INK.glassLit || color === INK.lensLit || color === domeLight
+      ? 0.72
+      : 0,
+  carousel: (color) => (BULB_TINTS.includes(color) ? 1 : 0),
+}
+
+export function hatEmission(hat: string): Emission | undefined {
+  return litHats[hat as BigHatId]
+}
 
 export const ROOF = { rim: 16, apex: 25, rx: 14.4 } as const
 

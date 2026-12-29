@@ -17,9 +17,25 @@ import { errorTracking } from '@/lib/errorTracking'
 import Haptics from '@/lib/haptics'
 import i18n from '@/lib/locales'
 import { createBuffer, type Viewport } from '@/lib/pixelArt'
+import { usePreferences } from '@/stores/preferences'
+import {
+  resolveGraphics,
+  useRoomGraphics,
+} from '@/features/pet/stores/roomGraphics'
+import { useRoomLighting } from '@/features/pet/hooks/useRoomLighting'
+import { useRoomWeather } from '@/features/pet/hooks/useRoomWeather'
+import {
+  PixelLight,
+  type LightHandle,
+  type RoomStats,
+} from '../../../../modules/pixel-light'
 import type { PetSoundMoment, PetSpecies } from '@/types/pet'
 import {
+  createRoomSurfaces,
   createScenePlayer,
+  lampLightHeight,
+  lampLightOrigin,
+  LAMPS,
   PET_X,
   PET_Y,
   RUG_GIFT_POS,
@@ -90,6 +106,8 @@ export type PetSceneHandle = {
 
 export type PetSceneViewProps = {
   input: PlayerInput
+  lightRoom?: boolean
+  onStats?: (stats: RoomStats) => void
 
   viewport?: Viewport
 
@@ -128,6 +146,8 @@ type VisitorBubble = { index: number; id: number }
 
 export default function PetSceneView({
   input,
+  lightRoom = false,
+  onStats,
   viewport = VIEW_CARD,
   paused,
   pauseOffScreen = false,
@@ -159,6 +179,23 @@ export default function PetSceneView({
   const [bubble, setBubble] = useState<Bubble | null>(null)
   const [visitorBubble, setVisitorBubble] = useState<VisitorBubble | null>(null)
   const canvasRef = useRef<PixelCanvasHandle>(null)
+  const lightRef = useRef<LightHandle>(null)
+  const [unavailable, setUnavailable] = useState(false)
+  const graphics = useRoomGraphics()
+  const developer = usePreferences((state) => state.developerTools)
+  const lighting =
+    useRoomLighting() &&
+    lightRoom &&
+    !unavailable &&
+    viewport === VIEW_CARD &&
+    input.pet?.species === 'cat'
+  const settings = resolveGraphics(graphics, developer)
+  const weather = useRoomWeather(
+    !!lighting && active && width > 0 && graphics.regional,
+    settings.weather
+  )
+  const level = Math.min(5, Math.max(0, Math.round(input.lampLevel)))
+  const [lampX, lampY] = lampLightOrigin(input.room.lamp, level)
 
   const [targeted, setTargeted] = useState<number | null>(null)
   const hold = useRef<{
@@ -177,6 +214,7 @@ export default function PetSceneView({
   const [scene] = useState(() => {
     const player = createScenePlayer({ reduceMotion })
     const buffer = createBuffer(SCENE_W, SCENE_H)
+    let surfaces: ReturnType<typeof createRoomSurfaces> | undefined
 
     const recent: PixelImage[] = []
     let latestImage: PixelImage | null = null
@@ -195,6 +233,8 @@ export default function PetSceneView({
     const loop = createFrameLoop({
       onFrame: (tMs) => {
         const { input: shown, targeted: target } = latest.current
+        const native = lightRef.current
+        if (native) surfaces ??= createRoomSurfaces()
         const frame = player.frame(
           target === null || !shown.visitors?.[target]
             ? shown
@@ -205,10 +245,24 @@ export default function PetSceneView({
                 ),
               },
           tMs,
-          buffer
+          buffer,
+          native ? surfaces : undefined
         )
         state.petBox = frame.petBox
-        const next = createPixelImage(frame.buffer)
+        if (native && surfaces) {
+          const pixels = new Uint8Array(frame.buffer.data.buffer)
+          native
+            .submit(
+              pixels,
+              surfaces.material.data,
+              surfaces.relief.data,
+              new Uint8Array(surfaces.optics.data.buffer)
+            )
+            .catch(() => {
+              if (native === lightRef.current) setUnavailable(true)
+            })
+        }
+        const next = native ? null : createPixelImage(frame.buffer)
         if (next) {
           latestImage = next
           canvasRef.current?.setImage(next)
@@ -374,7 +428,7 @@ export default function PetSceneView({
     if (!hasCanvas) return
     scene.paintLatest()
     scene.loop.kick()
-  }, [scene, hasCanvas])
+  }, [scene, hasCanvas, lighting])
 
   const takeGift = () => {
     scene.loop.kick()
@@ -476,15 +530,39 @@ export default function PetSceneView({
               }}
               style={{ flex: 1 }}
             >
-              {scale > 0 && (
-                <LivePixelCanvas
-                  ref={canvasRef}
-                  width={width}
-                  height={height}
-                  viewport={viewport}
-                  sourceWidth={SCENE_W}
-                  sourceHeight={SCENE_H}
+              {scale > 0 && lighting && PixelLight ? (
+                <PixelLight
+                  ref={lightRef}
+                  pointerEvents='none'
+                  style={{ width, height }}
+                  settings={{
+                    ...settings,
+                    weather,
+                    active,
+                    still: reduceMotion,
+                    time: input.liveTime ? 'live' : input.room.time,
+                    season: input.room.season,
+                    lampX,
+                    lampY,
+                    lampHeight: lampLightHeight(input.room.lamp, level),
+                    flame: level / 5,
+                    openFlame: level > 0 && !!LAMPS[input.room.lamp].openFlame,
+                    diagnostics: developer && graphics.monitor && !!onStats,
+                  }}
+                  onUnavailable={() => setUnavailable(true)}
+                  onStats={({ nativeEvent }) => onStats?.(nativeEvent)}
                 />
+              ) : (
+                scale > 0 && (
+                  <LivePixelCanvas
+                    ref={canvasRef}
+                    width={width}
+                    height={height}
+                    viewport={viewport}
+                    sourceWidth={SCENE_W}
+                    sourceHeight={SCENE_H}
+                  />
+                )
               )}
             </View>
             {scale > 0 &&

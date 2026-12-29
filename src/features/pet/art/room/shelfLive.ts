@@ -11,6 +11,7 @@ import {
 import type { ShelfId } from '@/types/pet'
 
 import { blend, glow, isDarkTime, square } from '../fx'
+import { OPTIC, writeOptics } from '../optics'
 import {
   sinceCoins,
   sincePat,
@@ -37,6 +38,12 @@ const HG = rgbPalette({
   sandShade: '#c9973c',
   sandLight: '#f6dc92',
 })
+
+export function hourglassCategory(color: Rgb) {
+  return color === HG.wood || color === HG.woodLight || color === HG.woodDark
+    ? OPTIC.hard
+    : OPTIC.glass
+}
 
 const HG_W = 13
 const HG_H = 20
@@ -400,6 +407,11 @@ const VOLC = rgbPalette({
   glow: '#ffa544',
 })
 
+export function volcanoEmission(color: Rgb): number {
+  if (color === VOLC.lavaCore || color === VOLC.lavaHot) return 1
+  return color === VOLC.lava ? 0.78 : 0
+}
+
 const CONE_W = 29
 const CONE_H = 14
 const CONE_X = 136
@@ -485,7 +497,7 @@ function smokeRing(buf: PixelBuffer, since: number): void {
   }
 }
 
-function volcanoBack(buf: PixelBuffer, m: RoomMoment): void {
+function volcanoSolid(buf: PixelBuffer, m: RoomMoment): number {
   const pat = sincePat(m)
   const coins = sinceCoins(m)
   const erupting = within(coins, ERUPT_MS)
@@ -505,15 +517,26 @@ function volcanoBack(buf: PixelBuffer, m: RoomMoment): void {
     )
   }
 
+  return dx
+}
+
+function volcanoBack(buf: PixelBuffer, m: RoomMoment): void {
+  const dx = volcanoSolid(buf, m)
+  const coins = sinceCoins(m)
   if (within(coins, FOUNTAIN_MS)) {
+    const lava = (col: number, row: number, color: Rgb) => {
+      setPixel(buf, col, row, color)
+      if (m.optics)
+        writeOptics(m.optics, row * buf.width + col, OPTIC.background, color)
+    }
     const p = coins / FOUNTAIN_MS
     const height = Math.round(5 * Math.sin(Math.min(1, p * 1.25) * Math.PI))
     for (let j = 1; j <= height; j++) {
       const wide = j < height - 1
-      setPixel(buf, CRATER_X + dx, CRATER_Y - j, VOLC.lavaCore)
+      lava(CRATER_X + dx, CRATER_Y - j, VOLC.lavaCore)
       if (wide) {
-        setPixel(buf, CRATER_X + dx - 1, CRATER_Y - j, VOLC.lavaHot)
-        setPixel(buf, CRATER_X + dx + 1, CRATER_Y - j, VOLC.spark)
+        lava(CRATER_X + dx - 1, CRATER_Y - j, VOLC.lavaHot)
+        lava(CRATER_X + dx + 1, CRATER_Y - j, VOLC.spark)
       }
     }
   }
@@ -530,7 +553,7 @@ function volcanoBack(buf: PixelBuffer, m: RoomMoment): void {
     square(buf, x, y, size, VOLC.smoke, a)
     blend(buf, x, y, VOLC.smokeLight, a)
   }
-  smokeRing(buf, pat)
+  smokeRing(buf, sincePat(m))
 }
 
 const SPARKS = 16
@@ -563,14 +586,23 @@ function volcanoFx(buf: PixelBuffer, m: RoomMoment, subject: PixelMask): void {
     if (subject.data[y * buf.width + x]) continue
     const a = Math.min(1, (1 - age / SPARK_MS) * 2.6)
     const rising = vy > 0.00006 * age
-    blend(buf, x, y, i % 3 === 0 ? VOLC.sparkLight : VOLC.spark, a)
+    const spark = i % 3 === 0 ? VOLC.sparkLight : VOLC.spark
+    blend(buf, x, y, spark, a)
+    if (m.optics)
+      writeOptics(m.optics, y * buf.width + x, OPTIC.background, spark, a)
     blend(buf, x, y + (rising ? 1 : -1), VOLC.lava, a * 0.7)
   }
 }
 
 export const SHELF_LIVE: RoomLiveSet<ShelfId> = {
-  hourglass: { back: hourglassBack },
+  hourglass: {
+    solid: { part: 'hourglass', paint: hourglassBack },
+  },
   tea: { back: teaBack },
   gramophone: { back: gramophoneBack, fx: gramophoneFx },
-  volcano: { back: volcanoBack, fx: volcanoFx },
+  volcano: {
+    back: volcanoBack,
+    solid: { part: 'volcano', paint: volcanoSolid },
+    fx: volcanoFx,
+  },
 }

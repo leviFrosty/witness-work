@@ -1,6 +1,7 @@
 import type { ShapeSpec } from '@/lib/pixelArt'
 import { coatIdsFor, defaultCoatFor, type PetCoat } from '@/types/pet'
 
+import type { EyeHighlight, FaceState } from '../face'
 import { SPRITE_SIZE } from '../layout'
 import type { PetFace, PetMoment, PetSpeciesId } from '../types'
 
@@ -29,13 +30,16 @@ export interface SpeciesDefinition {
 
   readonly soundKeys: Readonly<Record<PetMoment, string>>
 
-  build(pose: SpritePose, coatId: string): ShapeSpec
+  build(
+    pose: SpritePose,
+    coatId: string
+  ): ShapeSpec & { readonly eyeHighlights: readonly EyeHighlight[] }
 }
 
 export interface SpeciesSource<S extends PetSpeciesId, P> {
   readonly id: S
   readonly coats: Readonly<Record<PetCoat<S>, P & CoatMeta>>
-  build(pose: SpritePose, coat: P): ShapeSpec
+  build(pose: SpritePose & FaceState, coat: P): ShapeSpec
 }
 
 export function defineSpecies<S extends PetSpeciesId, P>(
@@ -60,7 +64,15 @@ export function defineSpecies<S extends PetSpeciesId, P>(
     soundKeys,
     build(pose, coatId) {
       const coat = coats[coatId] ?? coats[defaultCoat]
-      return src.build(pose, coat)
+      const eyeHighlights: EyeHighlight[] = []
+      const art = src.build(
+        {
+          ...pose,
+          highlightEye: (eye) => eyeHighlights.push(eye),
+        },
+        coat
+      )
+      return { ...art, eyeHighlights }
     },
   }
 }

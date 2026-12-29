@@ -230,6 +230,7 @@ export const analyticsEventNames = [
 
   'pet_adopted',
   'pet_appearance_changed',
+  'pet_quality_changed',
   'pet_intro_closed',
   'pet_prompt_answered',
   'pet_item_bought',

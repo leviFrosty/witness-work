@@ -1,3 +1,9 @@
+import ShareReplyBadge from '@/components/ShareReplyBadge'
+import {
+  attendanceText,
+  attendanceDescription,
+} from '@/lib/buddyAttendanceText'
+import type { FollowUpPerson } from '@/lib/followUpPeople'
 import {
   ArrowLeftRight as ArrowLeftRightIcon,
   Bell as BellIcon,
@@ -14,14 +20,12 @@ import {
   X as XIcon,
 } from 'lucide-react-native'
 import moment from 'moment'
-import { useState } from 'react'
 import { View } from 'react-native'
 import {
   ActionChip,
   ActionChipIcon,
   CHIP_HEIGHT,
 } from '@/components/ui/ActionChip'
-import { AvatarBadge } from '@/components/ui/Avatar'
 import AvatarGroup, { AvatarGroupCount } from '@/components/ui/AvatarGroup'
 import Button from '@/components/ui/Button'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
@@ -52,14 +56,6 @@ export type ContactVisitPlan = UpNext & {
   triedAt?: Date
 }
 
-export type ContactFollowUpBuddy = {
-  id: string
-  name: string
-  color?: string
-  avatar?: string
-  status?: 'going' | 'declined' | 'pending'
-}
-
 type Props = {
   contact: Pick<Contact, 'id' | 'name'>
   plan: ContactVisitPlan | null
@@ -78,7 +74,7 @@ type Props = {
   onDismissSharedFollowUp?: () => void
   proposerColorFor?: (inboxId: string) => string | undefined
   sharedMeta?: SharedContactMeta
-  followUpBuddies?: ContactFollowUpBuddy[]
+  followUpBuddies?: FollowUpPerson[]
   leadName?: string
   pendingProposals?: FollowUpProposal[]
   onAcceptProposal?: (proposal: FollowUpProposal) => void
@@ -131,7 +127,6 @@ const ContactVisitCard = ({
     )
   )
 
-  const [buddiesRowWidth, setBuddiesRowWidth] = useState(0)
   const largeText = useAccessibilityTextSize()
   const wrap = largeText ? 'wrap' : 'nowrap'
   const onAction = actionForeground(actionColor)
@@ -297,45 +292,11 @@ const ContactVisitCard = ({
     totalFollowUpBuddies - visibleFollowUpBuddies.length
   )
 
-  const dropBuddiesText =
-    (buddiesRowWidth > 0 && buddiesRowWidth < 250) ||
-    (largeText && buddiesRowWidth > 0 && buddiesRowWidth < 320)
-
-  const buddiesSummary = (() => {
-    if (dropBuddiesText) return ''
-    if (followUpBuddies && followUpBuddies.length > 0) {
-      if (followUpBuddies.length === 1 && !leadName) {
-        const single = followUpBuddies[0]
-        const displayName =
-          buddiesRowWidth > 0 && buddiesRowWidth < 310
-            ? single.name.trim().split(/\s+/)[0]
-            : single.name
-        return single.status === 'pending'
-          ? `${displayName} · ${i18n.t('sharedContacts.invited').toLowerCase()}`
-          : displayName
-      }
-      const goingCount = followUpBuddies.filter(
-        (b) => b.status === 'going'
-      ).length
-      if (goingCount === followUpBuddies.length) {
-        return i18n.t('sharedContacts.peopleGoingCount', {
-          count: followUpBuddies.length,
-        })
-      }
-      if (goingCount === 0) {
-        return i18n.t('sharedContacts.peopleInvitedCount', {
-          count: followUpBuddies.length,
-        })
-      }
-      return i18n.t('sharedContacts.peopleAddedCount', {
-        count: followUpBuddies.length,
-      })
-    }
-    if (leadName) {
-      return i18n.t('sharedContacts.leadLabel', { name: leadName })
-    }
-    return ''
-  })()
+  const buddiesSummary = followUpBuddies?.length
+    ? attendanceText(followUpBuddies)
+    : leadName
+      ? i18n.t('sharedContacts.leadLabel', { name: leadName })
+      : ''
 
   const manageBuddiesTarget = onManageBuddies ?? onInviteBuddy
 
@@ -647,7 +608,6 @@ const ContactVisitCard = ({
           {hasBuddiesRow ? (
             <View
               testID='contact-visit-buddies-row'
-              onLayout={(e) => setBuddiesRowWidth(e.nativeEvent.layout.width)}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -658,6 +618,11 @@ const ContactVisitCard = ({
             >
               <Button
                 testID='contact-visit-manage-buddies'
+                accessibilityLabel={
+                  followUpBuddies?.length
+                    ? attendanceDescription(followUpBuddies)
+                    : buddiesSummary
+                }
                 onPress={manageBuddiesTarget}
                 disabled={!manageBuddiesTarget}
                 hitSlop={0}
@@ -681,19 +646,10 @@ const ContactVisitCard = ({
                         color={buddy.color}
                         size={24}
                       >
-                        {buddy.status === 'going' ? (
-                          <AvatarBadge
-                            color={theme.colors.accent}
-                            icon={CheckIcon}
-                            ringColor={theme.colors.card}
-                          />
-                        ) : buddy.status === 'declined' ? (
-                          <AvatarBadge
-                            color={theme.colors.error}
-                            icon={XIcon}
-                            ringColor={theme.colors.card}
-                          />
-                        ) : null}
+                        <ShareReplyBadge
+                          status={buddy.status}
+                          ringColor={theme.colors.card}
+                        />
                       </SharedPersonAvatar>
                     ))}
                     {extraFollowUpBuddies > 0 ? (
@@ -703,8 +659,6 @@ const ContactVisitCard = ({
                 ) : null}
                 {buddiesSummary ? (
                   <Text
-                    numberOfLines={1}
-                    ellipsizeMode='tail'
                     style={{
                       flexShrink: 1,
                       fontSize: theme.fontSize('sm'),

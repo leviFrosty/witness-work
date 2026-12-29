@@ -1,8 +1,11 @@
-import { storedDayKey } from '@/lib/normalizeDate'
+import { attendanceStatus } from '@/lib/buddyAttendance'
+import { planShareKey, followUpShareKey } from '@/features/buddies/lib/shares'
+import { localDayKey, storedDayKey } from '@/lib/normalizeDate'
 import type { DayPlan } from '@/types/timeEntry'
 import type { Visit } from '@/types/visit'
 import {
   type Buddy,
+  type BuddiesState,
   type BuddySharing,
   buddySettings,
   type IncomingShare,
@@ -23,6 +26,7 @@ export function buildBuddyDayMarkers({
   dayPlans,
   visits,
   repliesFor,
+  unsentShares,
   followUpRepliesFor,
   incomingShares,
   now,
@@ -35,6 +39,7 @@ export function buildBuddyDayMarkers({
   dayPlans: DayPlan[]
   visits?: Visit[]
 
+  unsentShares?: BuddiesState['unsentShares']
   repliesFor: (plan: DayPlan) => Record<string, ReceivedReply> | undefined
   followUpRepliesFor?: (
     visit: Visit
@@ -63,8 +68,10 @@ export function buildBuddyDayMarkers({
     }
     if (!plan.buddies?.length) continue
     const replies = repliesFor(plan)
+    const unsent = unsentShares?.[planShareKey(plan.id)]
     for (const inboxId of plan.buddies) {
-      if (replies?.[inboxId]?.status === 'declined') continue
+      if (attendanceStatus(replies?.[inboxId], unsent?.[inboxId]) !== 'going')
+        continue
       addWith(day, byId(inboxId))
     }
   }
@@ -72,10 +79,12 @@ export function buildBuddyDayMarkers({
   for (const visit of visits ?? []) {
     const fu = visit.followUp
     if (!fu || fu.dismissed || !fu.buddies?.length) continue
-    const day = storedDayKey(fu.date)
+    const day = localDayKey(new Date(fu.date))
     const replies = followUpRepliesFor?.(visit)
+    const unsent = unsentShares?.[followUpShareKey(visit.id)]
     for (const inboxId of fu.buddies) {
-      if (replies?.[inboxId]?.status === 'declined') continue
+      if (attendanceStatus(replies?.[inboxId], unsent?.[inboxId]) !== 'going')
+        continue
       addWith(day, byId(inboxId))
     }
   }

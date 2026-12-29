@@ -1,3 +1,9 @@
+import {
+  occurrenceId,
+  recurringInvitations,
+} from '@/features/buddies/lib/recurringInvites'
+import { attendanceStatus } from '@/lib/buddyAttendance'
+import { planShareKey } from '@/features/buddies/lib/shares'
 import moment from 'moment'
 import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
@@ -77,6 +83,7 @@ export interface ScribeStores {
   recurringPlans: readonly RecurringPlan[]
   categories: readonly Category[]
   buddies: readonly Buddy[]
+  goingByPlan?: Readonly<Record<string, readonly string[]>>
   buddyCards: Readonly<Record<string, ReceivedCard>>
   preferences: ScribePreferences
 
@@ -113,6 +120,23 @@ export function readScribeStores(): ScribeStores {
   const reports = useServiceReport.getState()
   const buddies = useBuddies.getState()
   const memory = useScribeMemory.getState()
+  const goingByPlan: Record<string, string[]> = {}
+  for (const plan of [
+    ...reports.dayPlans,
+    ...recurringInvitations(reports.recurringPlans, Date.now(), 30),
+  ]) {
+    if (!plan.buddies?.length || plan.buddyShare) continue
+    const key = planShareKey(plan.id)
+    const share = buddies.outgoingShares[key]
+    if (!share) continue
+    goingByPlan[plan.id] = plan.buddies.filter(
+      (id) =>
+        attendanceStatus(
+          buddies.shareReplies[share.shareId]?.[id],
+          buddies.unsentShares[key]?.[id]
+        ) === 'going'
+    )
+  }
   return {
     contacts: useContacts.getState().contacts,
     visits: useConversations.getState().conversations,
@@ -121,6 +145,7 @@ export function readScribeStores(): ScribeStores {
     recurringPlans: reports.recurringPlans,
     categories: useCategories.getState().categories,
     buddies: buddies.buddies,
+    goingByPlan,
     buddyCards: buddies.cards,
     preferences: pickScribePreferences(prefs),
     memory: { enabled: memory.enabled, text: memory.text },
@@ -273,14 +298,15 @@ export function planBuddyRefs(
   refs: RefRegistry,
   plan: PlanOnDay
 ): string[] {
-  if (plan.type !== 'day') return []
   const active = new Set(
     stores.buddies
       .filter((buddy) => buddy.status === 'active')
       .map((buddy) => buddy.inboxId)
   )
-  const ids = [...(plan.plan.buddies ?? [])]
-  if (plan.plan.buddyShare) ids.push(plan.plan.buddyShare.from)
+  const id =
+    plan.type === 'day' ? plan.plan.id : occurrenceId(plan.plan, plan.date)
+  const organizer = plan.type === 'day' ? plan.plan.buddyShare?.from : undefined
+  const ids = organizer ? [organizer] : (stores.goingByPlan?.[id] ?? [])
   return [...new Set(ids)]
     .filter((id) => active.has(id))
     .map((id) => refs.issue('b', id))

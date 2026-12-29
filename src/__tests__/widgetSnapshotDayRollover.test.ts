@@ -1,3 +1,5 @@
+import { buildBuddyDayMarkers } from '@/features/buddies/lib/calendarMarkers'
+import { initialBuddiesState } from '@/features/buddies/lib/state'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/logger', () => import('@/__tests__/mocks/logger'))
@@ -215,6 +217,60 @@ describe('builders as of a given day', () => {
 
     expect(onTheDay.publisherState).toBe('reportedToday')
     expect(nextMonth.publisherState).toBe('unreported')
+  })
+
+  it('shows only confirmed companions on the widget and keeps independent availability as a dot', () => {
+    const now = moment(new Date(2026, 10, 12))
+    const buddies = ['anna', 'ben'].map((inboxId) => ({
+      inboxId,
+      name: inboxId,
+      status: 'active' as const,
+      dhPub: '',
+      inviteSecret: '',
+      colorIndex: 0,
+      pairedAt: 0,
+    }))
+    const buddyMarkers = buildBuddyDayMarkers({
+      buddies,
+      today: '2026-11-12',
+      now: now.valueOf(),
+      incomingShares: [],
+      sharing: { ...initialBuddiesState.sharing, showOnCalendar: true },
+      cards: {
+        ben: {
+          name: 'Ben',
+          updatedAt: 0,
+          receivedAt: 0,
+          days: [{ d: '2026-11-13', p: [{ m: 60 }] }],
+        },
+      },
+      dayPlans: [
+        {
+          id: 'a',
+          date: now.clone().hour(12).toDate(),
+          minutes: 60,
+          buddies: ['anna', 'ben'],
+        },
+        {
+          id: 'b',
+          date: now.clone().add(1, 'day').hour(12).toDate(),
+          minutes: 60,
+          buddies: ['ben'],
+        },
+      ],
+      repliesFor: () => ({ anna: { status: 'going', rev: 1, at: 0 } }),
+    })
+    const calendar = buildCalendar(
+      args({ publisher: 'regularPioneer', buddyMarkers }),
+      now
+    )
+    expect(calendar.buddies.map((buddy) => buddy.id)).toEqual(['anna'])
+    expect(calendar.days.find((day) => day.isToday)?.buddies?.withIds).toEqual([
+      'anna',
+    ])
+    expect(
+      calendar.days.find((day) => day.date === '2026-11-13')?.buddies
+    ).toMatchObject({ withIds: [], goingOut: true })
   })
 
   it("builds the calendar of `now`'s month", () => {

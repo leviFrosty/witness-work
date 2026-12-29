@@ -1,4 +1,4 @@
-import { PropsWithChildren } from 'react'
+import { PropsWithChildren, type ReactNode } from 'react'
 import { View } from 'react-native'
 import Section from '@/components/ui/inputs/Section'
 import Text from '@/components/ui/MyText'
@@ -7,8 +7,13 @@ import useTheme from '@/contexts/theme'
 export default function BuddiesSection({
   title,
   footer,
+  overlay,
   children,
-}: PropsWithChildren<{ title?: string; footer?: string }>) {
+}: PropsWithChildren<{
+  title?: string
+  footer?: string
+  overlay?: ReactNode
+}>) {
   const theme = useTheme()
   const note = {
     color: theme.colors.textAlt,
@@ -29,6 +34,7 @@ export default function BuddiesSection({
         </Text>
       ) : null}
       <Section style={{ paddingVertical: 0 }}>{children}</Section>
+      {overlay}
       {footer ? <Text style={note}>{footer}</Text> : null}
     </View>
   )

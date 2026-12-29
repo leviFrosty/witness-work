@@ -81,6 +81,23 @@ export function timeOfDayFor(startTime: number): BuddyTimeOfDay {
   return 'm'
 }
 
+type SharedSlot = Partial<BuddyCardDay['p'][number]>
+
+export function matchesSharedSlot(slot: SharedSlot, details: SharedSlot) {
+  if (slot.s !== undefined) return slot.s === details.s
+  if (slot.t && (details.s === undefined || timeOfDayFor(details.s) !== slot.t))
+    return false
+  return slot.m === undefined || slot.m === details.m
+}
+
+export function sameCardSlot(a: SharedSlot, b: SharedSlot) {
+  return (
+    a.s === b.s &&
+    (a.s !== undefined ||
+      (a.t === b.t && (a.m === undefined || b.m === undefined || a.m === b.m)))
+  )
+}
+
 export function withPlanTimes(
   days: BuddyCardDay[],
   times: BuddyPlanTimes

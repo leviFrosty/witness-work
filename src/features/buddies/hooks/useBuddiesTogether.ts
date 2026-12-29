@@ -1,24 +1,26 @@
+import useNow from '@/hooks/useNow'
 import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
-import useServiceReport from '@/stores/serviceReport'
-import useToday from '@/hooks/useToday'
+import useInvitedPlans from '@/features/buddies/hooks/useInvitedPlans'
 import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
 import { buildTogetherWithBuddies } from '@/features/buddies/lib/together'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 
 export default function useBuddiesTogether() {
+  const { now } = useNow()
+  const unsentShares = useBuddies((state) => state.unsentShares)
   const started = useBuddies((state) => state.registeredInboxId !== null)
   const buddies = useBuddies((state) => state.buddies)
   const incomingShares = useBuddies((state) => state.incomingShares)
   const shareReplies = useBuddies((state) => state.shareReplies)
-  const dayPlans = useServiceReport((state) => state.dayPlans)
+  const dayPlans = useInvitedPlans()
   const visits = useConversations((state) => state.conversations)
   const contacts = useContacts((state) => state.contacts)
-  const today = useToday()
 
   return buildTogetherWithBuddies({
     buddies: buddies.filter((buddy) => buddy.status === 'active'),
     incomingShares,
+    unsentShares,
     dayPlans,
     visits,
     contacts,
@@ -27,6 +29,6 @@ export default function useBuddiesTogether() {
       started
         ? shareReplies[buddiesEngine.shareIdForKey(key)]?.[inboxId]
         : undefined,
-    today,
+    today: new Date(now),
   })
 }

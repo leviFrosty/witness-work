@@ -27,7 +27,11 @@ export default function usePlanDetails(
   const dayPlans = useServiceReport((state) => state.dayPlans)
   const recurringPlans = useServiceReport((state) => state.recurringPlans)
   const incomingShares = useBuddies((state) => state.incomingShares)
-  const { busy, answer: sendAnswer } = useAnswerShare('plan_details')
+  const {
+    busy,
+    answer: sendAnswer,
+    conflictSheet,
+  } = useAnswerShare('plan_details')
 
   const dayPlan =
     (dayPlanId ? dayPlans.find((plan) => plan.id === dayPlanId) : undefined) ??
@@ -60,11 +64,8 @@ export default function usePlanDetails(
     shared && isOpenPlanInvitation(shared, now) ? shared : undefined
 
   const answer = (target: BuddyShareRef, reply: ShareReply) => {
-    options.onAnswer?.(target)
-    void sendAnswer(
-      incomingShareKey(target.from, target.shareId),
-      'plan',
-      reply
+    void sendAnswer(incomingShareKey(target.from, target.shareId), reply, () =>
+      options.onAnswer?.(target)
     )
   }
 
@@ -74,6 +75,6 @@ export default function usePlanDetails(
     shared,
     invitation,
     gone: !item && !shared,
-    answering: { busy, answer },
+    answering: { busy, answer, conflictSheet },
   }
 }

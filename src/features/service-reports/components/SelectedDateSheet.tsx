@@ -13,7 +13,7 @@ import useTheme from '@/contexts/theme'
 import type { LogTimePrefill } from '@/hooks/usePlanMenuActions'
 import i18n from '@/lib/locales'
 import type { RootStackNavigation, RootStackParamList } from '@/types/rootStack'
-import { DayPlan, TimeEntry } from '@/types/timeEntry'
+import { PlanListItem, TimeEntry } from '@/types/timeEntry'
 import DayHistoryHeader from '@/features/service-reports/components/DayHistoryHeader'
 import DayHistoryView, {
   type PlanDetailsSlot,
@@ -51,7 +51,7 @@ interface Props {
     onNavigate: (navigate: () => void) => void
   ) => React.ReactNode
 
-  renderDayPlanFooter?: (plan: DayPlan) => React.ReactNode
+  renderPlanFooter?: (item: PlanListItem) => React.ReactNode
 
   renderPlanForm?: (slot: PlanFormSlot) => React.ReactNode
 
@@ -68,7 +68,7 @@ const SelectedDateSheet: React.FC<Props> = ({
   setSheet,
   thisMonthsReports,
   renderFooter,
-  renderDayPlanFooter,
+  renderPlanFooter,
   renderPlanForm,
   renderPlanDetails,
   onHeightChange,
@@ -313,7 +313,7 @@ const SelectedDateSheet: React.FC<Props> = ({
                   ? (params) => setForm({ kind: 'plan', params })
                   : undefined
               }
-              renderDayPlanFooter={renderDayPlanFooter}
+              renderPlanFooter={renderPlanFooter}
               inlineForms
               renderPlanForm={renderPlanForm}
               onFormOpen={revealForm}

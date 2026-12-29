@@ -4,6 +4,7 @@ import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import type { RootStackNavigation } from '@/types/rootStack'
 import BuddiesSection from '@/features/buddies/components/BuddiesSection'
+import PlanChangeSummary from '@/features/buddies/components/PlanChangeSummary'
 import SharedEventSummary from '@/features/buddies/components/SharedEventSummary'
 import ShareAnswerButtons from '@/features/buddies/components/ShareAnswerButtons'
 import useAnswerShare from '@/features/buddies/hooks/useAnswerShare'
@@ -17,11 +18,14 @@ export default function BuddyNeedsAnswerSection({
 }) {
   const theme = useTheme()
   const navigation = useNavigation<RootStackNavigation>()
-  const { busy, answer } = useAnswerShare('buddy_detail')
+  const { busy, answer, conflictSheet } = useAnswerShare('buddy_detail')
   if (items.length === 0) return null
 
   return (
-    <BuddiesSection title={i18n.t('buddies_needsAnswer')}>
+    <BuddiesSection
+      overlay={conflictSheet}
+      title={i18n.t('buddies_needsAnswer')}
+    >
       {items.map((item, index) =>
         item.direction === 'incoming' ? (
           <View
@@ -44,9 +48,13 @@ export default function BuddyNeedsAnswerSection({
                 else navigation.navigate('Plan Details', { share })
               }}
             />
+            <PlanChangeSummary
+              change={item.planChange}
+              details={item.details}
+            />
             <ShareAnswerButtons
               disabled={busy}
-              onAnswer={(reply) => answer(item.shareKey, item.type, reply)}
+              onAnswer={(reply) => answer(item.shareKey, reply)}
               plan={item.type === 'plan'}
             />
           </View>

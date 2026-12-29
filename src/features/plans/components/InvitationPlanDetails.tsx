@@ -27,7 +27,7 @@ export default function InvitationPlanDetails({
         minutes={details.m}
         location={details.location}
         note={sharedNoteFields(details)}
-        lead={
+        afterDetails={
           <InvitationAnswerSection
             from={share.from}
             share={answering ? share : undefined}

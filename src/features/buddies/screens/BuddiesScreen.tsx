@@ -2,7 +2,12 @@ import { useCallback, useLayoutEffect, useState } from 'react'
 import { RefreshControl, ScrollView, View } from 'react-native'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Ellipsis as EllipsisIcon } from 'lucide-react-native'
+import { CalendarSearch, Ellipsis as EllipsisIcon } from 'lucide-react-native'
+import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
+import IconButton from '@/components/ui/IconButton'
+import InputRowButton from '@/components/ui/inputs/InputRowButton'
+import Section from '@/components/ui/inputs/Section'
+import { useLab } from '@/lib/labs'
 import LucideIcon from '@/components/ui/LucideIcon'
 import PullDownMenu from '@/components/ui/PullDownMenu'
 import Header from '@/components/ui/layout/Header'
@@ -82,6 +87,10 @@ export default function BuddiesScreen({
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<RootStackNavigation>()
+  const findTimeTogether = useLab('buddyPlanning')
+  const hasActiveBuddies = useBuddies((state) =>
+    state.buddies.some((buddy) => buddy.status === 'active')
+  )
   const hasInbox = useBuddies((state) => state.registeredInboxId !== null)
   const [menu, setMenu] = useState<AddBuddyMenu | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -156,6 +165,19 @@ export default function BuddiesScreen({
         onRetry={syncStatus.retry}
       />
       <BuddiesPausedNotice />
+      {findTimeTogether && hasActiveBuddies && (
+        <Section>
+          <InputRowButton
+            leftIcon={CalendarSearch}
+            label={i18n.t('buddies_findTimeTogether')}
+            onPress={() => navigation.navigate('Find Time Together')}
+            testID='buddies-find-time'
+            lastInSection
+          >
+            <IconButton icon={ChevronForwardIcon} />
+          </InputRowButton>
+        </Section>
+      )}
       <BuddiesList
         onAdd={setMenu}
         inviting={inviting}

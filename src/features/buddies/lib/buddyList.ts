@@ -1,3 +1,5 @@
+import { attendanceStatus } from '@/lib/buddyAttendance'
+import { planShareKey } from '@/features/buddies/lib/shares'
 import moment from 'moment'
 import { compareText } from '@/lib/collation'
 import { formatStartTime } from '@/lib/dates'
@@ -75,10 +77,12 @@ export function buildBuddyPlanSummaries({
   incomingShares,
   dayPlans,
   repliesFor,
+  unsentShares,
   now,
 }: Pick<BuddiesState, 'cards' | 'incomingShares'> & {
   buddies: readonly Buddy[]
   dayPlans: readonly DayPlan[]
+  unsentShares?: BuddiesState['unsentShares']
   repliesFor: (planId: string) => Record<string, ReceivedReply> | undefined
   now: number
 }): Map<string, string> {
@@ -125,8 +129,12 @@ export function buildBuddyPlanSummaries({
     }
     if (!upcoming(time)) continue
     const replies = repliesFor(plan.id)
+    const unsent = unsentShares?.[planShareKey(plan.id)]
     for (const inboxId of plan.buddies) {
-      if (active.has(inboxId) && replies?.[inboxId]?.status === 'going')
+      if (
+        active.has(inboxId) &&
+        attendanceStatus(replies?.[inboxId], unsent?.[inboxId]) === 'going'
+      )
         consider(inboxId, time)
     }
   }

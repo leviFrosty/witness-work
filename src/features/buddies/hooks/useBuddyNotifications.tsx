@@ -1,3 +1,10 @@
+import { storedDayKey } from '@/lib/normalizeDate'
+import { useLab } from '@/lib/labs'
+import { matchesPlan } from '../lib/planSuggestions'
+import {
+  invitedOn,
+  recurringInvitations,
+} from '@/features/buddies/lib/recurringInvites'
 import { useNavigation } from '@react-navigation/native'
 import useNow from '@/hooks/useNow'
 import moment from 'moment'
@@ -6,7 +13,6 @@ import { logger } from '@/lib/logger'
 import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
 import { usePreferences } from '@/stores/preferences'
-import { storedDayKey } from '@/lib/normalizeDate'
 import type { PlannedDayContribution } from '@/lib/recurrence'
 import { useServiceReport } from '@/stores/serviceReport'
 import type { NotificationItem } from '@/types/notifications'
@@ -36,6 +42,7 @@ import {
 } from '@/features/buddies/lib/shares'
 import {
   awaitsAnswer,
+  incomingShareKey,
   type BuddyNotification,
   isCarNotification,
   isTerritoryNotification,
@@ -128,6 +135,8 @@ export default function useBuddyNotifications(): NotificationItem[] {
   const navigation = useNavigation<RootStackNavigation>()
   const enabled = useBuddiesEnabled()
   const started = useBuddies((state) => state.registeredInboxId !== null)
+  const suggestionsEnabled = useLab('buddyPlanning')
+  const suggestions = useBuddies((state) => state.planSuggestions)
   const queue = useBuddies((state) => state.notifications)
   const showBadges = usePreferences((state) => state.showBadges)
   const buddies = useBuddies((state) => state.buddies)
@@ -142,6 +151,7 @@ export default function useBuddyNotifications(): NotificationItem[] {
   const { now } = useNow()
   if (!enabled || !started) return []
 
+  const occurrences = recurringInvitations(recurringPlans, now, 30)
   const replySubject = (shareId: string) => {
     const plan = dayPlans.find(
       (candidate) =>
@@ -155,6 +165,23 @@ export default function useBuddyNotifications(): NotificationItem[] {
           isFollowUp: false,
         },
         open: () => navigation.navigate('Plan Details', { dayPlanId: plan.id }),
+      }
+    const occurrence = occurrences.find(
+      (p) => buddiesEngine.shareIdForKey(planShareKey(p.id)) === shareId
+    )
+    if (occurrence)
+      return {
+        about: {
+          details: { ...planShareDetails(occurrence), note: undefined },
+          isFollowUp: false,
+        },
+        open: () =>
+          navigation.navigate('Plan Details', {
+            recurringPlanId: occurrence.recurringPlanId,
+            date: moment(storedDayKey(occurrence.date), 'YYYY-MM-DD')
+              .hour(12)
+              .toISOString(),
+          }),
       }
     const visit = visits.find(
       (candidate) =>
@@ -211,9 +238,18 @@ export default function useBuddyNotifications(): NotificationItem[] {
     return buddy ? buddyDisplayName(buddy) : entry.name
   }
 
-  const listed = listedNotifications(queue, { showBadges }).filter(
-    (entry) => !isCarNotification(entry) && !isTerritoryNotification(entry)
-  )
+  const listed = listedNotifications(queue, { showBadges }).filter((entry) => {
+    if (entry.suggestion === 'proposed') {
+      const item = suggestions[incomingShareKey(entry.from!, entry.shareKey!)]
+      return (
+        suggestionsEnabled &&
+        item &&
+        !item.decision &&
+        dayPlans.some((plan) => matchesPlan(plan, item, now))
+      )
+    }
+    return !isCarNotification(entry) && !isTerritoryNotification(entry)
+  })
 
   const news = buddyNews(listed).flatMap(
     ({ entry, ids }): NotificationItem[] => {
@@ -266,7 +302,15 @@ export default function useBuddyNotifications(): NotificationItem[] {
   )
 
   const logisticsEntries = listed.filter((entry) => !isBuddyNews(entry))
-  const logistics = logisticsEntries.map((entry): NotificationItem => {
+  const logistics = logisticsEntries.map((original): NotificationItem => {
+    const entry =
+      !suggestionsEnabled && original.suggestion
+        ? { ...original, suggestion: undefined }
+        : original
+    const proposal =
+      entry.suggestion === 'proposed' && entry.from && entry.shareKey
+        ? suggestions[incomingShareKey(entry.from, entry.shareKey)]
+        : undefined
     const joinRequest =
       entry.kind === 'joinRequest' && entry.shareKey
         ? joinRequests[entry.shareKey]
@@ -304,11 +348,9 @@ export default function useBuddyNotifications(): NotificationItem[] {
 
     const invited =
       !!joinRequest &&
-      dayPlans.some(
-        (plan) =>
-          storedDayKey(plan.date) === joinRequest.d &&
-          !!plan.buddies?.includes(joinRequest.from)
-      )
+      (ownPlan?.source === 'recurring'
+        ? invitedOn(ownPlan.plan, joinRequest.d).includes(joinRequest.from)
+        : !!ownPlan?.plan.buddies?.includes(joinRequest.from))
     return {
       id: entry.id,
       kind: 'buddies',
@@ -330,7 +372,18 @@ export default function useBuddyNotifications(): NotificationItem[] {
           onDismiss={needsAnswer ? undefined : dismiss}
           onPress={target ? () => closeThen(target) : undefined}
           ownPlan={ownPlan?.plan}
-          replyTo={reply?.about}
+          replyTo={
+            reply && proposal
+              ? {
+                  ...reply.about,
+                  details: {
+                    ...reply.about.details,
+                    d: proposal.d,
+                    s: proposal.s,
+                  },
+                }
+              : reply?.about
+          }
           invited={invited}
           cantInvite={
             invite?.kind === 'linked'

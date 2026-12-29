@@ -1,3 +1,5 @@
+import { analytics } from '@/lib/analytics'
+import { attendanceLabel, attendanceSummary } from '@/lib/buddyAttendanceText'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
@@ -23,7 +25,7 @@ import type { RootStackNavigation } from '@/types/rootStack'
 import useReplyDelivery from '@/features/buddies/hooks/useReplyDelivery'
 import type { ShareReply } from '@/features/buddies/lib/schemas'
 import { shareRefFromKey } from '@/features/buddies/lib/state'
-import type { TogetherItem } from '@/features/buddies/lib/together'
+import { isTogether, type TogetherItem } from '@/features/buddies/lib/together'
 
 export default function BuddyTogetherRow({
   item,
@@ -62,34 +64,73 @@ export default function BuddyTogetherRow({
     .filter(Boolean)
     .join(' · ')
 
-  const going = item.status === 'going'
+  const going = isTogether(item)
+  const single =
+    item.direction === 'outgoing' && item.attendees.length === 1
+      ? item.attendees[0]
+      : undefined
+  const declined =
+    item.direction === 'incoming'
+      ? item.status === 'declined'
+      : item.attendees.every((person) => person.status === 'declined')
   const replyDelivery = useReplyDelivery(
     item.direction === 'incoming' ? item.shareKey : undefined
   ).label
   const status =
     item.direction === 'incoming'
       ? i18n.t(going ? 'buddies_answeredGoing' : 'buddies_answeredDeclined')
-      : item.status === 'invited'
-        ? i18n.t('buddies_replyInvited')
-        : i18n.t(
-            going ? 'buddies_notifReplyGoing' : 'buddies_notifReplyDeclined',
-            { name: buddyName }
-          )
+      : !single
+        ? attendanceSummary(item.attendees)
+        : single.status === 'going' || single.status === 'declined'
+          ? i18n.t(
+              going ? 'buddies_notifReplyGoing' : 'buddies_notifReplyDeclined',
+              { name: buddyName }
+            )
+          : [avatar ? buddyName : undefined, attendanceLabel(single.status)]
+              .filter(Boolean)
+              .join(' · ')
 
   const { planId } = item
+  const recurringPlanId =
+    item.direction === 'outgoing' ? item.recurringPlanId : undefined
   const visitId = item.direction === 'outgoing' ? item.visitId : undefined
 
   const share =
     item.direction === 'incoming' ? shareRefFromKey(item.shareKey) : undefined
-  const open =
+  const navigate =
     share && isFollowUp
       ? () => navigation.navigate('Follow-Up Invitation', share)
-      : planId || share
+      : recurringPlanId
         ? () =>
-            navigation.navigate('Plan Details', { dayPlanId: planId, share })
-        : visitId
-          ? () => navigation.navigate('Visit Details', { visitId })
-          : undefined
+            navigation.navigate('Plan Details', {
+              recurringPlanId,
+              date: moment(details.d, 'YYYY-MM-DD').hour(12).toISOString(),
+            })
+        : planId || share
+          ? () =>
+              navigation.navigate('Plan Details', { dayPlanId: planId, share })
+          : visitId
+            ? () => navigation.navigate('Visit Details', { visitId })
+            : undefined
+
+  const open =
+    navigate &&
+    (() => {
+      if (item.direction === 'outgoing') {
+        analytics.capture('buddy_attendance_opened', {
+          type: item.type,
+          group: item.attendees.length > 1,
+          has_going: going,
+          awaiting_reply: item.attendees.some(
+            (person) => person.status === 'invited'
+          ),
+          has_unsent: item.attendees.some(
+            (person) => person.status === 'unsent'
+          ),
+        })
+      }
+      navigate()
+    })
 
   const changeAnswer: ContextMenuEntries =
     item.direction === 'incoming'
@@ -115,7 +156,7 @@ export default function BuddyTogetherRow({
       style={{
         borderBottomWidth: last ? 0 : 1,
         borderColor: theme.colors.border,
-        opacity: item.status === 'declined' ? 0.6 : 1,
+        opacity: declined ? 0.6 : 1,
       }}
     >
       <ContextMenu
@@ -131,7 +172,7 @@ export default function BuddyTogetherRow({
           ...changeAnswer,
         ]}
         accessibilityLabel={[
-          avatar ? i18n.t('buddies_withName', { name: buddyName }) : undefined,
+          avatar && item.direction === 'incoming' ? buddyName : undefined,
           title,
           when,
           status,
@@ -172,7 +213,6 @@ export default function BuddyTogetherRow({
               {when}
             </Text>
             <Text
-              numberOfLines={1}
               style={{
                 color: going ? theme.colors.accent : theme.colors.textAlt,
                 fontSize: theme.fontSize('sm'),

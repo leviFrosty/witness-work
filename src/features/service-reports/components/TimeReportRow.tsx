@@ -42,7 +42,7 @@ import { LDC_BUILTIN_CATEGORY_ID } from '@/constants/categories'
 import type { Category } from '@/types/category'
 import RichNote from '@/components/RichNote'
 import { getNoteText, hasNote } from '@/lib/richText/notes'
-import useReadableAccent from '@/features/service-reports/hooks/useReadableAccent'
+import useReadableAccent from '@/hooks/useReadableAccent'
 
 const TimeKindIcon = ({ rollover }: { rollover: boolean }) => {
   const theme = useTheme()

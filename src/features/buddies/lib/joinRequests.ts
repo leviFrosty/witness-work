@@ -1,20 +1,26 @@
+import { invitedOn } from '@/features/buddies/lib/recurringInvites'
 import moment from 'moment'
 import {
   atMinutesOfDay,
   DEFAULT_START_TIME_IN_MINUTES,
-  getStartTimeInMinutes,
-  storedDayKey,
 } from '@/lib/normalizeDate'
 import {
-  getEffectiveStartTimeInMinutesForRecurringPlan,
-  isRecurringPlanAnytimeOnDate,
-  resolvePlannedContributionsForDay,
   type PlannedDayContribution,
   type RecurringPlan,
 } from '@/lib/recurrence'
 import type { DayPlan } from '@/types/timeEntry'
-import { TIME_OF_DAY_START } from '@/features/buddies/lib/card'
-import type { BuddyCardDay, ShareDetails } from '@/features/buddies/lib/schemas'
+import {
+  contributionAnytime,
+  contributionStart,
+  plansOnDay,
+} from '@/features/buddies/lib/planOccurrences'
+import {
+  TIME_OF_DAY_START,
+  matchesSharedSlot,
+  sameCardSlot,
+  timeOfDayFor,
+} from '@/features/buddies/lib/card'
+import type { BuddyCardDay } from '@/features/buddies/lib/schemas'
 import {
   JOIN_REQUEST_LEAD_MS,
   MAX_OPEN_JOIN_REQUESTS,
@@ -55,7 +61,8 @@ export function joinRequestStatus(
       share.from === to &&
       share.type === 'plan' &&
       share.details.d === d &&
-      share.status !== 'cancelled'
+      share.status !== 'cancelled' &&
+      matchesSharedSlot(plan, share.details)
   )
   if (invited) return { kind: 'none' }
 
@@ -64,7 +71,7 @@ export function joinRequestStatus(
   )
   const request = live.find(
     (candidate) =>
-      candidate.to === to && candidate.d === d && candidate.s === plan.s
+      candidate.to === to && candidate.d === d && sameCardSlot(candidate, plan)
   )
   if (request)
     return { kind: 'asked', request, unsent: joinRequestUnsent(request) }
@@ -79,12 +86,23 @@ export function joinRequestStatus(
 }
 
 export function findJoinRequestPlan(
-  request: Pick<IncomingJoinRequest, 'd' | 's' | 'm'>,
+  request: Pick<IncomingJoinRequest, 'd' | 's' | 't' | 'm'>,
   dayPlans: DayPlan[],
   recurringPlans: RecurringPlan[]
 ): PlannedDayContribution | undefined {
   const day = moment(request.d, 'YYYY-MM-DD').toDate()
   const contributions = plansOnDay(request.d, dayPlans, recurringPlans)
+  if (request.t) {
+    const matching = contributions.filter((contribution) => {
+      const start = contributionStart(contribution, day)
+      return (
+        start !== undefined &&
+        timeOfDayFor(start) === request.t &&
+        Math.round(contribution.minutes) === request.m
+      )
+    })
+    return matching.length === 1 ? matching[0] : undefined
+  }
   const sameLength =
     request.s === undefined
       ? contributions.filter(
@@ -92,16 +110,18 @@ export function findJoinRequestPlan(
         )
       : []
   return (
-    contributions.find(
-      (contribution) => contributionStart(contribution, day) === request.s
-    ) ??
+    (request.s !== undefined || request.m === undefined
+      ? contributions.find(
+          (contribution) => contributionStart(contribution, day) === request.s
+        )
+      : undefined) ??
     (contributions.length === 1 ? contributions[0] : undefined) ??
     (sameLength.length === 1 ? sameLength[0] : undefined)
   )
 }
 
 export function openJoinRequestsForPlan(
-  plan: (DayPlan | RecurringPlan) & { buddies?: string[] },
+  plan: DayPlan | RecurringPlan,
   dayKey: string,
   requests: IncomingJoinRequest[],
   dayPlans: DayPlan[],
@@ -114,41 +134,12 @@ export function openJoinRequestsForPlan(
       !request.withdrawn &&
       request.expiresAt > now &&
       request.d === dayKey &&
-      !plan.buddies?.includes(request.from) &&
+      !(
+        'recurrence' in plan ? invitedOn(plan, dayKey) : plan.buddies
+      )?.includes(request.from) &&
       findJoinRequestPlan(request, dayPlans, recurringPlans)?.plan.id ===
         plan.id
   )
-}
-
-function plansOnDay(
-  dayKey: string,
-  dayPlans: DayPlan[],
-  recurringPlans: RecurringPlan[]
-): PlannedDayContribution[] {
-  return resolvePlannedContributionsForDay(
-    moment(dayKey, 'YYYY-MM-DD').toDate(),
-    dayPlans.filter((plan) => storedDayKey(plan.date) === dayKey),
-    recurringPlans
-  )
-}
-
-function contributionAnytime(
-  contribution: PlannedDayContribution,
-  day: Date
-): boolean {
-  return contribution.source === 'day'
-    ? !!contribution.plan.anytime
-    : isRecurringPlanAnytimeOnDate(contribution.plan, day)
-}
-
-function contributionStart(
-  contribution: PlannedDayContribution,
-  day: Date
-): number | undefined {
-  if (contributionAnytime(contribution, day)) return undefined
-  return contribution.source === 'day'
-    ? contribution.plan.startTimeInMinutes
-    : getEffectiveStartTimeInMinutesForRecurringPlan(contribution.plan, day)
 }
 
 export type JoinRequestInvite =
@@ -163,7 +154,7 @@ export type JoinRequestInvite =
   | { kind: 'changed' }
 
 export function joinRequestInvite(
-  request: Pick<IncomingJoinRequest, 'from' | 'd' | 's' | 'm'>,
+  request: Pick<IncomingJoinRequest, 'from' | 'd' | 's' | 't' | 'm'>,
   dayPlans: DayPlan[],
   recurringPlans: RecurringPlan[]
 ): JoinRequestInvite {
@@ -208,33 +199,4 @@ export function joinRequestInvite(
       notifications: [],
     },
   }
-}
-
-export function overlappingOwnPlans(
-  details: Pick<ShareDetails, 'd' | 's' | 'm'>,
-  dayPlans: DayPlan[],
-  recurringPlans: RecurringPlan[]
-): PlannedDayContribution[] {
-  const start = details.s
-  const end = (start ?? 0) + (details.m ?? 60)
-  const day = moment(details.d, 'YYYY-MM-DD').toDate()
-  return plansOnDay(details.d, dayPlans, recurringPlans).filter(
-    (contribution) => {
-      if (
-        contribution.source === 'day' &&
-        (contribution.plan.buddyShare || contribution.plan.buddies?.length)
-      )
-        return false
-      if (start === undefined || contributionAnytime(contribution, day))
-        return true
-      const planStart =
-        contribution.source === 'day'
-          ? getStartTimeInMinutes(contribution.plan)
-          : getEffectiveStartTimeInMinutesForRecurringPlan(
-              contribution.plan,
-              day
-            )
-      return planStart < end && planStart + contribution.minutes > start
-    }
-  )
 }

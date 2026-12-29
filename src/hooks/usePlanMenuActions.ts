@@ -1,3 +1,5 @@
+import { invitedOn } from '@/lib/buddyAttendance'
+import { analytics } from '@/lib/analytics'
 import { useNavigation } from '@react-navigation/native'
 import moment from 'moment'
 
@@ -150,7 +152,7 @@ export default function usePlanMenuActions(
   const duplicateDay =
     item.type === 'day' ? dateMoment.clone().add(1, 'week') : dateMoment
 
-  const duplicate = () =>
+  const openDuplicate = (buddies?: string[]) =>
     go(() =>
       navigation.navigate('PlanDay', {
         date: duplicateDay.toISOString(),
@@ -163,6 +165,7 @@ export default function usePlanMenuActions(
               ).toISOString(),
           ...(effective.anytime ? { anytime: true } : {}),
           minutes: effective.minutes,
+          buddies,
           note: effective.note.note,
           noteDoc: effective.note.noteDoc,
           title: plan.title,
@@ -172,6 +175,17 @@ export default function usePlanMenuActions(
       })
     )
 
+  const previous =
+    item.type === 'recurring'
+      ? invitedOn(item.plan, dateMoment.format('YYYY-MM-DD'))
+      : !item.plan.buddyShare
+        ? item.plan.buddies
+        : undefined
+  const group = previous ?? []
+  const duplicate = (include: boolean) => {
+    if (group.length) analytics.capture('buddy_group_reused', { include })
+    openDuplicate(include ? group : undefined)
+  }
   const menu: ContextMenuEntries = [
     [
       !options.withoutEdit && {
@@ -191,7 +205,22 @@ export default function usePlanMenuActions(
         id: 'duplicate',
         title: i18n.t('duplicateEllipsis'),
         systemImage: 'plus.square.on.square',
-        onPress: duplicate,
+        ...(group.length
+          ? {
+              actions: [
+                {
+                  id: 'duplicate_group',
+                  title: i18n.t('buddies_sameGroup'),
+                  onPress: () => duplicate(true),
+                },
+                {
+                  id: 'duplicate_solo',
+                  title: i18n.t('buddies_justMe'),
+                  onPress: () => duplicate(false),
+                },
+              ],
+            }
+          : { onPress: () => duplicate(false) }),
       },
     ],
     [

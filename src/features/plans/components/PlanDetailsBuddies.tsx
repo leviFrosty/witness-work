@@ -1,12 +1,21 @@
+import { attendanceLabel } from '@/lib/buddyAttendanceText'
 import moment from 'moment'
+import { useState } from 'react'
 import { View } from 'react-native'
+import { useLab } from '@/lib/labs'
+import {
+  changeInvitations,
+  hasRecurringInvitations,
+  occurrencePlan,
+} from '@/features/buddies/lib/recurringInvites'
 import { useNavigation } from '@react-navigation/native'
-import { UserPlus as UserPlusIcon } from 'lucide-react-native'
+import { UserPlus as UserPlusIcon, X } from 'lucide-react-native'
 import type { PlanListItem } from '@/types/timeEntry'
 import Button from '@/components/ui/Button'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
-import PullDownMenu from '@/components/ui/PullDownMenu'
+import SegmentedControl from '@/components/ui/SegmentedControl'
+import BuddyPicker from '@/features/buddies/components/BuddyPicker'
 import XView from '@/components/ui/layout/XView'
 import useTheme from '@/contexts/theme'
 import { analytics } from '@/lib/analytics'
@@ -14,12 +23,11 @@ import i18n from '@/lib/locales'
 import { storedDayKey } from '@/lib/normalizeDate'
 import useServiceReport from '@/stores/serviceReport'
 import type { RootStackNavigation, RootStackParamList } from '@/types/rootStack'
+import { ReviewPlanTimes } from '@/features/buddies/components/PlanTimeSuggestions'
 import BuddiesSection from '@/features/buddies/components/BuddiesSection'
-import ShareReplyBadge, {
-  shareReplyLabel,
-} from '@/features/buddies/components/ShareReplyBadge'
+import ShareReplyBadge from '@/components/ShareReplyBadge'
 import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
-import useShareReplies from '@/features/buddies/hooks/useShareReplies'
+import useShareAttendance from '@/features/buddies/hooks/useShareAttendance'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 import {
   joinRequestInvite,
@@ -55,10 +63,22 @@ export default function PlanDetailsBuddies({
   const joinRequests = useBuddies((state) => state.joinRequests)
   const dayPlans = useServiceReport((state) => state.dayPlans)
   const recurringPlans = useServiceReport((state) => state.recurringPlans)
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const [scope, setScope] = useState<'instance' | 'all'>('instance')
   const updateDayPlan = useServiceReport((state) => state.updateDayPlan)
-  const dayPlan = item.type === 'day' ? item.plan : undefined
-  const replies = useShareReplies(
-    dayPlan?.buddies?.length ? planShareKey(dayPlan.id) : undefined
+  const recurringInvites =
+    useLab('buddyPlanning') ||
+    (item.type === 'recurring' && hasRecurringInvitations(item.plan))
+  const dayPlan =
+    item.type === 'day'
+      ? item.plan
+      : recurringInvites
+        ? occurrencePlan(item.plan, item.date)
+        : undefined
+  const attendance = useShareAttendance(
+    dayPlan && planShareKey(dayPlan.id),
+    dayPlan?.buddies
   )
   const unsent = useBuddies((state) =>
     dayPlan ? state.unsentShares[planShareKey(dayPlan.id)] : undefined
@@ -100,9 +120,36 @@ export default function PlanDetailsBuddies({
   if (invited.length + former.length + asking.length + uninvited.length === 0)
     return null
 
-  const invite = (inboxId: string) => {
-    if (!dayPlan) return
-    updateDayPlan({ id: dayPlan.id, buddies: [...invitedIds, inboxId] })
+  const availableIds = uninvited.map((b) => b.inboxId)
+  const additions = picked.filter((id) => availableIds.includes(id))
+  const resetPicker = () => {
+    setPicking(false)
+    setPicked([])
+    setScope('instance')
+  }
+  const invite = () => {
+    if (!dayPlan || !additions.length) return
+    const selected = [...invitedIds, ...additions]
+    if (item.type === 'day') {
+      updateDayPlan({ id: dayPlan.id, buddies: selected })
+    } else {
+      useServiceReport.getState().updateRecurringPlan({
+        id: item.plan.id,
+        ...changeInvitations(
+          item.plan,
+          storedDayKey(dayPlan.date),
+          selected,
+          scope
+        ),
+      })
+      analytics.capture('buddy_recurring_invites_saved', {
+        scope,
+        creating: false,
+        invited_buddies: selected.length,
+      })
+    }
+    resetPicker()
+    onInvited()
   }
 
   const inviteAsker = (request: IncomingJoinRequest) => {
@@ -111,7 +158,7 @@ export default function PlanDetailsBuddies({
     const planId = sendJoinRequestInvite(invitation)
     analytics.capture('buddy_join_request_answered', { action: 'invited' })
 
-    if (planId === dayPlan?.id) return
+    if (!planId || planId === dayPlan?.id) return
     if (onOpenPlan) onOpenPlan({ dayPlanId: planId })
     else navigation.replace('Plan Details', { dayPlanId: planId })
   }
@@ -124,10 +171,10 @@ export default function PlanDetailsBuddies({
     fontSize: theme.fontSize('sm'),
   }
 
-  return (
+  const roster = (
     <BuddiesSection title={i18n.t('buddies_title')}>
       {invited.map((buddy, index) => {
-        const reply = replies?.[buddy.inboxId]?.status
+        const reply = attendance[buddy.inboxId]
         const notSent = unsent?.[buddy.inboxId]
         if (notSent)
           return (
@@ -144,6 +191,15 @@ export default function PlanDetailsBuddies({
             key={buddy.inboxId}
             buddy={buddy}
             badge={<ShareReplyBadge status={reply} />}
+            subtitle={
+              item.type === 'recurring'
+                ? i18n.t(
+                    item.plan.seriesBuddies?.includes(buddy.inboxId)
+                      ? 'planInvite_series'
+                      : 'planInvite_one'
+                  )
+                : undefined
+            }
             status={
               <Text
                 style={{
@@ -154,7 +210,7 @@ export default function PlanDetailsBuddies({
                       : theme.colors.textAlt,
                 }}
               >
-                {shareReplyLabel(reply)}
+                {attendanceLabel(reply)}
               </Text>
             }
             last={isLast(index)}
@@ -200,34 +256,82 @@ export default function PlanDetailsBuddies({
         />
       ))}
       {uninvited.length > 0 ? (
-        <XView style={{ gap: 6, paddingVertical: 10, paddingHorizontal: 15 }}>
-          <PullDownMenu
-            accessibilityLabel={i18n.t('buddies_inviteBuddies')}
-            pointerEffect='highlight'
-            actions={uninvited.map((buddy) => ({
-              id: buddy.inboxId,
-              title: buddyDisplayName(buddy),
-              systemImage: 'person.crop.circle',
-              onPress: () => {
-                invite(buddy.inboxId)
-                onInvited()
-              },
-            }))}
+        <View style={{ gap: 12, paddingHorizontal: 15, paddingVertical: 6 }}>
+          <Button
+            accessibilityRole='button'
+            accessibilityState={{ expanded: picking }}
+            onPress={() => (picking ? resetPicker() : setPicking(true))}
           >
-            <XView style={{ gap: 8, alignSelf: 'flex-start' }}>
+            <XView style={{ gap: 8, minHeight: 44 }}>
               <LucideIcon
-                icon={UserPlusIcon}
+                icon={picking ? X : UserPlusIcon}
                 size={18}
                 color={theme.colors.accent}
               />
               <Text style={{ color: theme.colors.accent }}>
-                {i18n.t('buddies_inviteBuddies')}
+                {i18n.t(picking ? 'cancel' : 'buddies_inviteBuddies')}
               </Text>
             </XView>
-          </PullDownMenu>
-        </XView>
+          </Button>
+          {picking && (
+            <>
+              {item.type === 'recurring' && (
+                <>
+                  <SegmentedControl<'instance' | 'all'>
+                    variant='pill'
+                    options={[
+                      { key: 'instance', label: i18n.t('planInvite_one') },
+                      { key: 'all', label: i18n.t('planInvite_series') },
+                    ]}
+                    value={scope}
+                    onChange={setScope}
+                  />
+                  <Text style={statusText}>{i18n.t('planInvite_window')}</Text>
+                </>
+              )}
+              <BuddyPicker
+                chipsOnly
+                availableIds={availableIds}
+                value={additions}
+                onChange={setPicked}
+              />
+              <Button
+                accessibilityRole='button'
+                disabled={!additions.length}
+                onPress={invite}
+                style={{
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    color: additions.length
+                      ? theme.colors.accent
+                      : theme.colors.textAlt,
+                    fontFamily: theme.fonts.semiBold,
+                  }}
+                >
+                  {additions.length
+                    ? i18n.t('planInvite_send', { count: additions.length })
+                    : i18n.t('planInvite_sendEmpty')}
+                </Text>
+              </Button>
+            </>
+          )}
+        </View>
       ) : null}
     </BuddiesSection>
+  )
+
+  return (
+    <>
+      {dayPlan ? (
+        <ReviewPlanTimes plan={dayPlan} buddies={invited} now={now} />
+      ) : null}
+      {roster}
+    </>
   )
 }
 

@@ -1,3 +1,4 @@
+import { forgetRecurringBuddies } from '@/features/buddies/lib/recurringInvites'
 import { hatGrowthNow } from '@/features/pet/lib/walletNow'
 import { isApplyingRemoteData } from '@/lib/remoteDataMutation'
 import { useEffect } from 'react'
@@ -46,7 +47,11 @@ import {
 import { createLiveInbox } from '@/features/buddies/lib/liveInbox'
 import { registerBuddiesPush } from '@/features/buddies/lib/pushRegistration'
 import { nextReplyAttempt } from '@/features/buddies/lib/replyDelivery'
-import { shareRecipientsKey, sharedKeys } from '@/features/buddies/lib/shares'
+import {
+  planShareKey,
+  shareRecipientsKey,
+  sharedKeys,
+} from '@/features/buddies/lib/shares'
 import { hasSharedEventEnded } from '@/features/buddies/lib/shareTiming'
 import { Buddy, incomingShareKey } from '@/features/buddies/lib/state'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
@@ -60,7 +65,7 @@ import {
   markSeen,
   useNotificationsTray,
 } from '@/features/notifications/stores/notificationsTray'
-import type { DayPlan } from '@/types/timeEntry'
+import type { DayPlan, RecurringPlan } from '@/types/timeEntry'
 import type { Visit } from '@/types/visit'
 
 const PUSH_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -85,13 +90,14 @@ function syncLinkedPlans(
     Object.values(useBuddies.getState().incomingShares),
     {
       now: Date.now(),
+      updatesOnly,
       deletedPlanIds: new Set(report.deletedDayPlans.map((plan) => plan.id)),
       answered,
     }
   )
   reconcilingLinkedPlans = true
   try {
-    for (const plan of updatesOnly ? [] : add)
+    for (const plan of add)
       report.addDayPlan(plan, {
         automatic: !(
           plan.buddyShare &&
@@ -101,7 +107,7 @@ function syncLinkedPlans(
         ),
       })
     for (const plan of update) report.updateDayPlan(plan, { automatic: true })
-    for (const id of updatesOnly ? [] : remove) report.deleteDayPlan(id)
+    for (const id of remove) report.deleteDayPlan(id)
   } finally {
     reconcilingLinkedPlans = false
   }
@@ -109,14 +115,21 @@ function syncLinkedPlans(
 
 const isLocalEdit = () => !isApplyingRemoteData() && !reconcilingLinkedPlans
 
-function adoptArrivedShares(
-  previous: { dayPlans: DayPlan[]; visits: Visit[] },
-  current: { dayPlans: DayPlan[]; visits: Visit[] }
-) {
-  const before = sharedKeys(previous.dayPlans, previous.visits)
-  const arrived = [...sharedKeys(current.dayPlans, current.visits)].filter(
-    (key) => !before.has(key)
+type ShareSources = {
+  dayPlans: DayPlan[]
+  recurringPlans?: RecurringPlan[]
+  visits: Visit[]
+}
+
+function adoptArrivedShares(previous: ShareSources, current: ShareSources) {
+  const before = sharedKeys(
+    previous.dayPlans,
+    previous.visits,
+    previous.recurringPlans
   )
+  const arrived = [
+    ...sharedKeys(current.dayPlans, current.visits, current.recurringPlans),
+  ].filter((key) => !before.has(key))
   buddiesEngine.adoptShares(arrived)
 }
 
@@ -144,6 +157,11 @@ function forgetRemovedBuddies(previous: Buddy[], current: Buddy[]) {
     visits.conversations,
     removed
   )
+  for (const plan of report.recurringPlans ?? []) {
+    const patch = forgetRecurringBuddies(plan, removed)
+    if (patch)
+      report.updateRecurringPlan({ id: plan.id, ...patch }, { automatic: true })
+  }
   for (const plan of changes.dayPlans)
     report.updateDayPlan(plan, { automatic: true })
   for (const visit of changes.visits) visits.updateConversation(visit)
@@ -156,7 +174,8 @@ function syncAfterPush(seq: number | undefined) {
 const currentRecipients = () =>
   shareRecipientsKey(
     useServiceReport.getState().dayPlans,
-    useConversations.getState().conversations
+    useConversations.getState().conversations,
+    useServiceReport.getState().recurringPlans
   )
 
 export default function BuddiesRuntime() {
@@ -390,11 +409,29 @@ export default function BuddiesRuntime() {
         state.recurringPlans === previous.recurringPlans
       )
         return
+      for (const [index, plan] of state.dayPlans.entries()) {
+        if (!plan.buddyRsvpRev || !plan.buddies?.length) continue
+        const before = previous.dayPlans[index]
+        if (before?.id === plan.id && before.buddyRsvpRev === plan.buddyRsvpRev)
+          continue
+        buddiesEngine.invalidateGoing(
+          buddiesEngine.shareIdForKey(planShareKey(plan.id)),
+          plan.buddyRsvpRev
+        )
+      }
       if (isApplyingRemoteData()) {
         const visits = useConversations.getState().conversations
         adoptArrivedShares(
-          { dayPlans: previous.dayPlans, visits },
-          { dayPlans: state.dayPlans, visits }
+          {
+            dayPlans: previous.dayPlans,
+            recurringPlans: previous.recurringPlans,
+            visits,
+          },
+          {
+            dayPlans: state.dayPlans,
+            recurringPlans: state.recurringPlans,
+            visits,
+          }
         )
 
         followTimer ??= setTimeout(() => {

@@ -21,7 +21,11 @@ export default function ShareAnswerButtons({
   const buttons = (
     <XView style={{ gap: 10 }}>
       <View style={{ flex: 1 }}>
-        <ActionButton disabled={disabled} onPress={() => onAnswer('going')}>
+        <ActionButton
+          submitShortcut={false}
+          disabled={disabled}
+          onPress={() => onAnswer('going')}
+        >
           {i18n.t('buddies_going')}
         </ActionButton>
       </View>

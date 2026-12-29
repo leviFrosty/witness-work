@@ -15,6 +15,7 @@ import {
   promptRejectBuddyClaim,
 } from '@/features/buddies/lib/claimActions'
 import type { IncomingClaim } from '@/features/buddies/lib/state'
+import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { formatRelative } from '@/lib/dates'
 
 export default function BuddyRequestRow({
@@ -25,6 +26,11 @@ export default function BuddyRequestRow({
   last: boolean
 }) {
   const theme = useTheme()
+  const label = useBuddies((state) =>
+    state.outgoingInvites
+      .find((invite) => invite.inviteId === claim.inviteId)
+      ?.label?.trim()
+  )
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
 
@@ -58,9 +64,13 @@ export default function BuddyRequestRow({
       last={last}
       leading={<BuddyAvatar avatar={claim.avatar} name={claim.name} />}
       title={claim.name}
-      subtitle={i18n.t('buddies_requestRowSubtitle', {
-        time: formatRelative(claim.receivedAt),
-      })}
+      subtitle={
+        label
+          ? i18n.t('buddies_acceptedLink', { label })
+          : i18n.t('buddies_requestRowSubtitle', {
+              time: formatRelative(claim.receivedAt),
+            })
+      }
       actions={
         busy
           ? []

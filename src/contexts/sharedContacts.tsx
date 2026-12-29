@@ -1,3 +1,4 @@
+import type { Attendance } from '@/lib/buddyAttendance'
 import { createContext, useContext } from 'react'
 import type { ContactAccessSettings, ContactShareScope } from '@/types/contact'
 import type { RichText } from '@/types/richText'
@@ -122,6 +123,10 @@ export type SharedContactsActions = {
 }
 
 export type SharedContactsContextValue = SharedContactsActions & {
+  followUpAttendance: (visitId: string) => {
+    statusFor: (inboxId: string) => Attendance
+    former: { inboxId: string; formerName: string }[]
+  }
   buddies: SharedContactsBuddy[]
   buddiesRunning: boolean
   buddiesOnboarded: boolean
@@ -135,6 +140,7 @@ const noopNull = async () => null
 const noopVoid = async () => {}
 
 const defaultValue: SharedContactsContextValue = {
+  followUpAttendance: () => ({ statusFor: () => 'invited', former: [] }),
   buddies: [],
   buddiesRunning: false,
   buddiesOnboarded: false,

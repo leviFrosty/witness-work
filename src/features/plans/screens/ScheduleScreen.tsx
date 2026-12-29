@@ -29,7 +29,7 @@ import SelectedDateSheet, {
   SelectedDateSheetState,
 } from '@/features/service-reports/components/SelectedDateSheet'
 import BuddyPlansForDay from '@/features/buddies/components/BuddyPlansForDay'
-import PlanBuddiesLine from '@/features/buddies/components/PlanBuddiesLine'
+import { usePlanBuddiesFooter } from '@/features/buddies/components/PlanBuddiesLine'
 import useBuddyCalendarMarkers from '@/features/buddies/hooks/useBuddyCalendarMarkers'
 import useSyncBuddiesOnFocus from '@/features/buddies/hooks/useSyncBuddiesOnFocus'
 import TodayRouteEntry from '@/features/route-planning/components/TodayRouteEntry'
@@ -55,6 +55,7 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
   const tabBarHeight = useBottomTabBarHeight()
   const serviceReports = useServiceReport((s) => s.serviceReports)
   useSyncBuddiesOnFocus()
+  const renderDayPlanFooter = usePlanBuddiesFooter()
   const buddyMarkers = useBuddyCalendarMarkers()
   const index = useScheduleDayIndex()
   const editableGoal = useEditableMonthGoal()
@@ -315,11 +316,7 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
               <BuddyPlansForDay date={date} onNavigate={onNavigate} />
             </>
           )}
-          renderDayPlanFooter={(plan) =>
-            plan.buddyShare || plan.buddies?.length ? (
-              <PlanBuddiesLine plan={plan} />
-            ) : null
-          }
+          renderPlanFooter={renderDayPlanFooter}
         />
       )}
       {goalMonth ? (

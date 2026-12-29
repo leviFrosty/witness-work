@@ -22,6 +22,7 @@ import i18n from '@/lib/locales'
 import BuddiesSection from '@/features/buddies/components/BuddiesSection'
 import BuddyRequestRow from '@/features/buddies/components/BuddyRequestRow'
 import BuddyRow from '@/features/buddies/components/BuddyRow'
+import WaitingForReplies from './WaitingForReplies'
 import PendingInviteRow from '@/features/buddies/components/PendingInviteRow'
 import ReconnectRequestRow from '@/features/buddies/components/ReconnectRequestRow'
 import {
@@ -164,6 +165,7 @@ export default function BuddiesList({
           ))}
         </BuddiesSection>
       )}
+      {!searching && total > 0 && <WaitingForReplies />}
       {active.length > 0 && (
         <BuddiesSection
           title={i18n.t('buddies_buddiesSection', {

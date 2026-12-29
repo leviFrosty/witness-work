@@ -15,6 +15,7 @@ import { tracking } from '@/lib/tracking'
 import type { RootStackNavigation } from '@/types/rootStack'
 import BuddyAvatar from '@/features/buddies/components/BuddyAvatar'
 import BuddyTogetherRow from '@/features/buddies/components/BuddyTogetherRow'
+import PlanChangeSummary from '@/features/buddies/components/PlanChangeSummary'
 import SharedEventSummary from '@/features/buddies/components/SharedEventSummary'
 import ShareAnswerButtons from '@/features/buddies/components/ShareAnswerButtons'
 import useAnswerShare from '@/features/buddies/hooks/useAnswerShare'
@@ -22,7 +23,7 @@ import useBuddiesAvailability from '@/features/buddies/hooks/useBuddiesAvailabil
 import useBuddiesTogether from '@/features/buddies/hooks/useBuddiesTogether'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 import { shareRefFromKey } from '@/features/buddies/lib/state'
-import type { BuddyTogetherItem } from '@/features/buddies/lib/together'
+import type { TogetherItem } from '@/features/buddies/lib/together'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 
 const MAX_ROWS = 3
@@ -39,7 +40,7 @@ export default function BuddiesHomeSection() {
   const requests = useBuddies((state) => state.incomingClaims.length)
   const { needsAnswer, together } = useBuddiesTogether()
   const today = useToday()
-  const { busy, answer } = useAnswerShare('home')
+  const { busy, answer, conflictSheet } = useAnswerShare('home')
 
   if (availability !== 'enabled') return null
   const until = moment(today).add(AHEAD_DAYS, 'days').format('YYYY-MM-DD')
@@ -57,9 +58,15 @@ export default function BuddiesHomeSection() {
     navigation.navigate('Buddies')
   }
 
-  const row = (item: BuddyTogetherItem, index: number) => {
-    const buddy = buddies.find((b) => b.inboxId === item.inboxId)
-    const name = buddy ? buddyDisplayName(buddy) : ''
+  const row = (item: TogetherItem, index: number) => {
+    const single =
+      item.direction === 'outgoing' && item.attendees.length === 1
+        ? item.attendees[0]
+        : undefined
+    const inboxId =
+      item.direction === 'incoming' ? item.inboxId : single?.inboxId
+    const buddy = buddies.find((b) => b.inboxId === inboxId)
+    const name = buddy ? buddyDisplayName(buddy) : (single?.formerName ?? '')
     const last = index === rows.length - 1
     const avatar = (
       <BuddyAvatar
@@ -75,12 +82,11 @@ export default function BuddiesHomeSection() {
           key={item.key}
           item={item}
           buddyName={name}
-          avatar={avatar}
+          avatar={name ? avatar : undefined}
           last={last}
           busy={busy}
           onAnswer={(reply) =>
-            item.direction === 'incoming' &&
-            answer(item.shareKey, item.type, reply)
+            item.direction === 'incoming' && answer(item.shareKey, reply)
           }
         />
       )
@@ -109,7 +115,9 @@ export default function BuddiesHomeSection() {
             {i18n.t(
               isFollowUp
                 ? 'buddies_notifFollowUpInvite'
-                : 'buddies_notifPlanInvite',
+                : item.planChange
+                  ? 'buddies_notifPlanUpdate'
+                  : 'buddies_notifPlanInvite',
               { name }
             )}
           </Text>
@@ -123,9 +131,10 @@ export default function BuddiesHomeSection() {
             else navigation.navigate('Plan Details', { share })
           }}
         />
+        <PlanChangeSummary change={item.planChange} details={item.details} />
         <ShareAnswerButtons
           disabled={busy}
-          onAnswer={(reply) => answer(item.shareKey, item.type, reply)}
+          onAnswer={(reply) => answer(item.shareKey, reply)}
           plan={!isFollowUp}
         />
       </View>
@@ -191,6 +200,7 @@ export default function BuddiesHomeSection() {
         </XView>
       </HomeSectionMenu>
       {rows.map(row)}
+      {conflictSheet}
     </Card>
   )
 }

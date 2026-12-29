@@ -1,3 +1,6 @@
+import { attendanceStatus, formerInvitees } from '@/lib/buddyAttendance'
+import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
+import { followUpShareKey } from '@/features/buddies/lib/shares'
 import { useMemo, type ReactNode } from 'react'
 import {
   SharedContactsContext,
@@ -71,6 +74,8 @@ export default function SharedContactsProvider({
 }) {
   const theme = useTheme()
   const rawBuddies = useBuddies((state) => state.buddies)
+  const shareReplies = useBuddies((state) => state.shareReplies)
+  const unsentShares = useBuddies((state) => state.unsentShares)
   const myInboxId = useBuddies((state) => state.registeredInboxId)
   const buddiesOnboarded = useBuddies((state) => state.onboardingComplete)
   const buddiesRunning = useBuddiesSession((state) => state.running)
@@ -105,9 +110,22 @@ export default function SharedContactsProvider({
       myInboxId,
       myName,
       inviteBuddyLink,
+      followUpAttendance: (visitId) => {
+        const key = followUpShareKey(visitId)
+        const replies = myInboxId
+          ? shareReplies[buddiesEngine.shareIdForKey(key)]
+          : undefined
+        return {
+          statusFor: (inboxId) =>
+            attendanceStatus(replies?.[inboxId], unsentShares[key]?.[inboxId]),
+          former: formerInvitees(unsentShares[key], buddies),
+        }
+      },
       ...actions,
     }),
     [
+      shareReplies,
+      unsentShares,
       buddies,
       buddiesRunning,
       buddiesOnboarded,

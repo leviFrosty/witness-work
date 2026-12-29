@@ -1,40 +1,50 @@
-import moment from 'moment'
-import { storedDayKey } from '@/lib/normalizeDate'
+import type { PlanChange } from './planChanges'
 import type { Contact } from '@/types/contact'
 import type { DayPlan } from '@/types/timeEntry'
 import type { Visit } from '@/types/visit'
+import {
+  attendanceStatus,
+  formerInvitees,
+  type Attendance,
+} from '@/lib/buddyAttendance'
 import { effectiveShareStatus } from '@/features/buddies/lib/linkedPlans'
 import type { ShareDetails, ShareType } from '@/features/buddies/lib/schemas'
+import { hasSharedEventEnded } from '@/features/buddies/lib/shareTiming'
 import {
   followUpShareDetails,
   followUpShareKey,
   planShareDetails,
   planShareKey,
 } from '@/features/buddies/lib/shares'
-import type { IncomingShare, ReceivedReply } from '@/features/buddies/lib/state'
+import type { BuddiesState, ReceivedReply } from '@/features/buddies/lib/state'
+
+type Attendee = { inboxId: string; status: Attendance; formerName?: string }
 
 export type TogetherItem = {
   key: string
   type: ShareType
   details: ShareDetails
+  planId?: string
+  planChange?: PlanChange
 } & (
   | {
       direction: 'incoming'
-
+      inboxId: string
       shareKey: string
       status: 'pending' | 'going' | 'declined'
-
-      planId?: string
     }
   | {
       direction: 'outgoing'
-
-      status: 'invited' | 'going' | 'declined'
-      planId?: string
-
+      attendees: Attendee[]
+      recurringPlanId?: string
       visitId?: string
     }
 )
+
+export const isTogether = (item: TogetherItem) =>
+  item.direction === 'incoming'
+    ? item.status === 'going'
+    : item.attendees.some(({ status }) => status === 'going')
 
 const byWhen = (a: TogetherItem, b: TogetherItem) =>
   a.details.d === b.details.d
@@ -43,22 +53,52 @@ const byWhen = (a: TogetherItem, b: TogetherItem) =>
       ? -1
       : 1
 
-export function buildTogether(input: {
-  inboxId: string
-  incomingShares: Record<string, IncomingShare>
-  dayPlans: DayPlan[]
+type TogetherInput = {
+  incomingShares: BuddiesState['incomingShares']
+  unsentShares?: BuddiesState['unsentShares']
+  dayPlans: (DayPlan & { recurringPlanId?: string })[]
   visits: Visit[]
   contacts: Pick<Contact, 'id' | 'name' | 'address' | 'coordinate'>[]
-
-  replyFor: (shareKey: string) => ReceivedReply | undefined
   today: Date
-}): { needsAnswer: TogetherItem[]; together: TogetherItem[] } {
-  const today = moment(input.today).format('YYYY-MM-DD')
+}
+
+export function buildTogether(
+  input: TogetherInput & {
+    inboxId: string
+    replyFor: (shareKey: string) => ReceivedReply | undefined
+  }
+) {
+  return collectTogether(
+    {
+      ...input,
+      buddies: [{ inboxId: input.inboxId }],
+      replyFor: (_, key) => input.replyFor(key),
+    },
+    false
+  )
+}
+
+type GroupInput = TogetherInput & {
+  buddies: { inboxId: string }[]
+  replyFor: (inboxId: string, shareKey: string) => ReceivedReply | undefined
+}
+
+export function buildTogetherWithBuddies(input: GroupInput) {
+  return collectTogether(input, true)
+}
+
+function collectTogether(input: GroupInput, includeFormer: boolean) {
+  const now = input.today.getTime()
+  const ids = new Set(input.buddies.map((buddy) => buddy.inboxId))
   const needsAnswer: TogetherItem[] = []
   const together: TogetherItem[] = []
-
   for (const [shareKey, share] of Object.entries(input.incomingShares)) {
-    if (share.from !== input.inboxId || share.details.d < today) continue
+    if (
+      !ids.has(share.from) ||
+      share.expiresAt <= now ||
+      hasSharedEventEnded(share, now)
+    )
+      continue
     const status = effectiveShareStatus(share, input.dayPlans)
     if (status === 'cancelled') continue
     const linked = input.dayPlans.find(
@@ -68,88 +108,87 @@ export function buildTogether(input: {
     )
     const item: TogetherItem = {
       key: `in:${shareKey}`,
+      inboxId: share.from,
       type: share.type,
       details: share.details,
       direction: 'incoming',
       shareKey,
       status,
       planId: linked?.id,
+      planChange: share.planChange,
     }
     if (status === 'pending') needsAnswer.push(item)
     else together.push(item)
   }
 
+  const addInvitation = (
+    event: {
+      key: string
+      type: ShareType
+      details: ShareDetails
+      planId?: string
+      recurringPlanId?: string
+      visitId?: string
+    },
+    invited: string[]
+  ) => {
+    if (hasSharedEventEnded(event, now)) return
+    const unsent = input.unsentShares?.[event.key]
+    const attendees: Attendee[] = [...new Set(invited)]
+      .filter((id) => ids.has(id))
+      .map((inboxId) => ({
+        inboxId,
+        status: attendanceStatus(
+          input.replyFor(inboxId, event.key),
+          unsent?.[inboxId]
+        ),
+      }))
+    if (includeFormer && unsent)
+      attendees.push(...formerInvitees(unsent, input.buddies))
+    if (attendees.length)
+      together.push({ ...event, direction: 'outgoing', attendees })
+  }
+
   for (const plan of input.dayPlans) {
     if (
       plan.buddyShare ||
-      !plan.buddies?.includes(input.inboxId) ||
-      storedDayKey(plan.date) < today
+      (!plan.buddies?.length && !input.unsentShares?.[planShareKey(plan.id)])
     )
       continue
-    together.push({
-      key: `plan:${plan.id}`,
-      type: 'plan',
-      details: planShareDetails(plan),
-      direction: 'outgoing',
-      status: input.replyFor(planShareKey(plan.id))?.status ?? 'invited',
-      planId: plan.id,
-    })
+    addInvitation(
+      {
+        key: planShareKey(plan.id),
+        type: 'plan',
+        details: planShareDetails(plan),
+        ...(plan.recurringPlanId
+          ? { recurringPlanId: plan.recurringPlanId }
+          : { planId: plan.id }),
+      },
+      plan.buddies ?? []
+    )
   }
 
   const contacts = new Map(input.contacts.map((c) => [c.id, c]))
   for (const visit of input.visits) {
     const followUp = visit.followUp
     if (
-      !followUp?.buddies?.includes(input.inboxId) ||
+      !followUp ||
       followUp.dismissed ||
-      moment(followUp.date).format('YYYY-MM-DD') < today
+      (!followUp.buddies?.length &&
+        !input.unsentShares?.[followUpShareKey(visit.id)])
     )
       continue
-    together.push({
-      key: `followUp:${visit.id}`,
-      type: 'followUp',
-      details: followUpShareDetails(followUp, contacts.get(visit.contact.id)),
-      direction: 'outgoing',
-      status: input.replyFor(followUpShareKey(visit.id))?.status ?? 'invited',
-      visitId: visit.id,
-    })
+    addInvitation(
+      {
+        key: followUpShareKey(visit.id),
+        type: 'followUp',
+        details: followUpShareDetails(followUp, contacts.get(visit.contact.id)),
+        visitId: visit.id,
+      },
+      followUp.buddies ?? []
+    )
   }
 
-  return {
-    needsAnswer: needsAnswer.sort(byWhen),
-    together: together.sort(byWhen),
-  }
-}
-
-export type BuddyTogetherItem = TogetherItem & { inboxId: string }
-
-export function buildTogetherWithBuddies(
-  input: Omit<Parameters<typeof buildTogether>[0], 'inboxId' | 'replyFor'> & {
-    buddies: { inboxId: string }[]
-
-    replyFor: (inboxId: string, shareKey: string) => ReceivedReply | undefined
-  }
-): { needsAnswer: BuddyTogetherItem[]; together: BuddyTogetherItem[] } {
-  const seen = new Set<string>()
-  const needsAnswer: BuddyTogetherItem[] = []
-  const together: BuddyTogetherItem[] = []
-  for (const { inboxId } of input.buddies) {
-    const own = buildTogether({
-      ...input,
-      inboxId,
-      replyFor: (shareKey) => input.replyFor(inboxId, shareKey),
-    })
-    for (const [from, to] of [
-      [own.needsAnswer, needsAnswer],
-      [own.together, together],
-    ] as const) {
-      for (const item of from) {
-        if (seen.has(item.key)) continue
-        seen.add(item.key)
-        to.push({ ...item, inboxId })
-      }
-    }
-  }
   return {
     needsAnswer: needsAnswer.sort(byWhen),
     together: together.sort(byWhen),

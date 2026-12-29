@@ -8,6 +8,7 @@ import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import XView from '@/components/ui/layout/XView'
 import useTheme from '@/contexts/theme'
+import useNow from '@/hooks/useNow'
 import { analytics } from '@/lib/analytics'
 import Haptics from '@/lib/haptics'
 import { formatRelative } from '@/lib/dates'
@@ -19,6 +20,7 @@ import {
   NotificationDismissButton,
   NotificationUnreadDot,
 } from '@/features/buddies/components/NotificationRowChrome'
+import PlanChangeSummary from '@/features/buddies/components/PlanChangeSummary'
 import SharedEventSummary, {
   sharedEventText,
 } from '@/features/buddies/components/SharedEventSummary'
@@ -31,18 +33,18 @@ import {
   confirmBuddyClaim,
   promptRejectBuddyClaim,
 } from '@/features/buddies/lib/claimActions'
-import offerReplaceOverlappingPlans from '@/features/buddies/lib/offerReplaceOverlappingPlans'
-import { effectiveShareStatus } from '@/features/buddies/lib/linkedPlans'
+import useAnswerShare from '@/features/buddies/hooks/useAnswerShare'
+import {
+  effectiveShareStatus,
+  isOpenInvitation,
+} from '@/features/buddies/lib/linkedPlans'
 import { notificationHeadline } from '@/features/buddies/lib/notificationText'
 import type { ShareDetails, ShareReply } from '@/features/buddies/lib/schemas'
-import { trackShareAnswer } from '@/features/buddies/lib/shareAnswerAnalytics'
 import {
   buddyAlertSettings,
-  replyHoldMs,
   type BuddyNotification,
 } from '@/features/buddies/lib/state'
 import type { DayPlan } from '@/types/timeEntry'
-import { hasSharedEventEnded } from '@/features/buddies/lib/shareTiming'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 
@@ -76,6 +78,7 @@ export default function BuddyNotificationRow({
 }) {
   const theme = useTheme()
   const [busy, setBusy] = useState(false)
+  const answering = useAnswerShare('notifications')
   const [changing, setChanging] = useState(false)
   const isJoinRequest = entry.kind === 'joinRequest'
   const share = useBuddies((state) =>
@@ -108,7 +111,8 @@ export default function BuddyNotificationRow({
   const dataProtectionMode = usePreferences((state) => state.dataProtectionMode)
   const status = share ? effectiveShareStatus(share, dayPlans) : undefined
 
-  const ended = !!share && hasSharedEventEnded(share, Date.now())
+  const { now } = useNow()
+  const canReply = isOpenInvitation(share, now)
   const replyDelivery = useReplyDelivery(
     share ? entry.shareKey : undefined
   ).label
@@ -117,7 +121,6 @@ export default function BuddyNotificationRow({
     setBusy(true)
     try {
       await action()
-      setChanging(false)
     } catch (error) {
       alertBuddiesError(i18n.t('buddies_errorTitle'), error)
     } finally {
@@ -136,14 +139,9 @@ export default function BuddyNotificationRow({
       : true
   )
   const reply = (answer: ShareReply) => {
-    trackShareAnswer('notifications', entry.shareType, answer)
-    return run(async () => {
-      await buddiesEngine.replyToShare(entry.shareKey!, answer, {
-        holdMs: replyHoldMs(answer),
-      })
-      if (answer === 'going')
-        offerReplaceOverlappingPlans(entry.shareKey!, entry.name)
-    })
+    if (!entry.shareKey) return
+    if (answer === status) return setChanging(false)
+    void answering.answer(entry.shareKey, answer, () => setChanging(false))
   }
   const invite = () => {
     analytics.capture('buddy_join_request_answered', { action: 'invited' })
@@ -166,11 +164,7 @@ export default function BuddyNotificationRow({
       }
     : undefined
 
-  const canAnswer =
-    !!share &&
-    !ended &&
-    status !== 'cancelled' &&
-    (status === 'pending' || changing)
+  const canAnswer = canReply && (status === 'pending' || changing)
 
   const title = notificationHeadline({ ...entry, name: askerName })
 
@@ -179,6 +173,7 @@ export default function BuddyNotificationRow({
         details: {
           d: joinRequest.d,
           s: joinRequest.s,
+          t: joinRequest.t,
           m: joinRequest.m,
           title: ownPlan?.title,
           location: ownPlan?.location,
@@ -282,9 +277,12 @@ export default function BuddyNotificationRow({
         {onDismiss ? <NotificationDismissButton onPress={onDismiss} /> : null}
       </XView>
 
+      {share?.planChange && canReply && status !== 'cancelled' ? (
+        <PlanChangeSummary change={share.planChange} details={share.details} />
+      ) : null}
       {canAnswer ? (
         <ShareAnswerButtons
-          disabled={busy}
+          disabled={answering.busy}
           onAnswer={reply}
           plan={share?.type === 'plan'}
         />
@@ -301,7 +299,7 @@ export default function BuddyNotificationRow({
             )}
             {replyDelivery ? ` · ${replyDelivery}` : null}
           </Text>
-          {ended ? null : (
+          {!canReply ? null : (
             <Button
               onPress={() => {
                 setChanging(true)
@@ -418,6 +416,7 @@ export default function BuddyNotificationRow({
           </Button>
         </View>
       ) : null}
+      {answering.conflictSheet}
     </View>
   )
 }

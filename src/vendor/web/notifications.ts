@@ -38,6 +38,10 @@ const facade = {
   cancelAllScheduledNotificationsAsync: async () => {},
   getPresentedNotificationsAsync: async () => [],
   dismissNotificationAsync: async () => {},
+  setNotificationCategoryAsync: async (identifier, actions) => ({
+    identifier,
+    actions,
+  }),
   setNotificationChannelAsync: async () => null,
   setBadgeCountAsync: async () => false,
   getDevicePushTokenAsync: () =>
@@ -60,6 +64,7 @@ export const {
   cancelAllScheduledNotificationsAsync,
   getPresentedNotificationsAsync,
   dismissNotificationAsync,
+  setNotificationCategoryAsync,
   setNotificationChannelAsync,
   setBadgeCountAsync,
   getDevicePushTokenAsync,

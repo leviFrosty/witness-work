@@ -18,10 +18,7 @@ import i18n from '@/lib/locales'
 import { reminderContent } from '@/lib/reminderContent'
 import { formatMinutes } from '@/lib/minutes'
 import { reminderOccurrences, type LocalReminder } from '@/lib/reminderSchedule'
-import {
-  UNLOGGED_DAY_LISTED_MS,
-  unloggedDaySources,
-} from '@/lib/unloggedDayReminders'
+import { unloggedDaySources } from '@/lib/unloggedDayReminders'
 import { weekPlanSources } from '@/lib/weekPlanReminders'
 import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
@@ -31,48 +28,16 @@ import {
   usePreferences,
 } from '@/stores/preferences'
 import useServiceReport from '@/stores/serviceReport'
-import type { Visit } from '@/types/visit'
 import type { NotificationItem } from '@/types/notifications'
 import { openReminderTarget } from '@/app/notifications/reminderTargets'
 
-const HOUR = 60 * 60_000
-
-const MISSED_FOLLOW_UP_GRACE = 4 * HOUR
-const RETURNED_CONTACT_DAYS = 7
-
-export const reminderTrayId = (reminder: LocalReminder) =>
-  `reminder:${reminder.kind}:${reminder.targetId}:${reminder.date.getTime()}`
-
-type TrayReminder = LocalReminder & {
-  kind: Exclude<LocalReminder['kind'], 'monthReport' | 'routine'>
-}
-
-function listedUntil(reminder: TrayReminder): number {
-  const anchor = reminder.anchor.getTime()
-  switch (reminder.kind) {
-    case 'visit':
-      return anchor + MISSED_FOLLOW_UP_GRACE
-    case 'plan':
-      return anchor + Math.max(reminder.minutes ?? 0, 60) * 60_000
-    case 'contact':
-      return anchor + RETURNED_CONTACT_DAYS * 24 * HOUR
-    case 'unloggedDay':
-      return reminder.date.getTime() + UNLOGGED_DAY_LISTED_MS
-    case 'streak':
-      return anchor
-    case 'weekPlan':
-      return moment(reminder.anchor).add(1, 'week').valueOf()
-  }
-}
-
-function visitedSince(reminder: LocalReminder, visits: Visit[]) {
-  return visits.some(
-    (visit) =>
-      visit.id !== reminder.targetId &&
-      visit.contact.id === reminder.contactId &&
-      new Date(visit.date).getTime() >= reminder.date.getTime()
-  )
-}
+import {
+  reminderTrayId,
+  visitedSince,
+  listedUntil,
+  type TrayReminder,
+} from './reminderValidity'
+export { reminderTrayId }
 
 export function firedReminders(
   args: Parameters<typeof reminderOccurrences>[0] & { now: number }

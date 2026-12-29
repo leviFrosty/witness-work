@@ -15,6 +15,7 @@ const runtime = vi.hoisted(() => ({
   storage: new Map<string, string>(),
   failWrites: false,
   storageLocked: false,
+  startTitle: 'timerStartAction',
   appState: new Set<(state: string) => void>(),
   scheduled: [] as { identifier: string }[],
 
@@ -26,6 +27,9 @@ const runtime = vi.hoisted(() => ({
   }[],
 
   channelName: 'Reminders',
+}))
+vi.mock('../../../modules/stopwatch-bridge', () => ({
+  isAvailable: () => true,
 }))
 vi.mock('react-native', () => ({
   Platform: {
@@ -83,7 +87,11 @@ vi.mock('@/features/notifications/stores/notificationsTray', async () => ({
 vi.mock('@/lib/locales', () => ({
   default: {
     t: (key: string) =>
-      key === 'remindersChannelName' ? runtime.channelName : key,
+      key === 'remindersChannelName'
+        ? runtime.channelName
+        : key === 'timerStartAction'
+          ? runtime.startTitle
+          : key,
   },
 }))
 vi.mock('expo-localization', () => ({
@@ -117,6 +125,7 @@ vi.mock('expo-notifications', () => ({
     ]
     return request.identifier
   }),
+  setNotificationCategoryAsync: vi.fn(async () => null),
   setNotificationChannelAsync: vi.fn(async () => {}),
   getPresentedNotificationsAsync: vi.fn(async () => runtime.presented),
   dismissNotificationAsync: vi.fn(async (id: string) => {
@@ -154,6 +163,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   vi.clearAllMocks()
   runtime.storage.clear()
+  runtime.startTitle = 'timerStartAction'
   runtime.failWrites = false
   runtime.storageLocked = false
   runtime.scheduled = []
@@ -1045,4 +1055,52 @@ describe('after the time zone changes', () => {
     expect(refreshLocalTimeOffset).toHaveBeenCalled()
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled()
   })
+})
+
+it.each(['ios', 'android'])(
+  'registers localized foreground actions by default on %s',
+  async (platform) => {
+    runtime.platform = platform
+    runtime.startTitle = 'Start Timer ' + platform
+    useConversations.setState({ conversations: followUps(['v']) })
+    await act(() => {
+      renderer = create(<Harness />)
+    })
+    expect(Notifications.setNotificationCategoryAsync).toHaveBeenCalledWith(
+      'wwPlan',
+      [
+        {
+          identifier: 'ww_start',
+          buttonTitle: runtime.startTitle,
+          options: {
+            opensAppToForeground: true,
+            isAuthenticationRequired: true,
+          },
+        },
+        {
+          identifier: 'ww_remind',
+          buttonTitle: 'notificationRemindLater',
+          options: {
+            opensAppToForeground: true,
+            isAuthenticationRequired: true,
+          },
+        },
+      ]
+    )
+    const scheduled = vi.mocked(Notifications.scheduleNotificationAsync)
+    expect(scheduled.mock.calls.at(-1)?.[0].content).toMatchObject({
+      categoryIdentifier: 'wwVisitEdit',
+      data: { actionAnchor: expect.any(Number) },
+    })
+  }
+)
+
+it('skips device reminders on the web', async () => {
+  runtime.platform = 'web'
+  useConversations.setState({ conversations: followUps(['v']) })
+  await act(() => {
+    renderer = create(<Harness />)
+  })
+  expect(Notifications.getPermissionsAsync).not.toHaveBeenCalled()
+  expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled()
 })

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import * as Notifications from 'expo-notifications'
 import { navigationRef } from '@/features/contacts/lib/linking'
 import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
@@ -16,6 +16,17 @@ import {
   requestNotificationsTray,
 } from '@/features/notifications/stores/notificationsTray'
 import { useIsTakingOver, useTakeoverHold } from '@/hooks/useTakeoverTurn'
+import useAppActive from '@/hooks/useAppActive'
+import { useAppLockSession } from '@/stores/appLock'
+import { useTakeover } from '@/stores/takeover'
+import { isStorageLocked } from '@/stores/mmkv'
+import { toast } from '@/stores/toasts'
+import i18n from '@/lib/locales'
+import { selectedAction, type NotificationAction } from './actionCategories'
+import {
+  answerInvitation,
+  performReminderAction,
+} from './performNotificationAction'
 import { analytics } from '@/lib/analytics'
 import {
   buddiesPushData,
@@ -24,23 +35,22 @@ import {
   type ReminderData,
 } from '@/lib/notificationData'
 import { reminderOccurrences } from '@/lib/reminderSchedule'
-import { unloggedDaySources } from '@/lib/unloggedDayReminders'
-import { weekPlanSources } from '@/lib/weekPlanReminders'
-import { currentServiceStreak } from '@/lib/currentServiceStreak'
-import { streakRemindersOn } from '@/lib/serviceStreak'
-import useContacts from '@/stores/contactsStore'
-import useConversations from '@/stores/conversationStore'
-import {
-  DEFAULT_PLAN_NOTIFICATION_OFFSET,
-  DEFAULT_RETURN_VISIT_NOTIFICATION_OFFSET,
-  usePreferences,
-} from '@/stores/preferences'
-import useServiceReport from '@/stores/serviceReport'
+import { reminderSources } from './reminderSources'
+import { usePreferences } from '@/stores/preferences'
 import { openReminderTarget } from '@/app/notifications/reminderTargets'
-import { reminderTrayId } from '@/app/notifications/useReminderNotifications'
+import { reminderTrayId } from './reminderValidity'
 import { takeHandedOffNotificationResponse } from '@/app/launch/reloadHandoff'
 
 type Pending =
+  | {
+      type: 'action'
+      identifier: string
+      action: NotificationAction
+      reminder: ReminderData | null
+      push: BuddiesPushData | null
+      anchor: unknown
+      coldStart: boolean
+    }
   | { type: 'reminder'; reminder: ReminderData }
   | {
       type: 'buddies'
@@ -102,25 +112,7 @@ function settledWithin(work: Promise<void>, ms: number): Promise<void> {
 }
 
 function markReminderSeen(target: ReminderData) {
-  const prefs = usePreferences.getState()
-  const records = useServiceReport.getState()
-  const ids = reminderOccurrences({
-    contacts: useContacts.getState().contacts,
-    visits: useConversations.getState().conversations,
-    plans: records.dayPlans,
-    recurringPlans: records.recurringPlans,
-    unloggedDays: unloggedDaySources(records, prefs),
-    streak: streakRemindersOn(prefs) ? currentServiceStreak() : undefined,
-    weekPlan: weekPlanSources(records, prefs),
-    visitOffset: {
-      ...DEFAULT_RETURN_VISIT_NOTIFICATION_OFFSET,
-      ...prefs.returnVisitNotificationOffset,
-    },
-    planOffset: {
-      ...DEFAULT_PLAN_NOTIFICATION_OFFSET,
-      ...prefs.planNotificationOffset,
-    },
-  })
+  const ids = reminderOccurrences(reminderSources())
     .filter(
       (r) =>
         r.kind === target.kind &&
@@ -134,32 +126,59 @@ function markReminderSeen(target: ReminderData) {
 export default function NotificationResponseListener() {
   const buddiesEnabled = useBuddiesEnabled()
   const onboarded = usePreferences((s) => s.onboardingComplete)
+  const active = useAppActive()
+  const locked = useAppLockSession((s) => s.locked)
+  const blocked = useTakeover((s) => s.arbiter.holds.includes('updateRequired'))
   const takingOver = useIsTakingOver()
-  const [pending, setPending] = useState<Pending | null>(null)
+  const [queue, dispatch] = useReducer(
+    (items: Pending[], item: Pending | null) =>
+      item ? [...items, item] : items.slice(1),
+    []
+  )
+  const pending = queue[0]
+  const started = useRef<{
+    item: Pending
+    result: ReturnType<typeof performReminderAction>
+  } | null>(null)
   const [retry, setRetry] = useState(0)
-  useTakeoverHold('navigation', pending !== null)
+  useTakeoverHold('navigation', !!pending)
 
   useEffect(() => {
     const accept = (
       response: Notifications.NotificationResponse,
       coldStart: boolean
     ) => {
-      if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER)
+      const action = selectedAction(response)
+      if (
+        !action &&
+        response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER
+      )
         return
       const { notification } = response
       const key = `${notification.request.identifier}:${notification.date}`
+      Notifications.clearLastNotificationResponse()
       if (handled.has(key)) return
       handled.add(key)
-      Notifications.clearLastNotificationResponse()
+      if (handled.size > 128) handled.delete(handled.values().next().value!)
       const reminder = reminderData(notification)
       const push = reminder ? null : buddiesPushData(notification)
-      if (reminder) {
+      if (action) {
+        dispatch({
+          type: 'action',
+          identifier: notification.request.identifier,
+          action,
+          reminder,
+          push,
+          anchor: notification.request.content.data?.actionAnchor,
+          coldStart,
+        })
+      } else if (reminder) {
         analytics.capture('notification_opened', {
           source: 'local',
           kind: reminder.kind,
           cold_start: coldStart,
         })
-        setPending({ type: 'reminder', reminder })
+        dispatch({ type: 'reminder', reminder })
       } else if (push) {
         analytics.capture('notification_opened', {
           source: 'push',
@@ -168,7 +187,7 @@ export default function NotificationResponseListener() {
         })
 
         const synced = syncBuddyNotifications('open', push.seq)
-        setPending({ type: 'buddies', push, synced })
+        dispatch({ type: 'buddies', push, synced })
       }
       setRetry(0)
     }
@@ -186,17 +205,76 @@ export default function NotificationResponseListener() {
   useEffect(() => {
     if (!pending) return
 
-    if (!onboarded || takingOver) return
+    if (!onboarded || takingOver || locked || !active || blocked) return
 
     const waiting =
       !navigationRef.isReady() ||
       (retry < MAX_RETRIES &&
-        pending.type === 'buddies' &&
-        (opensBuddiesTab(pending.push.kind) || opensBadgePush(pending.push)) &&
+        ((pending.type === 'buddies' &&
+          (opensBuddiesTab(pending.push.kind) ||
+            opensBadgePush(pending.push))) ||
+          (pending.type === 'action' && pending.push)) &&
         !buddiesEnabled)
     if (waiting) {
       const timer = setTimeout(() => setRetry((count) => count + 1), RETRY_MS)
       return () => clearTimeout(timer)
+    }
+    if (pending.type === 'action') {
+      const { action, reminder, push, anchor, coldStart } = pending
+      let cancelled = false
+      const execute = async () => {
+        if (isStorageLocked()) return 'stale'
+        if (started.current?.item === pending) return started.current.result
+        if (reminder) {
+          const result = performReminderAction(action, reminder, anchor)
+          started.current = { item: pending, result }
+          return result
+        }
+        if (
+          !push ||
+          !buddiesEnabled ||
+          !push.seq ||
+          !push.eventId ||
+          (action !== 'going' && action !== 'declined')
+        )
+          return 'stale'
+        await settledWithin(
+          syncBuddyNotifications('open', push.seq),
+          BADGE_SYNC_WAIT_MS
+        )
+        if (
+          cancelled ||
+          useAppLockSession.getState().locked ||
+          isStorageLocked()
+        )
+          return 'stale'
+        const result = answerInvitation(push, action)
+        started.current = { item: pending, result }
+        return result
+      }
+      void execute()
+        .catch(() => 'failed' as const)
+        .then((outcome) => {
+          if (cancelled) return
+          started.current = null
+          void Notifications.dismissNotificationAsync(pending.identifier).catch(
+            () => {}
+          )
+          analytics.capture('notification_action', {
+            action,
+            outcome,
+            cold_start: coldStart,
+          })
+          if (outcome === 'stale') openTray()
+          else if (outcome === 'failed')
+            toast.error(i18n.t('notificationActionFailed'))
+          else if (reminder) markReminderSeen(reminder)
+          else openTray()
+          dispatch(null)
+        })
+      return () => {
+        cancelled = true
+      }
     }
     if (
       pending.type === 'buddies' &&
@@ -217,7 +295,7 @@ export default function NotificationResponseListener() {
           markSeen([target.id])
           target.open()
         } else openTray()
-        setPending(null)
+        dispatch(null)
       })()
       return () => {
         cancelled = true
@@ -234,8 +312,17 @@ export default function NotificationResponseListener() {
 
     if (!routed) openTray()
 
-    setPending(null)
-  }, [pending, retry, buddiesEnabled, onboarded, takingOver])
+    dispatch(null)
+  }, [
+    pending,
+    retry,
+    buddiesEnabled,
+    onboarded,
+    takingOver,
+    active,
+    locked,
+    blocked,
+  ])
 
   return null
 }

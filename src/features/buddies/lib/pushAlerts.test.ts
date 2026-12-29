@@ -285,6 +285,7 @@ describe('named Buddies alerts', () => {
 
     const outcome = await anna.engine.describePush({ seq })
     expect(outcome.kind).toBe('plan.invite')
+    expect(outcome.invitationEventId).toBe(lastMarker(env, anna).eventId)
     expect('alert' in outcome && buddyAlertText(outcome.alert)).toEqual({
       title: 'Levi invited you to a Plan',
       body: 'Sat, Sep 26 · 10:00 AM',

@@ -5899,9 +5899,17 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         event = events.find((candidate) => candidate.seq === seq)
       }
     }
-    return event
-      ? { ...describeBuddyEvent(context, event), kind: event.kind }
-      : { failed: 'noEvent' }
+    if (!event) return { failed: 'noEvent' }
+    const outcome = describeBuddyEvent(context, event)
+    const invitation =
+      'alert' in outcome &&
+      outcome.alert.type === 'share' &&
+      outcome.alert.action === 'invite'
+    return {
+      ...outcome,
+      kind: event.kind,
+      ...(invitation ? { invitationEventId: event.eventId } : {}),
+    }
   }
 
   async function registerPush(

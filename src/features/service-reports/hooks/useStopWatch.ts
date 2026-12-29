@@ -46,7 +46,7 @@ export const MIN_MS_TO_SAVE = 60000
 
 export const RESET_CONFIRM_MIN_MS = 60000
 
-export type TimerSource = 'home' | 'plan_details'
+export type TimerSource = 'home' | 'plan_details' | 'notification'
 
 const ZERO: Stopwatch.StopwatchState = {
   startedAt: null,
@@ -72,6 +72,12 @@ const runCommand = async (
     console.warn('[stopwatch] native command failed', err)
     return null
   }
+}
+
+export function startIdleTimer() {
+  const current = Stopwatch.getState()
+  if (current.isRunning || current.accumulatedMs > 0) return null
+  return runCommand('started', Stopwatch.start, 'notification')
 }
 
 const SAME_SESSION_TOLERANCE_MS = 2000

@@ -5,16 +5,21 @@ import * as Notifications from 'expo-notifications'
 import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
 import useServiceReport from '@/stores/serviceReport'
+import { usePreferences } from '@/stores/preferences'
 import {
-  usePreferences,
-  DEFAULT_PLAN_NOTIFICATION_OFFSET,
-  DEFAULT_RETURN_VISIT_NOTIFICATION_OFFSET,
-} from '@/stores/preferences'
-import {
-  buildReminderSchedule,
+  reminderOccurrences,
+  upcomingReminders,
   recurringPlanOnDay,
   type LocalReminder,
 } from '@/lib/reminderSchedule'
+import { hasCapability } from '@/lib/platformCapabilities'
+import { reminderSources } from './reminderSources'
+import { reconcileSnoozes, onSnooze } from './snoozes'
+import {
+  registerActions,
+  reminderCategory,
+  type ActionCategory,
+} from './actionCategories'
 import { reminderContent } from '@/lib/reminderContent'
 import { reminderData } from '@/lib/notificationData'
 import { unloggedDay, unloggedDaySources } from '@/lib/unloggedDayReminders'
@@ -103,9 +108,6 @@ async function retractErasedReminders() {
   }
 }
 
-const routineSourcesFor = (prefs: ReturnType<typeof usePreferences.getState>) =>
-  routineReminderSources(useRoutine.getState().routineEntries, prefs)
-
 export const RECONCILE_DELAY_MS = 250
 const OWN_PREFIX = 'witness-work-'
 const STATE_KEY = 'reminderSchedule'
@@ -176,12 +178,20 @@ type ReminderRequest = Notifications.NotificationRequestInput & {
 function reminderRequest(
   reminder: LocalReminder,
   options: Parameters<typeof reminderContent>[1],
-  badge: number | undefined
+  badge: number | undefined,
+  categoryIdentifier?: ActionCategory
 ): ReminderRequest {
+  const content = reminderContent(reminder, options)
   return {
     identifier: reminder.id,
     content: {
-      ...reminderContent(reminder, options),
+      ...content,
+      ...(categoryIdentifier
+        ? {
+            categoryIdentifier,
+            data: { ...content.data, actionAnchor: reminder.anchor.getTime() },
+          }
+        : {}),
       sound: true,
       ...(badge === undefined ? {} : { badge }),
     },
@@ -195,7 +205,8 @@ function reminderRequest(
 
 export function useReconciledReminders(ready: boolean | undefined) {
   useEffect(() => {
-    if (!ready || isStorageLocked()) return
+    if (!ready || !hasCapability('deviceNotifications') || isStorageLocked())
+      return
     let stopped = false,
       running = false,
       queued = false
@@ -218,43 +229,29 @@ export function useReconciledReminders(ready: boolean | undefined) {
           const zone = deviceTimeZone()
           if (zone !== state.zone) refreshLocalTimeOffset()
           const prefs = usePreferences.getState()
-          const records = useServiceReport.getState()
-          const schedule = buildReminderSchedule({
-            contacts: useContacts.getState().contacts,
-            visits: useConversations.getState().conversations,
-            plans: records.dayPlans,
-            recurringPlans: records.recurringPlans,
-            unloggedDays: unloggedDaySources(records, prefs),
-            streak: streakRemindersOn(prefs)
-              ? currentServiceStreak()
-              : undefined,
-            monthReport: monthReportSources(records, prefs),
-            weekPlan: weekPlanSources(records, prefs),
-            routine: routineSourcesFor(prefs),
-            autoReschedule: prefs.autoRescheduleMissedFollowUps
-              ? {
-                  enabled: true,
-                  offset: prefs.autoRescheduleOffset,
-                  grace: prefs.autoRescheduleGrace,
-                  maxCount: prefs.autoRescheduleMaxCount,
-                  enabledAt: prefs.autoRescheduleEnabledAt,
-                }
-              : undefined,
-            visitOffset: {
-              ...DEFAULT_RETURN_VISIT_NOTIFICATION_OFFSET,
-              ...prefs.returnVisitNotificationOffset,
-            },
-            planOffset: {
-              ...DEFAULT_PLAN_NOTIFICATION_OFFSET,
-              ...prefs.planNotificationOffset,
-            },
-            now: Date.now(),
-          })
-
+          const sources = reminderSources()
+          const occurrences = reminderOccurrences(sources)
+          const { granted } = await Notifications.getPermissionsAsync()
+          let interactive = granted
+          if (interactive) {
+            try {
+              await registerActions()
+            } catch (error) {
+              interactive = false
+              captureExceptionThrottled('localReminders:categories', error, {
+                localReminders: 'categories',
+              })
+            }
+          }
+          if (stopped || queued) continue
+          const snoozes = reconcileSnoozes(occurrences, sources, granted)
+          const schedule = upcomingReminders(
+            [...occurrences, ...snoozes],
+            sources.now
+          )
           const unread = supportsAppIconBadge()
             ? useNotificationsTray.getState().unread
             : null
-          const { granted } = await Notifications.getPermissionsAsync()
           const options = {
             dataProtectionMode: prefs.dataProtectionMode,
             timeDisplayFormat: prefs.timeDisplayFormat,
@@ -265,7 +262,10 @@ export function useReconciledReminders(ready: boolean | undefined) {
               const request = reminderRequest(
                 reminder,
                 options,
-                unread === null ? undefined : unread + index + 1
+                unread === null ? undefined : unread + index + 1,
+                interactive
+                  ? reminderCategory(reminder, prefs, sources.contacts)
+                  : undefined
               )
               return [
                 reminder.id,
@@ -461,6 +461,7 @@ export function useReconciledReminders(ready: boolean | undefined) {
         state.personalStudyGoal !== previous.personalStudyGoal ||
         state.worshipDay !== previous.worshipDay ||
         state.startOfWeek !== previous.startOfWeek ||
+        state.locale !== previous.locale ||
         state.formatRegion !== previous.formatRegion ||
         state.role !== previous.role ||
         state.roleHistory !== previous.roleHistory ||
@@ -479,6 +480,7 @@ export function useReconciledReminders(ready: boolean | undefined) {
       if (state.unread !== previous.unread && supportsAppIconBadge()) request()
     })
 
+    const snoozes = onSnooze(() => void reconcile())
     const foreground = addForegroundListener(request)
 
     useConversations
@@ -505,6 +507,7 @@ export function useReconciledReminders(ready: boolean | undefined) {
       preferences()
       routine()
       tray()
+      snoozes()
       foreground.remove()
     }
   }, [ready])

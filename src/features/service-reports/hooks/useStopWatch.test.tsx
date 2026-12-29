@@ -113,3 +113,17 @@ describe('useElapsedReached', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 })
+
+it('never resets or resumes a running or paused session from a notification', async () => {
+  const bridge = await import('../../../../modules/stopwatch-bridge')
+  const { startIdleTimer } = await import('./useStopWatch')
+  vi.mocked(bridge.getState).mockReturnValueOnce(running)
+  expect(startIdleTimer()).toBeNull()
+  vi.mocked(bridge.getState).mockReturnValueOnce({
+    ...running,
+    isRunning: false,
+    startedAt: null,
+    accumulatedMs: 60000,
+  })
+  expect(startIdleTimer()).toBeNull()
+})

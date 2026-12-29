@@ -27,6 +27,7 @@ export type BuddiesPushData = {
   kind: string
 
   seq?: number
+  eventId?: string
 
   passive?: true
 }
@@ -53,6 +54,7 @@ export function buddiesPushData(
       : undefined
   return {
     kind,
+    ...(typeof marker.eventId === 'string' ? { eventId: marker.eventId } : {}),
     ...(seq === undefined ? {} : { seq }),
     ...(marker.passive === true ? { passive: true } : {}),
   }

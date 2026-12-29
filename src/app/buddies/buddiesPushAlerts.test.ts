@@ -231,3 +231,20 @@ describe('postBuddiesAlert', () => {
     expect(schedule).not.toHaveBeenCalled()
   })
 })
+
+it('attaches actions only to an invitation identified on this phone', async () => {
+  describePush.mockResolvedValue({
+    alert: { type: 'share', action: 'invite', name: 'Anna' },
+    kind: 'plan.invite',
+    invitationEventId: marker.eventId,
+  })
+  await postBuddiesAlert(data())
+  expect(schedule).toHaveBeenCalledWith(
+    expect.objectContaining({
+      content: expect.objectContaining({
+        categoryIdentifier: 'wwInvitation',
+        data: { ww: { kind: 'plan.invite', seq: 12, eventId: marker.eventId } },
+      }),
+    })
+  )
+})

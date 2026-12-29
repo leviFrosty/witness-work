@@ -124,6 +124,14 @@ enum NamedAlert {
       ).text(for: alert)
       content.title = text.title
       content.body = text.body ?? ""
+      if marker.seq != nil,
+        case .share("invite", _, _, _) = alert,
+        var ww = content.userInfo["ww"] as? [String: Any]
+      {
+        ww["eventId"] = event.eventId
+        content.userInfo["ww"] = ww
+        content.categoryIdentifier = "wwInvitation"
+      }
       return (content, "named")
     }
   }

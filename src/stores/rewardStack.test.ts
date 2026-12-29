@@ -21,8 +21,8 @@ vi.mock('@/lib/audio', () => ({
   releaseRewardSounds: () => {},
   semitones: (n: number) => 2 ** (n / 12),
 }))
-vi.mock('@/lib/haptics', () => ({
-  default: new Proxy(
+vi.mock('@/lib/haptics', () => {
+  const player = new Proxy(
     {},
     {
       get: (_, level: string) => () => {
@@ -30,8 +30,14 @@ vi.mock('@/lib/haptics', () => ({
         return Promise.resolve()
       },
     }
-  ),
-}))
+  )
+  return {
+    default: new Proxy(player, {
+      get: (target, prop: string) =>
+        prop === 'for' ? () => player : Reflect.get(target, prop),
+    }),
+  }
+})
 vi.mock('@/lib/analytics', () => ({
   analytics: {
     capture: (event: string, props: unknown) =>

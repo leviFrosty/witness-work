@@ -203,12 +203,21 @@ const MilestoneReveal = ({ onDismiss, onSeeWhatsNew }: Omit<Props, 'show'>) => {
     }
 
     timersRef.current.push(
-      setTimeout(() => Haptics.success().catch(() => {}), 80)
+      setTimeout(
+        () =>
+          Haptics.for('celebrations')
+            .success()
+            .catch(() => {}),
+        80
+      )
     )
     for (let i = 0; i < 3; i++) {
       timersRef.current.push(
         setTimeout(
-          () => Haptics.heavy().catch(() => {}),
+          () =>
+            Haptics.for('celebrations')
+              .heavy()
+              .catch(() => {}),
           TIMING.titleDelay + i * TIMING.hapticStaggerMs
         )
       )

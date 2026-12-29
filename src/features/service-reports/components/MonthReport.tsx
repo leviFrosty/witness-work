@@ -362,12 +362,12 @@ const MonthReport = ({
       withTiming(1, { duration: 220 })
     )
     if (celebratingTier === 'record') {
-      Haptics.heavy()
+      Haptics.for('celebrations').heavy()
       fireFireworks()
     } else if (celebratingTier === 'crushed') {
-      Haptics.medium()
+      Haptics.for('celebrations').medium()
     } else {
-      Haptics.light()
+      Haptics.for('celebrations').light()
     }
     markTierCelebrated(monthKey, celebratingTier)
   }, [

@@ -42,7 +42,7 @@ export function useScribePhotoCapture(): ScribePhotoCapture {
       toast.info(i18n.t('scribe_scanEmpty'))
       return null
     }
-    void Haptics.success()
+    void Haptics.for('scribe').success()
     return final
   }
 

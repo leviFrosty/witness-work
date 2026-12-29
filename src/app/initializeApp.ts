@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications'
 import { Platform } from 'react-native'
 import { startUpdateChecks } from '@/features/updates/lib/updates'
 import { isLayoutDirectionReloadDue } from '@/app/launch/layoutDirection'
-import { isAudioEnabled } from '@/lib/audio'
+import { isReminderSoundEnabled } from '@/lib/audio'
 import { foregroundPresentation } from '@/app/notifications/foregroundPresentation'
 import { registerAndroidSyncTransport } from '@/lib/syncTransport'
 import { googleDriveTransport } from '@/lib/syncTransport/googleDrive/googleDriveTransport'
@@ -38,7 +38,7 @@ export function initializeApp() {
     Notifications.setNotificationHandler({
       handleNotification: async (notification) =>
         foregroundPresentation(notification, {
-          audioEnabled: isAudioEnabled(),
+          audioEnabled: isReminderSoundEnabled(),
         }),
     })
 

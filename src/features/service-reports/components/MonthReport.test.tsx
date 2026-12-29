@@ -43,9 +43,10 @@ vi.mock('@/lib/dates', () => ({
 vi.mock('@/lib/minutes', () => ({
   formatMinutes: (m: number) => ({ formatted: `${m}m` }),
 }))
-vi.mock('@/lib/haptics', () => ({
-  default: { heavy: vi.fn(), medium: vi.fn(), light: vi.fn() },
-}))
+vi.mock('@/lib/haptics', () => {
+  const player = { heavy: vi.fn(), medium: vi.fn(), light: vi.fn() }
+  return { default: { ...player, for: () => player } }
+})
 vi.mock('@/lib/celebrationCue', () => ({
   afterConfetti: () => () => {},
 }))

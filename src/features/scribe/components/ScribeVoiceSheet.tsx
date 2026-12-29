@@ -140,7 +140,7 @@ const ScribeVoiceSheet = ({
   }, [capture])
 
   useEffect(() => {
-    if (state === 'error') void Haptics.error()
+    if (state === 'error') void Haptics.for('scribe').error()
   }, [state])
 
   const pulsing = state === 'preparing' && capture.preparingPercent === null
@@ -149,7 +149,7 @@ const ScribeVoiceSheet = ({
     let ticks = 0
     const timer = setInterval(() => {
       if (++ticks > LOADING_TICKS_MAX) clearInterval(timer)
-      else void Haptics.soft()
+      else void Haptics.for('scribe').soft()
     }, LOADING_TICK_MS)
     return () => clearInterval(timer)
   }, [pulsing])
@@ -231,7 +231,7 @@ const ScribeVoiceSheet = ({
   }
 
   const done = () => {
-    void Haptics.light()
+    void Haptics.for('scribe').light()
     capture.done()
   }
   const retry = () => {

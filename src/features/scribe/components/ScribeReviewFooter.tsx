@@ -44,10 +44,10 @@ const ScribeReviewFooter = ({
     const result = await controller.add()
 
     if (result.status === 'failed' || result.appliedCards === 0) {
-      void Haptics.error()
+      void Haptics.for('scribe').error()
       return
     }
-    void Haptics.success()
+    void Haptics.for('scribe').success()
     if (importContext) {
       recordImport({
         id: proposalId,
@@ -66,7 +66,7 @@ const ScribeReviewFooter = ({
   }
 
   const dismiss = () => {
-    void Haptics.light()
+    void Haptics.for('scribe').light()
     controller.dismiss()
   }
 

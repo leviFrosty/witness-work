@@ -144,8 +144,11 @@ const HomeChecklist = () => {
       source: 'onboarding_checklist',
       entry_mode: 'checkbox',
     })
-    Haptics.heavy()
-    setTimeout(() => Haptics.success(), CONFETTI_DELAY_MS + 100)
+    Haptics.for('celebrations').heavy()
+    setTimeout(
+      () => Haptics.for('celebrations').success(),
+      CONFETTI_DELAY_MS + 100
+    )
     playConfetti()
   }, [hasReportThisMonth, addServiceReport, playConfetti])
 
@@ -253,7 +256,7 @@ const HomeChecklist = () => {
   useEffect(() => {
     if (!isFocused || !allDone || homeChecklistAllDoneCelebrated) return
     analytics.capture('onboarding_checklist_completed')
-    Haptics.success()
+    Haptics.for('celebrations').success()
     sealScale.value = withSequence(
       withTiming(1.25, { duration: 180 }),
       withTiming(1, { duration: 220 })

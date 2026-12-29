@@ -177,7 +177,10 @@ export default function ToastView({
       .filter(Boolean)
       .join(', ')
     AccessibilityInfo.announceForAccessibility(spoken)
-    if (toast.intent === 'unlock') Haptics.success().catch(() => {})
+    if (toast.intent === 'unlock')
+      Haptics.for('celebrations')
+        .success()
+        .catch(() => {})
     if (toast.intent === 'error') Haptics.error().catch(() => {})
   }, [readable, measured, toast, onLeave])
 

@@ -13,7 +13,6 @@ import {
   MessagesSquare as MessagesSquareIcon,
   Route as RouteIcon,
   SlidersHorizontal as SlidersHorizontalIcon,
-  Volume2 as Volume2Icon,
 } from 'lucide-react-native'
 import i18n from '@/lib/locales'
 import { useNavigation } from '@react-navigation/native'
@@ -133,14 +132,6 @@ const PreferencesScreen = () => {
             onPress={() => navigation.navigate('PreferencesWidgets')}
           />
         )}
-      </GroupedListSection>
-
-      <GroupedListSection title={i18n.t('preferences_groupGeneral')}>
-        <GroupedListRow
-          icon={Volume2Icon}
-          label={i18n.t('audioAndHaptics')}
-          onPress={() => navigation.navigate('PreferencesAudioAndHaptics')}
-        />
       </GroupedListSection>
     </GroupedList>
   )

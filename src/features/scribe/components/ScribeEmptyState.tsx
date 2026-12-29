@@ -66,7 +66,7 @@ const ScribeEmptyState = ({ onSelectSuggestion }: Props) => {
               accessibilityRole='button'
               accessibilityLabel={suggestion}
               onPress={() => {
-                void Haptics.selection()
+                void Haptics.for('scribe').selection()
                 trackSuggestionTapped({ index, source })
                 onSelectSuggestion?.(suggestion)
               }}

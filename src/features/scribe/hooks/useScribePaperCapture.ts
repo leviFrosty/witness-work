@@ -86,7 +86,7 @@ async function pick(
 
 const landed = (text: string): string | null => {
   if (!text) return null
-  void Haptics.success()
+  void Haptics.for('scribe').success()
   return text
 }
 

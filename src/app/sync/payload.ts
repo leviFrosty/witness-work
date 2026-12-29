@@ -116,6 +116,7 @@ export type SyncPayload = {
     routineEntries: unknown[]
 
     readingPlans: unknown[]
+    routineNotes?: unknown[]
     deletedRoutineRecords?: { id: string; deletedAt: number }[]
   }
 

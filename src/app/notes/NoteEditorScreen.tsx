@@ -40,7 +40,13 @@ const NoteEditorScreen = ({ route, navigation }: Props) => {
   const editor = useRef<RichTextEditorRef>(null)
   const closing = useRef(false)
 
-  useEffect(() => () => endNoteEditorSession(sessionId), [sessionId])
+  useEffect(
+    () => () => {
+      session?.onClose?.()
+      endNoteEditorSession(sessionId)
+    },
+    [session, sessionId]
+  )
 
   useEffect(() => {
     if (!session) navigation.goBack()

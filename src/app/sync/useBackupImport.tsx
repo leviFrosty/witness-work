@@ -65,6 +65,7 @@ function countBackupFileRecords(data: BackupFile): number {
     arrayCount(data.serviceReportStore, 'recurringPlans') +
     arrayCount(data.mileageStore, 'trips') +
     arrayCount(data.routineStore, 'routineEntries') +
+    arrayCount(data.routineStore, 'routineNotes') +
     arrayCount(data.territoryStore, 'territoryRecords')
   const reports = isRecord(data.serviceReportStore)
     ? data.serviceReportStore.serviceReports

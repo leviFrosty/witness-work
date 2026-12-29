@@ -1,3 +1,5 @@
+import type { NoteFields } from '@/types/richText'
+
 export const ROUTINE_HABITS = [
   'bibleReading',
   'personalStudy',
@@ -32,6 +34,14 @@ export interface RoutineEntry {
   updatedAt: number
 }
 
+export interface RoutineNote extends NoteFields {
+  id: string
+  habit: RoutineHabit
+
+  on: string
+  updatedAt: number
+}
+
 export const READING_PLAN_KINDS = [
   'canonical',
   'chronological',
@@ -63,6 +73,7 @@ export type RoutineTombstone = { id: string; deletedAt: number }
 export type RoutineSnapshot = {
   routineEntries: RoutineEntry[]
   readingPlans: ReadingPlanRun[]
+  routineNotes: RoutineNote[]
   deletedRoutineRecords: RoutineTombstone[]
 }
 

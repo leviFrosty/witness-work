@@ -7,6 +7,7 @@ export type NoteSurface =
   | 'trip'
   | 'route'
   | 'do_not_call'
+  | 'routine'
 
 export type NoteEditorOptions = {
   surface: NoteSurface
@@ -20,6 +21,8 @@ export type NoteEditorOptions = {
   allowImages: boolean
 
   onChange: (doc: RichTextDoc) => void
+
+  onClose?: () => void
 }
 
 const sessions = new Map<string, NoteEditorOptions>()

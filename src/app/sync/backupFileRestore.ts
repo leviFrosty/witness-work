@@ -124,6 +124,7 @@ export function normalizeBackupFile(
           routineStore: {
             routineEntries: [],
             readingPlans: [],
+            routineNotes: [],
             ...routine,
           },
         }

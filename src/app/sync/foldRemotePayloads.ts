@@ -129,6 +129,7 @@ export function foldRemotePayloads(
           routineStore: {
             routineEntries: acc.routineEntries,
             readingPlans: acc.readingPlans,
+            routineNotes: acc.routineNotes,
             deletedRoutineRecords: acc.deletedRoutineRecords,
           },
         }

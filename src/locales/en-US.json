@@ -7145,6 +7145,26 @@
       "earlierDayA11y": "{{habit}}, {{date}}",
       "noHabits": "Turn on habits in Routine settings to see them here."
     },
+    "notes": {
+      "title": "Notes",
+      "add": "Add note",
+      "edit": "Edit note",
+      "placeholder": "Add a note…",
+      "browse": "Upcoming & past",
+      "addForDate": "Add note for another date",
+      "upcoming": "Upcoming",
+      "past": "Past",
+      "thisWeek": "This week",
+      "nextWeek": "Next week",
+      "lastWeek": "Last week",
+      "weekOf": "Week of {{date}}",
+      "otherDate": "Other date",
+      "showEarlier": "Show earlier notes",
+      "hasNoteA11y": "Has note",
+      "checkOff": "Check off",
+      "uncheck": "Uncheck",
+      "editorTitle": "{{habit}} · {{date}}"
+    },
     "celebration": {
       "title": "You read the whole Bible",
       "titlePlan": "You finished your reading plan",

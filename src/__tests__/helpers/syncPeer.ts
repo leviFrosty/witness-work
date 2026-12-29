@@ -29,6 +29,7 @@ export const emptyDevice = (
   deletedCategories: [],
   routineEntries: [],
   readingPlans: [],
+  routineNotes: [],
   deletedRoutineRecords: [],
   territoryRecords: [],
   deletedTerritoryRecords: [],

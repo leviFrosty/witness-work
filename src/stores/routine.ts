@@ -1,18 +1,23 @@
 import { create } from 'zustand'
 import { combine, createJSONStorage } from 'zustand/middleware'
+import { canonicalJson } from '@/lib/canonicalJson'
 import { isDayKey } from '@/lib/dayKeys'
+import { hasNote, type NoteUpdate } from '@/lib/richText/notes'
 import { routineEntryId } from '@/lib/routine/habits'
+import { routineNoteId } from '@/lib/routine/notes'
 import { amountFields, planAmount, planBooks } from '@/lib/routine/readingPlans'
 import { syncTimestamp } from '@/lib/syncClock'
 import { stampPastTombstone } from '@/lib/syncTombstones'
 import { PersistStorage } from '@/stores/mmkv'
 import { persist } from '@/stores/persist'
 import {
+  isRoutineHabit,
   isWeeklyHabit,
   type ReadingPlanKind,
   type ReadingPlanRun,
   type RoutineEntry,
   type RoutineHabit,
+  type RoutineNote,
   type RoutineTombstone,
 } from '@/types/routine'
 
@@ -20,6 +25,8 @@ const initialState = {
   routineEntries: [] as RoutineEntry[],
 
   readingPlans: [] as ReadingPlanRun[],
+
+  routineNotes: [] as RoutineNote[],
 
   deletedRoutineRecords: [] as RoutineTombstone[],
 }
@@ -43,6 +50,14 @@ const withoutEntry = (state: State, existing: RoutineEntry) => ({
   routineEntries: state.routineEntries.filter(
     (entry) => entry.id !== existing.id
   ),
+  deletedRoutineRecords: [
+    ...state.deletedRoutineRecords.filter((t) => t.id !== existing.id),
+    tombstone(existing),
+  ],
+})
+
+const withoutNote = (state: State, existing: RoutineNote) => ({
+  routineNotes: state.routineNotes.filter((note) => note.id !== existing.id),
   deletedRoutineRecords: [
     ...state.deletedRoutineRecords.filter((t) => t.id !== existing.id),
     tombstone(existing),
@@ -268,6 +283,47 @@ export const useRoutine = create(
             return { ...open, updatedAt: stampFor(state, id, plan.updatedAt) }
           }),
         }))
+        return true
+      },
+
+      setNote: (
+        habit: RoutineHabit,
+        day: string,
+        update: NoteUpdate
+      ): boolean => {
+        if (!isRoutineHabit(habit) || !isDayKey(day)) return false
+        const id = routineNoteId(habit, day)
+        const existing = get().routineNotes.find((note) => note.id === id)
+        if (!hasNote(update)) {
+          if (!existing) return false
+          set((state) => withoutNote(state, existing))
+          return true
+        }
+        if (
+          existing &&
+          existing.note === update.note &&
+          canonicalJson(existing.noteDoc) === canonicalJson(update.noteDoc)
+        ) {
+          return false
+        }
+        set((state) => {
+          const next: RoutineNote = {
+            id,
+            habit,
+            on: day,
+            ...(update.note !== undefined ? { note: update.note } : {}),
+            ...(update.noteDoc !== undefined
+              ? { noteDoc: update.noteDoc }
+              : {}),
+            updatedAt: stampFor(state, id, existing?.updatedAt),
+          }
+          return {
+            routineNotes: [
+              ...state.routineNotes.filter((other) => other.id !== id),
+              next,
+            ],
+          }
+        })
         return true
       },
 

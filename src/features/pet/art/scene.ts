@@ -487,7 +487,8 @@ export function composeScene(
   tMs: number,
   out: PixelBuffer = createBuffer(SCENE_W, SCENE_H),
   frame?: PetFrame | null,
-  surfaces?: RoomSurfaces
+  surfaces?: RoomSurfaces,
+  lighting: 'canvas' | 'gpu' = 'canvas'
 ): PixelBuffer {
   const { room, moments = {}, reduceMotion = false } = input
   const level = Math.max(0, Math.min(5, Math.round(input.lampLevel)))
@@ -523,16 +524,17 @@ export function composeScene(
     if (!solid || (back && !surfaces && !effects)) continue
     frontLayer.data.fill(0)
     solid.paint(frontLayer, roomMoment)
-    if (solid.part === 'study') {
-      const bed = masks.bed.data
+    const cover = solid.part === 'study' ? masks.bed : undefined
+    if (surfaces && profiles)
+      stampLayer(surfaces, frontLayer, profiles[solid.part], 0, 0, cover)
+    if (cover) {
+      const bed = cover.data
       for (let index = 0; index < bed.length; index++) {
         if (bed[index]) frontLayer.data[index * 4 + 3] = 0
       }
     }
     if (!back) blit(out, frontLayer, 0, 0)
     if (effects) maskOpaque(exposed, frontLayer, 0, 0, false)
-    if (surfaces && profiles)
-      stampLayer(surfaces, frontLayer, profiles[solid.part])
   }
 
   subject.data.fill(0)
@@ -604,7 +606,8 @@ export function composeScene(
     if (surfaces && profiles)
       stampLayer(surfaces, frontLayer, profiles[front.part])
   }
-  applyLighting(out, room.lamp, level, room.time, tMs, subject, masks.glass)
+  if (lighting === 'canvas')
+    applyLighting(out, room.lamp, level, room.time, tMs, subject, masks.glass)
   const roomDim = roomLiveDim(live, roomMoment)
   if (worn)
     drawHatRoom(

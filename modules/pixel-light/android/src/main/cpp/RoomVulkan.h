@@ -14,10 +14,11 @@ inline void check(VkResult result) {
 
 constexpr VkExtent2D scene{180, 100};
 constexpr VkExtent2D crop{146, 90};
+constexpr VkExtent2D highCrop{crop.width * 2, crop.height * 2};
 constexpr VkDeviceSize uniformBytes = 36 * sizeof(float);
 constexpr VkFormat rgba = VK_FORMAT_R8G8B8A8_UNORM;
 enum Pass { Shadow, Direct, Bounce, Final, Present, PassCount };
-enum Texture { Art, Mask, Relief, Optics, Visibility, Illumination, Diffuse, Composite, TextureCount };
+enum Texture { Art, Mask, Relief, Optics, Visibility, Illumination, Diffuse, Composite, History, TextureCount };
 
 struct Target {
   VkImageView view{};
@@ -51,6 +52,7 @@ struct RoomSurface {
 
 struct RoomPipelines {
   VkDevice device{};
+  VkFormat precision{};
   VkRenderPass offscreen{};
   VkRenderPass screen{};
   VkPipelineLayout layout{};
@@ -58,11 +60,13 @@ struct RoomPipelines {
   VkDescriptorPool pool{};
   VkSampler sampler{};
   std::array<VkDescriptorSet, PassCount> sets{};
+  VkDescriptorSet fromComposite{}, fromHistory{}, presentHistory{};
   std::array<VkPipeline, PassCount> pipelines{};
 
-  void create(VkDevice logical, VkFormat format);
+  void create(const RoomSurface &surface);
   void bind(VkBuffer uniforms, const std::array<Target, TextureCount> &targets);
-  void draw(VkCommandBuffer commands, Pass pass, VkFramebuffer framebuffer, VkExtent2D size) const;
+  void draw(VkCommandBuffer commands, Pass pass, VkFramebuffer framebuffer, VkExtent2D size,
+            VkDescriptorSet bindingsOverride = VK_NULL_HANDLE) const;
   ~RoomPipelines();
 };
 

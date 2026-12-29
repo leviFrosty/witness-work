@@ -38,6 +38,9 @@ class RoomSettings : Record {
   @Field var lampX = 0.0
   @Field var lampY = 0.0
   @Field var lampHeight = 0.0
+  @Field var sourceRadius = 2.0
+  @Field var beam = 0.0
+  @Field var pulse = 1.0
   @Field var flame = 0.0
   @Field var openFlame = false
   @Field var effects = 8191
@@ -68,7 +71,7 @@ class PixelRoom(context: Context, appContext: AppContext) : ExpoView(context, ap
 
   fun submit(pixels: ByteArray, mask: ByteArray, relief: ByteArray, optics: ByteArray) {
     if (failed) return
-    if (pixels.size != 72000 || mask.size != 18000 || relief.size != 18000 || optics.size != 72000) {
+    if (pixels.size != 72000 || (mask.size != 18000 && mask.size != 36000) || relief.size != 18000 || optics.size != 72000) {
       fail()
       return
     }

@@ -35,6 +35,7 @@ import {
   createScenePlayer,
   lampLightHeight,
   lampLightOrigin,
+  lampProfile,
   LAMPS,
   PET_X,
   PET_Y,
@@ -218,6 +219,7 @@ export default function PetSceneView({
     const player = createScenePlayer({ reduceMotion })
     const buffer = createBuffer(SCENE_W, SCENE_H)
     let surfaces: ReturnType<typeof createRoomSurfaces> | undefined
+    let layers: Uint8Array | undefined
 
     const recent: PixelImage[] = []
     let latestImage: PixelImage | null = null
@@ -253,6 +255,9 @@ export default function PetSceneView({
         )
         state.petBox = frame.petBox
         if (renderer && surfaces) {
+          layers ??= new Uint8Array(2 * SCENE_W * SCENE_H)
+          layers.set(surfaces.material.data)
+          layers.set(surfaces.underlay.data, SCENE_W * SCENE_H)
           const pixels = new Uint8Array(frame.buffer.data.buffer)
           const fallback = () => {
             if (renderer === lightRef.current) setUnavailable(true)
@@ -261,7 +266,7 @@ export default function PetSceneView({
             renderer
               .submit(
                 pixels,
-                surfaces.material.data,
+                layers,
                 surfaces.relief.data,
                 new Uint8Array(surfaces.optics.data.buffer)
               )
@@ -545,6 +550,7 @@ export default function PetSceneView({
                   style={{ width, height }}
                   settings={{
                     ...settings,
+                    ...lampProfile(input.room.lamp),
                     weather,
                     active,
                     still: reduceMotion,

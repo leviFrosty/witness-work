@@ -51,14 +51,14 @@ struct RoomOptics {
 
   func effects(_ requested: Int, tier: Int) -> UInt32 {
     let enabled = UInt32(clamping: requested)
-    if tier == 0 { return enabled & 49 }
+    if tier == 0 { return enabled & 563 }
     return hasEmission ? enabled : enabled & ~256
   }
 }
 
 struct RoomUniforms {
   static let petBaseline = 83
-  static let shadowRows = 11
+  static let shadowRows = 40
   static let floorTop = 62
   static let candleTint = SIMD4<Float>(1, 0.53, 0.19, 0)
 
@@ -69,6 +69,11 @@ struct RoomUniforms {
   var flags: SIMD4<UInt32>
   var lampTint = candleTint
   var rearWall: Float = 0
+  var sourceRadius: Float = 2
+  var beam: Float = 0
+  var pulse: Float = 1
   var air = SIMD4<Float>.zero
   var celestial = SIMD4<Float>.zero
+  var renderScale: UInt32 = 1
+  var historyWeight: Float = 0
 }

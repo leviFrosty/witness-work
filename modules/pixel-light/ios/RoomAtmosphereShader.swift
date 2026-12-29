@@ -1,69 +1,146 @@
 extension RoomShader {
   static let roomAtmosphere = """
 
-  float scatteredShafts(float2 point, constant Light& light, texture2d<uint, access::read> surface) {
+  constant float backDepth = 46.;
+  constant float frontDepth = 102.;
+
+  float volumeDepth(uint layer, float row, constant Light& light) {
+    if (layer == 0) return mix(backDepth, row, smoothstep(\(RoomUniforms.floorTop)., 78., row));
+    if (layer == 3) return light.lamp.y + light.tuning.y;
+    if (layer >= 144) return row;
+    if (layer >= 128) return backDepth - casterDepth(layer);
+    return max(backDepth, casterDepth(layer));
+  }
+
+  uint2 volumeLayers(float2 point, texture2d<uint, access::read> surface) {
+    uint2 pixel = uint2(clamp(point, float2(0), float2(179, 99)));
+    return surface.read(pixel).rg;
+  }
+
+  float volumeBlock(uint layer, float row, float depth, float width, bool local, constant Light& light) {
+    if (layer == 0 || layer == 2 || (local && layer == 3)) return 0.;
+    float offset = abs(volumeDepth(layer, row, light) - depth);
+    return 1. - smoothstep(.45 * width, 1.3 * width, offset);
+  }
+
+  float volumeVisibility(float2 point, float depth, float2 source, float sourceDepth, int taps, bool local,
+                         constant Light& light, texture2d<uint, access::read> surface) {
+    float stride = 1. / float(taps);
+    float width = 1.6 + .55 * abs(depth - sourceDepth) * stride;
+    float loss = 0.;
+    for (int index = 0; index < taps; ++index) {
+      float fraction = (float(index) + .5) * stride;
+      float2 hit = mix(point, source, fraction);
+      float plane = mix(depth, sourceDepth, fraction);
+      uint2 layers = volumeLayers(hit, surface);
+      loss = max(loss, volumeBlock(layers.x, hit.y, plane, width, local, light));
+      loss = max(loss, volumeBlock(layers.y, hit.y, plane, width, local, light));
+      if (loss >= .99) break;
+    }
+    return 1. - .91 * loss;
+  }
+
+  float volumePane(float2 point, texture2d<uint, access::read> surface) {
+    float2 offset = abs(point - float2(37, 27));
+    float2 bars = smoothstep(1., 4., offset) * (1. - smoothstep(float2(17, 13), float2(21, 17), offset));
+    uint2 layers = volumeLayers(point, surface);
+    return layers.x == 2 || layers.y == 2 ? bars.x * bars.y : 0.;
+  }
+
+  float volumePhase(float cosine) {
+    float lobe = 1. - .46 * cosine;
+    return .7884 / (lobe * lobe);
+  }
+
+  float volumeDust(float2 point, float depth, float seed, Air air, constant Light& light) {
+    float phase = air.clock * (.54 + .35 * depth) + seed;
+    float2 drift = float2(air.wind * (1.8 + depth) + sin(phase + point.y * .11) * 1.66,
+                      cos(phase * 1.24 + point.x * .12) * 1.32);
+    drift += air.clock * float2(.41 + .31 * depth, -.83 - .68 * depth);
+    float grain = particle(point - drift, 11. + 6. * depth, float2(.53 + .42 * depth), seed, light.tuning.x);
+    return grain * (.65 + .35 * sin(phase * 2.7 + dot(point, float2(.26, .11))));
+  }
+
+  float4 roomVolume(float2 point, uint layer, float3 sky, float3 lamp, float3 decor, float2 contact, Air air,
+                    constant Light& light, texture2d<uint, access::read> surface) {
+    bool shaftsOn = (light.flags.y & 2) != 0;
+    bool mistOn = (light.flags.y & 512) != 0;
+    bool dustOn = (light.flags.y & 8) != 0 && air.moving && light.tuning.x > 0. && layer != 1 && layer != 3;
+    if (!shaftsOn && !mistOn && !dustOn) return float4(0., 0., 0., 1.);
+    int tier = int(light.flags.x);
+    int slices = tier == 2 ? 8 : tier == 1 ? 5 : 3;
+    int taps = 1 + 2 * tier;
+    float span = (frontDepth - backDepth) / float(slices);
+    float stop = volumeDepth(layer, point.y, light);
+    float coverage = layer == 0 ? 1. : layer == 1 || layer == 3 ? .22 : .54;
     float2 slope = float2(light.sky.y, 1.);
-    float nearDepth = max(0., point.y - 44.);
-    float farDepth = min(80., point.y - 10.);
-    if (farDepth <= nearDepth || point.x - slope.x * farDepth > 58. || point.x - slope.x * nearDepth < 16.) return 0.;
-    uint steps = 4 + 3 * light.flags.x;
-    float stride = (farDepth - nearDepth) / float(steps);
-    float integral = 0.;
-    for (uint index = 0; index < steps; ++index) {
-      float depth = nearDepth + (float(index) + .5) * stride;
-      float2 source = point - slope * depth;
-      float2 aperture = abs(source - float2(37, 27));
-      if (aperture.x >= 21. || surface.read(uint2(source)).r != 2) continue;
-      float2 lightLeak = smoothstep(.7, 3.6, aperture) * (1. - smoothstep(float2(17, 13), float2(21, 17), aperture));
-      integral += lightLeak.x * lightLeak.y * exp2(-.014 * depth);
+    float enter = point.y - 44.;
+    float leave = point.y - 10.;
+    if (abs(slope.x) > .0001) {
+      float2 edges = (point.x - float2(16, 58)) / slope.x;
+      enter = max(enter, min(edges.x, edges.y));
+      leave = min(leave, max(edges.x, edges.y));
     }
-    if (integral == 0.) return 0.;
-    float transmission = 1.;
-    float step = light.flags.x == 2 ? 3. : 5.;
-    for (float depth = 1.; depth < nearDepth; depth += step) {
-      uint layer = surface.read(uint2(point - slope * depth)).r;
-      if (layer == 0 || layer == 2) continue;
-      float height = point.y - depth;
-      float shade = layer >= 128 && layer < 144 ? .22 : .87;
-      if (layer >= 4 && layer < 128) shade *= smoothstep(0., 9., casterDepth(layer) - height);
-      transmission = min(transmission, 1. - shade);
-      if (transmission < .15) break;
+    float projection = 1.45;
+    float skyPhase = volumePhase(rsqrt(1. + projection * projection * dot(slope, slope)));
+    float3 skylight = sky * exp2(-.032 * distance(point, float2(37, 27)));
+    float lampDepth = light.lamp.y + light.tuning.y;
+    float lampWidth = 15. + max(0., light.sourceRadius);
+    float beam = abs(light.beam);
+    float2 lampDelta = point - light.lamp.xy;
+    float lampRange2 = dot(lampDelta, lampDelta) + lampWidth * lampWidth;
+    float3 lamplight = lamp * lampField(point, light);
+    bool localOn = any(lamplight > .008) && (mistOn || dustOn || (shaftsOn && beam > 0.));
+    float2 drift = float2(.73 * air.clock + 3.4 * air.wind, -.32 * air.clock);
+    float2 field = (point - drift) * float2(.047, .081);
+    float detail = tier == 0 ? .5 : airNoise(field * 2.45 + drift * .052);
+    float extinction = coverage * (.112 + .145 * air.fog) / (frontDepth - backDepth);
+    float through = 1.;
+    float3 radiance = float3(0.);
+    for (int index = 0; index < slices; ++index) {
+      float front = frontDepth - float(index) * span;
+      if (front <= stop) break;
+      float back = max(stop, front - span);
+      float depth = .5 * (front + back);
+      float path = depth - stop;
+      float2 visible = 1. - contact * exp2(-.094 * path);
+      float density = tier == 0 ? 1. : .35 + .89 * airNoise(field + depth * float2(.041, -.027)) + .41 * detail;
+      float transmission = exp2(-extinction * density * (front - back));
+      float3 ambient = .29 * skylight * visible.x + 1.35 * decor * exp2(-.044 * path);
+      float3 direct = float3(0.);
+      float start = max(enter, (back - backDepth) * projection);
+      float end = min(leave, (front - backDepth) * projection);
+      if ((shaftsOn || dustOn) && end > start) {
+        float travel = .5 * (start + end);
+        float2 source = point - slope * travel;
+        float2 spread = slope * (.25 * (end - start));
+        float pane = tier == 0 ? volumePane(source, surface) : .5 * (volumePane(source - spread, surface) + volumePane(source + spread, surface));
+        if (pane > 0.) {
+          float shadow = volumeVisibility(point, backDepth + travel / projection, source, backDepth, taps, false, light, surface);
+          float aperture = pane * (end - start) / ((front - back) * projection);
+          float shaft = airNoise(float2(.19 * (point.x - slope.x * point.y), .032 * air.clock));
+          direct = sky * ((4.5 + 5.5 * shaft) * skyPhase * aperture * visible.x * shadow * exp2(-.011 * travel));
+        }
+      }
+      if (localOn) {
+        float offset = depth - lampDepth;
+        float falloff = lampWidth * lampWidth / (lampWidth * lampWidth + offset * offset);
+        float phase = volumePhase(offset * rsqrt(lampRange2 + offset * offset));
+        float shadow = volumeVisibility(point, depth, light.lamp.xy, lampDepth, taps, true, light, surface);
+        float3 localLight = lamplight * (falloff * phase * visible.y * shadow);
+        ambient += 5.2 * localLight;
+        direct += 1.65 * beam * localLight;
+      }
+      float3 scatter = (mistOn ? ambient : float3(0.)) + (shaftsOn ? direct : float3(0.));
+      radiance += through * (1. - transmission) * scatter;
+      if (dustOn && index % 3 == 1 && front - .5 * span > stop) {
+        float fraction = (front - .5 * span - backDepth) / (frontDepth - backDepth);
+        float dust = volumeDust(point, fraction, 27. + 4. * float(index), air, light);
+        radiance += through * coverage * dust * (.44 * ambient + .19 * direct) * float3(1., .93, .81);
+      }
+      through *= transmission;
     }
-    float floor = smoothstep(60., 68., point.y);
-    float2 projected = point - slope * (point.y - 29. + (point.y - 75.) * .46);
-    float2 pane = abs(projected - float2(37, 27));
-    float imprint = 0.;
-    if (floor > 0. && pane.x < 21. && surface.read(uint2(projected)).r == 2) {
-      float2 bars = smoothstep(1., 4., pane) * (1. - smoothstep(float2(17, 13), float2(21, 17), pane));
-      imprint = bars.x * bars.y;
-    }
-    return transmission * (integral * stride / 60. + .24 * floor * imprint);
-  }
-
-  float suspendedMist(float2 point, Air air, constant Light& light) {
-    float2 breeze = float2(air.clock * .84 + air.wind * 3.4, -.38 * air.clock);
-    float2 field = (point - breeze) * float2(.049, .092);
-    float density = airNoise(field);
-    if (light.flags.x > 1) density = .67 * density + .33 * airNoise(field * 2.1 + breeze * .06);
-    float depth = 1. - .74 * smoothstep(52., 98., point.y);
-    return depth * (.18 + .82 * air.fog) * (.28 + .72 * density);
-  }
-
-  float3 dancingDust(float2 point, Air air, constant Light& light, float3 sky, float3 lamp, float3 emitted) {
-    float3 radiance = .87 * sky + .45 * lamp + .41 * emitted;
-    float brightness = max(max(radiance.r, radiance.g), radiance.b);
-    if (brightness < .008) return 0.;
-    float grains = 0.;
-    for (uint layer = 0; layer < light.flags.x; ++layer) {
-      float depth = float(layer);
-      float phase = air.clock * (.58 + depth * .22) + depth * 5.;
-      float2 drift = float2(air.wind * (1.8 + depth) + sin(phase + point.y * .11) * 1.66,
-                            cos(phase * 1.24 + point.x * .12) * 1.32);
-      drift += air.clock * float2(.41 + .22 * depth, -.83 - .45 * depth);
-      float grain = particle(point - drift, 12. + 4. * depth, float2(.76 + .19 * depth), 27. + depth * 12., light.tuning.x);
-      grains += grain * (.65 + .35 * sin(phase * 2.7 + dot(point, float2(.26, .11))));
-    }
-    return grains * (.026 + radiance) * float3(1., .93, .81);
+    return float4(max(radiance, float3(0.)), mistOn ? through : 1.);
   }
 
   float3 candlePlume(float2 point, Air air, constant Light& light, float3 albedo,
@@ -90,33 +167,6 @@ extension RoomShader {
     float2 delta = float2(offset - 1.55 * sin(age), rise - 2. - 13. * spark);
     plume += .78 * tint * (1. - smoothstep(.15, .89, length(delta))) * (1. - spark);
     return plume;
-  }
-
-  float3 reflectedLight(float2 point, uint layer, uint material, float3 sky, float3 lamp,
-                        float3 emitted, Air air, constant Light& light, texture2d<float, access::read> optics,
-                        texture2d<uint, access::read> surface, texture2d<float, access::read> art) {
-    if (material != Glass && material != Hard) return 0.;
-    bool sill = layer == 134 && point.y >= 44. && point.y < 47. && point.x >= 12. && point.x < 62.;
-    if (!sill && material != Glass) return 0.;
-    float ripple = airNoise(float2(point.x * .31, point.y + .78 * air.clock));
-    if (sill) {
-      float streak = (.27 + .73 * ripple) * (47. - point.y) * .33;
-      return air.wet * streak * (.22 * sky + .21 * lamp + .064 * float3(.52, .68, 1.));
-    }
-    if (layer == 0 && point.y >= \(RoomUniforms.floorTop).) {
-      float wave = sin(point.y * 2.4 + air.clock + .22 * point.x);
-      float2 reflection = float2(point.x + 2.3 * wave + 4. * (ripple - .5), 105. - point.y + ripple);
-      float3 glimmer = .12 * emitted;
-      uint2 tap = uint2(reflection);
-      if (surface.read(tap).r == 2) glimmer += .16 * (sky + .42 * art.read(tap).rgb);
-      float lateral = reflection.x - light.lamp.x;
-      float falloff = smoothstep(-3., 2., point.y - light.lamp.y - light.tuning.y);
-      glimmer += 1.32 * lamp * falloff * exp2(-.042 * lateral * lateral);
-      return glimmer * (.24 + .76 * ripple) * (.77 + .23 * wave);
-    }
-    uint2 above = uint2(point - float2(1, 1));
-    float fresnel = opticalMaterial(optics.read(above)) == Glass ? .15 * ripple : 1.;
-    return fresnel * (.11 * sky + .19 * lamp + .23 * emitted);
   }
 
   float3 exposedColor(float3 color, float daylight, float flash, float lamp, bool pane) {

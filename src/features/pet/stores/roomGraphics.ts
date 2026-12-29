@@ -22,6 +22,15 @@ export const passes = [
   'sources',
   'edges',
   'radiance',
+  'direct',
+  'density',
+  'volumetric',
+  'depth',
+  'normals',
+  'bloomPass',
+  'windowLight',
+  'lampLight',
+  'bounce',
 ] as const
 export const effects = [
   'shadows',

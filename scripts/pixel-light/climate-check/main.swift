@@ -9,7 +9,9 @@ func sample(_ mode: String, seconds: Double = epoch, hour: Float = 12, time: Str
 
 precondition(MemoryLayout<RoomUniforms>.offset(of: \.air) == 112)
 precondition(MemoryLayout<RoomUniforms>.offset(of: \.celestial) == 128)
-precondition(MemoryLayout<RoomUniforms>.stride == 144)
+precondition(MemoryLayout<RoomUniforms>.offset(of: \.sourceRadius) == 100)
+precondition(MemoryLayout<RoomUniforms>.offset(of: \.renderScale) == 144)
+precondition(MemoryLayout<RoomUniforms>.stride == 160)
 let newMoon = 947_182_440.0
 let rain = sample("rain")
 let snow = sample("blizzard")
@@ -98,7 +100,7 @@ precondition(intervals.count > 5)
 
 var quality = RoomQuality()
 for _ in 0..<4 { quality.update(profile: "auto", constrained: false, fps: 120, target: 120, gpuMs: 8) }
-precondition(quality.tier == 0 && RoomOptics(Data()).effects(8191, tier: quality.tier) == 49)
+precondition(quality.tier == 0 && RoomOptics(Data()).effects(8191, tier: quality.tier) == 563)
 for _ in 0..<24 { quality.update(profile: "auto", constrained: false, fps: 120, target: 120, gpuMs: 2) }
 precondition(quality.tier == 2 && RoomOptics(Data()).effects(8191, tier: quality.tier) == (8191 & ~256))
 print("Climate, lighting and quality checks passed")

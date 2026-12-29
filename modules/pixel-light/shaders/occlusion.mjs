@@ -1,20 +1,33 @@
 export const occlusion = `
+  const int shadowRows = 40;
+  const vec2 emitterDisk[9] = vec2[9](
+    vec2(0.), vec2(.52, .22), vec2(-.52, -.22), vec2(-.22, .52), vec2(.22, -.52),
+    vec2(.85, -.36), vec2(-.85, .36), vec2(.36, .85), vec2(-.36, -.85)
+  );
+
+  bool castsAt(int material, float depth) {
+    return (material == 1 || material >= 4) && casterDepth(material) == depth;
+  }
+
   float blockerDistance(vec3 origin, vec3 slope, float limit) {
     float depth = fract(origin.z) == 0. ? 1. : .5;
-    for (int index = 0; index < 16; ++index, depth += 1.) {
+    for (int index = 0; index < shadowRows; ++index, depth += 1.) {
       if (depth >= limit) break;
       vec3 hit = origin + slope * depth;
       if (any(lessThan(hit.xy, vec2(0))) || any(greaterThanEqual(hit.xy, vec2(size)))) break;
-      int material = layerAt(ivec2(hit.xy));
-      if ((material == 1 || material >= 4) && casterDepth(material) == hit.z) return depth;
+      ivec2 pixel = ivec2(hit.xy);
+      int underlay = byteValue(texelFetch(surface, pixel, 0).g);
+      if (castsAt(layerAt(pixel), hit.z) || castsAt(underlay, hit.z)) return depth;
     }
     return limit;
   }
 
   float directLoss(vec3 origin, float baseline, bool candle) {
     bool wall = origin.z <= 0.;
-    float limit = wall ? 15.5 + origin.z : 11.;
+    float range = float(shadowRows);
+    float limit = wall ? 15.5 + origin.z : range;
     float upright = smoothstep(0., 8., origin.z - origin.y);
+    float spread = wall ? .085 : mix(.18, .095, upright);
     vec2 fromFloor = vec2(-light.sky.y * 2.45, -4.5);
     vec2 fromUpright = vec2(-light.sky.y, -1.);
     vec3 direction = vec3(mix(fromFloor, fromUpright, upright), -1.);
@@ -23,8 +36,10 @@ export const occlusion = `
       vec2 delta = light.lamp.xy - origin.xy;
       if (wall) {
         direction.xy = .68 * delta / max(1., length(delta));
+        spread = .68 * light.rearWall.y / max(8., length(delta));
       } else {
         float toLamp = light.lamp.y + light.tuning.y - origin.z;
+        spread = light.rearWall.y / max(4., abs(toLamp));
         limit = min(limit, abs(toLamp));
         direction.z = sign(toLamp);
         float slope = clamp(delta.x / max(12., light.sky.w - light.lamp.y), -2.35, 2.35);
@@ -35,14 +50,17 @@ export const occlusion = `
     float toSupport = (baseline - origin.z) * direction.z;
     if (toSupport > 0.) limit = min(limit, toSupport - .001);
     if (limit <= .5) return 0.;
-    int radius = light.flags.x == 0u ? 0 : 1;
+    int count = light.flags.x == 0u || spread <= 0. ? 1 : light.flags.x == 1u ? 5 : 9;
     float loss = 0.;
-    for (int tap = -radius; tap <= radius; ++tap) {
-      vec3 slope = direction + vec3(float(tap) * (wall ? .075 : .19), 0., 0.);
+    for (int tap = 0; tap < count; ++tap) {
+      vec3 slope = direction + vec3(emitterDisk[tap] * spread, 0.);
       float depth = blockerDistance(origin, slope, limit);
-      if (depth < limit) loss += wall ? .48 * exp2(-depth * .12) : exp2(-depth * .21);
+      if (depth >= limit) continue;
+      float opacity = wall ? .48 * exp2(-depth * .12)
+                           : mix(exp2(-depth * .25), exp2(-depth * .045), .36);
+      loss += opacity * (1. - smoothstep(.8 * range, range, depth));
     }
-    return loss / float(2 * radius + 1);
+    return loss / float(count);
   }
 
   vec2 shadowAt(ivec2 pixel, int layer) {
@@ -101,7 +119,7 @@ export const occlusion = `
           int adjacentSupport = layerAt(tap);
           if (adjacent != tag || adjacentSupport != support || (material == Hard && (neighbor & 15) > (center & 15) + 3)) {
             if (shadeableObject(other)) {
-              float density = other == Hard || other == PrimaryLamp ? .46 : .32;
+              float density = other == Hard || other == PrimaryLamp ? .62 : .44;
               horizon = max(horizon, density * contactWeight(support, adjacentSupport) / dot(vec2(delta), vec2(delta)));
             }
             touching = false;
@@ -115,17 +133,20 @@ export const occlusion = `
         if (!corner && (neighbor & 112) != plane) break;
         float rise = corner ? 4. : float(neighbor & 15) - float(center & 15);
         if (rise > 0.) {
-          vec2 run = vec2(delta) * (plane == 16 ? vec2(1., 1.25) : vec2(1.));
+          bool horizontal = plane == 16 || plane == 32;
+          vec2 run = vec2(delta) * (horizontal ? vec2(1., .85) : vec2(1.));
           float distance2 = dot(run, run);
-          float height2 = rise * (.45 * rise + .45);
-          float falloff = 1. / (1. + .14 * distance2);
+          float height2 = rise * (.55 * rise + .55);
+          float grounding = horizontal && (neighbor & 128) != 0 ? smoothstep(1., 8., rise) : 0.;
+          float falloff = 1. / (1. + mix(.15, .085, grounding) * distance2);
           horizon = max(horizon, falloff * height2 / (height2 + distance2));
         }
         if (corner) break;
       }
-      blocked += horizon;
+      float skyWeight = 1. + dot(normalize(vec2(direction)), vec2(-.35, -.45));
+      blocked += skyWeight * horizon;
     }
-    return blocked / float(count);
+    return min(.85, 1.18 * blocked / float(count));
   }
 
   float furnitureTangent(ivec2 pixel) {

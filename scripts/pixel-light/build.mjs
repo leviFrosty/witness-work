@@ -7,8 +7,8 @@ import { buildSync } from 'esbuild'
 
 const output = '.verify/playground'
 const ios = 'modules/pixel-light/ios'
-const columns = 14
-const rows = 9
+const columns = 12
+const rows = 8
 const names = ['duo', 'crowd']
 mkdirSync(output, { recursive: true })
 const bundle = buildSync({
@@ -57,7 +57,8 @@ for (const name of names) {
     1000,
     undefined,
     { ...art.petFrame(pet, 1000), origin: [52, 52] },
-    surfaces
+    surfaces,
+    'gpu'
   )
   for (const [layer, image] of Object.entries({ art: scene, ...surfaces })) {
     writeFileSync(`${output}/${name}.${layer}`, image.data)
@@ -191,6 +192,8 @@ function encode(name) {
       .equals(packed.subarray(3 * pixels, 6 * pixels))
   )
   assert(packed.subarray(6 * pixels).some(Boolean))
+  for (let index = packed.length - 1; index >= 7 * pixels; index--)
+    packed[index] -= packed[index - pixels]
   return { eyes, sample: deflateSync(packed, { level: 9 }).toString('base64') }
 }
 const data = {

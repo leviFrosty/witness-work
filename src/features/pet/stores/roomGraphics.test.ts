@@ -17,6 +17,27 @@ describe('pixel room graphics', () => {
     })
   })
 
+  it.each([
+    ['direct', 7],
+    ['density', 8],
+    ['volumetric', 9],
+    ['depth', 10],
+    ['normals', 11],
+    ['bloomPass', 12],
+    ['windowLight', 13],
+    ['lampLight', 14],
+    ['bounce', 15],
+  ] as const)('selects %s only in developer mode', (pass, debug) => {
+    const configured = { ...initial, pass }
+    expect(resolveGraphics(configured, true)).toMatchObject({
+      debug,
+      effects: allEffects,
+    })
+    expect(resolveGraphics(configured, false)).toEqual(
+      resolveGraphics(initial, false)
+    )
+  })
+
   it('isolates ambient occlusion independently of shadows and indirect light', () => {
     const debug = {
       ...initial,

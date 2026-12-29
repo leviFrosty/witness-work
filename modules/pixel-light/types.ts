@@ -39,6 +39,9 @@ export type Props = ViewProps & {
     lampX: number
     lampY: number
     lampHeight: number
+    sourceRadius: number
+    beam: number
+    pulse: number
     flame: number
     openFlame: boolean
     tracing: boolean

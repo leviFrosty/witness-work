@@ -1,6 +1,8 @@
 import { atmosphere, weather } from './atmosphere.mjs'
 import { composite } from './composite.mjs'
+import { materials } from './materials.mjs'
 import { occlusion } from './occlusion.mjs'
+import { temporal } from './temporal.mjs'
 import { bounce, direct, gather, packing } from './transport.mjs'
 
 const textures = [
@@ -11,6 +13,7 @@ const textures = [
   'shadows',
   'directMap',
   'bounceMap',
+  'historyMap',
 ]
 
 const room = `
@@ -19,6 +22,19 @@ const room = `
   const ivec2 faces[4] = ivec2[4](ivec2(1,0), ivec2(0,1), ivec2(-1,0), ivec2(0,-1));
 
   bool enabled(uint mask) { return (light.flags.y & mask) != 0u; }
+  vec3 toLinear(vec3 color) {
+    return mix(pow((color + .055) / 1.055, vec3(2.4)), color / 12.92, lessThanEqual(color, vec3(.04045)));
+  }
+  float lampField(vec2 point) {
+    vec2 delta = point - light.lamp.xy;
+    float radius = max(.5, light.rearWall.y);
+    float distance2 = dot(delta, delta);
+    float axis = light.rearWall.z < 0. ? abs(delta.x) : delta.y;
+    float cone = smoothstep(.52, .96, axis * inversesqrt(distance2 + radius * radius));
+    float profile = mix(1., .23 + 1.22 * cone, abs(light.rearWall.z) * smoothstep(0., radius * 2., sqrt(distance2)));
+    float reach = 16. + radius;
+    return profile / (1. + distance2 / (reach * reach));
+  }
   bool indirect() { return light.flags.x > 0u && enabled(4u); }
   bool inside(ivec2 pixel) { return all(greaterThanEqual(pixel, ivec2(0))) && all(lessThan(pixel, size)); }
   int byteValue(float value) { return int(round(value * 255.)); }
@@ -39,7 +55,7 @@ const room = `
   }
 `
 
-export function roomShaders(vulkan: boolean) {
+export function roomShaders(vulkan: boolean, floatTransport = false) {
   const header = vulkan
     ? '#version 450\n'
     : '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n'
@@ -58,6 +74,7 @@ export function roomShaders(vulkan: boolean) {
       return `${layout}uniform sampler2D ${name};`
     })
     return `${header}
+      ${floatTransport ? '#define ROOM_FLOAT_TRANSPORT 1' : ''}
       ${location}in vec2 uv;
       layout(location = 0) out vec4 result;
       layout(std140${vulkan ? ', binding = 0' : ''}) uniform Light {
@@ -79,8 +96,8 @@ export function roomShaders(vulkan: boolean) {
   const crop = `
     void main() {
       vec2 coord = ${vulkan ? 'uv' : 'vec2(uv.x, 1. - uv.y)'};
-      ivec2 pixel = min(ivec2(coord * vec2(146, 90)), ivec2(145, 89)) + ivec2(light.tuning.zw);
-      result = lightRoom(pixel);
+      vec2 point = coord * vec2(146, 90) + light.tuning.zw;
+      result = accumulate(lightRoom(ivec2(point), point));
     }
   `
   return {
@@ -88,6 +105,16 @@ export function roomShaders(vulkan: boolean) {
     shadow: fragment(4, occlusion),
     direct: fragment(5, packing, direct),
     bounce: fragment(6, packing, bounce),
-    final: fragment(7, packing, gather, weather, atmosphere, composite, crop),
+    final: fragment(
+      8,
+      packing,
+      gather,
+      weather,
+      atmosphere,
+      materials,
+      composite,
+      temporal,
+      crop
+    ),
   }
 }

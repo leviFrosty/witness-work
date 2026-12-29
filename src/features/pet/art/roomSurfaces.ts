@@ -4,10 +4,11 @@ import {
   createMask,
   readRgb,
   type PixelBuffer,
+  type PixelMask,
   type Rgb,
 } from '@/lib/pixelArt'
 import { hatEmission } from './hatsLive'
-import { SCENE_H, SCENE_W, SPRITE_SIZE, VISITOR_SPOTS } from './layout'
+import { PET_Y, SCENE_H, SCENE_W, SPRITE_SIZE, VISITOR_SPOTS } from './layout'
 import { OPTIC, writeOptics, type Category, type Emission } from './optics'
 import {
   BED_SEATS,
@@ -46,6 +47,7 @@ const PROTECTED = 128
 export function createRoomSurfaces() {
   return {
     material: createMask(SCENE_W, SCENE_H),
+    underlay: createMask(SCENE_W, SCENE_H),
     relief: createMask(SCENE_W, SCENE_H),
     optics: createBuffer(SCENE_W, SCENE_H),
   }
@@ -60,6 +62,30 @@ const LAMP = 3
 const floorSolid = (baseline: number, horizontal = false) =>
   (horizontal ? 144 : 4) + Math.max(0, Math.min(SCENE_H - 1, baseline))
 const wallSolid = (depth: number) => 128 + Math.max(1, Math.min(15, depth))
+
+function castingPlane(material: number) {
+  if (material === PET) return floorSolid(PET_Y + SPRITE_SIZE - 1)
+  if (material <= LAMP) return BACKDROP
+  return material >= 144 ? material - 144 + 4 : material
+}
+
+function stampMaterial(
+  target: RoomSurfaces,
+  index: number,
+  material: number,
+  behind: boolean
+) {
+  const previous = target.material.data[index]
+  if (previous === material) return
+  const visible = behind ? previous : material
+  const hidden = behind ? material : previous
+  const plane = castingPlane(visible)
+  const covered = castingPlane(hidden)
+  if (covered && covered !== plane) target.underlay.data[index] = hidden
+  else if (plane && castingPlane(target.underlay.data[index]) === plane)
+    target.underlay.data[index] = BACKDROP
+  target.material.data[index] = visible
+}
 
 type Sample = number | ((col: number, row: number, bottom: number) => number)
 
@@ -88,7 +114,8 @@ export function stampLayer(
   layer: PixelBuffer,
   { material, relief, category, emission, owner }: Surface,
   left = 0,
-  top = 0
+  top = 0,
+  cover?: PixelMask
 ) {
   let bottom: number | undefined
   for (let row = layer.height - 1; row >= 0; row--) {
@@ -105,10 +132,13 @@ export function stampLayer(
       )
         continue
       const index = sceneRow * SCENE_W + sceneCol
-      target.material.data[index] =
+      const code =
         typeof material === 'number'
           ? material
           : material(sceneCol, sceneRow, bottom)
+      const behind = !!cover?.data[index]
+      stampMaterial(target, index, code, behind)
+      if (behind) continue
       target.relief.data[index] =
         typeof relief === 'number' ? relief : relief(sceneCol, sceneRow, bottom)
       if (typeof category === 'number' && !emission) {
@@ -395,6 +425,7 @@ export function resetRoomSurfaces(
     buildBase(room, sign, decor)
   )
   target.material.data.set(base.maps.material.data)
+  target.underlay.data.set(base.maps.underlay.data)
   target.relief.data.set(base.maps.relief.data)
   target.optics.data.set(base.maps.optics.data)
   return base.profiles

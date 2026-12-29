@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { readRgb, type PixelBuffer } from '@/lib/pixelArt'
-import { DEFAULT_ROOM, LAMP_IDS } from '@/types/pet'
+import { DEFAULT_ROOM, LAMP_IDS, WALL_PATTERNS } from '@/types/pet'
 import {
+  applyLighting,
   composeScene,
   createRoomSurfaces,
   DEMO_SIGN_DATA,
+  drawRoomBase,
   LAMPS,
+  lampProfile,
   lampSprite,
   petFrame,
   SCENE_W,
   type ResolvedRoom,
   type SceneInput,
 } from '.'
+import { OPTIC } from './optics'
 import { FORT_BULBS, FORT_LANTERN } from './room/fort'
 
 const pet = { species: 'cat', coat: 'orange', mood: 'happy', seed: 41 } as const
@@ -36,6 +40,65 @@ function sources(optics: PixelBuffer) {
 }
 
 describe('room optics', () => {
+  it.each(LAMP_IDS)('defers lighting exactly once for %s on GPU', (lamp) => {
+    const input = { ...scene, room: { ...room, lamp }, lampLevel: 3 }
+    const maps = createRoomSurfaces()
+    const raw = composeScene(input, 400, undefined, undefined, maps, 'gpu')
+    const canvas = composeScene(input, 400)
+    const upperWall = (frame: PixelBuffer) =>
+      frame.data.subarray(0, SCENE_W * 4)
+    const base = drawRoomBase(input.room, input.sign)
+    expect(upperWall(raw)).toEqual(upperWall(base))
+    expect(upperWall(raw)).not.toEqual(upperWall(canvas))
+    applyLighting(raw, lamp, input.lampLevel, room.time, 400)
+    expect(upperWall(raw)).toEqual(upperWall(canvas))
+    const profile = lampProfile(lamp)
+    expect(profile.sourceRadius).toBeGreaterThan(0)
+    expect(Number.isFinite(profile.beam)).toBe(true)
+    expect(Number.isFinite(profile.pulse)).toBe(true)
+  })
+
+  it('separates active decor, hat and lamp emitters across changing rooms', () => {
+    const maps = createRoomSurfaces()
+    const hats = ['cottage', 'carousel', 'dome'] as const
+    const count = Math.max(LAMP_IDS.length, WALL_PATTERNS.length)
+    for (let index = 0; index < count; index++) {
+      const lamp = LAMP_IDS[index % LAMP_IDS.length]
+      const hat = hats[index % hats.length]
+      const wallPattern = WALL_PATTERNS[index % WALL_PATTERNS.length]
+      const input: SceneInput = {
+        ...scene,
+        pet,
+        room: {
+          ...room,
+          lamp,
+          hat,
+          wallPattern,
+          time: 'night',
+          shelf: 'volcano',
+          bed: 'basket',
+          study: 'lampdesk',
+        },
+        lampLevel: 5,
+        hatCoinsMs: 0,
+      }
+      composeScene(input, 520, undefined, undefined, maps, 'gpu')
+      const emitters = new Set(
+        sources(maps.optics).map((pixel) => maps.optics.data[pixel * 4 + 3] & 7)
+      )
+      expect(emitters.has(OPTIC.lamp), lamp).toBe(true)
+      expect(emitters.has(OPTIC.accessory), hat).toBe(true)
+      expect(readRgb(maps.optics, 92, 13), wallPattern).not.toBe(0)
+      expect(readRgb(maps.optics, 23, 54)).not.toBe(0)
+      expect(maps.underlay.data.some((code) => code !== 0)).toBe(true)
+    }
+    composeScene(scene, 520, undefined, undefined, maps, 'gpu')
+    expect(sources(maps.optics)).toEqual([])
+    const fresh = createRoomSurfaces()
+    composeScene(scene, 520, undefined, undefined, fresh, 'gpu')
+    expect(maps.underlay.data).toEqual(fresh.underlay.data)
+  })
+
   it('packs the frontmost material without turning painted highlights or the analytic window into lights', () => {
     const maps = createRoomSurfaces()
     const { optics } = maps

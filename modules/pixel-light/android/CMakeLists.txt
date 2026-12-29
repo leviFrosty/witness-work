@@ -6,7 +6,7 @@ file(GLOB_RECURSE shader_sources CONFIGURE_DEPENDS "${shaders}/*")
 find_program(node node REQUIRED)
 find_program(glslc glslc PATHS "${ANDROID_NDK}/shader-tools/${ANDROID_HOST_TAG}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
 
-set(stages fullscreen.vert shadow.frag direct.frag bounce.frag final.frag)
+set(stages fullscreen.vert shadow.frag direct.frag bounce.frag final.frag direct16.frag bounce16.frag final16.frag)
 add_custom_command(OUTPUT ${stages}
   COMMAND "${node}" "${shaders}/build.mjs" "${CMAKE_CURRENT_BINARY_DIR}"
   DEPENDS ${shader_sources} VERBATIM)

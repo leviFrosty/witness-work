@@ -9,3 +9,7 @@ for (const [pass, source] of Object.entries(roomShaders(true))) {
   const name = pass === 'vertex' ? 'fullscreen.vert' : `${pass}.frag`
   writeFileSync(join(output, name), source)
 }
+const precise = roomShaders(true, true)
+for (const pass of ['direct', 'bounce', 'final']) {
+  writeFileSync(join(output, `${pass}16.frag`), precise[pass])
+}

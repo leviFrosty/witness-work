@@ -148,7 +148,7 @@ export default function RoomGraphicsScreen({ navigation }: Props) {
           )}
           <GameChoiceRow
             label={i18n.t('pet.graphics.pass')}
-            columns={2}
+            columns={1}
             palette={palette}
             choices={passes.map((key) => ({
               key,

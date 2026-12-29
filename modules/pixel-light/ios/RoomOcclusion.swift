@@ -5,6 +5,7 @@ final class RoomOcclusion {
   private var previousOptics = Data()
   private var previousMask = Data()
   private var quality: UInt32?
+  private(set) var geometry: MTLTexture?
   let field: MTLTexture
 
   init?(device: MTLDevice) {
@@ -15,25 +16,24 @@ final class RoomOcclusion {
     field = texture
   }
 
-  private func changedRows(_ previous: Data, _ next: Data, channels: Int) -> Range<Int>? {
-    if previous == next { return nil }
-    let pitch = field.width * channels, height = field.height
-    return previous.withUnsafeBytes { before in
+  private func includeChanges(_ previous: Data, _ next: Data, channels: Int,
+                              lower: inout SIMD2<Int>, upper: inout SIMD2<Int>) {
+    if previous == next { return }
+    let pitch = field.width * channels
+    previous.withUnsafeBytes { before in
       next.withUnsafeBytes { after in
-        func equal(_ row: Int) -> Bool {
+        for row in 0..<field.height {
           let offset = row * pitch
-          if memcmp(before.baseAddress! + offset, after.baseAddress! + offset, pitch) == 0 { return true }
-          if channels == 1 { return false }
-          for alpha in stride(from: offset + 3, to: offset + pitch, by: 4) {
-            if before[alpha] != after[alpha] { return false }
+          if memcmp(before.baseAddress! + offset, after.baseAddress! + offset, pitch) == 0 { continue }
+          for column in 0..<field.width {
+            let index = offset + (column + 1) * channels - 1
+            if before[index] == after[index] { continue }
+            lower.x = min(lower.x, column)
+            lower.y = min(lower.y, row)
+            upper.x = max(upper.x, column + 1)
+            upper.y = max(upper.y, row + 1)
           }
-          return true
         }
-        var start = 0, end = height
-        while start < end && equal(start) { start += 1 }
-        if start == height { return nil }
-        while end > start && equal(end - 1) { end -= 1 }
-        return start..<end
       }
     }
   }
@@ -41,28 +41,32 @@ final class RoomOcclusion {
   func update(_ relief: Data, tier: UInt32, pipeline: RoomPipelines, command: MTLCommandBuffer,
               optics: MTLTexture, opticsBytes: Data, surface: MTLTexture, mask: Data) -> Bool {
     let radius = 2 + 2 * Int(tier)
-    var rows = 0..<field.height
+    let size = SIMD2(field.width, field.height)
+    var lower = SIMD2<Int>.zero, upper = size
     if quality == tier {
-      if previousRelief == relief && previousOptics == opticsBytes && previousMask == mask { return true }
-      let changes = [changedRows(previousRelief, relief, channels: 1),
-                     changedRows(previousOptics, opticsBytes, channels: 4),
-                     changedRows(previousMask, mask, channels: 1)].compactMap { $0 }
-      guard let start = changes.map(\.lowerBound).min(), let end = changes.map(\.upperBound).max()
-      else { previousOptics = opticsBytes; return true }
-      rows = max(0, start - radius)..<min(field.height, end + radius)
+      lower = size
+      upper = .zero
+      includeChanges(previousRelief, relief, channels: 1, lower: &lower, upper: &upper)
+      includeChanges(previousOptics, opticsBytes, channels: 4, lower: &lower, upper: &upper)
+      includeChanges(previousMask, mask, channels: 1, lower: &lower, upper: &upper)
+      if upper == .zero { previousOptics = opticsBytes; return true }
+      lower = SIMD2(max(0, lower.x - radius), max(0, lower.y - radius))
+      upper = SIMD2(min(size.x, upper.x + radius), min(size.y, upper.y + radius))
     }
-    guard let geometry = pipeline.texture(.r8Uint, bytes: relief),
+    let reuse = previousRelief == relief && geometry != nil
+    guard let geometry = reuse ? self.geometry : pipeline.texture(.r8Uint, bytes: relief),
           let compute = command.makeComputeCommandEncoder() else { return false }
-    var options = SIMD2(UInt32(rows.lowerBound), UInt32(radius))
+    var options = SIMD4(UInt32(lower.x), UInt32(lower.y), UInt32(radius), 0)
     compute.setComputePipelineState(pipeline.ambient)
     compute.setBytes(&options, length: MemoryLayout.size(ofValue: options), index: 0)
     compute.setTexture(geometry, index: 0)
     compute.setTexture(field, index: 1)
     compute.setTexture(optics, index: 2)
     compute.setTexture(surface, index: 3)
-    compute.dispatchThreads(MTLSize(width: field.width, height: rows.count, depth: 1),
+    compute.dispatchThreads(MTLSize(width: upper.x - lower.x, height: upper.y - lower.y, depth: 1),
                             threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
     compute.endEncoding()
+    self.geometry = geometry
     previousRelief = relief
     previousMask = mask
     previousOptics = opticsBytes
@@ -87,16 +91,16 @@ extension RoomShader {
     return 1. - smoothstep(2., 12., separation);
   }
 
-  kernel void ambientOcclusion(constant uint2& options [[buffer(0)]],
+  kernel void ambientOcclusion(constant uint4& options [[buffer(0)]],
                                texture2d<uint, access::read> relief [[texture(0)]],
                                texture2d<float, access::write> result [[texture(1)]],
                                texture2d<float, access::read> optics [[texture(2)]],
                                texture2d<uint, access::read> surface [[texture(3)]],
                                uint2 offset [[thread_position_in_grid]]) {
-    uint2 pixel = offset + uint2(0, options.x);
+    uint2 pixel = offset + options.xy;
     uint center = relief.read(pixel).r;
     uint plane = center & 112;
-    uint radius = options.y;
+    uint radius = options.z;
     uint count = radius == 6 ? 16 : radius == 4 ? 8 : 4;
     uint tag = opticalTag(optics.read(pixel));
     uint support = surface.read(pixel).r;
@@ -120,7 +124,7 @@ extension RoomShader {
             uint adjacentSupport = surface.read(sample).r;
             if (adjacent != tag || adjacentSupport != support || (material == Hard && (neighbor & 15) > (center & 15) + 3)) {
               if (shadeableObject(other)) {
-                float density = other == Hard || other == PrimaryLamp ? .46 : .32;
+                float density = other == Hard || other == PrimaryLamp ? .62 : .44;
                 horizon = max(horizon, density * contactWeight(support, adjacentSupport) / dot(delta, delta));
               }
               touching = false;
@@ -134,19 +138,22 @@ extension RoomShader {
           if (!corner && (neighbor & 112) != plane) break;
           float rise = corner ? 4. : float(neighbor & 15) - float(center & 15);
           if (rise > 0.) {
-            float2 scale = plane == 16 ? float2(1., 1.25) : float2(1.);
+            bool horizontal = plane == 16 || plane == 32;
+            float2 scale = horizontal ? float2(1., .85) : float2(1.);
             float2 run = delta * scale;
             float distance2 = dot(run, run);
-            float height2 = rise * (.45 * rise + .45);
-            float falloff = 1. / (1. + .14 * distance2);
+            float height2 = rise * (.55 * rise + .55);
+            float grounding = horizontal && (neighbor & 128) ? smoothstep(1., 8., rise) : 0.;
+            float falloff = 1. / (1. + mix(.15, .085, grounding) * distance2);
             horizon = max(horizon, falloff * height2 / (height2 + distance2));
           }
           if (corner) break;
         }
-        blocked += horizon;
+        float skyWeight = 1. + dot(normalize(azimuths[ray]), float2(-.35, -.45));
+        blocked += skyWeight * horizon;
       }
     }
-    result.write(float4(blocked / float(count)), pixel);
+    result.write(float4(min(.85, 1.18 * blocked / float(count))), pixel);
   }
   """
 }

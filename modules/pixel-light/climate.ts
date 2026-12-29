@@ -257,9 +257,12 @@ export class RoomUniforms {
     light[15] = 8
     this.flags[0] = tier
     this.flags[1] =
-      tier === 0 ? effects & 49 : this.decor ? effects : effects & ~256
+      tier === 0 ? effects & 563 : this.decor ? effects : effects & ~256
     this.flags[3] = settings.debug
     light[23] = Number(settings.openFlame)
+    light[25] = settings.sourceRadius
+    light[26] = settings.beam
+    light[27] = settings.pulse
     return light
   }
 }

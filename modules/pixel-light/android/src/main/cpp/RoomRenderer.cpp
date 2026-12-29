@@ -7,8 +7,8 @@ namespace room {
 namespace {
 
 constexpr uint32_t pixels = scene.width * scene.height;
-constexpr std::array<jsize, 4> lengths{4 * pixels, pixels, pixels, 4 * pixels};
-constexpr VkDeviceSize bufferSize = uniformBytes + 10 * pixels;
+constexpr std::array<jsize, 4> lengths{4 * pixels, 2 * pixels, pixels, 4 * pixels};
+constexpr VkDeviceSize bufferSize = uniformBytes + 11 * pixels;
 
 struct Light {
   float values[36];
@@ -20,9 +20,12 @@ struct Light {
   }
 
   auto geometry() const {
-    return std::array<float, 9>{values[0], values[1], float(values[2] > 0), values[5], values[7],
-                                values[13], float(flags(0)), float(flags(1) & (1 | 4 | 32 | 256)), values[24]};
+    return std::array<float, 11>{values[0], values[1], float(values[2] > 0), values[5], values[7],
+                                 values[13], float(flags(0)), float(flags(1) & (1 | 4 | 32 | 256)),
+                                 values[24], values[25], values[26]};
   }
+
+  bool live() const { return flags(0) > 0 && flags(3) == 0 && values[3] > 0; }
 };
 static_assert(sizeof(Light) == uniformBytes);
 
@@ -40,11 +43,14 @@ struct Renderer {
   VkBuffer buffer{};
   VkDeviceMemory storage{};
   void *mapped{};
+  std::array<jbyte, 4 * pixels> incoming{};
+  std::array<jbyte, bufferSize - uniformBytes> uploaded{};
   std::array<VkImage, TextureCount> textures{};
   std::array<VkDeviceMemory, TextureCount> allocations{};
   std::array<Target, TextureCount> targets{};
   Light previous{};
   bool submitted = false;
+  bool historyIsLatest = false;
   int retries = 0;
 
   void create(ANativeWindow *nativeWindow) {
@@ -53,7 +59,7 @@ struct Renderer {
     surface.create(nativeWindow);
     device = surface.device;
     vkGetPhysicalDeviceMemoryProperties(surface.physical, &memory);
-    pipelines.create(device, surface.format.format);
+    pipelines.create(surface);
     createTextures();
     pipelines.bind(buffer, targets);
 
@@ -104,10 +110,12 @@ struct Renderer {
 
     for (uint32_t index = 0; index < TextureCount; ++index) {
       const bool input = index < Visibility;
-      const auto size = index == Composite ? crop : scene;
+      const auto size = index >= Composite ? highCrop : scene;
       VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
       info.imageType = VK_IMAGE_TYPE_2D;
-      info.format = index == Mask || index == Relief ? VK_FORMAT_R8_UNORM : rgba;
+      info.format = input ? rgba : pipelines.precision;
+      if (index == Mask) info.format = VK_FORMAT_R8G8_UNORM;
+      if (index == Relief) info.format = VK_FORMAT_R8_UNORM;
       info.extent = {size.width, size.height, 1};
       info.mipLevels = info.arrayLayers = 1;
       info.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -121,26 +129,66 @@ struct Renderer {
     }
   }
 
-  void upload(VkImage image, VkDeviceSize offset) const {
+  bool upload(JNIEnv *env, jbyteArray bytes, uint32_t layer, VkDeviceSize offset, bool &geometryChanged) {
+    const auto length = env->GetArrayLength(bytes);
+    if (length != lengths[layer] && !(layer == Mask && length == pixels))
+      throw std::runtime_error("Invalid pixel map");
+    env->GetByteArrayRegion(bytes, 0, length, incoming.data());
+    auto *source = incoming.data();
+    if (layer == Mask) {
+      source += 2 * pixels;
+      for (uint32_t pixel = 0; pixel < pixels; ++pixel) {
+        source[2 * pixel] = incoming[pixel];
+        source[2 * pixel + 1] = length == pixels ? 0 : incoming[pixels + pixel];
+      }
+    }
+    auto *last = uploaded.data() + (offset - uniformBytes);
+    const uint32_t stride = lengths[layer] / scene.height;
+    uint32_t start = 0, end = scene.height;
+    if (submitted) {
+      auto unchanged = [&](uint32_t row) {
+        return std::memcmp(source + row * stride, last + row * stride, stride) == 0;
+      };
+      while (start < end && unchanged(start)) ++start;
+      if (start == end) return false;
+      while (unchanged(end - 1)) --end;
+    }
+    const auto first = start * stride;
+    const auto count = (end - start) * stride;
+    if (layer == Mask || layer == Relief) geometryChanged = true;
+    if (layer == Optics && !geometryChanged) {
+      for (auto tag = first + 3; tag < first + count; tag += 4) {
+        if (source[tag] == last[tag]) continue;
+        geometryChanged = true;
+        break;
+      }
+    }
+    std::memcpy(last + first, source + first, count);
+    std::memcpy(static_cast<jbyte *>(mapped) + offset + first, source + first, count);
+
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.image = image;
+    barrier.image = textures[layer];
     barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    barrier.oldLayout = submitted ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.srcAccessMask = submitted ? VK_ACCESS_SHADER_READ_BIT : 0;
     barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+    vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                          0, 0, nullptr, 0, nullptr, 1, &barrier);
     VkBufferImageCopy region{};
-    region.bufferOffset = offset;
+    region.bufferOffset = offset + first;
     region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    region.imageExtent = {scene.width, scene.height, 1};
-    vkCmdCopyBufferToImage(commands, buffer, image, barrier.newLayout, 1, &region);
+    region.imageOffset.y = static_cast<int32_t>(start);
+    region.imageExtent = {scene.width, end - start, 1};
+    vkCmdCopyBufferToImage(commands, buffer, textures[layer], barrier.newLayout, 1, &region);
     barrier.oldLayout = barrier.newLayout;
     barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                          0, 0, nullptr, 0, nullptr, 1, &barrier);
+    return true;
   }
 
   double previousTime() const {
@@ -177,30 +225,38 @@ struct Renderer {
       vkCmdResetQueryPool(commands, timestamps, 0, 2);
       vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestamps, 0);
     }
-    std::memcpy(mapped, &light, sizeof(light));
-    bool changed = !submitted || light.geometry() != previous.geometry();
+    bool geometryChanged = !submitted || light.geometry() != previous.geometry();
+    bool artChanged = false;
+    bool opticsChanged = false;
     VkDeviceSize offset = uniformBytes;
     for (uint32_t layer = 0; layer < layers.size(); ++layer) {
-      if (layers[layer]) {
-        if (env->GetArrayLength(layers[layer]) != lengths[layer]) throw std::runtime_error("Invalid pixel map");
-        env->GetByteArrayRegion(layers[layer], 0, lengths[layer], static_cast<jbyte *>(mapped) + offset);
-        upload(textures[layer], offset);
-        changed = true;
+      if (layers[layer] && upload(env, layers[layer], layer, offset, geometryChanged)) {
+        if (layer == Art) artChanged = true;
+        if (layer == Optics) opticsChanged = true;
       }
       offset += lengths[layer];
     }
-    if (changed) {
+    const float elapsed = light.values[3] - previous.values[3];
+    const uint32_t reuse = !geometryChanged && !artChanged && !opticsChanged && light.live() && previous.live() &&
+                           light.flags(1) == previous.flags(1) && elapsed > 0 && elapsed <= .11f;
+    std::memcpy(mapped, &light, sizeof(light));
+    std::memcpy(static_cast<jbyte *>(mapped) + 18 * sizeof(float), &reuse, sizeof(reuse));
+    if (geometryChanged || artChanged || opticsChanged) {
       const bool bounce = light.flags(0) > 0 && (light.flags(1) & 4);
-      if (!submitted || bounce || (light.flags(1) & (1 | 32))) {
+      if (!submitted || (geometryChanged && (bounce || (light.flags(1) & (1 | 32))))) {
         pipelines.draw(commands, Shadow, targets[Visibility].framebuffer, scene);
       }
       if (!submitted || bounce) {
-        pipelines.draw(commands, Direct, targets[Illumination].framebuffer, scene);
+        if (geometryChanged || opticsChanged) pipelines.draw(commands, Direct, targets[Illumination].framebuffer, scene);
         pipelines.draw(commands, Bounce, targets[Diffuse].framebuffer, scene);
       }
     }
-    pipelines.draw(commands, Final, targets[Composite].framebuffer, crop);
-    pipelines.draw(commands, Present, output.framebuffer, surface.size);
+    const auto destination = reuse && !historyIsLatest ? History : Composite;
+    const auto historySet = historyIsLatest ? pipelines.fromHistory : pipelines.fromComposite;
+    pipelines.draw(commands, Final, targets[destination].framebuffer, light.flags(0) == 2 ? highCrop : crop,
+                   reuse ? historySet : VK_NULL_HANDLE);
+    pipelines.draw(commands, Present, output.framebuffer, surface.size,
+                   destination == History ? pipelines.presentHistory : VK_NULL_HANDLE);
     if (timestamps) vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamps, 1);
     check(vkEndCommandBuffer(commands));
 
@@ -216,6 +272,7 @@ struct Renderer {
     check(vkResetFences(device, 1, &fence));
     check(vkQueueSubmit(surface.queue, 1, &submission, fence));
     submitted = true;
+    historyIsLatest = destination == History;
     previous = light;
 
     VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};

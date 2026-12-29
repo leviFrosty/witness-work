@@ -14,6 +14,9 @@ const settings: Props['settings'] = {
   lampX: 126,
   lampY: 51,
   lampHeight: 25,
+  sourceRadius: 2,
+  beam: -0.5,
+  pulse: 1,
   flame: 1,
   openFlame: true,
   tracing: false,
@@ -35,6 +38,7 @@ describe('projected room uniforms', () => {
     expect(light[21]).toBeCloseTo(0.325)
     expect(light[23]).toBe(1)
     expect(light[24]).toBe(49)
+    expect([...light.slice(25, 28)]).toEqual([2, -0.5, 1])
     expect(light[31]).toBe(3)
     const flags = new Uint32Array(light.buffer, 64, 4)
     expect([...flags]).toEqual([2, 8191 & ~256, 0, 2])
@@ -42,7 +46,7 @@ describe('projected room uniforms', () => {
     room.sample(settings, 1, 1, mask, decor)
     expect(flags[1]).toBe(8191)
     room.sample(settings, 0, 2, mask, decor)
-    expect(flags[1]).toBe(49)
+    expect(flags[1]).toBe(1 | 2 | 16 | 32 | 512)
   })
 
   it('fades rain out before switching to snow and freezes motion immediately', () => {

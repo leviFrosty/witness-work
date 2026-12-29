@@ -118,7 +118,8 @@ export function applyLighting(
   level: number,
   time: TimeOfDay,
   tMs: number,
-  subject?: PixelMask
+  subject?: PixelMask,
+  glass?: PixelMask
 ): void {
   if (buf.width !== SCENE_W || buf.height !== SCENE_H) {
     throw new Error('pet art: lighting expects a 180 × 100 scene')
@@ -128,8 +129,11 @@ export function applyLighting(
   const [lr, lg, lb] = light
   const d = buf.data
   const pets = subject?.data
+  const panes = glass?.data
   for (let p = 0, k = 0; p < cls.length; p++, k += 4) {
-    const c = pets && pets[p] ? CLASSES + cls[p] : cls[p]
+    const isPet = pets?.[p]
+    const band = isPet || (panes && !panes[p]) ? cls[p] & ~2 : cls[p]
+    const c = isPet ? CLASSES + band : band
     const m = mul[c]
     d[k] = d[k] * m + dr[c] + lr[c]
     d[k + 1] = d[k + 1] * m + dg[c] + lg[c]

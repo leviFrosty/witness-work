@@ -54,4 +54,5 @@ export default {
   attestationVerify: `${BASE_URL}/attestation/v1/verify`,
 
   appConfig: `${BASE_URL}/app/v1/config`,
+  regionalWeather: `${BASE_URL}/app/v1/weather`,
 }

@@ -528,6 +528,8 @@ export interface Environment {
    * GET /app/v1/config. KV `app:min-version` overrides. Unset = no floor.
    */
   APP_MIN_VERSION?: string;
+  REGIONAL_WEATHER_ENABLED?: string;
+  REGIONAL_WEATHER: DurableObjectNamespace<import('./weather/forecastDO').RegionalWeather>;
 
   // --- Buddies relay -------------------------------------------------------
 

@@ -175,6 +175,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       bundleIdentifier: BUNDLE_ID,
       appleTeamId: 'Y3KE7B7AHJ',
       infoPlist: {
+        CADisableMinimumFrameDurationOnPhone: true,
         RCTAsyncStorageExcludeFromBackup: false,
         ITSAppUsesNonExemptEncryption: false,
         NSSupportsLiveActivities: true,

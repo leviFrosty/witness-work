@@ -37,7 +37,7 @@ export function redactContactLinkPayloads(value: string): string {
  * decode percent-escapes (and `+`) in names, so `?to%6Ben=` is a `token`
  * too. The raw name stays in the string; only the value is cut.
  */
-const SECRET_QUERY_PARAMETERS = ['token', 'apikey', 'q', 'qq', 'at', 'in'];
+const SECRET_QUERY_PARAMETERS = ['token', 'apikey', 'q', 'qq', 'at', 'in', 'lat', 'lon'];
 /**
  * A query parameter's `name=` at the start of a string or after `?` or `&`.
  * It matches only up to the `=`, so a parameter inside another one's value
@@ -366,6 +366,7 @@ const isUntracedPath = (path: string | undefined) =>
   isContactLinkPath(path) ||
   path === '/health' ||
   path === '/app/v1/config' ||
+  path === '/app/v1/weather' ||
   path === '/accounts/v1/supporter';
 
 const isHighVolumePath = (path: string | undefined) =>

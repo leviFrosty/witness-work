@@ -377,6 +377,7 @@ export type RootStackParamList = {
   PetRename: undefined
 
   PetSettings: undefined
+  PetGraphics: undefined
 
   PetVisits: undefined
 

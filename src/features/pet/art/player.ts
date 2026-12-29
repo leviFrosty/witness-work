@@ -1,4 +1,5 @@
 import type { PixelBuffer, Viewport } from '@/lib/pixelArt'
+import type { RoomSurfaces } from './roomSurfaces'
 
 import {
   ENTRANCES,
@@ -51,6 +52,7 @@ export type PlayerInput = Omit<
   | 'clockMs'
 > & {
   readonly pet: PlayerPet | null
+  readonly liveTime?: boolean
 }
 
 export interface PlayerFrame {
@@ -101,7 +103,12 @@ export interface ScenePlayer {
 
   setReduceMotion(on: boolean): void
 
-  frame(input: PlayerInput, tMs: number, out?: PixelBuffer): PlayerFrame
+  frame(
+    input: PlayerInput,
+    tMs: number,
+    out?: PixelBuffer,
+    surfaces?: RoomSurfaces
+  ): PlayerFrame
 
   reset(): void
 }
@@ -199,7 +206,7 @@ export function createScenePlayer(
       reduceMotion = on
       if (on) growStartMs = null
     },
-    frame(given, tMs, out) {
+    frame(given, tMs, out, surfaces) {
       let input = given
       let hatGrowMs = -Infinity
       if (growStartMs !== null) {
@@ -278,7 +285,8 @@ export function createScenePlayer(
         },
         tMs,
         out,
-        petNow
+        petNow,
+        surfaces
       )
       return {
         buffer,

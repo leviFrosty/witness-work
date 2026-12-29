@@ -193,7 +193,7 @@ const BOAT_TONES: Readonly<Record<string, Rgb>> = {
   d: C.boatHullDark,
 }
 
-function drawBoat(buf: PixelBuffer, m: RoomMoment): void {
+function drawBoat(buf: PixelBuffer, m: RoomMoment, wake = true): void {
   const bob = Math.round(Math.sin(m.tMs / 520) * 0.9)
   const x = 46 + Math.round(Math.sin(m.tMs / 2300) * 1.2)
   const y = 73 + bob
@@ -203,7 +203,7 @@ function drawBoat(buf: PixelBuffer, m: RoomMoment): void {
       if (tone !== undefined) plot(buf, x + i, y + j, tone)
     }
   })
-  if (bob <= 0) {
+  if (wake && bob <= 0) {
     for (let i = 1; i < 6; i++)
       if (isBedWater('pool', x + i, y + 8)) plot(buf, x + i, y + 8, C.boatWake)
   }
@@ -610,42 +610,63 @@ function drawPollen(buf: PixelBuffer, m: RoomMoment): void {
 
 export const BED_LIVE: RoomLiveSet<BedId> = {
   leafpile: {
-    front: drawFallingLeaves,
+    front: [{ part: 'overlay', paint: drawFallingLeaves }],
   },
   pool: {
+    solid: {
+      part: 'boat',
+      paint: (layer, moment) => drawBoat(layer, moment, false),
+    },
     back(buf, m) {
       drawRings(buf, m, POOL_RINGS, false)
       drawBoat(buf, m)
     },
-    front(layer, m) {
-      drawRings(layer, m, POOL_RINGS, true)
-    },
+    front: [
+      {
+        part: 'overlay',
+        paint: (layer, moment) => drawRings(layer, moment, POOL_RINGS, true),
+      },
+    ],
   },
   hotspring: {
     back(buf, m) {
       drawRings(buf, m, SPRING_RINGS, false)
     },
-    front(layer, m) {
-      drawRings(layer, m, SPRING_RINGS, true)
-      const since = sincePat(m)
-      if (within(since, 900))
-        drawRing(layer, SPRING_RINGS, 0.1 + (since / 900) * 0.8, true, 2)
-      drawSplash(layer, m)
-    },
+    front: [
+      {
+        part: 'overlay',
+        paint(layer, moment) {
+          drawRings(layer, moment, SPRING_RINGS, true)
+          const since = sincePat(moment)
+          if (within(since, 900))
+            drawRing(layer, SPRING_RINGS, 0.1 + (since / 900) * 0.8, true, 2)
+          drawSplash(layer, moment)
+        },
+      },
+    ],
     fx(buf, m, subject) {
       drawSteam(buf, m, subject)
       drawGoldBubbles(buf, m, subject)
     },
   },
   flowerbed: {
-    back(buf, m) {
-      drawBlooms(buf, m, false)
+    solid: {
+      part: 'bed',
+      paint: (layer, moment) => drawBlooms(layer, moment, false),
     },
-    front(layer, m) {
-      drawBlooms(layer, m, true)
-      drawButterflies(layer, m)
-      drawFlutters(layer, m)
-    },
+    front: [
+      {
+        part: 'bedFront',
+        paint: (layer, moment) => drawBlooms(layer, moment, true),
+      },
+      {
+        part: 'overlay',
+        paint(layer, moment) {
+          drawButterflies(layer, moment)
+          drawFlutters(layer, moment)
+        },
+      },
+    ],
     fx(buf, m) {
       drawPollen(buf, m)
     },

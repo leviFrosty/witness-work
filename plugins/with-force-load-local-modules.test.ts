@@ -18,7 +18,7 @@ const iosModules = readdirSync(modulesDir).flatMap((dir) => {
   const classes: string[] = (config.apple ?? config.ios)?.modules ?? []
   const podspec = readdirSync(iosDir).find((f) => f.endsWith('.podspec'))
   if (!podspec || classes.length === 0) return []
-  const pod = /s\.name\s*=\s*['"]([^'"]+)['"]/.exec(
+  const pod = /^\s*\w+\.name\s*=\s*['"]([^'"]+)['"]/m.exec(
     readFileSync(join(iosDir, podspec), 'utf8')
   )?.[1]
   return classes.map((className) => ({ importName: pod, className }))

@@ -15,6 +15,7 @@ import {
 } from '@/lib/pixelArt'
 import { LAMP_IDS, type LampId } from '@/types/pet'
 import { SCENE_H, SCENE_W } from '../layout'
+import type { Emission } from '../optics'
 
 export { LAMP_IDS }
 export type { LampId }
@@ -24,7 +25,12 @@ export type LampLevel = 0 | 1 | 2 | 3 | 4 | 5
 export const FLAME_HEIGHT: readonly number[] = [0, 2.4, 3.6, 4.8, 6.2, 7.8]
 const FLAME_RADIUS: readonly number[] = [0, 1.2, 1.6, 2, 2.5, 3]
 
+interface LampSpec extends ShapeSpec {
+  readonly sources?: readonly Rgb[]
+}
+
 export interface LampDefinition {
+  readonly openFlame?: boolean
   readonly width: number
   readonly height: number
 
@@ -42,7 +48,7 @@ export interface LampDefinition {
 
   readonly frameTicks?: number
 
-  spec(level: number, tick: number, fl: number): ShapeSpec
+  spec(level: number, tick: number, fl: number): LampSpec
 }
 
 const FLAME = rgbPalette({ outer: '#ff8f2a', mid: '#ffd04a', core: '#fff6cf' })
@@ -102,6 +108,7 @@ const GLASS_LIT = rgb('#ffe7a0')
 const WHITE = rgb('#ffffff')
 
 const clayLamp: LampDefinition = {
+  openFlame: true,
   width: 28,
   height: 28,
   ox: 112,
@@ -207,6 +214,7 @@ const lantern: LampDefinition = {
 }
 
 const candle: LampDefinition = {
+  openFlame: true,
   width: 28,
   height: 28,
   ox: 112,
@@ -261,6 +269,7 @@ const candle: LampDefinition = {
 }
 
 const stand: LampDefinition = {
+  openFlame: true,
   width: 28,
   height: 46,
   ox: 114,
@@ -450,6 +459,8 @@ const lighthouse: LampDefinition = {
       ]
     }
     const glass = byLevel(C.glassOff, GLOW.warm, L)
+    const beacon = byLevel(glass, GLOW.bright, 0.5 + L * 0.5)
+    const beam = mix(GLOW.bright, WHITE, 0.6)
     const shapes: Shape[] = [
       { t: 'e', x: 3, y: 43, rx: 2.4, ry: 1.5, c: C.stone, s: C.stoneS },
       { t: 'e', x: 17.2, y: 43.4, rx: 2, ry: 1.2, c: C.stone, s: C.stoneS },
@@ -479,7 +490,7 @@ const lighthouse: LampDefinition = {
           y: 11,
           rx: 0.9 + L * 0.5,
           ry: 1.2 + L * 0.5,
-          c: byLevel(glass, GLOW.bright, 0.5 + L * 0.5),
+          c: beacon,
           no: true,
         },
         {
@@ -498,7 +509,7 @@ const lighthouse: LampDefinition = {
       shapes.push({
         t: 'p',
         pts: rect(x, 7, x + 1, 15),
-        c: mix(GLOW.bright, WHITE, 0.6),
+        c: beam,
         no: true,
       })
     }
@@ -540,7 +551,9 @@ const lighthouse: LampDefinition = {
       [9, 40, C.door],
       [10, 40, C.door],
     ]
-    return { shapes, feats }
+    const sources = [glass, beacon, beam, GLOW.core]
+    if (L >= 2) sources.push(lit)
+    return { shapes, feats, sources }
   },
 }
 
@@ -675,7 +688,7 @@ const pierced: LampDefinition = {
       [11, 20, rgb('#3b2a14')]
     )
     if (!L) feats.push(...smokePixels(11, 5, tick))
-    return { shapes, paints, feats }
+    return { shapes, paints, feats, sources: [hole, holeMid] }
   },
 }
 
@@ -812,6 +825,7 @@ const firefly: LampDefinition = {
       [14, 23, C.shine],
     ]
     const lit = FIREFLIES_LIT[L]
+    const fading = mix(C.flyOff, C.flyHalo, 0.5)
     FIREFLIES.forEach(([x0, y0], i) => {
       const x = x0 + Math.round(Math.sin((frame + i * 5) * 0.39))
       const y = y0 + Math.round(Math.cos((frame + i * 3) * 0.39) * 0.8)
@@ -820,7 +834,7 @@ const firefly: LampDefinition = {
         return
       }
       if ((frame + i * 5) % 16 === 0) {
-        feats.push([x, y, mix(C.flyOff, C.flyHalo, 0.5)])
+        feats.push([x, y, fading])
         return
       }
       feats.push([x, y, C.fly])
@@ -836,7 +850,7 @@ const firefly: LampDefinition = {
         })
       }
     })
-    return { shapes, paints, feats }
+    return { shapes, paints, feats, sources: [C.fly, fading] }
   },
 }
 
@@ -985,7 +999,18 @@ const mushroom: LampDefinition = {
           : [])
       )
     }
-    return { shapes, paints, feats }
+    return {
+      shapes,
+      paints,
+      feats,
+      sources: [
+        gillLine,
+        GLOW.core,
+        GLOW.bright,
+        byLevel(C.gillOff, GLOW.warm, L),
+        byLevel(C.gillOff, GLOW.warm, L * 0.7),
+      ],
+    }
   },
 }
 
@@ -1082,6 +1107,11 @@ const pearl: LampDefinition = {
     const P = PEARL_AT
 
     const lustre = L ? Math.min(1, 0.4 + L * 0.15) : 0
+    const pearl = {
+      c: mix(C.dull, C.lustre, lustre),
+      s: mix(C.dullS, C.lustreS, lustre),
+      h: mix(C.dullH, C.lustreH, lustre),
+    }
     const shapes: Shape[] = [
       { t: 'p', pts: pearlFan(11.2), c: C.shell, s: C.shellS, h: C.shellH },
       {
@@ -1125,9 +1155,7 @@ const pearl: LampDefinition = {
         y: P.y,
         rx: P.r,
         ry: P.r,
-        c: mix(C.dull, C.lustre, lustre),
-        s: mix(C.dullS, C.lustreS, lustre),
-        h: mix(C.dullH, C.lustreH, lustre),
+        ...pearl,
         edge: true,
       },
       {
@@ -1150,7 +1178,12 @@ const pearl: LampDefinition = {
       const [x, y] = PEARL_GLINTS[Math.floor(frame / 4)]
       feats.push([x, y, WHITE])
     }
-    return { shapes, paints, feats }
+    return {
+      shapes,
+      paints,
+      feats,
+      sources: [pearl.c, pearl.s, pearl.h, C.lustreH, C.blush],
+    }
   },
 }
 
@@ -1256,9 +1289,10 @@ const cactus: LampDefinition = {
         edge: true,
       },
     ]
+    const petal = byLevel(C.petal, C.petalLit, L)
+    const centre = byLevel(C.centre, C.centreLit, L)
     if (L) {
       const R = BLOOM[L]
-      const petal = byLevel(C.petal, C.petalLit, L)
       for (let i = 0; i < 5; i++) {
         const a = ((-90 + i * 72) * Math.PI) / 180
         shapes.push({
@@ -1278,7 +1312,7 @@ const cactus: LampDefinition = {
         y: 9.5,
         rx: 0.6 + R * 0.22,
         ry: 0.6 + R * 0.2,
-        c: byLevel(C.centre, C.centreLit, L),
+        c: centre,
         g: 'bloom',
         no: true,
       })
@@ -1313,7 +1347,7 @@ const cactus: LampDefinition = {
       [15, 15, C.spine],
     ]
     if (L >= 3) feats.push([10, 9, GLOW.core])
-    return { shapes, feats }
+    return { shapes, feats, sources: [petal, C.petalS, centre, GLOW.core] }
   },
 }
 
@@ -1344,6 +1378,8 @@ const rocket: LampDefinition = {
   frameTicks: 1,
   spec(L, frame) {
     const C = ROCKET
+    const window = byLevel(C.glassOff, GLOW.warm, L)
+    const core = byLevel(GLOW.warm, GLOW.core, L)
     const red = { c: C.red, s: C.redS, h: C.redH }
     const shapes: Shape[] = []
 
@@ -1356,7 +1392,7 @@ const rocket: LampDefinition = {
           y: 37.4 + H,
           rx: 1.9,
           ry: H + 0.4,
-          c: rgb('#ff8f2a'),
+          c: FLAME.outer,
           no: true,
         },
         {
@@ -1365,7 +1401,7 @@ const rocket: LampDefinition = {
           y: 37.4 + H * 0.7,
           rx: 1.1,
           ry: H * 0.7,
-          c: rgb('#ffd04a'),
+          c: FLAME.mid,
           no: true,
         }
       )
@@ -1431,7 +1467,7 @@ const rocket: LampDefinition = {
         y: 17,
         rx: 2.3,
         ry: 2.3,
-        c: byLevel(C.glassOff, GLOW.warm, L),
+        c: window,
         no: true,
       }
     )
@@ -1442,7 +1478,7 @@ const rocket: LampDefinition = {
         y: 17,
         rx: 0.5 + L * 0.3,
         ry: 0.5 + L * 0.3,
-        c: byLevel(GLOW.warm, GLOW.core, L),
+        c: core,
         no: true,
       })
     }
@@ -1469,7 +1505,7 @@ const rocket: LampDefinition = {
       [12, 23, C.rivet],
       [9, 16, L ? WHITE : rgb('#5d6a7c')],
     ]
-    return { shapes, paints, feats }
+    return { shapes, paints, feats, sources: [window, core, WHITE] }
   },
 }
 
@@ -1597,6 +1633,8 @@ const jellyfish: LampDefinition = {
     const bob = Math.round(Math.sin((frame / 16) * 2 * Math.PI) * 1.2)
     const by = 11 + bob
     const bell = byLevel(C.bell, C.bellLit, L)
+    const shade = byLevel(C.bellS, C.bellSLit, L)
+    const pulse = mix(bell, WHITE, 0.1 + L * 0.05)
     const shapes: Shape[] = [
       {
         t: 'p',
@@ -1616,7 +1654,7 @@ const jellyfish: LampDefinition = {
           [7.8, by + 1.6],
         ],
         c: bell,
-        s: byLevel(C.bellS, C.bellSLit, L),
+        s: shade,
         no: true,
       },
     ]
@@ -1627,7 +1665,7 @@ const jellyfish: LampDefinition = {
         y: by,
         rx: 1.2 + L * 0.3,
         ry: 0.8 + L * 0.2,
-        c: mix(bell, WHITE, 0.1 + L * 0.05),
+        c: pulse,
         no: true,
       })
     }
@@ -1657,6 +1695,7 @@ const jellyfish: LampDefinition = {
     }
     const arm = byLevel(C.arm, C.armLit, L)
     const armTip = mix(arm, water, 0.5)
+    const outerArm = mix(arm, water, 0.2)
     const frill = mix(bell, WHITE, 0.2)
     const feats: FeaturePixel[] = [
       ...[4, 6, 8, 10, 12, 14, 16, 18].map(
@@ -1686,7 +1725,7 @@ const jellyfish: LampDefinition = {
       feats.push([11 + sway(j, 0), by + j, c], [12 + sway(j, 1), by + j, c])
     }
     for (let j = 2; j <= 9; j++) {
-      const c = j > 6 ? armTip : mix(arm, water, 0.2)
+      const c = j > 6 ? armTip : outerArm
       feats.push([8 + sway(j, 2), by + j, c], [15 + sway(j, 3), by + j, c])
     }
 
@@ -1694,7 +1733,12 @@ const jellyfish: LampDefinition = {
       [5, 20 - ((frame * 2) % 13), C.bubble],
       [18, 20 - ((frame * 2 + 7) % 13), C.bubble]
     )
-    return { shapes, paints, feats }
+    return {
+      shapes,
+      paints,
+      feats,
+      sources: [bell, shade, pulse, frill, arm, outerArm, armTip],
+    }
   },
 }
 
@@ -1733,6 +1777,7 @@ const lava: LampDefinition = {
     const C = LAVA
     const metal = { c: C.c, s: C.s, h: C.h }
     const wax = byLevel(C.wax, C.waxLit, L)
+    const molten = mix(wax, C.waxH, 0.6)
     const liquid = byLevel(C.liquid, C.liquidLit, L)
     const shapes: Shape[] = [
       {
@@ -1800,12 +1845,12 @@ const lava: LampDefinition = {
           y: y - r * 0.4,
           rx: r * 0.5,
           ry: r * 0.6,
-          c: mix(wax, C.waxH, 0.6),
+          c: molten,
           on: ['glass'],
         })
       }
     })
-    return { shapes, paints }
+    return { shapes, paints, sources: [wax, molten] }
   },
 }
 
@@ -1979,8 +2024,9 @@ const stove: LampDefinition = {
           on: ['fire'],
         })
     }
+    const ventLit = byLevel(C.vent, C.ventLit, L)
     const vent = (i: number): Rgb =>
-      L && (frame + i) % 3 !== 0 ? byLevel(C.vent, C.ventLit, L) : C.vent
+      L && (frame + i) % 3 !== 0 ? ventLit : C.vent
     const feats: FeaturePixel[] = [
       ...STOVE_BARS.map(([x, y]): FeaturePixel => [x, y, C.ironS]),
       [20, 30, C.brass],
@@ -1996,7 +2042,7 @@ const stove: LampDefinition = {
       [18, 10, C.pipeS],
       ...(L ? [] : smokePixels(13, 22, frame / 3)),
     ]
-    return { shapes, paints, feats }
+    return { shapes, paints, feats, sources: [C.ember, ventLit] }
   },
 }
 
@@ -2149,7 +2195,12 @@ const streetlamp: LampDefinition = {
         [mx, my, C.mothBody]
       )
     }
-    return { shapes, paints, feats }
+    return {
+      shapes,
+      paints,
+      feats,
+      sources: [C.mantle, ...paints.map((paint) => paint.c)],
+    }
   },
 }
 
@@ -2255,7 +2306,7 @@ const shadows: LampDefinition = {
       [4, 26, C.woodS],
       [17, 26, C.woodS],
     ]
-    return { shapes, paints, feats }
+    return { shapes, paints, feats, sources: paints.map((paint) => paint.c) }
   },
 }
 
@@ -2298,6 +2349,7 @@ const CAMP_STONES: readonly (readonly [
 })()
 
 const campfire: LampDefinition = {
+  openFlame: true,
   width: 32,
   height: 33,
   ox: 112,
@@ -2420,7 +2472,7 @@ const campfire: LampDefinition = {
         ...smokePixels(18, 20, (frame + 2) / 3)
       )
     }
-    return { shapes, feats }
+    return { shapes, feats, sources: [C.ember, C.emberHot] }
   },
 }
 
@@ -2466,29 +2518,57 @@ export function lampLightOrigin(
   return [L.ox + L.fx, L.oy + L.fy - FLAME_HEIGHT[level] * L.k * 0.5]
 }
 
-const sprites = createLru<PixelBuffer>(48)
+export function lampLightHeight(lamp: LampId, level: number): number {
+  const definition = LAMPS[lamp]
+  const base = definition.oy + definition.height - 2
+  return base - lampLightOrigin(lamp, level)[1]
+}
+
+interface LampSprite extends PixelBuffer {
+  readonly emission?: Emission
+}
+
+const sprites = createLru<LampSprite>(48)
+
+function renderLamp(
+  def: LampDefinition,
+  level: number,
+  tick: number,
+  flicker: number
+): LampSprite {
+  const spec = def.spec(level, tick, flicker)
+  const image = rasterize(spec, def.width, def.height)
+  if (!level) return image
+  const sources = spec.sources
+  const strength = 0.4 + 0.12 * level
+  const emission: Emission = (color) =>
+    color === FLAME.outer ||
+    color === FLAME.mid ||
+    color === FLAME.core ||
+    sources?.includes(color)
+      ? strength
+      : 0
+  return { ...image, emission }
+}
 
 export function lampSprite(
   lamp: LampId,
   level: number,
   tMs: number
-): PixelBuffer {
+): LampSprite {
   const tick = lampTick(tMs)
   const def = LAMPS[lamp]
   if (def.frames) {
     const n = def.frames
     const frame = ((Math.floor(tick / (def.frameTicks ?? 1)) % n) + n) % n
     return sprites.getOrCreate(`${lamp}|${level}|f${frame}`, () =>
-      rasterize(def.spec(level, frame, 0), def.width, def.height)
+      renderLamp(def, level, frame, 0)
     )
   }
   const fl = lampFlicker(level, tick)
   const smoke = level ? 0 : Math.floor(tick * 3) % 4
   const key = `${lamp}|${level}|${level ? fl : smoke}`
-  return sprites.getOrCreate(key, () => {
-    const L = LAMPS[lamp]
-    return rasterize(L.spec(level, tick, fl), L.width, L.height)
-  })
+  return sprites.getOrCreate(key, () => renderLamp(def, level, tick, fl))
 }
 
 const STOOL = rgbPalette({ top: '#8a5a3a', edge: '#6e4529', leg: '#7a4f30' })

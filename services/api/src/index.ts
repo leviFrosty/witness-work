@@ -59,6 +59,7 @@ export { SharedSpace } from "./spaces/spaceDO";
 export { ScribeMeter } from "./scribe/meterDO";
 export { AccountRateCounter } from "./accounts/rateCounterDO";
 export { AccountApproval } from "./accounts/approvalDO";
+export { RegionalWeather } from "./weather/forecastDO";
 
 export default Sentry.withSentry(
   (environment: Environment) => createSentryConfig(environment),

@@ -1,6 +1,7 @@
 import Constants from 'expo-constants'
 import apis from '@/constants/apis'
 import { usePreferences } from '@/stores/preferences'
+import { useRegionalWeatherAvailable } from '@/stores/regionalWeather'
 import { setServerBuddyLimits } from '@/stores/serverBuddyLimits'
 import { readLaunchAppConfig } from '@/lib/appUpdate/launchConfig'
 import {
@@ -23,7 +24,13 @@ export const checkAppConfig = createAppConfigCheck({
   currentVersion: appVersion,
   now: Date.now,
 
-  onConfig: ({ sync: read, buddies, platformSealing = false }) => {
+  onConfig: ({
+    sync: read,
+    buddies,
+    platformSealing = false,
+    regionalWeather,
+  }) => {
+    useRegionalWeatherAvailable.setState(regionalWeather === true)
     if (buddies) setServerBuddyLimits(buddies)
     if (usePreferences.getState().platformSyncSealing !== platformSealing)
       usePreferences.setState({ platformSyncSealing: platformSealing })

@@ -7,9 +7,16 @@ const WHITE = rgb('#ffffff')
 const BLUSH = rgb('#f6877f')
 const TONGUE = rgb('#f07a86')
 
+export interface EyeHighlight {
+  readonly col: number
+  readonly row: number
+  readonly width: 1 | 2
+}
+
 export interface FaceState {
   readonly face: PetFace
   readonly blink: boolean
+  highlightEye(eye: EyeHighlight): void
 }
 
 export interface FaceLayout {
@@ -46,6 +53,10 @@ function eye(
   const P = o.pu ?? EYE
   const I = o.iris ?? P
   const d = (x: number, y: number, c: Rgb) => f.push([ex + x, ey + y, c])
+  const glint = (dy: number) => {
+    d(0, dy, WHITE)
+    st.highlightEye({ col: ex, row: ey + dy, width: 2 })
+  }
   const m = st.face
   if (m === 'nap' || m === 'dead') {
     d(-1, 1, E)
@@ -61,7 +72,7 @@ function eye(
     d(0, 2, E)
     d(1, 2, E)
   } else if (m === 'low') {
-    d(0, 1, WHITE)
+    glint(1)
     d(1, 1, P)
     d(0, 2, I)
     d(1, 2, P)
@@ -73,7 +84,7 @@ function eye(
       d(0, -2, E)
     }
   } else if (m === 'wide') {
-    d(0, -1, WHITE)
+    glint(-1)
     d(1, -1, P)
     d(0, 0, I)
     d(1, 0, P)
@@ -82,7 +93,7 @@ function eye(
     d(0, 2, I)
     d(1, 2, P)
   } else {
-    d(0, 0, WHITE)
+    glint(0)
     d(1, 0, P)
     d(0, 1, I)
     d(1, 1, P)

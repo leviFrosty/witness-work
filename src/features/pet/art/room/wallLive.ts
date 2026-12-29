@@ -11,6 +11,7 @@ import type { WallColor, WallPattern } from '@/types/pet'
 
 import { blend, isDarkTime, showStrength } from '../fx'
 import { SCENE_W } from '../layout'
+import { OPTIC, writeOptics } from '../optics'
 import { FLOOR_TOP } from './floor'
 import {
   sinceCoins,
@@ -54,11 +55,14 @@ function put(
   open: PixelMask,
   px: number,
   py: number,
-  c: Rgb
+  c: Rgb,
+  optics?: PixelBuffer
 ): void {
   const x = Math.round(px)
   const y = Math.round(py)
-  if (onWall(open, x, y)) setPixel(buf, x, y, c)
+  if (!onWall(open, x, y)) return
+  setPixel(buf, x, y, c)
+  if (optics) writeOptics(optics, y * SCENE_W + x, OPTIC.background)
 }
 
 function shine(
@@ -119,7 +123,8 @@ function drawCloud(
   open: PixelMask,
   cloud: Cloud,
   tMs: number,
-  tones: Tones
+  tones: Tones,
+  optics?: PixelBuffer
 ): void {
   const left =
     Math.floor(mod(cloud.x0 + 28 + (cloud.speed * tMs) / 1000, CLOUD_SPAN)) - 28
@@ -130,12 +135,13 @@ function drawCloud(
       const cell = row[i]
       if (cell === '.') continue
       const x = left + i
-      if (!onWall(open, x, y)) continue
-      setPixel(
+      put(
         buf,
+        open,
         x,
         y,
-        cell === 'h' ? tones.bright : cell === 's' ? tones.shade : tones.light
+        cell === 'h' ? tones.bright : cell === 's' ? tones.shade : tones.light,
+        optics
       )
     }
   }
@@ -265,15 +271,16 @@ function drawBird(
   x: number,
   y: number,
   up: boolean,
-  c: Rgb
+  c: Rgb,
+  optics?: PixelBuffer
 ): void {
   const wing = up ? -1 : 1
-  put(buf, open, x, y, c)
-  put(buf, open, x - 1, y + wing, c)
-  put(buf, open, x + 1, y + wing, c)
+  put(buf, open, x, y, c, optics)
+  put(buf, open, x - 1, y + wing, c, optics)
+  put(buf, open, x + 1, y + wing, c, optics)
   if (up) {
-    put(buf, open, x - 2, y - 1, c)
-    put(buf, open, x + 2, y - 1, c)
+    put(buf, open, x - 2, y - 1, c, optics)
+    put(buf, open, x + 2, y - 1, c, optics)
   }
 }
 
@@ -462,10 +469,13 @@ function drawRibbons(
   buf: PixelBuffer,
   open: PixelMask,
   subject: PixelMask | null,
-  amount: number
+  amount: number,
+  optics?: PixelBuffer
 ): void {
   if (amount <= 0.01) return
   const data = buf.data
+  const light = optics?.data
+  const gain = subject ? 0.4 : 0.22
   RIBBONS.forEach((ribbon, i) => {
     const edge = edges[i]
     const strength = strengths[i]
@@ -483,6 +493,11 @@ function drawRibbons(
         const c = gold > 0 ? mix(tint[k], AURORA.gold, gold) : tint[k]
         const v = Math.min(1, a * fall[k])
         const q = p * 4
+        if (light && light[q + 3] === OPTIC.background) {
+          light[q] += ((c >> 16) * gain - light[q]) * v
+          light[q + 1] += (((c >> 8) & 255) * gain - light[q + 1]) * v
+          light[q + 2] += ((c & 255) * gain - light[q + 2]) * v
+        }
         data[q] += (((c >> 16) & 255) - data[q]) * v
         data[q + 1] += (((c >> 8) & 255) - data[q + 1]) * v
         data[q + 2] += ((c & 255) - data[q + 2]) * v
@@ -493,7 +508,12 @@ function drawRibbons(
 
 const SPILL_ROWS = 18
 
-function drawSpill(buf: PixelBuffer, subject: PixelMask, amount: number): void {
+function drawSpill(
+  buf: PixelBuffer,
+  open: PixelMask,
+  subject: PixelMask,
+  amount: number
+): void {
   if (amount <= 0.01) return
   const data = buf.data
   for (let x = 0; x < SCENE_W; x++) {
@@ -506,7 +526,7 @@ function drawSpill(buf: PixelBuffer, subject: PixelMask, amount: number): void {
     for (let k = 0; k < SPILL_ROWS; k++) {
       const y = WALL_BOTTOM + k
       const p = y * SCENE_W + x
-      if (subject.data[p]) continue
+      if (!open.data[p] || subject.data[p]) continue
       const v = a * (1 - k / SPILL_ROWS) * (y < FLOOR_TOP ? 0.6 : 1)
       const q = p * 4
       data[q] += (r - data[q]) * v
@@ -546,10 +566,19 @@ export const WALL_LIVE: RoomLiveSet<WallPattern> = {
     back(buf, m, open) {
       const tones = tonesOf(m.wallColor)
       celestial(m, (x, y, c, a) => {
-        if (onWall(open, x, y)) blend(buf, x, y, c, a)
+        if (!onWall(open, x, y)) return
+        blend(buf, x, y, c, a)
+        if (m.optics)
+          writeOptics(
+            m.optics,
+            y * SCENE_W + x,
+            OPTIC.background,
+            c,
+            a * (m.time === 'night' ? 0.24 : 0.52)
+          )
       })
       for (const cloud of MURAL_CLOUDS)
-        drawCloud(buf, open, cloud, m.tMs, tones)
+        drawCloud(buf, open, cloud, m.tMs, tones, m.optics)
       GLIDERS.forEach(([x0, y0, speed], i) => {
         const x = mod(x0 + (speed * m.tMs) / 1000, SCENE_W + 12) - 6
         const y = y0 + Math.round(1.4 * Math.sin(m.tMs * 0.0011 + i * 2))
@@ -559,7 +588,8 @@ export const WALL_LIVE: RoomLiveSet<WallPattern> = {
           Math.round(x),
           y,
           Math.floor(m.tMs / 420 + i) % 2 === 0,
-          tones.deep
+          tones.deep,
+          m.optics
         )
       })
       const pat = sincePat(m)
@@ -574,7 +604,8 @@ export const WALL_LIVE: RoomLiveSet<WallPattern> = {
             Math.round(x0 + vx * s),
             Math.round(y0 + vy * s + 1.2 * Math.sin(s * 5 + x0)),
             Math.floor(age / 140) % 2 === 0,
-            tones.deep
+            tones.deep,
+            m.optics
           )
         }
       }
@@ -590,6 +621,20 @@ export const WALL_LIVE: RoomLiveSet<WallPattern> = {
           const [x, y, phase] = STARS[i]
           const glow = 0.55 + 0.45 * Math.sin(m.tMs * 0.0019 + phase)
           shine(buf, open, subject, x, y, SKY.star, glow)
+          const index = y * SCENE_W + x
+          if (
+            m.optics &&
+            onWall(open, x, y) &&
+            !subject.data[index] &&
+            !m.optics.data[index * 4 + 3]
+          )
+            writeOptics(
+              m.optics,
+              index,
+              OPTIC.background,
+              SKY.star,
+              0.25 * glow
+            )
           if (i % 5 === 0 && glow > 0.8) {
             shine(buf, open, subject, x - 1, y, SKY.star, 0.3)
             shine(buf, open, subject, x + 1, y, SKY.star, 0.3)
@@ -650,13 +695,13 @@ export const WALL_LIVE: RoomLiveSet<WallPattern> = {
   aurora: {
     back(buf, m, open) {
       auroraColumns(m)
-      drawRibbons(buf, open, null, 0.74 * (1 - showStrength(m)))
+      drawRibbons(buf, open, null, 0.74 * (1 - showStrength(m)), m.optics)
     },
     fx(buf, m, subject, open) {
       auroraColumns(m)
       const show = showStrength(m)
-      drawRibbons(buf, open, subject, 0.8 * show)
-      drawSpill(buf, subject, 0.2 * show)
+      drawRibbons(buf, open, subject, 0.8 * show, m.optics)
+      drawSpill(buf, open, subject, 0.2 * show)
     },
     dim: (m) => 0.6 * showStrength(m),
   },

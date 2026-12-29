@@ -2,6 +2,7 @@ import {
   rgbPalette,
   setPixel,
   type PixelBuffer,
+  type PixelMask,
   type Rgb,
 } from '@/lib/pixelArt'
 
@@ -41,11 +42,22 @@ const STAR_TRAIL = rgbPalette({
   e: '#8a90b0',
 })
 
-function paneDot(buf: PixelBuffer, x: number, y: number, c: Rgb): void {
-  if (isWindowPane(x, y)) setPixel(buf, x, y, c)
+function paneDot(
+  buf: PixelBuffer,
+  x: number,
+  y: number,
+  c: Rgb,
+  glass?: PixelMask
+): void {
+  if (glass ? glass.data[y * glass.width + x] : isWindowPane(x, y))
+    setPixel(buf, x, y, c)
 }
 
-export function drawParadiseWalkers(buf: PixelBuffer, tMs: number): void {
+export function drawParadiseWalkers(
+  buf: PixelBuffer,
+  tMs: number,
+  glass?: PixelMask
+): void {
   const p = (tMs / 110) % 80
   const frame = Math.floor(tMs / 260) % 2
   const walkers: readonly (readonly [
@@ -62,13 +74,17 @@ export function drawParadiseWalkers(buf: PixelBuffer, tMs: number): void {
     WALKERS[kind][frame].forEach((row, j) => {
       for (let i = 0; i < row.length; i++) {
         const ch = row[i]
-        if (ch !== '.') paneDot(buf, x0 + i, baseY - 4 + j, colors[ch])
+        if (ch !== '.') paneDot(buf, x0 + i, baseY - 4 + j, colors[ch], glass)
       }
     })
   }
 }
 
-export function drawShootingStar(buf: PixelBuffer, tMs: number): void {
+export function drawShootingStar(
+  buf: PixelBuffer,
+  tMs: number,
+  glass?: PixelMask
+): void {
   const a = (tMs % 2600) / 650
   if (a >= 1) return
   const hx = 54 - a * 30
@@ -81,6 +97,6 @@ export function drawShootingStar(buf: PixelBuffer, tMs: number): void {
     STAR_TRAIL.e,
   ]
   trail.forEach((c, i) =>
-    paneDot(buf, Math.round(hx + i * 1.3), Math.round(hy - i * 0.55), c)
+    paneDot(buf, Math.round(hx + i * 1.3), Math.round(hy - i * 0.55), c, glass)
   )
 }

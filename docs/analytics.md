@@ -813,9 +813,10 @@ Settings → Labs lists new features people can turn on before they're
 finished (ADR 0061). This answers which labs people opt into, and which ones
 they turn off again.
 
-| Event         | When                            | Properties                       |
-| ------------- | ------------------------------- | -------------------------------- |
-| `lab_toggled` | Someone flipped a lab's switch. | `lab` (the lab's id), `enabled`. |
+| Event                 | When                                        | Properties                                                           |
+| --------------------- | ------------------------------------------- | -------------------------------------------------------------------- |
+| `lab_toggled`         | Someone flipped a lab's switch.             | `lab` (the lab's id), `enabled`.                                     |
+| `pet_quality_changed` | A player changed the room graphics profile. | `profile` (`auto`, `low`, `medium`, `high`). No device measurements. |
 
 Production only, like every event, so Beta's on-by-default labs send nothing.
 

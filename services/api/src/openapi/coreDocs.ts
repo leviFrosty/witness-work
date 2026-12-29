@@ -62,6 +62,9 @@ export const appConfigDocs = describeRoute({
       'The configuration.',
       z.object({
         ok: z.literal(true),
+        regionalWeather: z.literal(true).optional().meta({
+          description: 'Present only when the app may offer opt-in regional weather for the Pet room.',
+        }),
         minAppVersion: z
           .string()
           .regex(/^\d+\.\d+\.\d+$/)

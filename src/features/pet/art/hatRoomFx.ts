@@ -16,6 +16,7 @@ import {
   type HatMoment,
 } from './hatsLive'
 import { PET_X, SCENE_H, SCENE_W, SPRITE_SIZE } from './layout'
+import { overlayOptics } from './optics'
 import { FLOOR_TOP } from './room/floor'
 
 export type HatFxPlace = {
@@ -80,7 +81,8 @@ const sines = {
 function drawWaterLight(
   buf: PixelBuffer,
   m: HatMoment,
-  subject: PixelMask
+  subject: PixelMask,
+  open: PixelMask
 ): void {
   const k = m.tMs * 0.0011
   for (let x = 0; x < SCENE_W; x++) sines.x[x] = Math.sin(x * 0.21 + k)
@@ -91,7 +93,11 @@ function drawWaterLight(
   for (let y = 0; y < FLOOR_TOP; y++) {
     for (let x = 0; x < SCENE_W; x++) {
       const v = sines.x[x] + sines.y[y] + sines.mix[x + Math.round(y * 0.6)]
-      if (v > 1.7 && !subject.data[y * SCENE_W + x])
+      if (
+        v > 1.7 &&
+        open.data[y * SCENE_W + x] &&
+        !subject.data[y * SCENE_W + x]
+      )
         blend(buf, x, y, FX.water, a)
     }
   }
@@ -180,7 +186,9 @@ function drawStars(
   buf: PixelBuffer,
   m: HatMoment,
   dim: number,
-  subject: PixelMask
+  subject: PixelMask,
+  open: PixelMask,
+  optics?: PixelBuffer
 ) {
   const [cx, cy] = SKY_CENTRE
   const turn = Math.sin(m.tMs * 0.00011) * 0.3
@@ -192,6 +200,7 @@ function drawStars(
       iy >= 0 &&
       ix < SCENE_W &&
       iy < FLOOR_TOP &&
+      open.data[iy * SCENE_W + ix] &&
       !subject.data[iy * SCENE_W + ix]
     )
   }
@@ -203,6 +212,11 @@ function drawStars(
     const glow = 0.55 + 0.45 * Math.sin(m.tMs * 0.002 + star.twinkle)
     const c = star.warm ? FX.starWarm : FX.star
     blend(buf, x, y, c, dim * glow)
+    if (
+      optics &&
+      !optics.data[(Math.round(y) * SCENE_W + Math.round(x)) * 4 + 3]
+    )
+      overlayOptics(optics, x, y, c, dim * glow * 0.3)
     if (star.bright && glow > 0.7)
       for (const [dx, dy] of [
         [-1, 0],
@@ -355,7 +369,8 @@ function drawFairLights(
   m: HatMoment,
   place: HatFxPlace,
   dim: number,
-  subject: PixelMask
+  subject: PixelMask,
+  open: PixelMask
 ) {
   const sinceCoins = m.tMs - m.coinsMs
   const boost = sinceCoins >= 0 && sinceCoins < 1600 ? 1.5 : 1
@@ -377,7 +392,13 @@ function drawFairLights(
       for (let y = Math.floor(cy - SPOT_R); y <= cy + SPOT_R; y++) {
         if (y < 0 || y >= FLOOR_TOP) continue
         for (let x = Math.floor(cx - SPOT_R); x <= cx + SPOT_R; x++) {
-          if (x < 0 || x >= SCENE_W || subject.data[y * SCENE_W + x]) continue
+          if (
+            x < 0 ||
+            x >= SCENE_W ||
+            !open.data[y * SCENE_W + x] ||
+            subject.data[y * SCENE_W + x]
+          )
+            continue
           const r = Math.hypot(x - cx, (y - cy) * 1.2) / SPOT_R
           if (r < 1) blend(buf, x, y, c, strength * (1 - r * r))
         }
@@ -470,7 +491,12 @@ function drawButterflies(buf: PixelBuffer, m: HatMoment, place: HatFxPlace) {
   })
 }
 
-function drawFireflies(buf: PixelBuffer, m: HatMoment, place: HatFxPlace) {
+function drawFireflies(
+  buf: PixelBuffer,
+  m: HatMoment,
+  place: HatFxPlace,
+  optics?: PixelBuffer
+) {
   for (let i = 0; i < 4; i++) {
     const a = m.tMs * 0.0007 + i * 1.7
     const [x, y] = at(
@@ -481,6 +507,7 @@ function drawFireflies(buf: PixelBuffer, m: HatMoment, place: HatFxPlace) {
     const glow = 0.5 + 0.5 * Math.sin(m.tMs * 0.003 + i * 2)
     if (glow < 0.25) continue
     blend(buf, x, y, FX.firefly, glow)
+    if (optics) overlayOptics(optics, x, y, FX.firefly, glow)
     for (const [dx, dy] of [
       [-1, 0],
       [1, 0],
@@ -561,21 +588,23 @@ export function drawHatRoom(
   m: HatMoment,
   place: HatFxPlace,
   subject: PixelMask,
-  roomDim = 0
+  open: PixelMask,
+  roomDim = 0,
+  optics?: PixelBuffer
 ): void {
   const dim = hatRoomDim(hat, m)
   const dark = Math.max(dim, roomDim)
   if (dark > 0) darken(buf, dark)
   switch (hat) {
     case 'bowl':
-      drawWaterLight(buf, m, subject)
+      drawWaterLight(buf, m, subject, open)
       drawFishSplash(buf, m, place)
       break
     case 'dome':
-      if (dim > 0.02) drawStars(buf, m, dim, subject)
+      if (dim > 0.02) drawStars(buf, m, dim, subject, open, optics)
       break
     case 'carousel':
-      drawFairLights(buf, m, place, dim, subject)
+      drawFairLights(buf, m, place, dim, subject, open)
       drawNotes(buf, m, place)
       break
     case 'cottage':
@@ -615,7 +644,7 @@ export function drawHatRoom(
       break
     }
     case 'meadow':
-      if (isDarkTime(m.time)) drawFireflies(buf, m, place)
+      if (isDarkTime(m.time)) drawFireflies(buf, m, place, optics)
       else if (m.season !== 'winter') drawButterflies(buf, m, place)
       drawBloom(buf, m, place)
       break

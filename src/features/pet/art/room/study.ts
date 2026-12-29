@@ -80,7 +80,8 @@ const rect = (buf: PixelBuffer, [x0, y0, x1, y1]: Box, c: Rgb) =>
 const dot = (buf: PixelBuffer, x: number, y: number, c: Rgb) =>
   plot(buf, x + SHIFT_X, y, c)
 
-function shadow(buf: PixelBuffer, x0: number, x1: number): void {
+function shadow(buf: PixelBuffer | null, x0: number, x1: number): void {
+  if (!buf) return
   const cx = (x0 + x1) / 2 + SHIFT_X
   const rx = (x1 - x0) / 2
   for (let y = STUDY_FLOOR_Y - 1; y <= STUDY_FLOOR_Y + 1; y++) {
@@ -140,11 +141,47 @@ function books(
   }
 }
 
+export function drawBookcaseBooks(buf: PixelBuffer): void {
+  books(buf, 22, 60, [
+    [2, 8, C.bookBlue],
+    [3, 9, C.cover],
+    [2, 7, C.bookRed],
+    [2, 8, C.bookGreen],
+    [3, 9, C.bookGold],
+    [2, 7, C.bookPlum],
+    [2, 8, C.bookTeal],
+  ])
+  for (const [x, y] of [
+    [40, 59],
+    [41, 58],
+    [42, 57],
+    [43, 56],
+    [44, 55],
+  ] as const) {
+    dot(buf, x, y, C.bookRed)
+    dot(buf, x + 1, y, C.bookRed)
+    dot(buf, x + 1, y + 1, dim(C.bookRed, 0.8))
+  }
+  books(buf, 22, 72, [
+    [3, 9, C.bookGreen],
+    [2, 8, C.cover],
+    [2, 9, C.bookBlue],
+    [3, 8, C.bookRed],
+  ])
+  rect(buf, [35, 68, 45, 72], C.notebook)
+  rect(buf, [35, 68, 45, 69], C.notebookDark)
+  rect(buf, [36, 66, 44, 68], C.bookGold)
+  rect(buf, [37, 66, 44, 67], C.paper)
+}
+
 const ITEMS: Readonly<
-  Record<Exclude<StudyId, 'none'>, (buf: PixelBuffer) => void>
+  Record<
+    Exclude<StudyId, 'none'>,
+    (buf: PixelBuffer, shadows: PixelBuffer | null) => void
+  >
 > = {
-  stool(buf) {
-    shadow(buf, 24, 44)
+  stool(buf, shadows) {
+    shadow(shadows, 24, 44)
     rect(buf, [26, 62, 43, 64], C.woodTop)
     rect(buf, [26, 64, 43, 65], C.woodDark)
     rect(buf, [27, 65, 29, 74], C.wood)
@@ -154,8 +191,8 @@ const ITEMS: Readonly<
     dot(buf, 35, 62, C.ribbon)
     dot(buf, 35, 63, C.ribbon)
   },
-  bag(buf) {
-    shadow(buf, 22, 44)
+  bag(buf, shadows) {
+    shadow(shadows, 22, 44)
     for (const [x, y] of [
       [25, 61],
       [25, 60],
@@ -189,8 +226,8 @@ const ITEMS: Readonly<
     rect(buf, [32, 67, 34, 68], C.leatherDark)
     for (let x = 26; x < 41; x += 2) dot(buf, x, 71, C.leatherLight)
   },
-  bookstand(buf) {
-    shadow(buf, 26, 46)
+  bookstand(buf, shadows) {
+    shadow(shadows, 26, 46)
     rect(buf, [28, 72, 44, 74], C.woodDark)
     rect(buf, [30, 71, 42, 72], C.wood)
     rect(buf, [34, 57, 38, 71], C.wood)
@@ -202,8 +239,8 @@ const ITEMS: Readonly<
     dot(buf, 36, 54, C.ribbon)
     dot(buf, 36, 55, C.ribbon)
   },
-  desk(buf) {
-    shadow(buf, 16, 52)
+  desk(buf, shadows) {
+    shadow(shadows, 16, 52)
     rect(buf, [18, 60, 50, 62], C.woodTop)
     rect(buf, [18, 62, 50, 63], C.woodDark)
     rect(buf, [19, 63, 49, 67], C.wood)
@@ -225,47 +262,20 @@ const ITEMS: Readonly<
     rect(buf, [41, 54, 47, 56], C.bookBlue)
     rect(buf, [42, 55, 47, 56], C.paper)
   },
-  bookcase(buf) {
-    shadow(buf, 18, 50)
-    rect(buf, [20, 48, 48, 74], C.woodDark)
-    rect(buf, [20, 48, 48, 50], C.woodTop)
+  bookcase(buf, shadows) {
+    shadow(shadows, 18, 50)
+    rect(buf, [20, 47, 48, 74], C.woodDark)
+    rect(buf, [19, 45, 49, 48], C.woodDark)
+    rect(buf, [20, 46, 48, 47], C.woodTop)
+    rect(buf, [20, 47, 48, 48], C.wood)
     rect(buf, [22, 50, 46, 60], C.shelfBack)
     rect(buf, [22, 62, 46, 72], C.shelfBack)
     rect(buf, [20, 60, 48, 62], C.woodLight)
     rect(buf, [20, 72, 48, 74], C.wood)
-    books(buf, 22, 60, [
-      [2, 8, C.bookBlue],
-      [3, 9, C.cover],
-      [2, 7, C.bookRed],
-      [2, 8, C.bookGreen],
-      [3, 9, C.bookGold],
-      [2, 7, C.bookPlum],
-      [2, 8, C.bookTeal],
-    ])
-    for (const [x, y] of [
-      [40, 59],
-      [41, 58],
-      [42, 57],
-      [43, 56],
-      [44, 55],
-    ] as const) {
-      dot(buf, x, y, C.bookRed)
-      dot(buf, x + 1, y, C.bookRed)
-      dot(buf, x + 1, y + 1, dim(C.bookRed, 0.8))
-    }
-    books(buf, 22, 72, [
-      [3, 9, C.bookGreen],
-      [2, 8, C.cover],
-      [2, 9, C.bookBlue],
-      [3, 8, C.bookRed],
-    ])
-    rect(buf, [35, 68, 45, 72], C.notebook)
-    rect(buf, [35, 68, 45, 69], C.notebookDark)
-    rect(buf, [36, 66, 44, 68], C.bookGold)
-    rect(buf, [37, 66, 44, 67], C.paper)
+    drawBookcaseBooks(buf)
   },
-  table(buf) {
-    shadow(buf, 16, 52)
+  table(buf, shadows) {
+    shadow(shadows, 16, 52)
     rect(buf, [18, 62, 50, 64], C.woodTop)
     rect(buf, [18, 64, 50, 65], C.woodDark)
     rect(buf, [20, 65, 22, 74], C.wood)
@@ -280,11 +290,10 @@ const ITEMS: Readonly<
     rect(buf, [40, 60, 47, 62], C.highlighter)
     rect(buf, [45, 60, 47, 62], C.highlighterCap)
   },
-  armchair(buf) {
-    shadow(buf, 18, 50)
-    rect(buf, [24, 48, 44, 62], C.fabric)
-    rect(buf, [23, 49, 45, 62], C.fabric)
-    rect(buf, [24, 48, 44, 49], C.fabricLight)
+  armchair(buf, shadows) {
+    shadow(shadows, 18, 50)
+    rect(buf, [24, 46, 44, 47], C.fabricLight)
+    rect(buf, [23, 47, 45, 62], C.fabric)
     rect(buf, [28, 54, 34, 60], C.pillow)
     rect(buf, [28, 59, 34, 60], C.pillowShade)
     rect(buf, [25, 62, 43, 66], C.fabricLight)
@@ -298,11 +307,11 @@ const ITEMS: Readonly<
     rect(buf, [45, 70, 47, 74], C.woodDark)
     openBook(buf, 34, 59, 4)
   },
-  rocker(buf) {
-    shadow(buf, 22, 48)
+  rocker(_buf, shadows) {
+    shadow(shadows, 22, 48)
   },
-  typewriter(buf) {
-    shadow(buf, 20, 50)
+  typewriter(buf, shadows) {
+    shadow(shadows, 20, 50)
     rect(buf, [22, 62, 48, 64], C.woodTop)
     rect(buf, [22, 64, 48, 65], C.woodDark)
     rect(buf, [24, 65, 26, 74], C.wood)
@@ -321,8 +330,8 @@ const ITEMS: Readonly<
     dot(buf, 25, 61, C.basket)
     dot(buf, 45, 61, C.basket)
   },
-  lampdesk(buf) {
-    shadow(buf, 14, 52)
+  lampdesk(buf, shadows) {
+    shadow(shadows, 14, 52)
     rect(buf, [16, 60, 51, 62], C.woodTop)
     rect(buf, [16, 62, 51, 63], C.woodDark)
     rect(buf, [17, 63, 29, 74], C.wood)
@@ -359,8 +368,8 @@ const ITEMS: Readonly<
     rect(buf, [45, 57, 49, 58], C.pen)
     dot(buf, 45, 57, C.brass)
   },
-  fort(buf) {
-    fortShadow(buf)
+  fort(buf, shadows) {
+    if (shadows) fortShadow(shadows)
     paintFort((x, y, c) => plot(buf, x, y, c))
   },
 }
@@ -517,7 +526,11 @@ export function paintLampdeskPage(buf: PixelBuffer, step: number): void {
   dot(buf, x + (step < 2 ? 1 : -1), 59 - height + 1, C.paperShade)
 }
 
-export function drawStudy(buf: PixelBuffer, study: StudyId | undefined): void {
+export function drawStudy(
+  buf: PixelBuffer,
+  study: StudyId | undefined,
+  shadows: PixelBuffer | null = buf
+): void {
   if (!study || study === 'none') return
-  ITEMS[study](buf)
+  ITEMS[study](buf, shadows)
 }

@@ -56,6 +56,7 @@ export type AppConfig = {
   platformSealing?: boolean
 
   webSignup?: AppWebSignupConfig
+  regionalWeather?: boolean
 
   buddies?: AppBuddiesConfig
 
@@ -81,6 +82,7 @@ export async function fetchAppConfig(
     webSignup?: { enabled?: unknown; turnstileSiteKey?: unknown } | null
     buddies?: { maxBuddies?: unknown; maxOpenInvites?: unknown } | null
     country?: unknown
+    regionalWeather?: unknown
     regionCode?: unknown
   } | null>({
     url: `${url}?capabilities=${SESSION_CAPABILITIES.join(',')}`,
@@ -100,6 +102,7 @@ export async function fetchAppConfig(
   } = response.data
   return {
     minAppVersion: typeof minAppVersion === 'string' ? minAppVersion : null,
+    ...(response.data.regionalWeather === true && { regionalWeather: true }),
     sync:
       sync && typeof sync.enabled === 'boolean'
         ? {

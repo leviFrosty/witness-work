@@ -27,6 +27,7 @@ import { useAppLockSettings } from '@/stores/appLock'
 import { useGeocodeRetry } from '@/stores/geocodeRetry'
 import { useSidebarPreferences } from '@/stores/sidebar'
 import { useLabsStore } from '@/lib/labs'
+import { useRoomGraphics } from '@/features/pet/stores/roomGraphics'
 import { useSplitSheetPreferences } from '@/stores/splitSheet'
 import { useTimeCache } from '@/stores/timeCache'
 import { useDevNotifications } from '@/app/notifications/devNotifications'
@@ -98,6 +99,7 @@ export const RESET_STORES: readonly ResettableStore[] = [
   useSplitSheetPreferences,
   useSidebarPreferences,
   useLabsStore,
+  useRoomGraphics,
   useAppLockSettings,
   useTimeCache,
 

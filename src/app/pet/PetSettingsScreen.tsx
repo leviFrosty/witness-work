@@ -25,6 +25,7 @@ import useGamePalette from '@/features/pet/hooks/useGamePalette'
 import usePetSheetInsets from '@/features/pet/hooks/usePetSheetInsets'
 import { coatName, speciesName } from '@/features/pet/lib/names'
 import PetSpriteTile from '@/features/pet/render/PetSpriteTile'
+import { useRoomLighting } from '@/features/pet/hooks/useRoomLighting'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PetSettings'>
 
@@ -32,6 +33,7 @@ export default function PetSettingsScreen({ navigation }: Props) {
   const palette = useGamePalette()
   const sheetInsets = usePetSheetInsets()
   const buddiesEnabled = useBuddiesEnabled()
+  const lighting = useRoomLighting()
   const homeScreenElements = usePreferences((s) => s.homeScreenElements)
   const petPromptDismissed = usePreferences((s) => s.petPromptDismissed)
   const pet = usePet((s) => s.pet)
@@ -83,6 +85,13 @@ export default function PetSettingsScreen({ navigation }: Props) {
         />
       </GameSection>
       <GameSection palette={palette}>
+        {lighting && pet.species === 'cat' && (
+          <GameRow
+            label={i18n.t('pet.graphics.title')}
+            onPress={() => navigation.navigate('PetGraphics')}
+            palette={palette}
+          />
+        )}
         <GameSwitchRow
           label={i18n.t('pet.settings.showOnHome')}
           value={isHomeSectionShown('pet', {

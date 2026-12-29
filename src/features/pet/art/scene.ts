@@ -36,13 +36,14 @@ import { drawHatRoom, type HatFxPlace } from './hatRoomFx'
 import { FULL_GROWTH, type HatLife, type HatMoment } from './hatsLive'
 import { applyLighting } from './lighting'
 import { PET_X, PET_Y, SCENE_H, SCENE_W, VISITOR_SPOTS } from './layout'
+import { OPTIC, writeOptics } from './optics'
 import { draw as drawParticles, type ParticleState } from './particles'
 import {
   bedFrontLayer,
   drawRoomBase,
   LAMPS,
   lampSprite,
-  roomOpenMask,
+  roomLayerMasks,
   stoolLayer,
   type GiftKind,
   type ResolvedRoom,
@@ -50,10 +51,20 @@ import {
 } from './room'
 import { roomLiveDim, roomLiveParts, type RoomMoment } from './roomLive'
 import {
+  hatSurface,
+  lampSurface,
+  overlay,
+  petSurface,
+  resetRoomSurfaces,
+  stampLayer,
+  type RoomSurfaces,
+} from './roomSurfaces'
+import {
   greyModeFor,
   idlePose,
   MOUTH_CLOSING_MS,
   petSprite,
+  stampEyeHighlights,
   type SpriteKey,
 } from './sprite'
 import type { GreyMode, PetMood, PetSpeciesId } from './types'
@@ -276,9 +287,10 @@ function drawPet(
   frame: PetFrame,
   subject: PixelMask,
   hat: string,
-  moment: HatMoment
+  moment: HatMoment,
+  surfaces?: RoomSurfaces
 ): void {
-  drawPetBody(buf, pet, frame, subject)
+  drawPetBody(buf, pet, frame, subject, surfaces)
   const worn = petHat(pet, frame, hat, moment.growth)
   if (!worn) return
   const shown = isBigHat(hat)
@@ -286,6 +298,7 @@ function drawPet(
     : worn.sprite
   blit(buf, shown, worn.at[0], worn.at[1])
   maskOpaque(subject, shown, worn.at[0], worn.at[1])
+  if (surfaces) stampLayer(surfaces, shown, hatSurface(hat), ...worn.at)
   const ears = HAT_EARS_THROUGH[pet.species]
   if (!ears || !hatEarsThrough(hat)) return
 
@@ -295,20 +308,32 @@ function drawPet(
     ...frame.sprite,
     ...(cut !== null && cut > lastRow ? { grey: 'full' as const } : {}),
   })
-  blit(buf, sprite, frame.origin[0], frame.origin[1], (c, x, y) =>
-    y <= lastRow && (x <= ears[0] || x >= ears[1]) ? c : null
-  )
+  blit(buf, sprite, frame.origin[0], frame.origin[1], (color, col, row) => {
+    if (row > lastRow || (col > ears[0] && col < ears[1])) return null
+    if (surfaces)
+      writeOptics(
+        surfaces.optics,
+        (row + frame.origin[1]) * SCENE_W + col + frame.origin[0],
+        OPTIC.fur
+      )
+    return color
+  })
 }
 
 function drawPetBody(
   buf: PixelBuffer,
   pet: ScenePet,
   frame: PetFrame,
-  subject: PixelMask
+  subject: PixelMask,
+  surfaces?: RoomSurfaces
 ): void {
   const [ox, oy] = frame.origin
   const color = petSprite(pet.species, pet.coat, frame.sprite)
   maskOpaque(subject, color, ox, oy)
+  if (surfaces) {
+    stampLayer(surfaces, color, petSurface(Math.max(0, PET_Y - oy)), ox, oy)
+    stampEyeHighlights(surfaces.optics, color, ox, oy)
+  }
   const cut = frame.colorFromRow
   if (cut === null) {
     blit(buf, color, ox, oy)
@@ -325,13 +350,16 @@ function drawPetBody(
 function drawVisitor(
   buf: PixelBuffer,
   visitor: SceneVisitor,
-  [x, y]: readonly [number, number],
-  seed: number,
+  index: number,
   tMs: number,
   reduceMotion: boolean,
   subject: PixelMask,
-  input: SceneInput
+  input: SceneInput,
+  surfaces?: RoomSurfaces
 ): void {
+  const [x, y] = VISITOR_SPOTS[index]
+  const seed = 777 + index * 131
+  const owner = index + 1
   const until = visitor.joyUntilMs
   const joy = until !== undefined && tMs < until
   const idle = idlePose(joy ? 'joy' : 'happy', reduceMotion ? 0 : tMs, seed)
@@ -347,6 +375,11 @@ function drawVisitor(
   const at = visitor.outlined ? 2 : 0
   blit(buf, shown, x - at, y - at)
   maskOpaque(subject, shown, x - at, y - at)
+  if (surfaces) {
+    if (visitor.outlined) stampLayer(surfaces, shown, overlay, x - at, y - at)
+    stampLayer(surfaces, sprite, petSurface(0, owner), x, y)
+    stampEyeHighlights(surfaces.optics, sprite, x, y, owner)
+  }
   const hat = visitor.hat
   if (!hat || hat === 'none') return
   const [hx, hy] = hatOrigin(visitor.species, [x, y], idle.bob, hat)
@@ -366,6 +399,7 @@ function drawVisitor(
   if (!worn) return
   blit(buf, worn, hx, hy)
   maskOpaque(subject, worn, hx, hy)
+  if (surfaces) stampLayer(surfaces, worn, hatSurface(hat, owner), hx, hy)
 }
 
 const OUTLINE = rgbPalette({ light: '#fffbe6', dark: '#3a2a20' })
@@ -403,7 +437,8 @@ function drawVisitors(
   tMs: number,
   reduceMotion: boolean,
   subject: PixelMask,
-  input: SceneInput
+  input: SceneInput,
+  surfaces?: RoomSurfaces
 ): void {
   visitors
     .slice(0, VISITOR_SPOTS.length)
@@ -413,21 +448,13 @@ function drawVisitors(
         Number(!!a.visitor.outlined) - Number(!!b.visitor.outlined) ||
         a.spot[1] - b.spot[1]
     )
-    .forEach(({ visitor, i, spot }) =>
-      drawVisitor(
-        buf,
-        visitor,
-        spot,
-        777 + i * 131,
-        tMs,
-        reduceMotion,
-        subject,
-        input
-      )
+    .forEach(({ visitor, i }) =>
+      drawVisitor(buf, visitor, i, tMs, reduceMotion, subject, input, surfaces)
     )
 }
 
 const subject = createMask(SCENE_W, SCENE_H)
+const exposed = createMask(SCENE_W, SCENE_H)
 
 const frontLayer = createBuffer(SCENE_W, SCENE_H)
 
@@ -440,20 +467,27 @@ const SPARKLE_SHAPE: readonly (readonly [number, number])[] = [
   [0, 1],
 ]
 
-function drawGiftSparkle(buf: PixelBuffer, tMs: number): void {
+function drawGiftSparkle(
+  buf: PixelBuffer,
+  tMs: number,
+  optics?: PixelBuffer
+): void {
   if (Math.floor(tMs / 400) % 3 !== 0) return
   const sx = 98 + Math.round(Math.sin(tMs / 300) * 4)
   const sy = 84 + Math.round(Math.cos(tMs / 300) * 2)
-  SPARKLE_SHAPE.forEach(([a, b], i) =>
+  SPARKLE_SHAPE.forEach(([a, b], i) => {
     setPixel(buf, sx + a, sy + b, i === 2 ? SPARKLE.core : SPARKLE.ray)
-  )
+    if (optics)
+      writeOptics(optics, (sy + b) * SCENE_W + sx + a, OPTIC.background)
+  })
 }
 
 export function composeScene(
   input: SceneInput,
   tMs: number,
   out: PixelBuffer = createBuffer(SCENE_W, SCENE_H),
-  frame?: PetFrame | null
+  frame?: PetFrame | null,
+  surfaces?: RoomSurfaces
 ): PixelBuffer {
   const { room, moments = {}, reduceMotion = false } = input
   const level = Math.max(0, Math.min(5, Math.round(input.lampLevel)))
@@ -463,9 +497,16 @@ export function composeScene(
     gift: moments.gift,
   }
   copyInto(out, drawRoomBase(room, input.sign, decor))
+  const profiles =
+    surfaces && resetRoomSurfaces(surfaces, room, input.sign, decor)
 
   const live = roomLiveParts(room)
+  const masks = roomLayerMasks(room, input.sign, decor)
+  if (moments.paradise) drawParadiseWalkers(out, tMs, masks.glass)
+  if (moments.star) drawShootingStar(out, tMs, masks.glass)
   const roomMoment: RoomMoment = {
+    optics: surfaces?.optics,
+    bed: masks.bed,
     tMs: reduceMotion ? 0 : tMs,
     time: room.time,
     season: room.season,
@@ -474,24 +515,56 @@ export function composeScene(
     patMs: reduceMotion ? -Infinity : (input.hatPatMs ?? -Infinity),
     coinsMs: reduceMotion ? -Infinity : (input.hatCoinsMs ?? -Infinity),
   }
-  const open =
-    live.back.length > 0 || live.fx.length > 0
-      ? roomOpenMask(room, input.sign, decor)
-      : null
-  if (open) for (const back of live.back) back(out, roomMoment, open)
+  const effects =
+    live.fx.length > 0 || (input.pet && isBigHat(room.hat ?? 'none'))
+  if (effects) exposed.data.set(masks.open.data)
+  for (const { back, solid } of live.back) {
+    back?.(out, roomMoment, masks.open)
+    if (!solid || (back && !surfaces && !effects)) continue
+    frontLayer.data.fill(0)
+    solid.paint(frontLayer, roomMoment)
+    if (solid.part === 'study') {
+      const bed = masks.bed.data
+      for (let index = 0; index < bed.length; index++) {
+        if (bed[index]) frontLayer.data[index * 4 + 3] = 0
+      }
+    }
+    if (!back) blit(out, frontLayer, 0, 0)
+    if (effects) maskOpaque(exposed, frontLayer, 0, 0, false)
+    if (surfaces && profiles)
+      stampLayer(surfaces, frontLayer, profiles[solid.part])
+  }
 
   subject.data.fill(0)
-  drawVisitors(out, input.visitors ?? [], tMs, reduceMotion, subject, input)
+  drawVisitors(
+    out,
+    input.visitors ?? [],
+    tMs,
+    reduceMotion,
+    subject,
+    input,
+    surfaces
+  )
 
   const lamp = LAMPS[room.lamp]
   if (lamp.stool && input.visitors?.length) {
     const stool = stoolLayer()
     blit(out, stool, 0, 0)
     maskOpaque(subject, stool, 0, 0, false)
+    if (surfaces && profiles) stampLayer(surfaces, stool, profiles.stool)
   }
   const lampImage = lampSprite(room.lamp, level, tMs)
   blit(out, lampImage, lamp.ox, lamp.oy)
+  if (effects) maskOpaque(exposed, lampImage, lamp.ox, lamp.oy, false)
   maskOpaque(subject, lampImage, lamp.ox, lamp.oy, false)
+  if (surfaces)
+    stampLayer(
+      surfaces,
+      lampImage,
+      lampSurface(lamp.stool, lampImage.emission),
+      lamp.ox,
+      lamp.oy
+    )
   let origin: readonly [number, number] = [PET_X, PET_Y]
   let worn: {
     hat: BigHatId
@@ -502,7 +575,7 @@ export function composeScene(
     const pet = frame ?? petFrame(input.pet, tMs, reduceMotion)
     const hat = room.hat ?? 'none'
     const moment = hatMomentOf(input, input.pet, tMs, reduceMotion)
-    drawPet(out, input.pet, pet, subject, hat, moment)
+    drawPet(out, input.pet, pet, subject, hat, moment, surfaces)
     origin = pet.origin
     if (isBigHat(hat) && !pet.sprite.lie) {
       const [x, y] = hatOrigin(
@@ -518,26 +591,41 @@ export function composeScene(
   const bedFront = bedFrontLayer(room.bed)
   if (bedFront) {
     blit(out, bedFront, 0, 0)
+    if (effects) maskOpaque(exposed, bedFront, 0, 0, false)
     maskOpaque(subject, bedFront, 0, 0, false)
+    if (surfaces && profiles) stampLayer(surfaces, bedFront, profiles.bedFront)
   }
-  if (live.front.length > 0) {
+  for (const front of live.front) {
     frontLayer.data.fill(0)
-    for (const front of live.front) front(frontLayer, roomMoment)
+    front.paint(frontLayer, roomMoment)
     blit(out, frontLayer, 0, 0)
+    if (effects) maskOpaque(exposed, frontLayer, 0, 0, false)
     maskOpaque(subject, frontLayer, 0, 0, false)
+    if (surfaces && profiles)
+      stampLayer(surfaces, frontLayer, profiles[front.part])
   }
-  applyLighting(out, room.lamp, level, room.time, tMs, subject)
+  applyLighting(out, room.lamp, level, room.time, tMs, subject, masks.glass)
   const roomDim = roomLiveDim(live, roomMoment)
   if (worn)
-    drawHatRoom(out, worn.hat, worn.moment, worn.place, subject, roomDim)
+    drawHatRoom(
+      out,
+      worn.hat,
+      worn.moment,
+      worn.place,
+      subject,
+      exposed,
+      roomDim,
+      surfaces?.optics
+    )
   else if (roomDim > 0) darken(out, roomDim)
-  if (open) for (const fx of live.fx) fx(out, roomMoment, subject, open)
+  for (const fx of live.fx) fx(out, roomMoment, subject, exposed)
 
-  if (moments.paradise) drawParadiseWalkers(out, tMs)
-  if (moments.star) drawShootingStar(out, tMs)
-  if (moments.gift) drawGiftSparkle(out, tMs)
+  if (moments.gift) drawGiftSparkle(out, tMs, surfaces?.optics)
   if (input.particles) {
-    drawParticles(out, input.particles, tMs, origin, { frozen: reduceMotion })
+    drawParticles(out, input.particles, tMs, origin, {
+      frozen: reduceMotion,
+      optics: surfaces?.optics,
+    })
   }
   return out
 }

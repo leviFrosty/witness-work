@@ -8,7 +8,9 @@ import {
   type PixelBuffer,
 } from '@/lib/pixelArt'
 
+import type { EyeHighlight } from './face'
 import { SPRITE_SIZE } from './layout'
+import { OPTIC, overlayOptics } from './optics'
 import { resolveCoat, SPECIES } from './species'
 import type { SpritePose } from './species'
 import type { GreyMode, PetFace, PetMood, PetSpeciesId } from './types'
@@ -94,6 +96,33 @@ export function greyModeFor(mood: PetMood): GreyMode {
 }
 
 const cache = createLru<PixelBuffer>(256)
+const eyeHighlights = new WeakMap<PixelBuffer, readonly EyeHighlight[]>()
+
+export function stampEyeHighlights(
+  optics: PixelBuffer,
+  sprite: PixelBuffer,
+  x: number,
+  y: number,
+  owner = 0
+): void {
+  const targets = eyeHighlights.get(sprite)
+  if (!targets) return
+  for (const { col, row, width } of targets) {
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < width; dx++) {
+        overlayOptics(
+          optics,
+          x + col + dx,
+          y + row + dy,
+          0,
+          0,
+          OPTIC.eye,
+          owner
+        )
+      }
+    }
+  }
+}
 
 export function spriteKey(
   species: PetSpeciesId,
@@ -122,13 +151,22 @@ export function petSprite(
   const coatId = resolveCoat(species, coat)
   const key = spriteKey(species, coatId, pose)
   return cache.getOrCreate(key, () => {
-    let px = rasterize(
-      SPECIES[species].build(pose, coatId),
-      SPRITE_SIZE,
-      SPRITE_SIZE
-    )
+    const art = SPECIES[species].build(pose, coatId)
+    let px = rasterize(art, SPRITE_SIZE, SPRITE_SIZE)
     if (pose.lie) px = lieDown(px)
     if (pose.flip) px = flipH(px)
-    return greyed(px, pose.grey ?? 'none')
+    px = greyed(px, pose.grey ?? 'none')
+    if (!pose.lie && art.eyeHighlights.length) {
+      eyeHighlights.set(
+        px,
+        pose.flip
+          ? art.eyeHighlights.map((eye) => ({
+              ...eye,
+              col: px.width - eye.width - eye.col,
+            }))
+          : art.eyeHighlights
+      )
+    }
+    return px
   })
 }

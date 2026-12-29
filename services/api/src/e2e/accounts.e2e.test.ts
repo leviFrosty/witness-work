@@ -464,6 +464,19 @@ describe.skipIf(!LOCAL_LAUNCHER || !DEV_BYPASS_TOKEN)('the legacy switch (local 
   })
 })
 
+describe('GET /app/v1/weather', () => {
+  it.skipIf(!LOCAL_LAUNCHER)('requires a session and stays off locally', async () => {
+    expect((await http('GET', '/app/v1/config')).body).not.toHaveProperty('regionalWeather')
+    expect((await http('GET', '/app/v1/weather')).status).toBe(401)
+    const response = await http('GET', '/app/v1/weather', {
+      headers: bearerHeaders(await openSession()),
+    })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.body).toEqual({ weather: null })
+  })
+})
+
 describe('GET /app/v1/config', () => {
   it('answers without authentication', async () => {
     const res = await http('GET', '/app/v1/config')

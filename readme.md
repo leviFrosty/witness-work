@@ -84,7 +84,7 @@ Setup details are in [docs/build.md](./docs/build.md).
 
 How the app, its backend API ([`services/api`](./services/api)), and the services they use connect. Arrows point from the caller to what it calls; dashed arrows are pushes and background work.
 
-[Open the diagram in Mermaid Live](https://mermaid.live/view#pako:eNp9VW1v2zYQ_isH9cuW0EkapGtiDAVkRZ29vFiQ1LpFNCSUdLI4y6RAUva8tv99oKjY0tIW-qI78nl4Lw95X5xM5OiMnaIS26ykUkM8STiAatKlpHUJ3u3Mv4-jh8RZlCgRahR1hdAohAXTHJVaCLlKnL8MCsANgofEeTo66i0Creujo4SzeQTH4PJcCpY_7SELf_ISIjjoEmGLqUHSuj7Z2tWtkKsTWtcHvP8pDt2oo6A6K815isCW5UvUikDEJDMsupSiWZYtcV0KjtDjQZ4nfJB5cOvG7-fh3UPiuLXJ-RT-EGJZISiUG5ah2ocQPEaf7z0bAvMq0eRwLdmmB2lNE4Ta8QwKVqF66sFv_M_RAH6Du6ykjMMpTCqRrSDSQrYENMtEwzWscNdncOPYj2LL4dY1uFqj0nAKQUV3MOMal5LpnWGopdigAgpL5A0blsFQ3blBF8wdrW-YPmRxR2t1dNTfG3yIpt2hwb2CU3jv3bVnNKqEHCu2QTmIM4rnoX8Is03rcIAJ1sJlVlJ1KNLL9njvHxKnLVZRUYk9Bc4s_XY7ojUDIyeUvcopArbG0Y5nBCZNnjM0MimpxBw8KhVJeIxSMi2kXcokSxHcGQEpGo1QV5RzxpcEKsZXvVZeu7H78Ev_fKWFpMu2ddevCVw3kqYVwjz9GzMTS3hO4ObjU-L82lHMY9cmMBUaPtQ51TZ8sUE50iWOKJPQtH41uEXT-bMAFpiapkIplG7LWTUK1rQGynNIhR5lJWYrKCRd9zmiWdy15n-XzXBsMVVMIxzDFKsaPOQaZQ_ru6HXSaG3ARRSmZWGwDZCgTv7cVP9T7Ef3ru3D4kzb7Ri-XcuW_R4e3tnD5rXyEPTkLZA_6IUo5xqOpKokWsmOKxFjlU_xcep_6w_89fqIs8lKoUKjtv2Mr7sA8LuYoe4Qd6gRzUcQ6Qlq9umRk1dC2lSfSFagw66mgRC6alYtudxWu00yxSBoqJLRUA1coO7AS7y7-Pws8VGyLVs70VKsxXyHFBKIQf7F_4k-ugNru2f5rmNG8mVZhV2PTQyIEYD0GrgRSvsawq_j0bvzGNuXG4QgDVnxlz4k--ZnQD7gHns9k0jr4HdSsZ47B-MTr6z6_kZNr5uGFn0YzAdsD2GXhePiaPz2bLYfbPWZ25o327lNHQYYQw9oTe0bXf2vpPRu6-JY968xPnavYptXo-hZ5Ow797BZxFbTEshVgbUVtOsZxVV6hoLyCqGXJtZUY1fpefFeZoSpaVY4fjVeXGFFxckE5WQ41ev0XwDcF1RXQi57uB4hRkWe_jF1ZuzN29_At-2d7UDFwVeZtkejJdvrs6yn4CVphr32Ozs7eUem19dXJ4VP8HiPxolp1UHz8_SojjE_dvbi9f51Q_gRglk4U9IJ2Fbv8OyHdLEDlvyPDGJnXfENo10jdrXr88-I_PYJZ2-iNEp6YRry3XYazRmy3DwtTojVlzEiIAYBZNnLZFnre5LkHCHOGuUa8pyZ-x8SRxd4hoTZ5w4ORa0qXTifHOIQxstzCxzxlo2SBw7G64ZXUq6ts5v_wHnAyjq) to zoom and pan.
+[Open the diagram in Mermaid Live](https://mermaid.live/view#pako:eNp9VmFv2zYQ_SsH9cuW0kkaJGtiDANkR529xLFgqXWLaEho6iRxlkmBpOx5bf_7QFG25aYt_MU88t0d37076rPHZIpe38tKuWEFVQbiQSIAdL3IFa0KGN6Pg4c4eky8eYEKoUJZlQi1RphzI1DruVTLxPvbogD8MHxMvOeTk84m0Ko6OUkEn0bwGnyRKsnT5z1kHgxeQqQAUyBscGGRtKpON253I9XylFbVAR98jGd-1LqghhU2niaw4WmORhOIuOLWiymUrPOicVwVUiB0_KBIE3F08_Dej99NZ5PHxPMre-cz-FPKvETQqNacod6nED5Fnx6GLgU-LGWdwq3i6w6kWdok9FYwyHiJ-rkDvws-RUfwO9yygnIBZzAoJVtCZKRqHFDGZC0MLHHb9eDHcRDFzodfVeAbg9rAGYQl3cJYGMwVN1vroVJyjRoo5ChqfkyDdTXxwzaZCa3uuDncYkIrfXLSPRu-j0Zt0PBBwxm8G06aGLUuIMWSr1Ed5RnF01lwSLO51iGATdbBFSuoPpD0sjzDd4-J15CVlVRhR4Fj536z6dGKg5UTqg5zmoDjONoKRmBQpylHK5OCKkxhSJUmiYhRKW6kcltM8QWCPyagZG0QqpIKwUVOoORi2SnlrR_7j79042sjFc2b0t2-IXBbK7ooEaaLf5DZXGYXBO4-PCfer_t-8ONRMHOXmGHOpaDlHKkpUH0DbwTl0s6kQka1AUZZgfAaFDUIJV9xc8huGvvO7UgaeF-l1Dhm5BpVzxTYo1xB3dj1UYOOpjttzXFh9QKF1E34qqw1rGgFVKSwkKbHCmRLyBRddX1E47it-jd9bH1scKG5sUmPsKxgiMKg6mADfzZsVdY5ABqpYoV14GqswR__WC_BxziYPfj3j4k3rY3m6Xf6OHq6v5-4QNMKxczWuiHoP1Syl1JDewoNCsOlgJVMsexe8WkU7KRt_zWSS1OFWqO2BZG14SLvAiZBy-okiOFBqo1T_71k1IbY1bQLmQ13wlijqHFIDbyGyCheNRKL6qqSyrLzooUsOmxpDKU2I5k3KQpabg1nmkBW0lwT0LVa4_YIFwUP8eyTw0YojGryXFC2RJECKiXV0fl5MIg-DI-GyF92-Me1EtrwEtuyW-UQKxtoZPOiem62w--93h_2abEmPwzBLcd2OQ8G31u2mu0CprHfXVpFHq0blVmL-we90--c2j0K1tY-jQ79FI6OvD3Nhm0-No_W5mhx58aNzc6L7rpR4LHBaqlj-ZJ4sjI9LiBEAxs3FxLvy25uuKjN3_b4ppAl9lLMFSLkiqf2dCO-40Cz4fHaFX1vO22c2cFu8W70N3Q9zYaOGzfcDzaH2OCikHJpQU2R7D4rqda3mAErOQpjH8Sy_2pxkV0sFkQbJZfYf3WR3eDlJWGylKr_6g3a3xG4KqnJpFq1cLxBhtkefnlzdX719ifwTTM1WnCW4TVjezBeX92cs5-AtbHzdYdl52-v99j05vL6PPsJFv81qAQtW3h6vsiyQ96_vb18k978AG4FRubBgLSd4fg7bLsvEeK-KMjus4C4R524opG2UHv-ut7HZBr7pJUtsfInbT84ug5nrXTJTmkNHYe9RsbEaZc0UiNWEsS2Cdkpi-waYk9IIjzirVCtKE-9vvc58UyBK0y8fuKlmNG6NIn31SMerY20z7fXN6pG4rk365bTXNGVM379H5KSeCM) to zoom and pan.
 
 ```mermaid
 flowchart TB
@@ -117,6 +117,8 @@ accounts, Cloud Sync, Buddies, Shared Cars,
 Territories, Scribe AI, route planning, links`"]
     DATA[("`**ww-api storage**
 D1, Durable Objects, R2, KV`")]
+    WEATHER["`**RegionalWeather Durable Object**
+shared forecast cache + rate limit`"]
     OTA["`**Hot Updater**
 over-the-air updates`"]
     WEBHOST["`**Web app host**
@@ -132,6 +134,8 @@ Workers AI`"]
 zero-data-retention models`"]
     S_HERE["`**HERE**
 addresses + routing`"]
+    S_MET["`**MET Norway**
+Locationforecast`"]
     S_RC["`**RevenueCat + Stripe**
 Supporter purchases`"]
     S_PH["`**PostHog**
@@ -157,6 +161,8 @@ web map, bot check`"]
   API --> DATA
   API --> S_LLM
   API --> S_HERE
+  API -->|"opt-in Pet weather"| WEATHER
+  WEATHER -->|"whole-degree grid"| S_MET
   API --> S_RC
   API --> S_SENTRY
   API -.->|"push"| P_PUSH
@@ -171,8 +177,8 @@ web map, bot check`"]
   class APP,WEB,EXTRAS client
   class P_SYNC,P_KEYS,P_ATTEST,P_MAPS,P_PUSH,P_STORE platform
   class API,OTA,WEBHOST,SITE,SEARCH worker
-  class DATA state
-  class S_LLM,S_HERE,S_RC,S_PH,S_SENTRY,S_WEBSVC external
+  class DATA,WEATHER state
+  class S_LLM,S_HERE,S_MET,S_RC,S_PH,S_SENTRY,S_WEBSVC external
 ```
 
 ## License

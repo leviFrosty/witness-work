@@ -9,28 +9,22 @@ type SettingsScrollContextValue = {
   reveal: (row: View, animated: boolean) => void
 }
 
-const SettingsScrollContext = createContext<SettingsScrollContextValue | null>(
-  null
-)
+export const SettingsScrollContext =
+  createContext<SettingsScrollContextValue | null>(null)
 
 export const useSettingsScroll = () => useContext(SettingsScrollContext)
 
-type Props = Omit<
-  ComponentProps<typeof KeyboardAwareScrollView>,
-  'innerRef'
-> & {
-  innerRef?: (node: ScrollView | null) => void
-}
-
-export default function SettingsScrollView({
-  innerRef,
-  onLayout,
-  style,
-  contentContainerStyle,
-  ...props
-}: Props) {
+export function useSettingsScrollReveal() {
   const scrollRef = useRef<ScrollView | null>(null)
   const viewportHeight = useRef(0)
+
+  const setScrollNode = (node: ScrollView | null) => {
+    scrollRef.current = node
+  }
+
+  const setViewportHeight = (height: number) => {
+    viewportHeight.current = height
+  }
 
   const reveal: SettingsScrollContextValue['reveal'] = (row, animated) => {
     const scroll = scrollRef.current
@@ -46,6 +40,25 @@ export default function SettingsScrollView({
     )
   }
 
+  return { setScrollNode, setViewportHeight, reveal }
+}
+
+type Props = Omit<
+  ComponentProps<typeof KeyboardAwareScrollView>,
+  'innerRef'
+> & {
+  innerRef?: (node: ScrollView | null) => void
+}
+
+export default function SettingsScrollView({
+  innerRef,
+  onLayout,
+  style,
+  contentContainerStyle,
+  ...props
+}: Props) {
+  const { setScrollNode, setViewportHeight, reveal } = useSettingsScrollReveal()
+
   return (
     <SettingsScrollContext value={{ reveal }}>
       <KeyboardAwareScrollView
@@ -57,11 +70,11 @@ export default function SettingsScrollView({
         ]}
         innerRef={(node) => {
           const scroll = node as unknown as ScrollView | null
-          scrollRef.current = scroll
+          setScrollNode(scroll)
           innerRef?.(scroll)
         }}
         onLayout={(event) => {
-          viewportHeight.current = event.nativeEvent.layout.height
+          setViewportHeight(event.nativeEvent.layout.height)
           onLayout?.(event)
         }}
       />

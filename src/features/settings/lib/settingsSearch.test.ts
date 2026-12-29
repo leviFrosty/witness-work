@@ -29,6 +29,8 @@ const everything: SettingsSearchAvailability = {
   deviceSync: true,
   calendarSync: true,
   pet: true,
+  petLighting: true,
+  rewardAnimations: true,
   scribeOffered: true,
   scribeOn: true,
   labs: true,
@@ -85,6 +87,28 @@ describe('searchSettings', () => {
     expect(ids('hapt')).not.toContain('page:PreferencesNavigation')
     expect(ids('zz')).toEqual([])
   })
+
+  it('finds pet settings and their controls', () => {
+    expect(ids('pet')[0]).toBe('page:PetSettings')
+    expect(ids('pet')).toEqual(
+      expect.arrayContaining([
+        'page:PetSettings',
+        'petShowOnHome',
+        'petName',
+        'petChange',
+        'page:PetGraphics',
+        'petBuddyVisits',
+        'page:PreferencesRewards',
+      ])
+    )
+    expect(ids('show on home')[0]).toBe('petShowOnHome')
+    expect(ids('hide pet')).toContain('petShowOnHome')
+    expect(ids('rename pet')).toContain('petName')
+    expect(ids('change pet')[0]).toBe('petChange')
+    expect(ids('pet graphics')[0]).toBe('page:PetGraphics')
+    expect(ids('weather')).toContain('page:PetGraphics')
+    expect(ids('reward animations')[0]).toBe('rewardAnimations')
+  })
 })
 
 describe('filterAvailableSettingsSearchItems', () => {
@@ -98,9 +122,22 @@ describe('filterAvailableSettingsSearchItems', () => {
     expect(available).not.toContain('page:PreferencesWidgets')
     expect(available).not.toContain('mileage')
     expect(available).toContain('trackMileage')
+    expect(available).toContain('page:PetSettings')
+    expect(available).toContain('petShowOnHome')
+    expect(available).not.toContain('petName')
+    expect(available).not.toContain('petChange')
+    expect(available).not.toContain('page:PetGraphics')
+    expect(available).not.toContain('petBuddyVisits')
+    expect(available).not.toContain('page:PreferencesRewards')
     expect(
       filterAvailableSettingsSearchItems(everything).map((item) => item.id)
     ).toContain('page:PreferencesWidgets')
+    expect(
+      filterAvailableSettingsSearchItems({
+        ...everything,
+        petLighting: false,
+      }).map((item) => item.id)
+    ).not.toContain('page:PetGraphics')
   })
 })
 
@@ -110,12 +147,12 @@ describe('settings search registry', () => {
     expect(new Set(all).size).toBe(all.length)
   })
 
-  it('only opens pages the settings split view can show', () => {
+  it('only opens non-modal pages the settings split view can show', () => {
     const detailScreens = new Set<string>(
       settingsDetailScreens.map(({ name }) => name)
     )
-    for (const page of Object.keys(SETTINGS_SEARCH_PAGES)) {
-      if (page === 'SettingsRoot') continue
+    for (const [page, definition] of Object.entries(SETTINGS_SEARCH_PAGES)) {
+      if (page === 'SettingsRoot' || definition.modal) continue
       expect(detailScreens).toContain(page)
     }
   })
@@ -124,6 +161,11 @@ describe('settings search registry', () => {
     expect(settingsSearchPath('PreferencesColorKey')).toEqual([
       'PreferencesPersonalization',
       'PreferencesColorKey',
+    ])
+    expect(settingsSearchPath('PetGraphics')).toEqual([
+      'Preferences',
+      'PetSettings',
+      'PetGraphics',
     ])
     expect(settingsSearchPath('SettingsRoot')).toEqual([])
   })

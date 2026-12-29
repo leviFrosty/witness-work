@@ -18,6 +18,7 @@ import SettingsSearchHeader from '@/features/settings/components/search/Settings
 import SettingsSearchResults from '@/features/settings/components/search/SettingsSearchResults'
 import useAvailableSettingsSearchItems from '@/features/settings/hooks/useAvailableSettingsSearchItems'
 import {
+  SETTINGS_SEARCH_PAGES,
   searchSettings,
   settingsSearchPath,
   type SettingsSearchItem,
@@ -85,6 +86,11 @@ export default function SettingsContents({
       return
     }
     if (!item.isPage) requestTarget(item.id as SettingsSearchItemId)
+    if (SETTINGS_SEARCH_PAGES[item.page].modal) {
+      if (onOpenSearchResult) setQuery('')
+      navigation.dispatch(CommonActions.navigate(item.page))
+      return
+    }
     if (onOpenSearchResult) {
       setQuery('')
       onOpenSearchResult(path)

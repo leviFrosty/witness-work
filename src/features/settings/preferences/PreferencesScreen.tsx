@@ -9,6 +9,7 @@ import {
   LayoutGrid as LayoutGridIcon,
   Map as MapIcon,
   PanelBottom as PanelBottomIcon,
+  PawPrint as PawPrintIcon,
   MessagesSquare as MessagesSquareIcon,
   Route as RouteIcon,
   SlidersHorizontal as SlidersHorizontalIcon,
@@ -98,6 +99,12 @@ const PreferencesScreen = () => {
           icon={FlameIcon}
           label={i18n.t('streaksAndBadges')}
           onPress={() => navigation.navigate('PreferencesStreaksAndBadges')}
+        />
+        <GroupedListRow
+          icon={PawPrintIcon}
+          label={i18n.t('pet.homeSectionLabel')}
+          onPress={() => navigation.navigate('PetSettings')}
+          testID='settings-pet'
         />
         {hasPet && (
           <GroupedListRow

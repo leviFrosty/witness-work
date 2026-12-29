@@ -21,6 +21,7 @@ import KeyboardAwareScrollView from '@/components/ui/layout/KeyboardAwareScrollV
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
+import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import useLocalDay from '@/hooks/useLocalDay'
 import { openURL } from '@/lib/links'
 import i18n from '@/lib/locales'
@@ -80,6 +81,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'TerritoryDetails'>
 
 export default function TerritoryDetailsScreen({ route, navigation }: Props) {
   const theme = useTheme()
+  const { hasSidebar } = useAdaptiveLayout()
   const insets = useSafeAreaInsets()
   const { territoryId } = route.params
   const territory = useTerritory(territoryId)
@@ -91,8 +93,17 @@ export default function TerritoryDetailsScreen({ route, navigation }: Props) {
   useLocalDay()
 
   useEffect(() => {
-    if (!territory) navigation.popTo('Root', { screen: 'Territories' } as never)
-  }, [territory, navigation])
+    if (territory) return
+    if (hasSidebar) {
+      navigation.popTo('Root', { screen: 'Territories' } as never)
+      return
+    }
+    const hasTerritoriesInStack = navigation
+      .getState()
+      .routes.some((r) => r.name === 'Territories')
+    if (hasTerritoriesInStack) navigation.popTo('Territories')
+    else navigation.popToTop()
+  }, [territory, hasSidebar, navigation])
 
   if (!territory) return null
 

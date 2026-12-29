@@ -5,9 +5,9 @@ import {
   CircleQuestionMark as CircleQuestionMarkIcon,
   House as HouseIcon,
   Map as MapIcon,
-  MapPinned as MapPinnedIcon,
   Plus as PlusIcon,
   Settings as SettingsIcon,
+  Signpost as SignpostIcon,
   Users as UsersIcon,
   Wrench as WrenchIcon,
 } from 'lucide-react-native'
@@ -49,6 +49,7 @@ import { refreshCurrentLocation } from '@/lib/currentLocation'
 import { useTabBarHidden } from '@/stores/tabBarVisibility'
 import { BARS_TRANSITION_MS } from '@/components/ui/ScrollAwayHeader'
 import { alignText, isRtlLayout } from '@/lib/direction'
+import { tracking } from '@/lib/tracking'
 import {
   TabIcon,
   TabLabel,
@@ -65,7 +66,6 @@ const RAIL_ITEM_SIZE = 48
 const RAIL_PADDING = 4
 const HORIZONTAL_MARGIN = 12
 const PILL_GAP = 8
-const ACCESSORY_MIN_WIDTH = 60
 const SIDEBAR_RADIUS = 28
 const SIDEBAR_CONTROL_RADIUS = SIDEBAR_RADIUS - SIDEBAR_PADDING
 
@@ -187,9 +187,9 @@ const TabBar = ({
         case 'Buddies':
           return UsersIcon
         case 'Territories':
-          return MapIcon
+          return SignpostIcon
         case 'Map':
-          return MapPinnedIcon
+          return MapIcon
         default:
           return CircleQuestionMarkIcon
       }
@@ -198,7 +198,7 @@ const TabBar = ({
     const colorFor = (focused: boolean) =>
       focused && !isSettings ? theme.colors.text : theme.colors.textAlt
     const iconColorFor = (focused: boolean) =>
-      (hasSidebar && !isSettings) || (rail && focused)
+      (hasSidebar && !isSettings) || (focused && !isSettings)
         ? theme.colors.accent
         : colorFor(focused)
 
@@ -262,13 +262,17 @@ const TabBar = ({
             style={({ pressed }) => ({
               flex: hasSidebar || rail ? undefined : 1,
               width: rail ? RAIL_ITEM_SIZE : undefined,
-              height: rail ? RAIL_ITEM_SIZE : undefined,
+              height: rail
+                ? RAIL_ITEM_SIZE
+                : hasSidebar
+                  ? undefined
+                  : CAPSULE_HEIGHT - 8,
               flexDirection: hasSidebar ? 'row' : 'column',
               alignItems: 'center',
               justifyContent:
                 hasSidebar && !sidebarCompact ? 'flex-start' : 'center',
               gap: hasSidebar ? 12 : 2,
-              paddingHorizontal: hasSidebar ? (sidebarCompact ? 0 : 14) : 2,
+              paddingHorizontal: hasSidebar ? (sidebarCompact ? 0 : 14) : 4,
               paddingVertical: hasSidebar ? 14 : 0,
               minHeight: hasSidebar ? 50 : undefined,
               borderRadius: itemRadius,
@@ -276,13 +280,11 @@ const TabBar = ({
               opacity: pressed ? 0.6 : 1,
             })}
           >
-            {(hasSidebar || rail) && (
-              <TabSelectionBackground
-                selected={isFocused && !isSettings}
-                color={theme.colors.accentTranslucent}
-                borderRadius={itemRadius}
-              />
-            )}
+            <TabSelectionBackground
+              selected={isFocused && !isSettings}
+              color={theme.colors.accentTranslucent}
+              borderRadius={itemRadius}
+            />
             <HoverTint
               visible={hoveredTab === route.key}
               borderRadius={itemRadius}
@@ -416,10 +418,9 @@ const TabBar = ({
   )
 
   const accessoryShape = {
-    minWidth: ACCESSORY_MIN_WIDTH,
+    width: CAPSULE_HEIGHT,
     height: CAPSULE_HEIGHT,
     borderRadius: CAPSULE_HEIGHT / 2,
-    borderCurve: 'continuous' as const,
     overflow: 'hidden' as const,
   }
 
@@ -436,26 +437,11 @@ const TabBar = ({
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 2,
-        paddingHorizontal: 10,
         borderRadius: CAPSULE_HEIGHT / 2,
         backgroundColor: 'transparent',
       }}
     >
-      <IconButton icon={PlusIcon} color={theme.colors.textInverse} size={18} />
-      <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.85}
-        maxFontSizeMultiplier={CAPSULE_LABEL_FONT_SCALE_CAP}
-        style={{
-          color: theme.colors.textInverse,
-          fontSize: theme.fontSize('xs'),
-          fontFamily: theme.fonts.semiBold,
-        }}
-      >
-        {i18n.t('add')}
-      </Text>
+      <IconButton icon={PlusIcon} color={theme.colors.textInverse} size={24} />
     </Button>
   )
 
@@ -558,10 +544,73 @@ const TabBar = ({
               )}
               <SidebarToggle mode='hide' />
             </View>
-            <View style={{ gap: 6 }}>
-              {state.routes.map((route, index) =>
-                route.name !== 'Settings' ? renderTab(route, index) : null
-              )}
+            <View style={{ gap: 16 }}>
+              {(
+                [
+                  { key: 'overview', label: null, names: ['Home'] },
+                  {
+                    key: 'field',
+                    label: 'navGroup_field' as TranslationKey,
+                    names: ['Contacts', 'Map', 'Territories'],
+                  },
+                  {
+                    key: 'reporting',
+                    label: 'navGroup_reporting' as TranslationKey,
+                    names: ['Progress'],
+                  },
+                  {
+                    key: 'planning',
+                    label: 'navGroup_planning' as TranslationKey,
+                    names: ['Schedule', 'Buddies', 'Tools'],
+                  },
+                ] as const
+              ).map((group, groupIndex) => {
+                const entries = group.names
+                  .map((name) => {
+                    const index = state.routes.findIndex((r) => r.name === name)
+                    return index >= 0
+                      ? { route: state.routes[index], index }
+                      : null
+                  })
+                  .filter(
+                    (
+                      entry
+                    ): entry is {
+                      route: (typeof state.routes)[number]
+                      index: number
+                    } => entry !== null
+                  )
+                if (entries.length === 0) return null
+                return (
+                  <View key={group.key} style={{ gap: 4 }}>
+                    {group.label && !sidebarCompact ? (
+                      <Text
+                        style={{
+                          paddingHorizontal: 14,
+                          paddingBottom: 2,
+                          fontSize: 11,
+                          fontFamily: theme.fonts.semiBold,
+                          color: theme.colors.textAlt,
+                          textTransform: 'uppercase',
+                          letterSpacing: tracking(0.8),
+                        }}
+                      >
+                        {i18n.t(group.label)}
+                      </Text>
+                    ) : groupIndex > 0 && sidebarCompact ? (
+                      <View
+                        style={{
+                          height: StyleSheet.hairlineWidth,
+                          marginHorizontal: 12,
+                          marginBottom: 6,
+                          backgroundColor: theme.colors.border,
+                        }}
+                      />
+                    ) : null}
+                    {entries.map(({ route, index }) => renderTab(route, index))}
+                  </View>
+                )
+              })}
             </View>
             <View style={{ marginTop: 'auto', gap: 12 }}>
               <View style={{ gap: 6 }}>

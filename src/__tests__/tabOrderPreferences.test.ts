@@ -14,13 +14,9 @@ describe('getEffectiveTabOrder', () => {
   })
 
   it('keeps the saved order, drops unknown keys, and appends missing ones', () => {
-    expect(getEffectiveTabOrder(['Contacts', 'Tools', 'Home'])).toEqual([
-      'Contacts',
-      'Home',
-      'Progress',
-      'Schedule',
-      'Territories',
-    ])
+    expect(
+      getEffectiveTabOrder(['Contacts', 'Tools', 'Territories', 'Home'])
+    ).toEqual(['Contacts', 'Home', 'Progress', 'Schedule'])
   })
 })
 

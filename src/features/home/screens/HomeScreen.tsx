@@ -1,6 +1,7 @@
 import { perf } from '@/lib/perf'
 import useTheme from '@/contexts/theme'
 import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
+import useAccessibilityTextSize from '@/hooks/useAccessibilityTextSize'
 import useRevealAboveSheet from '@/hooks/useRevealAboveSheet'
 import useHideBarsOnScroll from '@/hooks/useHideBarsOnScroll'
 import useTabReselect from '@/hooks/useTabReselect'
@@ -40,6 +41,7 @@ import TodayRouteAction from '@/features/route-planning/components/TodayRouteAct
 import TodayRouteEntry from '@/features/route-planning/components/TodayRouteEntry'
 import MileagePromptCard from '@/features/mileage/components/MileagePromptCard'
 import TerritoryHomeCard from '@/features/territories/components/TerritoryHomeCard'
+import TerritoriesShortcutCard from '@/features/territories/components/TerritoriesShortcutCard'
 import RoutineHomeSection from '@/features/routine/components/RoutineHomeSection'
 import RoutinePromptCard from '@/features/routine/components/RoutinePromptCard'
 import MileageHomeSection from '@/features/mileage/components/MileageHomeSection'
@@ -52,6 +54,7 @@ import usePetVisits from '@/app/pet/usePetVisits'
 import DidYouKnowTipCard from '@/features/updates/components/DidYouKnowTipCard'
 import { pullToRefresh } from '@/lib/pullToRefresh'
 import BuddiesHomeSection from '@/features/buddies/components/BuddiesHomeSection'
+import BuddiesShortcutCard from '@/features/buddies/components/BuddiesShortcutCard'
 import BuddyStreaks from '@/features/buddies/components/BuddyStreaks'
 import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
 import NotificationHosts from '@/app/notifications/NotificationHosts'
@@ -84,7 +87,8 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
   perf.count('render:Home')
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { isWide, hasBottomBar } = useAdaptiveLayout()
+  const { isWide, hasBottomBar, hasSidebar } = useAdaptiveLayout()
+  const stackShortcuts = useAccessibilityTextSize()
 
   const foldColumn = useFoldColumn(isWide ? null : 720)
   const { mileageTrackingEnabled, routineEnabled } = usePreferences(
@@ -336,6 +340,18 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
                 <BuddyStreaks closeThen={closeThen} />
               )}
             />
+            {!hasSidebar && (
+              <View
+                style={{
+                  flexDirection: stackShortcuts ? 'column' : 'row',
+                  gap: 10,
+                  marginBottom: 16,
+                }}
+              >
+                <TerritoriesShortcutCard />
+                <BuddiesShortcutCard />
+              </View>
+            )}
           </View>
         </Pressable>
         {editing ? (

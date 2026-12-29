@@ -1,6 +1,6 @@
 import { View } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
-import { Map as MapIcon } from 'lucide-react-native'
+import { Signpost as SignpostIcon } from 'lucide-react-native'
 import HomeSectionMenu from '@/components/HomeSectionMenu'
 import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
@@ -8,6 +8,7 @@ import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
+import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import useLocalDay from '@/hooks/useLocalDay'
 import i18n from '@/lib/locales'
 import {
@@ -30,6 +31,7 @@ const SHOWN = 3
 
 export default function TerritoryHomeCard() {
   const theme = useTheme()
+  const { hasSidebar } = useAdaptiveLayout()
   const navigation = useNavigation<RootStackNavigation>()
   const territories = useTerritories((state) => state.territories)
   useLocalDay()
@@ -64,7 +66,9 @@ export default function TerritoryHomeCard() {
   }
   if (active.length === 0) return null
   const openAll = () =>
-    navigation.navigate('Root', { screen: 'Territories' } as never)
+    hasSidebar
+      ? navigation.navigate('Root', { screen: 'Territories' } as never)
+      : navigation.navigate('Territories')
   const row = {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
@@ -98,7 +102,11 @@ export default function TerritoryHomeCard() {
             paddingRight: 20,
           }}
         >
-          <LucideIcon icon={MapIcon} size={20} color={theme.colors.accent} />
+          <LucideIcon
+            icon={SignpostIcon}
+            size={20}
+            color={theme.colors.accent}
+          />
           <Text
             accessibilityRole='header'
             style={{

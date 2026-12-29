@@ -4,7 +4,7 @@ import {
   Clock as ClockIcon,
   DoorOpen as DoorOpenIcon,
   IdCard as IdCardIcon,
-  Map as MapIcon,
+  Signpost as SignpostIcon,
 } from 'lucide-react-native'
 import type { AppIcon } from '@/components/ui/LucideIcon'
 import type { ReactNode } from 'react'
@@ -72,11 +72,7 @@ export default function QuickActionMenu({
           })
         break
       case 'territories':
-        navigation.navigate(
-          'Root',
-          { screen: 'Territories', params: { resume: true } } as never,
-          { pop: true }
-        )
+        navigation.navigate('TerritoryForm')
         break
     }
   }
@@ -114,8 +110,8 @@ export default function QuickActionMenu({
         />
       )}
       <ActionButton
-        text='territories.workTerritory'
-        icon={MapIcon}
+        text='territories.add'
+        icon={SignpostIcon}
         onPress={() => handleQuickAction('territories')}
       />
     </View>

@@ -41,16 +41,16 @@ export default function TerritoriesTabHeader({
               testID='territories-add'
               frame
               style={{
-                backgroundColor: theme.colors.accentTranslucent,
+                backgroundColor: theme.colors.card,
                 justifyContent: 'center',
                 alignItems: 'center',
                 width: 44,
                 height: 44,
                 borderRadius: 22,
                 borderWidth: 1,
-                borderColor: theme.colors.accent,
+                borderColor: theme.colors.border,
               }}
-              color={theme.colors.accent}
+              color={theme.colors.text}
               onPress={onAdd}
             />
           </PointerTooltip>

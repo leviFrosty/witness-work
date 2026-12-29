@@ -1,23 +1,27 @@
 import { ScrollView, View } from 'react-native'
-import { useEffect } from 'react'
+import { useContext, useEffect } from 'react'
 import {
   type RouteProp,
   useNavigation,
   useRoute,
 } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs'
+import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs'
 import {
+  Plus as PlusIcon,
+  Signpost as SignpostIcon,
   SlidersHorizontal as SlidersHorizontalIcon,
-  Map as MapIcon,
 } from 'lucide-react-native'
 import ActionButton from '@/components/ui/ActionButton'
 import Empty from '@/components/ui/Empty'
+import IconButton from '@/components/ui/IconButton'
 import LucideIcon from '@/components/ui/LucideIcon'
+import PointerTooltip from '@/components/ui/PointerTooltip'
 import SortSummary from '@/components/sortFilter/SortSummary'
 import Section from '@/components/ui/inputs/Section'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import ContentColumn from '@/components/ui/layout/ContentColumn'
+import Header from '@/components/ui/layout/Header'
 import PageColumn from '@/components/ui/layout/PageColumn'
 import { CHIP_ROW_INSET } from '@/components/ui/SortableChipRow'
 import useTheme from '@/contexts/theme'
@@ -44,13 +48,17 @@ import type { Territory } from '@/features/territories/types/territory'
 import type { HomeTabStackParamList } from '@/types/homeStack'
 import type { RootStackNavigation } from '@/types/rootStack'
 
-export default function TerritoriesScreen() {
+export default function TerritoriesScreen({
+  asTab = false,
+}: {
+  asTab?: boolean
+} = {}) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const { hasBottomBar, isWide } = useAdaptiveLayout()
   const Column = isWide ? PageColumn : ContentColumn
-  const tabBarHeight = useBottomTabBarHeight()
-  const bars = useHideBarsOnScroll()
+  const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0
+  const bars = useHideBarsOnScroll({ enabled: asTab })
   const navigation = useNavigation<RootStackNavigation>()
   const territories = useTerritories((state) => state.territories)
   useDoorRecordPrivacy()
@@ -104,15 +112,50 @@ export default function TerritoriesScreen() {
       />
     ))
 
+  const addLabel = i18n.t('territories.add')
+
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <TerritoriesTabHeader hidden={bars.hidden} onAdd={add} />
-      <ScrollView {...bars.scrollProps}>
+      {asTab ? (
+        <TerritoriesTabHeader hidden={bars.hidden} onAdd={add} />
+      ) : (
+        <Header
+          buttonType='back'
+          title={i18n.t('territories.title')}
+          rightElement={
+            <View style={{ position: 'absolute', right: 0 }}>
+              <PointerTooltip label={addLabel} effect='none'>
+                <IconButton
+                  icon={PlusIcon}
+                  size='lg'
+                  accessibilityLabel={addLabel}
+                  testID='territories-add'
+                  frame
+                  style={{
+                    backgroundColor: theme.colors.card,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    width: 44,
+                    height: 44,
+                    borderRadius: 22,
+                    borderWidth: 1,
+                    borderColor: theme.colors.border,
+                  }}
+                  color={theme.colors.text}
+                  onPress={add}
+                />
+              </PointerTooltip>
+            </View>
+          }
+        />
+      )}
+      <ScrollView {...(asTab ? bars.scrollProps : undefined)}>
         <Column
           style={{
             paddingVertical: inputLayout.horizontalPadding,
             paddingHorizontal: isWide ? 0 : inputLayout.horizontalPadding,
-            paddingBottom: (hasBottomBar ? tabBarHeight : insets.bottom) + 40,
+            paddingBottom:
+              (asTab && hasBottomBar ? tabBarHeight : insets.bottom) + 40,
             gap: 24,
           }}
         >
@@ -121,7 +164,7 @@ export default function TerritoriesScreen() {
               style={{ marginTop: 40 }}
               icon={
                 <LucideIcon
-                  icon={MapIcon}
+                  icon={SignpostIcon}
                   size={28}
                   color={theme.colors.textAlt}
                 />

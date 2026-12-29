@@ -19,6 +19,7 @@ import Header from '@/components/ui/layout/Header'
 import KeyboardAwareScrollView from '@/components/ui/layout/KeyboardAwareScrollView'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
+import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import useFormValidation from '@/hooks/useFormValidation'
 import { analytics } from '@/lib/analytics'
 import i18n from '@/lib/locales'
@@ -69,6 +70,7 @@ export default function TerritoryFormScreen(props: Props) {
 
 function TerritoryForm({ route, navigation }: Props) {
   const theme = useTheme()
+  const { hasSidebar } = useAdaptiveLayout()
   const insets = useSafeAreaInsets()
   const existing = useTerritory(route.params?.territoryId)
   const editing = route.params?.territoryId !== undefined
@@ -78,8 +80,17 @@ function TerritoryForm({ route, navigation }: Props) {
   const gone = editing && !existing
   const returned = existing?.finishedAt !== undefined
   useEffect(() => {
-    if (gone) navigation.popTo('Root', { screen: 'Territories' } as never)
-  }, [gone, navigation])
+    if (!gone) return
+    if (hasSidebar) {
+      navigation.popTo('Root', { screen: 'Territories' } as never)
+      return
+    }
+    const hasTerritoriesInStack = navigation
+      .getState()
+      .routes.some((r) => r.name === 'Territories')
+    if (hasTerritoriesInStack) navigation.popTo('Territories')
+    else navigation.popToTop()
+  }, [gone, hasSidebar, navigation])
 
   const [number, setNumber] = useReloadState('number', existing?.number ?? '')
   const [name, setName] = useReloadState('name', existing?.name ?? '')

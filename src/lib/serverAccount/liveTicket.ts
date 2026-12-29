@@ -1,4 +1,5 @@
 import { HttpError } from '@/lib/http/request'
+import { isLocalOnly, onLocalOnly } from '@/lib/appUpdate/localOnly'
 import {
   type BearerAccountOptions,
   sendBearerAccountOp,
@@ -48,9 +49,13 @@ export async function openTicketedSocket(
   options: BearerAccountOptions & { WebSocket?: typeof WebSocket }
 ): Promise<TicketedSocket> {
   const { ticket } = await mintLiveTicket(target, options)
+  if (isLocalOnly()) throw new HttpError('offline')
   const Socket = options.WebSocket ?? WebSocket
-  return new Socket(target.url, [
+  const socket = new Socket(target.url, [
     LIVE_SOCKET_PROTOCOL,
     `ticket.${ticket}`,
-  ]) as unknown as TicketedSocket
+  ])
+  const unsubscribe = onLocalOnly(() => socket.close())
+  socket.addEventListener?.('close', unsubscribe, { once: true })
+  return socket as unknown as TicketedSocket
 }

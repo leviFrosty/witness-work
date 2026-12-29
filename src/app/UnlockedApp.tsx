@@ -53,6 +53,7 @@ import WebStorageNotices from '@/app/launch/WebStorageNotices'
 import AppLockGate from '@/app/app-lock/AppLockGate'
 import StepUpSheet from '@/app/step-up/StepUpSheet'
 import UpdateRequiredGate from '@/app/update-required/UpdateRequiredGate'
+import { StoreUpdateSheet } from '@/features/updates/components/StoreUpdate'
 
 const isWeb = Platform.OS === 'web'
 
@@ -150,6 +151,7 @@ export default function UnlockedApp() {
                               <PointerTooltipLayer />
                               <WebFocusStyles />
                               <SubmitShortcut />
+                              {Platform.OS === 'ios' && <StoreUpdateSheet />}
                               <UpdateRequiredGate />
                               {}
                               {isWeb && <StepUpSheet />}

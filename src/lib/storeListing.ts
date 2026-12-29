@@ -15,7 +15,7 @@ export const openStoreListing = (options?: {
     ? links.playStoreApp
     : options?.review
       ? links.appStoreReview
-      : links.appStore
+      : links.appStoreAnyStorefront
   return openURL(url, {
     ...(android && { fallbackUrl: links.playStore }),
     alert: {

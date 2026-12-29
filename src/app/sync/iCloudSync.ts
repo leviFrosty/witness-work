@@ -166,6 +166,7 @@ import {
 } from '@/lib/richText/noteImages'
 import { noteImagesArrived } from '@/lib/richText/noteImageRevision'
 import { useUpdateRequired } from '@/lib/appUpdate/updateRequired'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import {
   currentPhotoReferences,
   type PhotoReferences,
@@ -471,7 +472,8 @@ export function canSync(): boolean {
 }
 
 const cloudSyncWaitsForUpdate = () =>
-  usesCloudSync() && useUpdateRequired.getState().required !== null
+  isLocalOnly() ||
+  (usesCloudSync() && useUpdateRequired.getState().required !== null)
 
 export function syncEntitled(): boolean {
   if (usesCloudSync())

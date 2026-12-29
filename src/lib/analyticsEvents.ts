@@ -354,6 +354,7 @@ export const analyticsEventNames = [
   'notification_settings_opened',
 
   'update_required_shown',
+  'update_required_offline_selected',
   'update_required_store_opened',
 
   'web_account_ready_action',
@@ -386,6 +387,9 @@ export const analyticsEventNames = [
   'web_update_prompted',
 
   'pending_update_applied',
+  'ios_update_checked',
+  'ios_update_opened',
+  'ios_update_dismissed',
 
   'device_storage_full',
 

@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import * as Application from 'expo-application'
 import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
@@ -129,7 +130,7 @@ async function register(signal: AbortSignal) {
   if (registeredInboxId === null || !hasCapability('deviceNotifications'))
     return
   const permission = await Notifications.getPermissionsAsync()
-  if (!permission.granted) return
+  if (!permission.granted || isLocalOnly()) return
   try {
     await buddiesEngine.registerPush(
       {

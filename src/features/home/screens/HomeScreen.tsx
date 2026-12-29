@@ -52,6 +52,7 @@ import usePet from '@/stores/pet'
 import { hidePetVisits } from '@/app/pet/hidePetVisits'
 import usePetVisits from '@/app/pet/usePetVisits'
 import DidYouKnowTipCard from '@/features/updates/components/DidYouKnowTipCard'
+import { StoreUpdateCard } from '@/features/updates/components/StoreUpdate'
 import { pullToRefresh } from '@/lib/pullToRefresh'
 import BuddiesHomeSection from '@/features/buddies/components/BuddiesHomeSection'
 import BuddiesShortcutCard from '@/features/buddies/components/BuddiesShortcutCard'
@@ -328,6 +329,7 @@ export const HomeScreen = ({ header }: { header: ReactNode }) => {
         }
       >
         {anchorScroll.origin}
+        {!editing && <StoreUpdateCard />}
         <GreetingContainer
           onPress={editing ? homeEditing.finish : undefined}
           accessible={false}

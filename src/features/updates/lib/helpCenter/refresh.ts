@@ -1,5 +1,6 @@
 import links from '@/constants/links'
 import { isOfflineError } from '@/lib/offlineError'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import {
   readCachedManifest,
   writeCachedBundle,
@@ -57,6 +58,7 @@ async function request(
   url: string,
   headers: Record<string, string> = {}
 ): Promise<Response> {
+  if (isLocalOnly()) throw new RefreshError('offline')
   try {
     return await deps.fetch(url, { headers })
   } catch (error) {

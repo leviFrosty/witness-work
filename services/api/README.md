@@ -259,6 +259,21 @@ Older app versions authenticate the pre-session way (signed envelopes,
 `GET /app/v1/config` (no auth) tells the app its minimum version, so it can
 show Update Required first. The runbook is in [`docs/operations.md`](docs/operations.md#turning-off-backward-compatibility-authlegacy).
 
+### iOS release (`GET /app/v1/ios-release?country=US`)
+
+Public, subject to the app IP limit. Supply one App Store country code (case-insensitive
+alpha-2 or StoreKit alpha-3, e.g. `US` or `USA`). Missing, repeated or unsupported codes
+return 400 `invalid_country`. The Worker asks iTunes for WitnessWork (6469723047)
+in that storefront with a five-second deadline. If Apple refuses Worker traffic
+(403), the endpoint returns 200 `{"lookupCountry":"us"}` (cached for five minutes).
+The app then checks Apple's fixed public lookup URL for that storefront and verifies
+the app ID, bundle, version, compatibility and date itself.
+
+A 200 response is `{"version":"1.52.1","releasedAt":"2026-12-16T16:47:32Z","minimumOsVersion":"16.4"}`
+(current version release date), or `{"version":null}` for an empty lookup. The edge caches
+these per storefront for 30 and 5 minutes respectively. Other Apple errors, timeouts and
+unverified responses return 502 `ios_release_unavailable` and are not cached.
+
 ### Regional weather (`GET /app/v1/weather`)
 
 Off by default. Before enabling `REGIONAL_WEATHER_ENABLED = "true"` in Beta

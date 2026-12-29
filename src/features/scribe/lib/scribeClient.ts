@@ -4,6 +4,7 @@ import {
   retryAfterMs,
   sleep as httpSleep,
 } from '@/lib/http/request'
+import { isLocalOnly, onLocalOnly } from '@/lib/appUpdate/localOnly'
 import { kindForStatus } from '@/lib/http/networkError'
 import { isRecord } from '@/lib/isRecord'
 import {
@@ -343,8 +344,10 @@ export function createScribeClient(deps: ScribeClientDeps): ScribeClient {
     onEvent: (event: StepStreamEvent) => void,
     signal?: AbortSignal
   ): Promise<StreamOutcome> {
+    if (isLocalOnly()) throw new ScribeClientError('cancelled')
     const controller = new AbortController()
     const onCallerAbort = () => controller.abort()
+    const unsubscribe = onLocalOnly(onCallerAbort)
     if (signal?.aborted) controller.abort()
     signal?.addEventListener('abort', onCallerAbort)
 
@@ -415,13 +418,15 @@ export function createScribeClient(deps: ScribeClientDeps): ScribeClient {
         }
       }
     } catch (error) {
-      if (signal?.aborted) throw new ScribeClientError('cancelled')
+      if (signal?.aborted || isLocalOnly())
+        throw new ScribeClientError('cancelled')
       if (error instanceof StreamIdleError) return { kind: 'closed', responded }
       if (error instanceof HttpError) throw error
 
       if (responded) return { kind: 'closed', responded }
       throw new ScribeClientError('network', { stage: 'no_response' })
     } finally {
+      unsubscribe()
       clearTimeout(idleTimer)
       signal?.removeEventListener('abort', onCallerAbort)
     }

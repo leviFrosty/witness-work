@@ -20,6 +20,13 @@ import { errorTracking } from '@/lib/errorTracking'
 import { isConnectivityError } from '@/lib/http/networkError'
 import { isKnownOffline } from '@/lib/http/online'
 import { onPullToRefresh } from '@/lib/pullToRefresh'
+import {
+  checkStoreRelease,
+  shouldRemind,
+  storeBuild,
+  type StoreCheck,
+} from '@/lib/appUpdate/iosRelease'
+import { useStoreUpdate } from '@/stores/storeUpdate'
 
 export type UpdateCheckOutcome =
   | 'applied'
@@ -46,6 +53,26 @@ let backgroundCheck: Promise<void> | undefined
 let lastBackgroundCheckAt = 0
 let reportedBackgroundFailure = false
 let checksStarted = false
+let storeCheck: Promise<StoreCheck> | undefined
+
+function readStore(manual: boolean) {
+  if (storeCheck && !manual) return storeCheck
+  const pending = checkStoreRelease(manual)
+    .then((store) => {
+      if (storeCheck === pending && store.kind !== 'failed') {
+        useStoreUpdate.setState({
+          reminder:
+            store.kind === 'available' && shouldRemind(store) ? store : null,
+        })
+      }
+      return store
+    })
+    .finally(() => {
+      if (storeCheck === pending) storeCheck = undefined
+    })
+  storeCheck = pending
+  return pending
+}
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -108,6 +135,7 @@ export function startUpdateChecks() {
   })
 
   const checkIfDue = () => {
+    if (!checking && !isKnownOffline() && storeBuild()) void readStore(false)
     if (Date.now() - lastBackgroundCheckAt >= CHECK_INTERVAL_MS)
       void checkForUpdateInBackground()
   }
@@ -148,17 +176,72 @@ export async function applyPendingUpdate() {
 
 export { hotUpdater }
 
+async function prepareUpdate() {
+  if (backgroundCheck) await backgroundCheck
+  const update = await checkHotUpdate()
+  if (update?.transitionKind === 'ADOPT_RELEASE') {
+    if (!(await update.updateBundle()))
+      throw new Error('Could not adopt update')
+  } else if (update) {
+    downloadingSelected = true
+    useAppUpdate.setState({ status: 'downloading' })
+    toast.info(i18n.t('update_downloading'), {
+      key: UPDATE_TOAST_KEY,
+      durationMs: DOWNLOADING_TOAST_MS,
+    })
+    try {
+      if (!(await update.updateBundle()))
+        throw new Error('Could not prepare update')
+      await notePreparedUpdate()
+    } finally {
+      downloadingSelected = false
+    }
+    if (useAppUpdate.getState().bundleId === null)
+      useAppUpdate.setState({ status: 'ready' })
+    return true
+  }
+  if (await hasPreparedUpdate()) {
+    await notePreparedUpdate()
+    return true
+  }
+  return false
+}
+
+export function presentUpdateResult(
+  store: StoreCheck,
+  ready: boolean
+): UpdateCheckOutcome {
+  const status = ready ? 'ready' : 'idle'
+  if (useAppUpdate.getState().status !== status)
+    useAppUpdate.setState({ status })
+  if (store.kind === 'disabled') {
+    if (ready) showReadyToast()
+    else toast.info(i18n.t('noUpdateAvailable'), { key: UPDATE_TOAST_KEY })
+  } else {
+    toast.dismissKey(UPDATE_TOAST_KEY)
+    analytics.capture('ios_update_checked', {
+      result: store.kind,
+      in_app_ready: ready,
+    })
+    useStoreUpdate.setState({ result: { store, ready } })
+  }
+  if (ready || store.kind === 'available') return 'available'
+  return store.kind === 'failed' ? 'failed' : 'up_to_date'
+}
+
 export async function checkOrApplyUpdate(): Promise<UpdateCheckOutcome> {
-  if (effectiveAppUpdateStatus(useAppUpdate.getState()) === 'ready') {
+  if (checking || downloadingSelected) return 'busy'
+  const ready = effectiveAppUpdateStatus(useAppUpdate.getState()) === 'ready'
+  if (ready && !storeBuild()) {
     await applyPendingUpdate()
     return 'applied'
   }
-  if (checking || downloadingSelected) return 'busy'
   if (!otaEnabled) {
     toast.info(i18n.t('updatesUnavailable'), { key: UPDATE_TOAST_KEY })
     return 'unavailable'
   }
   if (isKnownOffline()) {
+    if (ready) return presentUpdateResult({ kind: 'failed' }, true)
     showOfflineToast()
     return 'offline'
   }
@@ -171,41 +254,22 @@ export async function checkOrApplyUpdate(): Promise<UpdateCheckOutcome> {
   })
 
   try {
-    await backgroundCheck
-    const update = await checkHotUpdate()
-    if (update?.transitionKind === 'ADOPT_RELEASE') {
-      if (!(await update.updateBundle()))
-        throw new Error('Could not adopt update')
-    } else if (update) {
-      downloadingSelected = true
-      useAppUpdate.setState({ status: 'downloading' })
-      toast.info(i18n.t('update_downloading'), {
-        key: UPDATE_TOAST_KEY,
-        durationMs: DOWNLOADING_TOAST_MS,
-      })
-      try {
-        if (!(await update.updateBundle()))
-          throw new Error('Could not prepare update')
-        await notePreparedUpdate()
-      } finally {
-        downloadingSelected = false
-      }
-      if (useAppUpdate.getState().bundleId === null) {
-        useAppUpdate.setState({ status: 'ready' })
-      }
-      showReadyToast()
-      return 'available'
+    const [store, patch] = await Promise.all([
+      readStore(true),
+      ready
+        ? { ready: true }
+        : prepareUpdate().then(
+            (available) => ({ ready: available }),
+            (error: unknown) => ({ error })
+          ),
+    ])
+    if ('error' in patch) {
+      if (store.kind !== 'available') throw patch.error
+      if (!isConnectivityError(patch.error))
+        errorTracking.captureException(patch.error)
+      return presentUpdateResult(store, false)
     }
-
-    if (await hasPreparedUpdate()) {
-      await notePreparedUpdate()
-      showReadyToast()
-      return 'available'
-    }
-
-    useAppUpdate.setState({ status: 'idle' })
-    toast.info(i18n.t('noUpdateAvailable'), { key: UPDATE_TOAST_KEY })
-    return 'up_to_date'
+    return presentUpdateResult(store, patch.ready)
   } catch (error) {
     const stillReady = useAppUpdate.getState().bundleId !== null
     useAppUpdate.setState({ status: stillReady ? 'ready' : 'idle' })

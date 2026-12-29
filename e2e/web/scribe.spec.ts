@@ -268,13 +268,17 @@ test.describe('errors', () => {
     })
     await send(app)
     await expect(
-      app.getByRole('heading', { name: en.updateRequired_title })
+      app.getByRole('heading', { name: en.updateRequired_onlineTitle })
     ).toBeVisible()
-    await expect(app.getByText(en.updateRequired_bodyWeb)).toBeVisible()
+    await expect(app.getByText(en.updateRequired_onlineWeb)).toBeVisible()
     await expect(
       app.getByRole('button', { name: en.updateRequired_actionWeb })
     ).toBeVisible()
     await shot('scribe-error-update')
+    await app.getByText(en.updateRequired_offlineAction).click()
+    await expect(app.getByText(en.updateRequired_confirmWeb)).toBeVisible()
+    await app.getByText(en.updateRequired_confirmAction).click()
+    await expect(app.getByTestId('offline-update-banner')).toBeVisible()
   })
 
   test('a used-up allowance shows the limit and the Supporter option', async ({

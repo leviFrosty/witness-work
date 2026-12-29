@@ -23,6 +23,7 @@ describe('regional weather', () => {
       .mockResolvedValueOnce({ data: { weather: 'fog' } })
     const [first, second] = await Promise.all([read(), read()])
     expect(first.weather).toBe('rain')
+    expect(read.peek()).toBe('rain')
     expect(first).toBe(second)
     expect(request).toHaveBeenCalledWith({
       url: '/app/v1/weather',
@@ -32,6 +33,7 @@ describe('regional weather', () => {
     expect(await read()).toBe(first)
     expect(request).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(6 * 60_000)
+    expect(read.peek()).toBeUndefined()
     expect((await read()).weather).toBe('fog')
   })
 

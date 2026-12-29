@@ -3,6 +3,8 @@ import { View } from 'react-native'
 import type { LightHandle, Props } from '../types'
 import type { createRoom } from './room'
 
+let loadedCreateRoom: typeof createRoom | undefined
+
 export function PixelRoom({
   ref,
   settings,
@@ -22,18 +24,30 @@ export function PixelRoom({
 
   useLayoutEffect(() => {
     let mounted = true
-    void import('./room')
-      .then(({ createRoom }) => {
-        if (!mounted || !canvas.current) return
-        room.current = createRoom(canvas.current, latest.current)
+    const attach = (factory: typeof createRoom) => {
+      if (!mounted || !canvas.current) return
+      try {
+        room.current = factory(canvas.current, latest.current)
         if (pending.current) {
           room.current.submit(...pending.current)
           pending.current = null
         }
-      })
-      .catch(() => {
-        if (mounted) latest.current.onUnavailable()
-      })
+      } catch {
+        latest.current.onUnavailable()
+      }
+    }
+    if (loadedCreateRoom) {
+      attach(loadedCreateRoom)
+    } else {
+      void import('./room')
+        .then(({ createRoom: factory }) => {
+          loadedCreateRoom = factory
+          attach(factory)
+        })
+        .catch(() => {
+          if (mounted) latest.current.onUnavailable()
+        })
+    }
     return () => {
       mounted = false
       room.current?.dispose()

@@ -52,15 +52,29 @@ internal class RoomRenderer(
     handler.postAtTime({
       if (failed) return@postAtTime
       val nextTarget = if (next.limit > 0) minOf(next.limit, rate) else rate
-      if (nextFrame == null || settings.profile != next.profile || nextTarget != target || settings.still != next.still) {
+      val active = nextFrame != null && next.active
+      val frameChanged = nextFrame != null && nextFrame !== frame
+      val appearanceChanged = settings.time != next.time || settings.season != next.season ||
+        settings.weather != next.weather || settings.still != next.still ||
+        settings.lampX != next.lampX || settings.lampY != next.lampY ||
+        settings.lampHeight != next.lampHeight || settings.flame != next.flame ||
+        settings.openFlame != next.openFlame || settings.effects != next.effects ||
+        settings.debug != next.debug || settings.profile != next.profile
+      if (!active || settings.profile != next.profile || nextTarget != target || settings.still != next.still) {
         deadline = 0L
         meter = null
       }
-      if (frame != null && nextFrame == null) uniforms = RoomUniforms()
       frame = nextFrame
       settings = next
       target = nextTarget
-      if (nextFrame == null || width <= 0 || height <= 0) stop() else schedule()
+      if (nextFrame == null || width <= 0 || height <= 0) {
+        stop()
+      } else if (active) {
+        schedule()
+      } else {
+        stop()
+        if (frameChanged || appearanceChanged || uploaded == null) schedule()
+      }
     }, this, SystemClock.uptimeMillis())
   }
 
@@ -77,7 +91,8 @@ internal class RoomRenderer(
   override fun doFrame(frameTimeNanos: Long) {
     scheduled = false
     val current = frame ?: return
-    if (!settings.still) {
+    val continuous = settings.active && !settings.still
+    if (continuous) {
       schedule()
       if (frameTimeNanos + 1_000_000 < deadline) return
       val interval = 1_000_000_000L / target
@@ -97,7 +112,7 @@ internal class RoomRenderer(
         return
       }
       uploaded = current
-      if (!settings.still) timing.record(gpu, settings.diagnostics)?.let { report(this, it) }
+      if (continuous) timing.record(gpu, settings.diagnostics)?.let { report(this, it) }
     } catch (error: LinkageError) {
       fail(error)
     } catch (error: Exception) {

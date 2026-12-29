@@ -7,6 +7,10 @@ import android.os.Process
 import kotlin.math.ceil
 
 internal class FrameMeter(private val power: PowerManager?, private val profile: String, private val target: Int) {
+  companion object {
+    @Volatile var sharedAutoTier = 2
+  }
+
   private var slow = 0
   private var stable = 0
   private var last = 0L
@@ -15,10 +19,11 @@ internal class FrameMeter(private val power: PowerManager?, private val profile:
   private var gpuTotal = 0.0
   private var gpuSamples = 0
   private val frames = ArrayList<Double>()
+  private val warmupUntil = System.nanoTime() + 1_500_000_000L
   var tier = when (profile) {
     "high" -> 2
     "medium" -> 1
-    "auto" -> if (constrained(thermal())) 0 else 2
+    "auto" -> if (constrained(thermal())) 0 else sharedAutoTier
     else -> 0
   }
     private set
@@ -36,19 +41,21 @@ internal class FrameMeter(private val power: PowerManager?, private val profile:
 
   private fun constrained(thermal: Int?) = (thermal ?: 0) >= 2 || power?.isPowerSaveMode == true
 
-  private fun adapt(fps: Double, gpuMs: Double?, thermal: Int?) {
+  private fun adapt(now: Long, fps: Double, gpuMs: Double?, thermal: Int?) {
     if (profile != "auto") return
+    val limited = constrained(thermal)
+    if (!limited && now < warmupUntil) return
     val ratio = fps / target
     val load = (gpuMs ?: 0.0) * target / 1000
     slow = if (ratio < 0.89 || load > 0.86) slow + 1 else 0
     stable = if (ratio > 0.97 && load < 0.55) stable + 1 else 0
-    val limited = constrained(thermal)
     if (limited || slow >= 2 || stable >= 12) {
       tier = when {
         limited -> 0
         slow >= 2 -> maxOf(0, tier - 1)
         else -> minOf(2, tier + 1)
       }
+      if (!limited) sharedAutoTier = tier
       slow = 0
       stable = 0
     }
@@ -88,7 +95,7 @@ internal class FrameMeter(private val power: PowerManager?, private val profile:
       put("tier", tier)
       put("traced", false)
     }
-    adapt(fps, gpu, thermal)
+    adapt(now, fps, gpu, thermal)
     start = now
     lastCpu = cpu
     frames.clear()

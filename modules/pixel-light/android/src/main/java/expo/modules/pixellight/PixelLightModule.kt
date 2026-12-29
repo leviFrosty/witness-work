@@ -116,7 +116,7 @@ class PixelRoom(context: Context, appContext: AppContext) : ExpoView(context, ap
   private fun refresh() {
     val current = renderer ?: return
     val rate = display?.refreshRate?.roundToInt()?.takeIf { it > 0 } ?: 60
-    current.update(settings, if (visible && !failed && settings.active) frame else null, rate)
+    current.update(settings, if (visible && !failed) frame else null, rate)
   }
 
   private fun fail() {

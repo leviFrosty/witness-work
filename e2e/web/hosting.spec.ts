@@ -36,6 +36,30 @@ test('the app’s fonts load from its own origin', async ({ app }) => {
   expect(failed).toEqual([])
 })
 
+test('SPA routes serve the app on reload and direct load, while missing chunks 404', async ({
+  app,
+}) => {
+  await expect(app).toHaveURL(/\/home\/Dashboard$/)
+  const reloadResponse = await app.reload()
+  expect(reloadResponse?.status()).toBe(200)
+  await expect(app.getByRole('button', { name: 'Create Plan' })).toBeVisible()
+
+  const direct = await app.goto('/contacts')
+  expect(direct?.status()).toBe(200)
+  await expect(
+    app.getByRole('button', { name: 'Contacts', exact: true })
+  ).toBeVisible()
+
+  if (process.env.E2E_WORKER) {
+    const missing = await app.request.get(
+      '/_expo/static/js/web/missing-00000000000000000000000000000000.js'
+    )
+    expect(missing.status()).toBe(404)
+    expect(missing.headers()['content-type']).toMatch(/^text\/plain/)
+    expect(missing.headers()['cache-control']).toBe('no-store')
+  }
+})
+
 test('Help Center search asks this environment’s search service', async ({
   app,
 }) => {

@@ -1,7 +1,7 @@
 import { useIsFocused } from '@react-navigation/native'
 import useAppActive from '@/hooks/useAppActive'
 import useToday from '@/hooks/useToday'
-import type { PetRecord, RoomWindow } from '@/types/pet'
+import type { PetRecord, PetVisit, RoomWindow } from '@/types/pet'
 import type { PlayerInput, SceneInput } from '@/features/pet/art'
 import usePetLife, { type PetLifeState } from '@/features/pet/hooks/usePetLife'
 import usePetReveal, { type PetReveal } from '@/features/pet/hooks/usePetReveal'
@@ -41,7 +41,9 @@ export type PetRoomScene = {
   thumbBase: Omit<SceneInput, 'room'>
 }
 
-export default function usePetRoomScene(): PetRoomScene | null {
+export default function usePetRoomScene(
+  visits: readonly PetVisit[] = []
+): PetRoomScene | null {
   const state = usePetLife()
   const override = usePetSession((s) => (__DEV__ ? s.devOverride : null))
   const sign = usePetSignData(useToday())
@@ -68,7 +70,7 @@ export default function usePetRoomScene(): PetRoomScene | null {
     sign,
     pendingGift: null,
     keepsakes: pet.keepsakes,
-    visits: [],
+    visits,
     roll: NO_ROLL,
     hatLife: state.hatLife,
     override: override && {

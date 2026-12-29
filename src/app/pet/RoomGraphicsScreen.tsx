@@ -1,4 +1,4 @@
-import { ScrollView } from 'react-native'
+import { Platform, ScrollView } from 'react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { cssColor } from '@/features/pet/art/gameUi'
 import {
@@ -121,7 +121,7 @@ export default function RoomGraphicsScreen({ navigation }: Props) {
         <GameSection title={i18n.t('pet.graphics.tools')} palette={palette}>
           {toggle('monitor')}
           {toggle('shadows')}
-          {graphics.shadows && toggle('tracing')}
+          {Platform.OS === 'ios' && graphics.shadows && toggle('tracing')}
           {toggle('occlusion')}
           {toggle('shafts')}
           {toggle('bounce')}

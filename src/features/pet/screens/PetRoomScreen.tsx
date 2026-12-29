@@ -87,6 +87,7 @@ import { usePetSession } from '@/features/pet/stores/petSession'
 import usePetSheetInsets from '@/features/pet/hooks/usePetSheetInsets'
 import PetVisitsSummary from '@/features/pet/components/PetVisitsSummary'
 import useShownPetVisits from '@/features/pet/hooks/useShownPetVisits'
+import { petVisitLine } from '@/features/pet/lib/visits'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PetRoom'> & {
   visits: readonly PetVisit[]
@@ -185,7 +186,8 @@ export default function PetRoomScreen({
   const [sheet] = useState(petOpensAsSheet)
 
   const statusBar = Platform.select({ android: insets.top, default: 0 })
-  const scene = usePetRoomScene()
+  const visits = useShownPetVisits(realVisits)
+  const scene = usePetRoomScene(visits)
 
   const focus = route.params?.focus
   const [tab, setTab] = useState<RoomTab>(() =>
@@ -214,12 +216,11 @@ export default function PetRoomScreen({
   const lighting = useRoomLighting()
   const reduceMotion = useReducedMotion()
   const entrancePending = usePetSession((s) => s.entrance !== null)
-  const visits = useShownPetVisits(realVisits)
   useEffect(() => {
-    if (!focused || !hasPet) return
+    if (!focused || !hasPet || !entrancePending) return
     const species = usePetSession.getState().takeEntrance()
     if (species) sceneRef.current?.playEntrance(species)
-  }, [focused, hasPet])
+  }, [focused, hasPet, entrancePending])
 
   const inRoom = scene
     ? ROOM_TABS.flatMap((key) =>
@@ -338,11 +339,7 @@ export default function PetRoomScreen({
     </View>
   )
   const monitor =
-    lighting &&
-    developer &&
-    monitorEnabled &&
-    scene.input.pet?.species === 'cat' &&
-    !reduceMotion ? (
+    lighting && developer && monitorEnabled && !reduceMotion ? (
       <RoomMonitor ref={monitorRef} />
     ) : null
   const preview = (
@@ -363,6 +360,7 @@ export default function PetRoomScreen({
         }
         ref={sceneRef}
         input={entrancePending ? { ...scene.input, pet: null } : scene.input}
+        visitorLines={visits.map(petVisitLine)}
         accessibilityLabel={i18n.t('pet.a11y.scene', {
           name: scene.name,
         })}

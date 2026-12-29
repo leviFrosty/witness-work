@@ -361,10 +361,13 @@ it. Tapping it goes back to the pattern itself.
     synced from another device do. Home's pet card shows a red **New** chip beside the wallet while
     any item says "New" (`hasNewRoomItem`).
 - **Pet Settings** (route `PetSettings`, `src/app/pet/PetSettingsScreen.tsx`), from the cog in the
-  details: Name and Change pet (each showing its value; they open Rename and the picker), Show on
-  Home, Rewards (the reward animations switch, the sound sets in a two-column grid that previews each one, and
-  Play a sample; the same settings as Settings → Features → Rewards), and with Buddies,
-  Buddies' Pets (whether they visit, for everyone and per buddy).
+  details, **Settings → Features → Pet**, or Settings search: Name and Change pet (each showing its
+  value; they open Rename and the picker), Graphics (when lighting is available), Show on Home,
+  Rewards (the reward animations switch, the sound sets in a two-column grid that previews each one,
+  and Play a sample; the same settings as Settings → Features → Rewards), and with Buddies,
+  Buddies' Pets (whether they visit, for everyone and per buddy). Before a pet is adopted, Pet
+  Settings offers Choose a pet (which adopts and turns Show on Home on) and Show on Home so users
+  who dismissed the prompt or hid the card can always find their way back from Settings.
 - **The game look.** Every pet screen past the Home card is game-themed, like the Shop: washi
   paper, hinoki frames, sumi ink and pixel icons, light and dark (`art/gameUi.ts`,
   `components/GamePixels.tsx`, `useGamePalette`). The pieces: `GameFrame` (cards, panels, buttons,

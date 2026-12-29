@@ -8,6 +8,7 @@ import { hasCapability } from '@/lib/platformCapabilities'
 import { availableLabs } from '@/features/settings/lib/availableLabs'
 import { usePreferences } from '@/stores/preferences'
 import usePet from '@/stores/pet'
+import { useRoomLighting } from '@/features/pet/hooks/useRoomLighting'
 import useDeviceSyncAvailable from '@/features/settings/hooks/useDeviceSyncAvailable'
 import useWebAccountShown from '@/features/settings/hooks/useWebAccountShown'
 import {
@@ -23,6 +24,8 @@ export default function useAvailableSettingsSearchItems() {
   const logsHours = usePreferences((s) => s.logsHours)
   const mileage = usePreferences((s) => s.mileageTrackingEnabled === true)
   const pet = usePet((s) => s.pet !== null)
+  const petLighting = useRoomLighting()
+  const rewardAnimations = usePreferences((s) => s.rewardAnimations)
   const routineOn = usePreferences((s) => s.routineEnabled === true)
   const buddies = useBuddiesEnabled()
   const dataProtection = usePreferences((s) => s.dataProtectionMode)
@@ -43,6 +46,8 @@ export default function useAvailableSettingsSearchItems() {
     deviceSync,
     calendarSync: hasCapability('calendarBridge') && calendarSyncSupported,
     pet,
+    petLighting,
+    rewardAnimations,
     scribeOffered,
     scribeOn,
     labs: availableLabs().length > 0,

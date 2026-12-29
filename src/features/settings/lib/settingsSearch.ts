@@ -41,6 +41,8 @@ export type SettingsSearchPage =
       | 'PreferencesScheduleScreen'
       | 'PreferencesStreaksAndBadges'
       | 'PreferencesAudioAndHaptics'
+      | 'PetSettings'
+      | 'PetGraphics'
       | 'PreferencesRewards'
       | 'PreferencesWidgets'
       | 'PreferencesPrivacy'
@@ -57,6 +59,8 @@ export type SettingsSearchRequirement =
   | 'deviceSync'
   | 'calendarSync'
   | 'pet'
+  | 'petLighting'
+  | 'rewardAnimations'
   | 'scribeOffered'
   | 'scribeOn'
   | 'labs'
@@ -82,6 +86,7 @@ export type SettingsSearchAvailability = Readonly<
 type PageDefinition = {
   title: TranslationKey
   parent?: SettingsSearchRoute
+  modal?: true
 }
 
 export const SETTINGS_SEARCH_PAGES: Readonly<
@@ -157,6 +162,16 @@ export const SETTINGS_SEARCH_PAGES: Readonly<
   PreferencesAudioAndHaptics: {
     title: 'audioAndHaptics',
     parent: 'Preferences',
+  },
+  PetSettings: {
+    title: 'pet.settings.title',
+    parent: 'Preferences',
+    modal: true,
+  },
+  PetGraphics: {
+    title: 'pet.graphics.title',
+    parent: 'PetSettings',
+    modal: true,
   },
   PreferencesRewards: {
     title: 'rewards',
@@ -593,7 +608,57 @@ export const SETTINGS_SEARCH_ITEMS = [
     requires: ['haptics'],
   },
 
-  page('PreferencesRewards', { requires: ['pet'] }),
+  page('PetSettings', { keywords: 'settingsSearch.keywords.pet' }),
+  {
+    id: 'petShowOnHome',
+    title: 'pet.settings.showOnHome',
+    page: 'PetSettings',
+    keywords: 'settingsSearch.keywords.petShowOnHome',
+  },
+  {
+    id: 'petName',
+    title: 'pet.settings.name',
+    page: 'PetSettings',
+    keywords: 'settingsSearch.keywords.petName',
+    requires: ['pet'],
+  },
+  {
+    id: 'petChange',
+    title: 'pet.details.change',
+    page: 'PetSettings',
+    keywords: 'settingsSearch.keywords.petChange',
+    requires: ['pet'],
+  },
+  page('PetGraphics', {
+    keywords: 'settingsSearch.keywords.petGraphics',
+    requires: ['pet', 'petLighting'],
+  }),
+  {
+    id: 'petBuddyVisits',
+    title: 'pet.settings.visits',
+    page: 'PetSettings',
+    keywords: 'settingsSearch.keywords.petBuddyVisits',
+    requires: ['pet', 'buddies'],
+  },
+
+  page('PreferencesRewards', {
+    keywords: 'settingsSearch.keywords.rewards',
+    requires: ['pet'],
+  }),
+  {
+    id: 'rewardAnimations',
+    title: 'rewardAnimations',
+    page: 'PreferencesRewards',
+    keywords: 'settingsSearch.keywords.rewards',
+    requires: ['pet'],
+  },
+  {
+    id: 'rewardSounds',
+    title: 'rewardSounds',
+    page: 'PreferencesRewards',
+    keywords: 'settingsSearch.keywords.rewards',
+    requires: ['pet', 'rewardAnimations'],
+  },
   page('PreferencesWidgets', {
     keywords: 'settingsSearch.keywords.widgets',
     requires: ['ios'],

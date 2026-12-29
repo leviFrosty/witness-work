@@ -1,6 +1,7 @@
 import useToday from '@/hooks/useToday'
 import { analytics } from '@/lib/analytics'
 import Haptics from '@/lib/haptics'
+import { setHomeSectionShown } from '@/lib/homeSections'
 import usePet from '@/stores/pet'
 import { localDayKey } from '@/features/pet/lib/dayKeys'
 import type { PetPickerSave } from '@/features/pet/lib/pickerSave'
@@ -12,6 +13,7 @@ export default function useSavePetChoice() {
     if (action.kind === 'none') return
     const { adopt, changeAppearance } = usePet.getState()
     if (action.kind === 'adopt') {
+      setHomeSectionShown('pet', true)
       adopt({
         species: action.species,
         coat: action.coat,

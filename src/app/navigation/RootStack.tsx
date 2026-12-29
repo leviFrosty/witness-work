@@ -646,6 +646,13 @@ const RootStackComponent = () => {
           }
         />
         <RootStack.Screen
+          options={{ header: () => null }}
+          name='Territories'
+          getComponent={() =>
+            require('@/features/territories/screens/TerritoriesScreen').default
+          }
+        />
+        <RootStack.Screen
           options={{ ...webPanel, header: () => null }}
           name='TerritoryForm'
           getComponent={() =>

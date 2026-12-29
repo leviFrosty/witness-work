@@ -12,11 +12,18 @@ import { preloadHomeTab } from '@/app/navigation/preloadHomeTab'
 import { errorTracking } from '@/lib/errorTracking'
 import * as SystemMenu from '../../../modules/system-menu'
 
-const withoutMapTab = (props: BottomTabBarProps): BottomTabBarProps => {
+const SIDEBAR_ONLY_TABS = new Set(['Map', 'Territories'])
+
+const withoutSidebarOnlyTabs = (
+  props: BottomTabBarProps
+): BottomTabBarProps => {
   const { state } = props
-  if (!state.routes.some((route) => route.name === 'Map')) return props
+  if (!state.routes.some((route) => SIDEBAR_ONLY_TABS.has(route.name)))
+    return props
   const focusedKey = state.routes[state.index]?.key
-  const routes = state.routes.filter((route) => route.name !== 'Map')
+  const routes = state.routes.filter(
+    (route) => !SIDEBAR_ONLY_TABS.has(route.name)
+  )
   return {
     ...props,
     state: {
@@ -31,7 +38,7 @@ export default function NavigationTabBar(barProps: BottomTabBarProps) {
   const [commandPressed, setCommandPressed] = useState(false)
   const isFocused = useIsFocused()
   const { hasSidebar, sidebarVisible } = useAdaptiveLayout()
-  const props = hasSidebar ? barProps : withoutMapTab(barProps)
+  const props = hasSidebar ? barProps : withoutSidebarOnlyTabs(barProps)
   const navigationVisible = !hasSidebar || sidebarVisible
   const shortcuts = props.state.routes.map((route, index) => ({
     route,

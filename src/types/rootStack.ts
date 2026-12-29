@@ -327,6 +327,7 @@ export type RootStackParamList = {
 
   Mileage: undefined
 
+  Territories: { resume?: boolean } | undefined
   TerritoryForm: { territoryId?: string } | undefined
   TerritoryDetails: { territoryId: string }
   TerritoryInsights: { territoryId?: string } | undefined

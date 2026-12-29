@@ -39,9 +39,6 @@ import i18n, { TranslationKey } from '@/lib/locales'
 import { inputFontSize } from '@/lib/inputFontSize'
 import { analytics } from '@/lib/analytics'
 import RootHeader from '@/components/RootHeader'
-import TitleFitProbe, {
-  type TitleFit,
-} from '@/features/contacts/components/TitleFitProbe'
 import { ContactsView } from '@/types/homeStack'
 import Collapse from '@/components/ui/Collapse'
 import Empty from '@/components/ui/Empty'
@@ -128,8 +125,6 @@ const ContactsSearchInput = ({
   )
 }
 
-const HEADER_ACTION_GAP = 24
-
 const ContactsScreen = ({
   renderMap,
   focusSearch,
@@ -160,17 +155,6 @@ const ContactsScreen = ({
   const { height: windowHeight, fontScale } = useWindowDimensions()
   const navigation = useNavigation<RootStackNavigation>()
   const preferredView = usePreferences((s) => s.contactsView)
-  const [titleFit, setTitleFit] = useState<TitleFit>()
-  const [toggleWidth, setToggleWidth] = useState<number>()
-  const [toggleFitsHeader, setToggleFitsHeader] = useState(true)
-  useEffect(() => {
-    if (!titleFit || toggleWidth === undefined) return
-    setToggleFitsHeader((inHeader) =>
-      inHeader
-        ? titleFit.room >= titleFit.needs
-        : titleFit.room - (toggleWidth + HEADER_ACTION_GAP) >= titleFit.needs
-    )
-  }, [titleFit, toggleWidth])
   const contactsView = view ?? preferredView
   const setPreferences = usePreferences((s) => s.set)
   const showsMap = contactsView === 'map'
@@ -425,22 +409,14 @@ const ContactsScreen = ({
   ]
 
   const hasMoreActions = moreActions.flat().some(Boolean)
-  const stacksViewToggle = fontScale > 1.3
   const viewToggle = view ? null : (
-    <View
-      onLayout={(e) => setToggleWidth(e.nativeEvent.layout.width)}
-      style={stacksViewToggle ? { alignSelf: 'stretch' } : undefined}
-    >
-      <ContactsViewToggle
-        value={contactsView}
-        onChange={changeView}
-        disabled={selection.selecting}
-        style={stacksViewToggle ? { alignSelf: 'stretch' } : undefined}
-      />
-    </View>
+    <ContactsViewToggle
+      value={contactsView}
+      onChange={changeView}
+      disabled={selection.selecting}
+    />
   )
 
-  const togglesInHeader = showsMap && !stacksViewToggle && toggleFitsHeader
   const headerActions = selection.selecting ? (
     <>
       <SelectionTextButton
@@ -454,13 +430,12 @@ const ContactsScreen = ({
       />
     </>
   ) : (
-    <TitleFitProbe onFit={setTitleFit}>
-      {togglesInHeader && viewToggle}
+    <>
       {hasMoreActions && (
         <PointerTooltip label={i18n.t('moreActions')} effect='none'>
           <PullDownMenu
             accessibilityLabel={i18n.t('moreActions')}
-            triggerColor={theme.colors.accent}
+            triggerColor={theme.colors.text}
             triggerSize={22}
             actions={moreActions}
           />
@@ -473,22 +448,22 @@ const ContactsScreen = ({
           accessibilityLabel={i18n.t('addContact')}
           frame
           style={{
-            backgroundColor: theme.colors.accentTranslucent,
+            backgroundColor: theme.colors.card,
             justifyContent: 'center',
             alignItems: 'center',
-            width: 40,
-            height: 40,
-            borderRadius: 20,
+            width: 44,
+            height: 44,
+            borderRadius: 22,
             borderWidth: 1,
-            borderColor: theme.colors.accent,
+            borderColor: theme.colors.border,
           }}
-          color={theme.colors.accent}
+          color={theme.colors.text}
           onPress={() => {
             navigation.navigate('Contact Form', { id: Crypto.randomUUID() })
           }}
         />
       </PointerTooltip>
-    </TitleFitProbe>
+    </>
   )
 
   const rowState = [selection.selected, isWide, selectedContact?.id] as const
@@ -497,16 +472,16 @@ const ContactsScreen = ({
       <View style={{ paddingBottom: 12 }}>
         <View
           style={{
-            flexDirection: stacksViewToggle ? 'column' : 'row',
+            flexDirection: 'row',
             alignItems: 'stretch',
-            gap: stacksViewToggle ? 10 : 8,
+            gap: 8,
             paddingHorizontal: LIST_INSET,
           }}
         >
           <View
             {...webFocus('field')}
             style={{
-              flex: stacksViewToggle ? undefined : 1,
+              flex: 1,
               flexDirection: 'row',
               alignItems: 'center',
               gap: 10,
@@ -536,7 +511,6 @@ const ContactsScreen = ({
               }
             />
           </View>
-          {viewToggle}
         </View>
 
         {showsSavedViews && (
@@ -750,24 +724,25 @@ const ContactsScreen = ({
                   : [{ maxWidth: 720 }, foldColumn]
             }
           >
-            {showsMap && viewToggle && !togglesInHeader && (
-              <FoldSplit
-                gap={0}
-                leadingWidth={isWide ? LIST_COLUMN_WIDTH : undefined}
-                leading={
-                  <View
-                    style={{
-                      alignItems: 'flex-end',
-                      paddingTop: 4,
-                      paddingBottom: headerCollapsed ? 8 : 10,
-                      paddingHorizontal: 12,
-                    }}
-                  >
-                    {viewToggle}
-                  </View>
+            {viewToggle && (
+              <View
+                style={
+                  isWide && !showsMap
+                    ? { paddingHorizontal: LIST_INSET, paddingBottom: 8 }
+                    : [
+                        {
+                          width: '100%',
+                          maxWidth: 720,
+                          alignSelf: 'center',
+                          paddingHorizontal: 15,
+                          paddingBottom: showsMap && headerCollapsed ? 8 : 10,
+                        },
+                        foldColumn,
+                      ]
                 }
-                trailing={isWide ? <View /> : undefined}
-              />
+              >
+                {viewToggle}
+              </View>
             )}
             {showsMapFilters && (
               <Collapse collapsed={headerCollapsed}>

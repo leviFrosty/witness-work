@@ -1,17 +1,19 @@
 import type { TranslationKey } from '@/lib/locales'
-import { STREAK_MIN } from '@/lib/serviceStreak'
+import { STREAK_MIN, type StreakKind } from '@/lib/serviceStreak'
 
 export type GreetingContext = {
   now: Date
-
-  streak: number
-
+  name: string
+  streak: { kind: StreakKind; count: number } | null
+  loggedToday: boolean
+  plannedToday: boolean
   goalReached: boolean
 }
 
-export type Greeting = { key: TranslationKey }
-
-export const LONG_STREAK = 7
+export type Greeting = {
+  key: TranslationKey
+  params?: { name: string } | { count: number }
+}
 
 type Period =
   | 'lateNight'
@@ -51,10 +53,28 @@ const GOAL_REACHED: TranslationKey[] = [
   'greetingGoalNicelyDone',
   'greetingGoalWayToGo',
 ]
-const STREAK: TranslationKey[] = ['greetingBusyBee', 'greetingStreakOnARoll']
-const LONG_STREAK_KEYS: TranslationKey[] = [
+const NAMED: Record<Period, TranslationKey> = {
+  lateNight: 'greetingNightOwlName',
+  earlyMorning: 'greetingEarlyBirdName',
+  morning: 'greetingMorningName',
+  afternoon: 'greetingAfternoonName',
+  evening: 'greetingEveningName',
+  night: 'greetingNightName',
+}
+
+const LOGGED: TranslationKey[] = [
+  'greetingLoggedToday',
+  'greetingLoggedThanks',
+  'greetingBusyBee',
   'greetingStreakGoingStrong',
+  'greetingStreakOnARoll',
   'greetingStreakLookAtYouGo',
+]
+
+const PLANNED: TranslationKey[] = [
+  'greetingPlanToday',
+  'greetingPlanReady',
+  'greetingPlanHope',
 ]
 
 const periodOf = (hour: number): Period => {
@@ -85,23 +105,44 @@ const calendarKey = (now: Date, period: Period): TranslationKey | null => {
   }
 }
 
-const ofTheDay = (keys: TranslationKey[], now: Date, salt: number) => {
-  const day = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5
-  return keys[(day + salt) % keys.length]
-}
-
 export function pickGreeting({
   now,
+  name,
   streak,
   goalReached,
+  loggedToday,
+  plannedToday,
 }: GreetingContext): Greeting {
-  if (goalReached) return { key: ofTheDay(GOAL_REACHED, now, 0) }
-  if (streak >= LONG_STREAK) return { key: ofTheDay(LONG_STREAK_KEYS, now, 0) }
-
-  if (streak >= STREAK_MIN) return { key: ofTheDay(STREAK, now, 0) }
   const period = periodOf(now.getHours())
+  const day = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5
+  const slot = day + Object.keys(BY_PERIOD).indexOf(period)
+  const pick = (keys: TranslationKey[]) => ({ key: keys[slot % keys.length] })
+
+  if (goalReached) {
+    if (name && slot % 4 === 0)
+      return { key: 'greetingGoalName', params: { name } }
+    return pick(GOAL_REACHED)
+  }
+  if (now.getMonth() === 8 && now.getDate() === 1)
+    return { key: 'greetingServiceYear' }
+
+  if (loggedToday) return pick(LOGGED)
+  if (
+    plannedToday &&
+    (period === 'earlyMorning' ||
+      period === 'morning' ||
+      period === 'afternoon')
+  )
+    return pick(PLANNED)
+
+  if (streak && streak.count >= STREAK_MIN && slot % 4 === 1)
+    return {
+      key:
+        streak.kind === 'plans' ? 'greetingPlanStreak' : 'greetingMonthStreak',
+      params: { count: streak.count },
+    }
+  if (name && slot % 2 === 0) return { key: NAMED[period], params: { name } }
+
   const calendar = calendarKey(now, period)
-  if (calendar) return { key: calendar }
-  const salt = Object.keys(BY_PERIOD).indexOf(period)
-  return { key: ofTheDay(BY_PERIOD[period], now, salt) }
+  return calendar ? { key: calendar } : pick(BY_PERIOD[period])
 }

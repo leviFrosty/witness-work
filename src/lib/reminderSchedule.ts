@@ -81,6 +81,7 @@ export type LocalReminder = {
 
   customRoutine?: true
 
+  anytime?: true
   contingent?: true
 }
 
@@ -179,6 +180,7 @@ function recurringPlanReminders(
       kind: 'plan',
       targetId: plan.id,
       day: key,
+      ...(anytimeAt ? { anytime: true as const } : {}),
       anchor,
       note: getEffectiveNoteForRecurringPlan(plan, day).note,
       title: plan.title,
@@ -272,6 +274,7 @@ export function reminderOccurrences(
       kind: 'plan',
       targetId: plan.id,
       anchor: date,
+      ...(anytimeAt ? { anytime: true as const } : {}),
       note: plan.note,
       title: plan.title,
       minutes: plan.minutes,
@@ -376,11 +379,15 @@ export function reminderOccurrences(
 export function buildReminderSchedule(
   args: ReminderSources & { now: number }
 ): LocalReminder[] {
-  return reminderOccurrences(args)
+  return upcomingReminders(reminderOccurrences(args), args.now)
+}
+
+export function upcomingReminders(reminders: LocalReminder[], now: number) {
+  return reminders
     .filter(
       (reminder) =>
         Number.isFinite(reminder.date.getTime()) &&
-        reminder.date.getTime() > args.now
+        reminder.date.getTime() > now
     )
     .sort((a, b) => a.date.getTime() - b.date.getTime())
     .slice(0, 60)

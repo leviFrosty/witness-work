@@ -183,7 +183,10 @@ export type BuddyAlertOutcome =
   | { quiet: true }
   | { failed: BuddyAlertFailure }
 
-export type DescribedPush = BuddyAlertOutcome & { kind?: string }
+export type DescribedPush = BuddyAlertOutcome & {
+  kind?: string
+  invitationEventId?: string
+}
 
 export type SealedEvent = {
   eventId: string

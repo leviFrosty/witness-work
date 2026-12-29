@@ -4,6 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const runtime = vi.hoisted(() => ({
   ready: false,
+  active: true,
+  locked: false,
+  storageLocked: false,
+  dismiss: vi.fn(async () => {}),
+  perform: vi.fn(async () => 'completed'),
+  answer: vi.fn(async () => 'queued'),
   initial: null as unknown,
   listener: undefined as undefined | ((response: unknown) => void),
   navigate: vi.fn(),
@@ -19,10 +25,32 @@ const runtime = vi.hoisted(() => ({
   onboarded: true,
 }))
 
+vi.mock('@/hooks/useAppActive', () => ({ default: () => runtime.active }))
+vi.mock('@/stores/appLock', () => ({
+  useAppLockSession: Object.assign(() => runtime.locked, {
+    getState: () => ({ locked: runtime.locked }),
+  }),
+}))
+vi.mock('@/stores/routine', () => ({
+  default: { getState: () => ({ routineEntries: [] }) },
+}))
+vi.mock('@/stores/mmkv', () => ({
+  isStorageLocked: () => runtime.storageLocked,
+}))
+vi.mock('@/stores/toasts', () => ({ toast: { error: vi.fn() } }))
+vi.mock('@/lib/locales', () => ({ default: { t: (key: string) => key } }))
+vi.mock('../../../modules/stopwatch-bridge', () => ({
+  isAvailable: () => true,
+}))
+vi.mock('./performNotificationAction', () => ({
+  performReminderAction: runtime.perform,
+  answerInvitation: runtime.answer,
+}))
 vi.mock('expo-notifications', () => ({
   DEFAULT_ACTION_IDENTIFIER: 'default',
   getLastNotificationResponse: () => runtime.initial,
   clearLastNotificationResponse: vi.fn(),
+  dismissNotificationAsync: runtime.dismiss,
   addNotificationResponseReceivedListener: (
     listener: (response: unknown) => void
   ) => {
@@ -73,9 +101,6 @@ vi.mock('@/app/notifications/reminderTargets', () => ({
 vi.mock('@/app/launch/reloadHandoff', () => ({
   takeHandedOffNotificationResponse: () => null,
 }))
-vi.mock('@/app/notifications/useReminderNotifications', () => ({
-  reminderTrayId: () => 'tray-id',
-}))
 
 import NotificationResponseListener from './NotificationResponseListener'
 import { resetTakeovers, useTakeover } from '@/stores/takeover'
@@ -96,6 +121,9 @@ let renderer: ReactTestRenderer | undefined
 beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
+  runtime.active = true
+  runtime.storageLocked = false
+  runtime.locked = false
   runtime.ready = false
   runtime.initial = null
   runtime.buddiesEnabled = true
@@ -262,4 +290,139 @@ describe('waits for what is taking over the screen (ADR 0021)', () => {
     })
     expect(runtime.openReminderTarget).toHaveBeenCalledTimes(1)
   })
+})
+
+const planAction = (id: string) => {
+  const tap = response(id, {
+    reminder: { kind: 'plan', id: 'p' },
+    actionAnchor: 123,
+  })
+  tap.actionIdentifier = 'ww_start'
+  Object.assign(tap.notification.request.content, {
+    categoryIdentifier: 'wwPlan',
+  })
+  return tap
+}
+
+it('waits for foreground and unlock on a cold start and consumes the action once', async () => {
+  runtime.ready = true
+  runtime.active = false
+  runtime.locked = true
+  runtime.initial = planAction('cold-action')
+  await act(async () => {
+    renderer = create(<NotificationResponseListener />)
+  })
+  runtime.active = true
+  await act(async () => {
+    renderer?.update(<NotificationResponseListener />)
+  })
+  expect(runtime.perform).not.toHaveBeenCalled()
+  runtime.locked = false
+  await act(async () => {
+    renderer?.update(<NotificationResponseListener />)
+  })
+  await act(async () => {
+    runtime.listener?.(runtime.initial)
+  })
+  expect(runtime.dismiss).toHaveBeenCalledExactlyOnceWith('cold-action')
+  expect(runtime.perform).toHaveBeenCalledExactlyOnceWith(
+    'start',
+    { kind: 'plan', id: 'p' },
+    123
+  )
+  expect(runtime.openReminderTarget).not.toHaveBeenCalled()
+  expect(runtime.capture).toHaveBeenCalledWith('notification_action', {
+    action: 'start',
+    outcome: 'completed',
+    cold_start: true,
+  })
+})
+
+it('rejects mismatched buttons and avoids running actions while storage is locked', async () => {
+  runtime.ready = true
+  runtime.storageLocked = true
+  await act(async () => {
+    renderer = create(<NotificationResponseListener />)
+  })
+  await act(async () => {
+    runtime.listener?.(planAction('storage-locked'))
+  })
+  runtime.storageLocked = false
+  await act(async () => {
+    runtime.listener?.({
+      ...planAction('wrong-button'),
+      actionIdentifier: 'ww_going',
+    })
+  })
+  expect(runtime.perform).not.toHaveBeenCalled()
+  expect(runtime.answer).not.toHaveBeenCalled()
+  expect(runtime.requestTray).toHaveBeenCalledOnce()
+})
+
+it('does not answer after a relock during sync, then rechecks after unlock', async () => {
+  runtime.ready = true
+  const push = { kind: 'plan.invite', seq: 9, eventId: 'event' }
+  const tap = response('buddy-action', undefined, {
+    type: 'push',
+    payload: { ww: push },
+  })
+  tap.actionIdentifier = 'ww_going'
+  Object.assign(tap.notification.request.content, {
+    categoryIdentifier: 'wwInvitation',
+  })
+  let finish = () => {}
+  runtime.sync.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      finish = resolve
+    })
+  )
+  await act(async () => {
+    renderer = create(<NotificationResponseListener />)
+  })
+  await act(async () => {
+    runtime.listener?.(tap)
+  })
+  runtime.locked = true
+  await act(async () => {
+    renderer?.update(<NotificationResponseListener />)
+  })
+  await act(async () => {
+    finish()
+  })
+  expect(runtime.answer).not.toHaveBeenCalled()
+  runtime.locked = false
+  await act(async () => {
+    renderer?.update(<NotificationResponseListener />)
+  })
+  expect(runtime.answer).toHaveBeenCalledExactlyOnceWith(push, 'going')
+})
+
+it('serializes separate actions and never repeats a dispatched operation across a foreground transition', async () => {
+  runtime.ready = true
+  let finish = () => {}
+  runtime.perform.mockReturnValueOnce(
+    new Promise<string>((resolve) => {
+      finish = () => resolve('completed')
+    })
+  )
+  await act(async () => {
+    renderer = create(<NotificationResponseListener />)
+  })
+  await act(async () => {
+    runtime.listener?.(planAction('a'))
+    runtime.listener?.(planAction('b'))
+  })
+  runtime.active = false
+  await act(async () => {
+    renderer?.update(<NotificationResponseListener />)
+  })
+  runtime.active = true
+  await act(async () => {
+    renderer?.update(<NotificationResponseListener />)
+  })
+  expect(runtime.perform).toHaveBeenCalledOnce()
+  await act(async () => {
+    finish()
+  })
+  expect(runtime.perform).toHaveBeenCalledTimes(2)
 })

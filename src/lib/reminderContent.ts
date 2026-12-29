@@ -71,9 +71,14 @@ export function reminderContent(
       const body = lead
         ? i18n.t('planReminderBody', { lead, duration })
         : i18n.t('planReminderBodyNow', { duration })
-      const note = reminder.note?.trim() ? `\n${reminder.note.trim()}` : ''
+      const note =
+        !options.dataProtectionMode && reminder.note?.trim()
+          ? `\n${reminder.note.trim()}`
+          : ''
       return {
-        title: reminder.title?.trim() || i18n.t('plan_reminder_title'),
+        title:
+          (!options.dataProtectionMode && reminder.title?.trim()) ||
+          i18n.t('plan_reminder_title'),
         body: body + note,
         data,
       }

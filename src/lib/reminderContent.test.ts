@@ -154,3 +154,12 @@ describe('reminderContent', () => {
     })
   })
 })
+
+it('keeps Plan titles and notes out of protected reminders, including snoozes', () => {
+  const content = reminderContent(
+    { ...visit, kind: 'plan', title: 'Private title', note: 'Private note' },
+    { ...options, dataProtectionMode: true }
+  )
+  expect(content.title).toBe('plan_reminder_title')
+  expect(content.body).not.toContain('Private note')
+})

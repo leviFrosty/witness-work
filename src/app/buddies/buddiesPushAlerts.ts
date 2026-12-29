@@ -113,10 +113,15 @@ export async function postBuddiesAlert(
     ('kind' in outcome ? outcome.kind : undefined) ?? push.marker.kind
   const news =
     passive === true || (kind !== undefined && isBuddiesNewsKind(kind))
+  const invitation =
+    !news && seq !== undefined && 'invitationEventId' in outcome
+      ? outcome.invitationEventId
+      : undefined
   await (news ? ensureBuddiesNewsChannel() : ensureBuddiesChannel())
   await Notifications.scheduleNotificationAsync({
     identifier: `buddies-${seq ?? eventId ?? Date.now()}`,
     content: {
+      ...(invitation ? { categoryIdentifier: 'wwInvitation' } : {}),
       title: content.title,
       ...(content.body ? { body: content.body } : {}),
 
@@ -124,6 +129,7 @@ export async function postBuddiesAlert(
         ww: {
           ...(kind === undefined ? {} : { kind }),
           ...(seq === undefined ? {} : { seq }),
+          ...(invitation ? { eventId: invitation } : {}),
           ...(news ? { passive: true } : {}),
         },
       },

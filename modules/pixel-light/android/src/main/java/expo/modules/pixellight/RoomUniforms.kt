@@ -86,12 +86,15 @@ internal class RoomUniforms {
     light[15] = 8f
     light[16] = Float.fromBits(tier)
     light[17] = Float.fromBits(when {
-      tier == 0 -> settings.effects and 49
+      tier == 0 -> settings.effects and 563
       decor -> settings.effects
       else -> settings.effects and 256.inv()
     })
     light[19] = Float.fromBits(settings.debug)
     light[23] = if (settings.openFlame) 1f else 0f
+    light[25] = settings.sourceRadius.toFloat()
+    light[26] = settings.beam.toFloat()
+    light[27] = settings.pulse.toFloat()
     return light
   }
 }

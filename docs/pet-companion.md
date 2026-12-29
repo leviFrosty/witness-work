@@ -604,8 +604,8 @@ widget images), `src/app/buddies/BuddyPetRoomSection.tsx` for a buddy's room on 
    particles and dust.
 4. `render/PetSceneView` normally uploads the buffer as an `SkImage` and draws it scaled with
    `FilterMode.Nearest`. The scene is 180×100 logical pixels; views crop it with a viewport.
-   With the Pet lighting lab on, every pet's Home and locker cards instead send that same
-   frame, a material mask, a relief map and an optics map to Metal (iOS), Vulkan (Android) or
+   With the Pet lighting lab on, every pet's Home and locker cards instead send an unlit
+   frame, two material layers, a relief map and an optics map to Metal (iOS), Vulkan (Android) or
    WebGL2 (web). The original canvas takes over if the renderer fails. Previews stay on canvas.
    The lighting clock is independent of the 10 fps art
    clock and stops with the scene. Reduce Motion renders on demand without lightning.
@@ -621,10 +621,10 @@ widget images), `src/app/buddies/BuddyPetRoomSection.tsx` for a buddy's room on 
    **High** and leave **Indirect light** and **Light from decor** on. **Emitters** shows source
    pixels. **Decor light** shows their contribution to the room, excluding the dedicated lamp
    and window passes. **Rim & scatter** isolates the light on and just inside silhouettes.
-   The last two views amplify the result fourfold. On a Metal-capable Mac, run
-   `node scripts/pixel-light/reel/build.mjs` to capture seven scenes and matched stills in
-   `.verify/atmosphere-reel/`. The before frames use the same light transport but the earlier
-   atmosphere. `node scripts/pixel-light/build.mjs` generates a separate draggable-light
+   Other views isolate direct, window, lamp and bounce lighting, density, scattering,
+   layered depth, normals and bloom. The [lighting reel](../scripts/pixel-light/reel/README.md)
+   compares 14 matched scenes against the frozen original renderer and includes separate
+   diagnostic and cross-renderer checks. `node scripts/pixel-light/build.mjs` generates a separate draggable-light
    playground from sampled Metal frames. See [ADR 0070](adr/0070-light-the-existing-pixel-room.md).
 5. Widgets reuse steps 1–3 and encode PNGs, one per future state, written into the App Group.
 

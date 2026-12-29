@@ -22,10 +22,11 @@ func sample(_ name: String) throws {
     try Data(contentsOf: directory.appendingPathComponent("\(name).\(layer)"))
   }
   let mask = try read("material")
+  let combined = try mask + read("underlay")
   let relief = try read("relief")
   let bytes = try read("optics")
   let art = pipeline.texture(.rgba8Unorm, bytes: try read("art"))!
-  let surface = pipeline.texture(.r8Uint, bytes: mask)!
+  let surface = pipeline.surfaceTexture(mask: combined)!
   let optics = pipeline.texture(.rgba8Unorm, bytes: bytes)!
   let material = RoomOptics(bytes)
   let shadows = RoomShadows(device: device)!
@@ -43,13 +44,13 @@ func sample(_ name: String) throws {
       precondition(ambient.update(relief, tier: light.flags.x, pipeline: pipeline,
                                   command: command, optics: optics, opticsBytes: bytes, surface: surface, mask: mask))
       precondition(shadows.update(&light, tracing: true, pipeline: pipeline,
-                                  command: command, mask: mask, surface: surface))
+                                  command: command, mask: combined, surface: surface))
       precondition(transport.update(light, pipeline: pipeline, command: command, art: art,
                                     surface: surface, visibility: shadows.visibility, optics: optics))
       let encoder = command.makeRenderCommandEncoder(descriptor: pass)!
       encoder.setRenderPipelineState(pipeline.color)
       let textures = [art, surface, shadows.visibility, transport.window, transport.candle,
-                      ambient.field, optics, transport.emission]
+                      ambient.field, optics, transport.emission, art, ambient.geometry ?? surface]
       for (index, texture) in textures.enumerated() {
         encoder.setFragmentTexture(texture, index: index)
       }

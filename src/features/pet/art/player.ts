@@ -286,7 +286,8 @@ export function createScenePlayer(
         tMs,
         out,
         petNow,
-        surfaces
+        surfaces,
+        surfaces ? 'gpu' : 'canvas'
       )
       return {
         buffer,

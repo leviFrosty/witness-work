@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { createBuffer } from '@/lib/pixelArt'
 import { OPTIC } from './optics'
+import { overlay, stampLayer } from './roomSurfaces'
 import {
   BED_IDS,
   DEFAULT_ROOM,
@@ -38,6 +40,55 @@ function materialOf(options: Partial<ResolvedRoom> = {}) {
 }
 
 describe('pixel room material', () => {
+  it('retains the last distinct casting plane through repaint and non-casting overlays', () => {
+    const maps = createRoomSurfaces()
+    const layer = createBuffer(2, 1)
+    layer.data[3] = 255
+    const stamp = (material: number) => {
+      stampLayer(maps, layer, { ...overlay, material })
+      return [maps.material.data[0], maps.underlay.data[0]]
+    }
+    expect(stamp(134)).toEqual([134, 0])
+    expect(stamp(78)).toEqual([78, 134])
+    expect(stamp(78)).toEqual([78, 134])
+    expect(stamp(144 + 74)).toEqual([218, 134])
+    expect(stamp(1)).toEqual([1, 218])
+    expect(stamp(0)).toEqual([0, 1])
+    expect(stamp(2)).toEqual([2, 1])
+    expect(stamp(3)).toEqual([3, 1])
+    expect(stamp(4 + 83)).toEqual([87, 0])
+    expect(maps.underlay.data[1]).toBe(0)
+  })
+
+  it('restores static overlaps after the resident moves off the bookcase', () => {
+    const maps = createRoomSurfaces()
+    const input = { ...scene, room: { ...room, study: 'bookcase' } } as const
+    const index = at(35, 46)
+    const draw = (left: number) => {
+      const frame = { ...petFrame(pet, 0), origin: [left, 30] as const }
+      composeScene(input, 0, undefined, frame, maps)
+      return [maps.material.data[index], maps.underlay.data[index]]
+    }
+    expect(draw(52)).toEqual([78, 134])
+    expect(draw(19)).toEqual([1, 78])
+    expect(draw(52)).toEqual([78, 134])
+  })
+
+  it('retains moving study geometry behind the hammock', () => {
+    const maps = createRoomSurfaces()
+    const input = {
+      ...scene,
+      pet: null,
+      room: { ...room, bed: 'hammock', study: 'rocker' },
+    } as const
+    composeScene(input, 350, undefined, undefined, maps)
+    expect(
+      maps.underlay.data.some(
+        (code, index) => code === 4 + 74 && maps.material.data[index] === 4 + 94
+      )
+    ).toBe(true)
+  })
+
   it.each(['koi', 'lilypond', 'shore', 'wood'] as const)(
     'reflects only exposed water on %s',
     (floor) => {
@@ -125,7 +176,9 @@ describe('pixel room material', () => {
     expect(
       shelf.some(
         (code, index) =>
-          code === 134 && surfaces.material.data[at(0, 24) + index] === 1
+          code === 134 &&
+          surfaces.material.data[at(0, 24) + index] === 1 &&
+          surfaces.underlay.data[at(0, 24) + index] === code
       )
     ).toBe(true)
     composeScene(
@@ -155,7 +208,9 @@ describe('pixel room material', () => {
       surfaces
     )
     expect(surfaces.material.data[at(68, 84)]).toBe(1)
+    expect(surfaces.underlay.data[at(68, 84)]).toBe(144 + 92)
     expect(surfaces.material.data[at(68, 87)]).toBe(4 + 92)
+    expect(surfaces.underlay.data[at(68, 87)]).toBe(1)
   })
 
   it('keeps each buddy and hat at a stable casting depth, then clears departures', () => {
@@ -210,6 +265,7 @@ describe('pixel room material', () => {
         return surfaces.material.data.slice()
       }
       const initial = draw(0)
+      const covered = surfaces.underlay.data.slice()
       const moved = draw(time)
       expect(
         moved.some(
@@ -218,6 +274,7 @@ describe('pixel room material', () => {
         )
       ).toBe(true)
       expect(draw(0)).toEqual(initial)
+      expect(surfaces.underlay.data).toEqual(covered)
     }
   )
 })

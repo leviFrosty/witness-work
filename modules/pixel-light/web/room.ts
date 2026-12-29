@@ -88,6 +88,7 @@ export function createRoom(canvas: HTMLCanvasElement, initial: Props) {
     const { active, profile, limit } = props.settings
     if (!active || document.hidden) {
       cancel()
+      pipeline.resetHistory()
       climate = new RoomUniforms()
       cadence = new Cadence(profile, limit)
     } else if (request === undefined) request = requestAnimationFrame(draw)

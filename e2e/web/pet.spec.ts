@@ -57,7 +57,7 @@ test.describe('Room lighting', () => {
 
   test('renders the room with WebGL2 and repaints in 2D after context loss', async ({
     app,
-  }) => {
+  }, testInfo) => {
     const supported = await app.evaluate(() => {
       const context = document.createElement('canvas').getContext('webgl2')
       const loss = context?.getExtension('WEBGL_lose_context')
@@ -70,7 +70,25 @@ test.describe('Room lighting', () => {
     const monitor = app.getByTestId('room-monitor')
     await expect(monitor).toBeVisible({ timeout: 20000 })
     await expect(monitor).toContainText('WebGL2')
-    const room = app.locator('canvas[width="146"][height="90"]:visible').last()
+    await expect(monitor).toContainText('High')
+    const room = app.locator('canvas[width="292"][height="180"]:visible').last()
+    await expect(room).toBeVisible()
+    const style =
+      '[data-testid="room-monitor"] { visibility: hidden !important }'
+    await expect
+      .poll(async () => {
+        const { channels } = await sharp(
+          await room.screenshot({ style })
+        ).stats()
+        return channels.slice(0, 3).some(({ stdev }) => stdev > 10)
+      })
+      .toBe(true)
+    const captureDir = process.env.WW_PET_SHOTS
+    if (captureDir)
+      await app.screenshot({
+        style,
+        path: path.join(captureDir, `room-webgl-${testInfo.project.name}.png`),
+      })
     const lost = await room.evaluate((canvas: HTMLCanvasElement) => {
       const context = canvas.getContext('webgl2')
       const loss = context?.getExtension('WEBGL_lose_context')
@@ -79,9 +97,12 @@ test.describe('Room lighting', () => {
     })
     expect(lost).toBe(true)
     await expect(monitor).not.toBeVisible()
+    const fallback = app
+      .locator('canvas[width="146"][height="90"]:visible')
+      .last()
     await expect
       .poll(() =>
-        room.evaluate(
+        fallback.evaluate(
           (canvas: HTMLCanvasElement) =>
             canvas.getContext('2d')?.getImageData(73, 45, 1, 1).data[3]
         )

@@ -248,10 +248,13 @@
                 .stream()
                 .pipeThrough(new DecompressionStream('deflate'))
               const buffer = await new Response(stream).arrayBuffer()
+              const grid = new Int8Array(buffer, pixels * 6)
+              for (let index = pixels; index < grid.length; index++)
+                grid[index] += grid[index - pixels]
               return {
                 base: new Uint8Array(buffer, 0, pixels * 3),
                 moon: new Uint8Array(buffer, pixels * 3, pixels * 3),
-                grid: new Int8Array(buffer, pixels * 6),
+                grid,
                 eyes: eyes.map((eye) => ({ ...eye, lamp: decode(eye.lamp) })),
               }
             })

@@ -26,6 +26,9 @@ struct RoomSettings: Record {
   @Field var lampX = 0.0
   @Field var lampY = 0.0
   @Field var lampHeight = 0.0
+  @Field var sourceRadius = 2.0
+  @Field var beam = 0.0
+  @Field var pulse = 1.0
   @Field var flame = 0.0
   @Field var openFlame = false
   @Field var effects = 8191
@@ -46,6 +49,7 @@ final class PixelRoom: ExpoView, MTKViewDelegate {
   private var shadows: RoomShadows?
   private var transport: RoomTransport?
   private var occlusion: RoomOcclusion?
+  private let history = RoomHistory()
   private var relief = Data()
   private var pixels = Data()
   private var surfaceBytes = Data()
@@ -66,6 +70,7 @@ final class PixelRoom: ExpoView, MTKViewDelegate {
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     canvas.isPaused = true
+    canvas.framebufferOnly = false
     canvas.autoResizeDrawable = false
     canvas.drawableSize = CGSize(width: 146, height: 90)
     canvas.layer.magnificationFilter = .nearest
@@ -92,7 +97,6 @@ final class PixelRoom: ExpoView, MTKViewDelegate {
   override func layoutSubviews() {
     super.layoutSubviews()
     canvas.frame = bounds
-    canvas.drawableSize = CGSize(width: 146, height: 90)
     refresh()
   }
 
@@ -102,8 +106,9 @@ final class PixelRoom: ExpoView, MTKViewDelegate {
   }
 
   func configure(_ next: RoomSettings) {
-    if settings.time != next.time || settings.season != next.season ||
-       settings.still != next.still || !next.active || next.weather == "off" {
+    let climateChanged = settings.time != next.time || settings.season != next.season || settings.still != next.still
+    if climateChanged || settings.weather != next.weather { history.invalidate() }
+    if climateChanged || !next.active || next.weather == "off" {
       transition = nil
       climate = nil
     } else if settings.weather != next.weather {
@@ -113,6 +118,7 @@ final class PixelRoom: ExpoView, MTKViewDelegate {
       climate = nil
     }
     if settings.profile != next.profile || settings.limit != next.limit {
+      history.invalidate()
       quality = RoomQuality()
       meter = FrameMeter()
       lastTick = 0
@@ -128,6 +134,7 @@ final class PixelRoom: ExpoView, MTKViewDelegate {
     if !ready { transport = nil; occlusion = nil }
     if canvas.preferredFramesPerSecond != rate { canvas.preferredFramesPerSecond = rate }
     if !ready || canvas.isPaused {
+      history.invalidate()
       lastTick = 0
       meter = FrameMeter()
     }
@@ -144,21 +151,29 @@ final class PixelRoom: ExpoView, MTKViewDelegate {
   }
 
   func submit(_ next: Data, mask nextMask: Data, relief nextRelief: Data, optics nextOptics: Data) {
-    guard next.count == 72000, nextMask.count == 18000, nextRelief.count == 18000,
+    guard next.count == 72000, nextMask.count == 18000 || nextMask.count == 36000, nextRelief.count == 18000,
           nextOptics.count == 72000 else { fail(); return }
     let first = pixels.isEmpty
-    if pixels != next { pixels = next; art = nil; transport?.invalidate() }
-    if surfaceBytes != nextMask { surfaceBytes = nextMask; surfaces = nil; shadows?.invalidate(); transport?.invalidate() }
-    if relief != nextRelief { relief = nextRelief }
-    if opticalMap.bytes != nextOptics {
+    let artChanged = pixels != next
+    let maskChanged = surfaceBytes != nextMask
+    let opticsChanged = opticalMap.bytes != nextOptics
+    if artChanged || maskChanged || opticsChanged || relief != nextRelief { history.invalidate() }
+    if maskChanged || (artChanged && RoomTransport.reflectanceChanged(pixels, next, mask: nextMask)) {
+      transport?.invalidate()
+    } else if opticsChanged {
+      transport?.invalidateEmission()
+    }
+    if artChanged { pixels = next; art = nil }
+    if maskChanged { surfaceBytes = nextMask; surfaces = nil; shadows?.invalidate() }
+    relief = nextRelief
+    if opticsChanged {
       opticalMap = RoomOptics(nextOptics)
       optics = nil
-      transport?.invalidate()
     }
     if first || settings.still { refresh() }
   }
 
-  func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+  func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { history.invalidate() }
 
   private var constrained: Bool {
     let process = ProcessInfo.processInfo
@@ -203,28 +218,35 @@ final class PixelRoom: ExpoView, MTKViewDelegate {
       weather: climate.weather,
       tuning: SIMD4(settings.still ? 0 : tier == 2 ? 0.64 : 0.35, Float(settings.lampHeight), 22, 8),
       flags: SIMD4(UInt32(tier), effects, 0, UInt32(clamping: settings.debug)),
-      lampTint: lampTint, air: climate.air, celestial: climate.celestial)
+      lampTint: lampTint, sourceRadius: Float(settings.sourceRadius), beam: Float(settings.beam),
+      pulse: Float(settings.pulse), air: climate.air, celestial: climate.celestial)
   }
 
   func draw(in view: MTKView) {
     guard settings.active, !failed, inFlight < 2, !pixels.isEmpty,
           let pipeline, let shadows, let command = queue?.makeCommandBuffer() else { return }
     if art == nil { art = pipeline.texture(.rgba8Unorm, bytes: pixels) }
-    if surfaces == nil { surfaces = pipeline.texture(.r8Uint, bytes: surfaceBytes) }
+    if surfaces == nil { surfaces = pipeline.surfaceTexture(mask: surfaceBytes) }
     if optics == nil { optics = pipeline.texture(.rgba8Unorm, bytes: opticalMap.bytes) }
     guard let art, let surfaces, let optics else { fail(); return }
-    guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable else { return }
     let target = view.preferredFramesPerSecond
     if lastTick == 0 {
       quality.update(profile: settings.profile, constrained: constrained, fps: Double(target), target: target, gpuMs: nil)
     }
     let tier = quality.tier
-    var light = uniforms(at: CACurrentMediaTime(), tier: tier)
+    let scale = tier == 2 ? 2 : 1
+    let drawableSize = CGSize(width: 146 * scale, height: 90 * scale)
+    if view.drawableSize != drawableSize { view.drawableSize = drawableSize }
+    guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable else { return }
+    let now = CACurrentMediaTime()
+    if now - lastTick > 0.11 { history.invalidate() }
+    var light = uniforms(at: now, tier: tier)
+    light.renderScale = UInt32(scale)
     if light.flags.y & 32 != 0 {
       if occlusion == nil { occlusion = RoomOcclusion(device: pipeline.device) }
       guard occlusion?.update(relief, tier: light.flags.x, pipeline: pipeline, command: command,
                               optics: optics, opticsBytes: opticalMap.bytes,
-                              surface: surfaces, mask: surfaceBytes) == true else { fail(); return }
+                              surface: surfaces, mask: surfaceBytes.prefix(18000)) == true else { fail(); return }
     } else {
       occlusion = nil
     }
@@ -240,6 +262,7 @@ final class PixelRoom: ExpoView, MTKViewDelegate {
       transport = nil
     }
     pass.colorAttachments[0].loadAction = .dontCare
+    pass.colorAttachments[0].storeAction = .store
     guard let render = command.makeRenderCommandEncoder(descriptor: pass) else { fail(); return }
     render.setRenderPipelineState(pipeline.color)
     render.setFragmentTexture(art, index: 0)
@@ -250,9 +273,12 @@ final class PixelRoom: ExpoView, MTKViewDelegate {
     render.setFragmentTexture(occlusion?.field ?? art, index: 5)
     render.setFragmentTexture(optics, index: 6)
     render.setFragmentTexture(transport?.emission ?? art, index: 7)
+    history.bind(&light, target: drawable.texture, fallback: art, encoder: render)
+    render.setFragmentTexture(occlusion?.geometry ?? surfaces, index: 9)
     render.setFragmentBytes(&light, length: size, index: 0)
     render.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     render.endEncoding()
+    guard history.capture(drawable.texture, command: command) else { fail(); return }
     let traced = light.flags.z == 1
     inFlight += 1
     command.addCompletedHandler { [weak self] finished in

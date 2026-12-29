@@ -59,6 +59,21 @@ final class RoomPipelines {
     return texture
   }
 
+  func surfaceTexture(mask: Data) -> MTLTexture? {
+    let pixels = 180 * 100
+    guard mask.count == pixels || mask.count == 2 * pixels else { return nil }
+    var packed = Data(count: 2 * pixels)
+    packed.withUnsafeMutableBytes { (destination: UnsafeMutableRawBufferPointer) in
+      mask.withUnsafeBytes { (source: UnsafeRawBufferPointer) in
+        for pixel in 0..<pixels {
+          destination[2 * pixel] = source[pixel]
+          if source.count > pixels { destination[2 * pixel + 1] = source[pixels + pixel] }
+        }
+      }
+    }
+    return texture(.rg8Uint, bytes: packed)
+  }
+
   private func casterDepth(_ material: UInt8) -> Float? {
     switch material {
     case 1: return Float(RoomUniforms.petBaseline)
@@ -70,16 +85,18 @@ final class RoomPipelines {
   }
 
   func makeCaster(_ mask: Data, command: MTLCommandBuffer) -> MTLAccelerationStructure? {
+    guard mask.count == 18000 || mask.count == 36000 else { return nil }
     var vertices = [SIMD3<Float>]()
     mask.withUnsafeBytes { raw in
       let pixels = raw.bindMemory(to: UInt8.self)
-      for row in 0..<100 {
+      for offset in Swift.stride(from: 0, to: pixels.count, by: 180) {
+        let row = offset / 180 % 100
         var column = 0
         while column < 180 {
-          let material = pixels[row * 180 + column]
+          let material = pixels[offset + column]
           guard let depth = casterDepth(material) else { column += 1; continue }
           let start = column
-          while column < 180 && pixels[row * 180 + column] == material { column += 1 }
+          while column < 180 && pixels[offset + column] == material { column += 1 }
           let left = Float(start), right = Float(column), top = Float(row)
           let upper = SIMD3(left, top, depth), lower = SIMD3(right, top + 1, depth)
           vertices += [upper, SIMD3(right, top, depth), lower, upper, lower, SIMD3(left, top + 1, depth)]
@@ -110,9 +127,11 @@ final class RoomShadows {
   private struct Inputs: Equatable {
     let lamp: SIMD2<Float>
     let height: Float
+    let sourceRadius: Float
+    let baseline: Float
     let lit: Bool
     let direction: Float
-    let soft: Bool
+    let tier: UInt32
     let tracing: Bool
   }
 
@@ -139,13 +158,6 @@ final class RoomShadows {
               mask: Data, surface: MTLTexture) -> Bool {
     light.flags.z = 0
     guard light.flags.y & 1 != 0 else { return true }
-    let inputs = Inputs(lamp: SIMD2(light.lamp.x, light.lamp.y), height: light.tuning.y,
-                        lit: light.lamp.z > 0, direction: light.sky.y, soft: light.flags.x > 0,
-                        tracing: tracing && light.flags.x == 2 && pipeline.shadows != nil)
-    if previous == inputs {
-      if inputs.tracing && caster != nil { light.flags.z = 1 }
-      return true
-    }
     if rearWall == nil {
       let floor = RoomUniforms.floorTop
       let back = mask.withUnsafeBytes { raw in
@@ -156,6 +168,14 @@ final class RoomShadows {
       rearWall = back < floor ? Float(max(0, back - 2)) : 0
     }
     light.rearWall = rearWall ?? 0
+    let inputs = Inputs(lamp: SIMD2(light.lamp.x, light.lamp.y), height: light.tuning.y,
+                        sourceRadius: light.sourceRadius, baseline: light.sky.w,
+                        lit: light.lamp.z > 0, direction: light.sky.y, tier: light.flags.x,
+                        tracing: tracing && light.flags.x == 2 && pipeline.shadows != nil)
+    if previous == inputs {
+      if inputs.tracing && caster != nil { light.flags.z = 1 }
+      return true
+    }
     if inputs.tracing && caster == nil { caster = pipeline.makeCaster(mask, command: command) }
     guard let compute = command.makeComputeCommandEncoder() else { return false }
     if inputs.tracing, let caster, let shadows = pipeline.shadows {

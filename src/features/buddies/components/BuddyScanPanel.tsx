@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { openAppSettings } from '@/lib/openAppSettings'
+import EnterInviteLink from '@/features/buddies/components/EnterInviteLink'
 import ActionButton from '@/components/ui/ActionButton'
 import Card from '@/components/ui/Card'
 import Text from '@/components/ui/MyText'
@@ -79,6 +80,7 @@ export default function BuddyScanPanel({
           <ActionButton onPress={() => void openAppSettings()}>
             {i18n.t('buddies_openSettings')}
           </ActionButton>
+          <EnterInviteLink onSubmit={open} />
         </Card>
       ) : null}
     </View>

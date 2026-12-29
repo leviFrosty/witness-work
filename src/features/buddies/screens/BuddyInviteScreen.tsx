@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Alert, View } from 'react-native'
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'
 import { useNavigation } from '@react-navigation/native'
 import { NativeStackScreenProps } from '@react-navigation/native-stack'
 import ActionButton from '@/components/ui/ActionButton'
@@ -11,7 +12,7 @@ import i18n from '@/lib/locales'
 import { RootStackNavigation, RootStackParamList } from '@/types/rootStack'
 import { useProfile } from '@/stores/profile'
 import BuddyAvatar from '@/features/buddies/components/BuddyAvatar'
-import InviteShareSummary from '@/features/buddies/components/InviteShareSummary'
+import BuddySharingReview from '@/features/buddies/components/BuddySharingReview'
 import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
 import { alertBuddiesError } from '@/features/buddies/lib/buddiesErrorAlert'
 import {
@@ -50,7 +51,7 @@ export default function BuddyInviteScreen({ route }: Props) {
   const [accepting, setAccepting] = useState(false)
 
   const acceptingRef = useRef(false)
-  const [nameInvalid, setNameInvalid] = useState(false)
+  const [review] = useState(!started || !hasName)
   const [attempt, setAttempt] = useState(0)
 
   const link = route.params?.link ?? ''
@@ -81,11 +82,7 @@ export default function BuddyInviteScreen({ route }: Props) {
   }
 
   const accept = async () => {
-    if (acceptingRef.current) return
-    if (!hasName) {
-      setNameInvalid(true)
-      return
-    }
+    if (acceptingRef.current || !hasName) return
     acceptingRef.current = true
     setAccepting(true)
     try {
@@ -134,7 +131,16 @@ export default function BuddyInviteScreen({ route }: Props) {
 
   return (
     <Wrapper insets='bottom' style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 20 }}>
+      <KeyboardAwareScrollView
+        keyboardShouldPersistTaps='handled'
+        contentContainerStyle={{
+          padding: 20,
+          gap: 20,
+          width: '100%',
+          maxWidth: 600,
+          alignSelf: 'center',
+        }}
+      >
         <View style={{ alignItems: 'center', gap: 8 }}>
           <BuddyAvatar avatar={preview.avatar} name={preview.name} size={80} />
           <Text
@@ -152,25 +158,16 @@ export default function BuddyInviteScreen({ route }: Props) {
             </Text>
           )}
         </View>
-        {!started && <InviteShareSummary />}
-        {!hasName && (
-          <Card
-            style={{
-              gap: 12,
-              borderWidth: 1,
-              borderColor: nameInvalid ? theme.colors.error : 'transparent',
-            }}
-          >
-            <Text>{i18n.t('buddies_nameRequired')}</Text>
-            <ActionButton
-              onPress={() => navigation.navigate('PreferencesPublisher')}
-            >
-              {i18n.t('buddies_editProfile')}
-            </ActionButton>
-          </Card>
-        )}
+        <Text style={{ textAlign: 'center', color: theme.colors.textAlt }}>
+          {i18n.t('buddies_acceptHint', { name: preview.name })}
+        </Text>
+        {review && <BuddySharingReview />}
         <View style={{ gap: 10 }}>
-          <ActionButton loading={accepting} onPress={accept}>
+          <ActionButton
+            disabled={!hasName}
+            loading={accepting}
+            onPress={accept}
+          >
             {i18n.t('buddies_accept')}
           </ActionButton>
           <Text
@@ -185,7 +182,7 @@ export default function BuddyInviteScreen({ route }: Props) {
             })}
           </Text>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Wrapper>
   )
 }

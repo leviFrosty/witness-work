@@ -15,6 +15,7 @@ import i18n from '@/lib/locales'
 import useFullBrightness from '@/hooks/useFullBrightness'
 import BuddiesSection from '@/features/buddies/components/BuddiesSection'
 import BuddyRequestRow from '@/features/buddies/components/BuddyRequestRow'
+import { startBuddiesInvite } from '@/features/buddies/lib/shareInvite'
 import useInviteLinkActions from '@/features/buddies/hooks/useInviteLinkActions'
 import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
 import {
@@ -51,11 +52,10 @@ async function resolveCodeInvite(inviteId?: string): Promise<CodeState> {
   if (reusable && reusedLink)
     return { state: 'ready', inviteId: reusable, link: reusedLink }
   try {
-    const link = await buddiesEngine.createInvite()
-    const created = useBuddies.getState().outgoingInvites.at(-1)
-    if (!created) return codeError(null)
+    const created = await startBuddiesInvite()
+    if (!created.inviteId) return codeError(null)
     lastCodeInviteId = created.inviteId
-    return { state: 'ready', inviteId: created.inviteId, link }
+    return { state: 'ready', inviteId: created.inviteId, link: created.link }
   } catch (error) {
     if (error instanceof BuddyInviteError && error.reason === 'limit')
       return { state: 'full' }

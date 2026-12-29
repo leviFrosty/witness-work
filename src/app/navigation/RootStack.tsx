@@ -569,12 +569,17 @@ const RootStackComponent = () => {
           options={{
             presentation: 'modal',
 
-            header: ({ navigation }) => (
+            header: ({ navigation, route }) => (
               <Header
                 noInsets
                 buttonType='exit'
                 onPressLeftIcon={() => navigation.goBack()}
-                title={i18n.t('buddies_codeTitle')}
+                title={i18n.t(
+                  (route.params as RootStackParamList['Buddy Code']).mode ===
+                    'scan'
+                    ? 'buddies_scanCode'
+                    : 'buddies_codeTitle'
+                )}
               />
             ),
           }}

@@ -190,8 +190,13 @@ vi.mock('@/components/ui/MyText', () => ({
     React.createElement('MockText', null, children),
 }))
 
-vi.mock('@/features/contacts/components/ContactIdentityCard', () => ({
+vi.mock('@/features/contacts/components/ChooseFromContacts', () => ({
   default: () => null,
+}))
+
+vi.mock('@/features/contacts/components/ContactIdentityCard', () => ({
+  default: ({ headingAction }: { headingAction?: React.ReactNode }) =>
+    headingAction,
 }))
 
 vi.mock('@/features/contacts/components/ContactConsentSection', () => ({
@@ -208,6 +213,8 @@ vi.mock('@/features/contacts/components/PersonalContactSection', () => ({
   }),
 }))
 
+import ContactIdentityCard from '@/features/contacts/components/ContactIdentityCard'
+import ChooseFromContacts from '@/features/contacts/components/ChooseFromContacts'
 import ContactFormScreen from '@/features/contacts/screens/ContactFormScreen'
 ;(
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -279,6 +286,26 @@ const mountScreen = (params: RouteParams) => {
 
   return { navigation, pressSave }
 }
+
+describe('ContactFormScreen phone picker', () => {
+  it('offers the picker in the heading of an empty add form', () => {
+    mountScreen({ id: 'new' })
+    const heading = renderer!.root.findByType(ContactIdentityCard)
+    expect(heading.findAllByType(ChooseFromContacts)).toHaveLength(1)
+  })
+
+  it.each([
+    { edit: true },
+    { name: 'Avery' },
+    { initialAddressLine: '123 Example St' },
+  ])(
+    'leaves the picker out of existing and prefilled contacts (%o)',
+    (params) => {
+      mountScreen({ id: 'existing', ...params })
+      expect(renderer!.root.findAllByType(ChooseFromContacts)).toHaveLength(0)
+    }
+  )
+})
 
 describe('ContactFormScreen address presence checks', () => {
   it('reports has_address false and skips geocoding when creating a contact with an empty address', async () => {

@@ -2438,7 +2438,12 @@ async function launch(state, device, retry = true) {
           { check: false }
         )
       ),
-      ...['location-always', 'calendar', 'contacts', 'photos'].map((service) =>
+      runAsync(
+        'xcrun',
+        ['simctl', 'privacy', device.id, 'revoke', 'contacts', BUNDLE_ID],
+        { check: false }
+      ),
+      ...['location-always', 'calendar', 'photos'].map((service) =>
         runAsync(
           'xcrun',
           ['simctl', 'privacy', device.id, 'grant', service, BUNDLE_ID],

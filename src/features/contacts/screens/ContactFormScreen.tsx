@@ -32,6 +32,7 @@ import PersonalContactSection, {
 import AddressSection from '@/features/contacts/components/AddressSection'
 import { RootStackParamList } from '@/types/rootStack'
 import { Errors } from '@/types/textInput'
+import ChooseFromContacts from '@/features/contacts/components/ChooseFromContacts'
 import ContactIdentityCard from '@/features/contacts/components/ContactIdentityCard'
 import ContactConsentSection from '@/features/contacts/components/ContactConsentSection'
 import { analytics } from '@/lib/analytics'
@@ -153,9 +154,19 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
     }
   )
 
-  const allowLeave = useDiscardChangesGuard(
-    useDraftChanged(contactDraftForChanges(contact, contactToUpdate))
+  const draftChanged = useDraftChanged(
+    contactDraftForChanges(contact, contactToUpdate)
   )
+  const allowLeave = useDiscardChangesGuard(draftChanged)
+  const isBlankContactRoute =
+    !editMode &&
+    !route.params.initialCoordinate &&
+    !route.params.name &&
+    !route.params.initialAddress &&
+    !route.params.initialAddressLine &&
+    !route.params.initialNote &&
+    !route.params.logVisit &&
+    !route.params.returnOnSave
 
   const hasConsent = !!contact.consentGivenAt
   const consentRequired = dataProtectionMode && !editMode
@@ -718,6 +729,15 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
         )}
         {detailsVisible && (
           <ContactIdentityCard
+            headingAction={
+              isBlankContactRoute && (
+                <ChooseFromContacts
+                  onSaved={() => {
+                    if (!draftChanged) navigation.goBack()
+                  }}
+                />
+              )
+            }
             contact={contact}
             setContact={setContact}
             editMode={editMode}

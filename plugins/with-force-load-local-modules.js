@@ -1,6 +1,7 @@
 const { withAppDelegate } = require('@expo/config-plugins')
 
 const LOCAL_MODULES = [
+  { importName: 'PhoneContacts', className: 'PhoneContactsModule' },
   { importName: 'PixelLight', className: 'PixelLightModule' },
   { importName: 'WidgetBridge', className: 'WidgetBridgeModule' },
   { importName: 'StopwatchBridge', className: 'StopwatchBridgeModule' },

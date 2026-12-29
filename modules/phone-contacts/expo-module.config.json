@@ -1,0 +1,5 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": { "modules": ["PhoneContactsModule"] },
+  "android": { "modules": ["expo.modules.phonecontacts.PhoneContactsModule"] }
+}

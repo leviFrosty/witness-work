@@ -115,6 +115,7 @@ function PillSegmentedControl<T extends string>({
             }}
           >
             <Text
+              numberOfLines={1}
               style={{
                 fontSize: labelFontSize,
                 color: active ? theme.colors.text : theme.colors.textAlt,
@@ -125,6 +126,7 @@ function PillSegmentedControl<T extends string>({
             </Text>
             {opt.subLabel && (
               <Text
+                numberOfLines={1}
                 style={{
                   fontSize: Math.max(10, labelFontSize - 2),
                   fontFamily: theme.fonts.semiBold,

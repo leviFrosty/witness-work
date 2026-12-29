@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { isDayKey } from '@/lib/dayKeys'
+import { routineNoteId } from '@/lib/routine/notes'
 import { publishers } from '@/constants/publisher'
 import { PET_SPECIES_IDS } from '@/types/pet'
 import { READING_PLAN_KINDS, ROUTINE_HABITS } from '@/types/routine'
@@ -261,6 +263,16 @@ const routineEntry = record.extend({
   portions: z.array(z.number().int().nonnegative()).optional(),
   updatedAt: timestamp,
 })
+const routineNote = record
+  .extend({
+    habit: z.enum(ROUTINE_HABITS),
+    on: dateKey,
+    note: z.string().optional(),
+    updatedAt: timestamp,
+  })
+  .refine(
+    ({ id, habit, on }) => isDayKey(on) && id === routineNoteId(habit, on)
+  )
 const readingPlan = record.extend({
   kind: z.enum(READING_PLAN_KINDS),
   startBook: z.number().int().nonnegative().optional(),
@@ -362,6 +374,7 @@ export const payloadSchema = z.object({
     .object({
       routineEntries: z.array(routineEntry),
       readingPlans: z.array(readingPlan),
+      routineNotes: z.array(routineNote).optional(),
       deletedRoutineRecords: z.array(tombstone).optional(),
     })
     .optional(),
@@ -408,6 +421,7 @@ const recordLists: Record<string, Record<string, z.ZodTypeAny>> = {
   routineStore: {
     routineEntries: routineEntry,
     readingPlans: readingPlan,
+    routineNotes: routineNote,
     deletedRoutineRecords: tombstone,
   },
   territoryStore: {

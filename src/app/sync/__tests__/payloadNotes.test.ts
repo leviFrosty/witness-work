@@ -30,6 +30,12 @@ describe('sanitizeNoteDocs', () => {
         ],
       },
       mileageStore: { trips: [{ id: 'trip', noteDoc: rich }] },
+      routineStore: {
+        routineNotes: [
+          { id: 'note:worship:2026-12-07', note: 'Hi', noteDoc: rich },
+          { id: 'note:worship:2026-12-14', note: 'Bad', noteDoc: { v: 99 } },
+        ],
+      },
     }
     sanitizeNoteDocs(payload)
     const [v1, v2, v3] = payload.conversationStore.conversations
@@ -44,6 +50,8 @@ describe('sanitizeNoteDocs', () => {
       payload.serviceReportStore.recurringPlans[0].overrides[0]
     ).not.toHaveProperty('noteDoc')
     expect(payload.mileageStore.trips[0].noteDoc).toEqual(rich)
+    expect(payload.routineStore.routineNotes[0].noteDoc).toEqual(rich)
+    expect(payload.routineStore.routineNotes[1]).not.toHaveProperty('noteDoc')
   })
 
   it('tolerates missing stores', () => {

@@ -12,6 +12,7 @@ import useConversations from '@/stores/conversationStore'
 import useMileage from '@/stores/mileage'
 import { referencedNoteImageIds } from '@/stores/noteImages'
 import { useProfile } from '@/stores/profile'
+import useRoutine from '@/stores/routine'
 import useServiceReport from '@/stores/serviceReport'
 import { useTerritories } from '@/features/territories/stores/territories'
 import {
@@ -140,6 +141,12 @@ export function removePhotosFromRecords(): void {
       return streetChanged ? { ...street, doors } : street
     })
     if (changed) territories.save({ ...territory, doNotCalls, streets })
+  }
+
+  const routine = useRoutine.getState()
+  for (const note of routine.routineNotes) {
+    const stripped = withoutNotePhotos(note)
+    if (stripped) routine.setNote(note.habit, note.on, stripped)
   }
 }
 

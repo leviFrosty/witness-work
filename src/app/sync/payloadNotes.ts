@@ -35,6 +35,11 @@ export function sanitizeNoteDocs(d: Record<string, unknown>): void {
       sanitize(record.data as Record<string, unknown>)
     }
   })
+
+  const routineNotes = (
+    d.routineStore as { routineNotes?: unknown } | null | undefined
+  )?.routineNotes
+  forEachRecord(routineNotes, sanitize)
 }
 
 function forEachRecord(

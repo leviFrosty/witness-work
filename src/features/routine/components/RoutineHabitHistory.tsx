@@ -4,11 +4,12 @@ import Card from '@/components/ui/Card'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
-import { habitDays } from '@/lib/routine/habits'
+import { habitDays, type RoutineSettings } from '@/lib/routine/habits'
 import {
   isWeeklyHabit,
   type RoutineEntry,
   type RoutineHabit,
+  type RoutineNote,
 } from '@/types/routine'
 import EarlierDays from '@/features/routine/components/EarlierDays'
 
@@ -31,15 +32,21 @@ export const monthCountLabel = (
 export default function RoutineHabitHistory({
   habit,
   label,
+  settings,
   entries,
+  notes,
   today,
   onToggle,
+  onOpenNote,
 }: {
   habit: RoutineHabit
   label: string
+  settings: Pick<RoutineSettings, 'meetingDays' | 'worshipDay'>
   entries: readonly RoutineEntry[]
+  notes: readonly RoutineNote[]
   today: string
   onToggle: (day: string, done: boolean) => void
+  onOpenNote: (day: string, options?: { hasEntry?: boolean }) => void
 }) {
   const theme = useTheme()
   const daily = new Map(habitDays(entries, habit).map((day) => [day, 1]))
@@ -78,9 +85,12 @@ export default function RoutineHabitHistory({
       <EarlierDays
         habit={habit}
         label={label}
+        settings={settings}
         entries={entries}
+        notes={notes}
         today={today}
         onToggle={onToggle}
+        onOpenNote={onOpenNote}
       />
     </Card>
   )

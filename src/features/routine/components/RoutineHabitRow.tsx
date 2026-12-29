@@ -3,6 +3,7 @@ import { View } from 'react-native'
 import {
   Circle as CircleIcon,
   CircleCheck as CircleCheckIcon,
+  NotebookPen as NotebookPenIcon,
 } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
 import LucideIcon from '@/components/ui/LucideIcon'
@@ -32,12 +33,14 @@ function Labels({
   caption,
   label,
   detail,
+  notePreview,
   done,
 }: {
   habit?: RoutineHabit
   caption?: string
   label: string
   detail?: string
+  notePreview?: string
   done: boolean
 }) {
   const theme = useTheme()
@@ -48,7 +51,7 @@ function Labels({
   return (
     <>
       {habit ? <HabitIcon habit={habit} muted={done} /> : null}
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         {caption ? <Text style={small}>{caption}</Text> : null}
         <Text
           style={{
@@ -60,6 +63,25 @@ function Labels({
           {label}
         </Text>
         {detail ? <Text style={small}>{detail}</Text> : null}
+        {notePreview ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <LucideIcon
+              icon={NotebookPenIcon}
+              size={12}
+              color={theme.colors.textAlt}
+            />
+            <Text
+              numberOfLines={1}
+              style={{
+                flex: 1,
+                fontSize: theme.fontSize('xs'),
+                color: theme.colors.textAlt,
+              }}
+            >
+              {notePreview}
+            </Text>
+          </View>
+        ) : null}
       </View>
     </>
   )
@@ -70,6 +92,7 @@ export default function RoutineHabitRow({
   caption,
   label,
   detail,
+  notePreview,
   done,
   onToggle,
   onOpen,
@@ -82,6 +105,7 @@ export default function RoutineHabitRow({
   caption?: string
   label: string
   detail?: string
+  notePreview?: string
   done: boolean
   onToggle: () => void
 
@@ -93,7 +117,9 @@ export default function RoutineHabitRow({
   accessory?: ReactNode
   testID?: string
 }) {
-  const spoken = [caption, label, detail].filter(Boolean).join(', ')
+  const spoken = [caption, label, detail, notePreview]
+    .filter(Boolean)
+    .join(', ')
   const checkbox = {
     accessibilityRole: 'checkbox' as const,
     accessibilityState: { checked: done },
@@ -107,6 +133,7 @@ export default function RoutineHabitRow({
       caption={caption}
       label={label}
       detail={detail}
+      notePreview={notePreview}
       done={done}
     />
   )

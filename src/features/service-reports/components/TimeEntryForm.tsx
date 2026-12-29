@@ -1,3 +1,4 @@
+import { markSaved } from '@/stores/savedRow'
 import useFormValidation from '@/hooks/useFormValidation'
 import { Alert, StyleSheet, View } from 'react-native'
 import { noteUserAction } from '@/lib/userAction'
@@ -473,6 +474,7 @@ const TimeEntryForm = (props: Props) => {
     const entry = savedEntry()
     const earned = measureReward('time')
     addServiceReport(entry)
+    markSaved('time', entry.id)
     analytics.capture('time_entry_created', {
       source: props.source,
       entry_mode: timeEntryMode(entry),
@@ -504,6 +506,7 @@ const TimeEntryForm = (props: Props) => {
     const entry = savedEntry()
     const earned = measureReward('time')
     updateServiceReport(entry)
+    markSaved('time', entry.id)
     analytics.capture('time_entry_updated', {
       source,
       entry_mode: timeEntryMode(entry),

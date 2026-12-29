@@ -1,3 +1,4 @@
+import ListRowMotion from '@/components/ui/ListRowMotion'
 import {
   CalendarDays as CalendarDaysIcon,
   Clock as ClockIcon,
@@ -350,12 +351,13 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
                   moment(a.date).unix() < moment(b.date).unix() ? 1 : -1
                 )
                 .map((item) => (
-                  <TimeReportRow
-                    key={item.id}
-                    report={item}
-                    onPress={() => onTimeReportPress?.(item)}
-                    onNavigate={onNavigate}
-                  />
+                  <ListRowMotion key={item.id} kind='time' id={item.id}>
+                    <TimeReportRow
+                      report={item}
+                      onPress={() => onTimeReportPress?.(item)}
+                      onNavigate={onNavigate}
+                    />
+                  </ListRowMotion>
                 ))
             ) : (
               <Empty
@@ -446,19 +448,24 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
           <View style={{ flex: 1, minHeight: 10, gap: 10 }}>
             {hasPlans ? (
               planItems.map((item) => (
-                <PlanRow
+                <ListRowMotion
                   key={`${item.type}-${item.plan.id}`}
-                  item={item}
-                  onNavigate={onNavigate}
-                  onLogTime={onLogTime}
-                  onOpen={onPlanOpen}
-                  onEdit={onPlanEdit}
-                  footer={
-                    item.type === 'day'
-                      ? renderDayPlanFooter?.(item.plan)
-                      : undefined
-                  }
-                />
+                  kind='plan'
+                  id={item.plan.id}
+                >
+                  <PlanRow
+                    item={item}
+                    onNavigate={onNavigate}
+                    onLogTime={onLogTime}
+                    onOpen={onPlanOpen}
+                    onEdit={onPlanEdit}
+                    footer={
+                      item.type === 'day'
+                        ? renderDayPlanFooter?.(item.plan)
+                        : undefined
+                    }
+                  />
+                </ListRowMotion>
               ))
             ) : (
               <Empty

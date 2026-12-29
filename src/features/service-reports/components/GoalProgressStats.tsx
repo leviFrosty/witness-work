@@ -1,3 +1,4 @@
+import useProgressMinutes from '@/hooks/useProgressMinutes'
 import LucideIcon from '@/components/ui/LucideIcon'
 import { ReactNode } from 'react'
 import { View } from 'react-native'
@@ -18,6 +19,7 @@ import { tierIcon } from '@/features/service-reports/lib/achievementTierIcon'
 export type PeriodState = 'current' | 'past' | 'future'
 
 type GoalProgressStatsProps = {
+  period: string
   hoursCompleted: number
   goalHours: number
   hasMetGoal: boolean
@@ -48,6 +50,7 @@ const tierCopyKey = (tier: AchievementTier) => {
 }
 
 const GoalProgressStats = ({
+  period,
   hoursCompleted,
   goalHours,
   hasMetGoal,
@@ -62,7 +65,8 @@ const GoalProgressStats = ({
   const theme = useTheme()
   const largeText = useAccessibilityTextSize()
   const { timeDisplayFormat } = usePreferences()
-  const completedMinutes = Math.round(hoursCompleted * 60)
+  const actualMinutes = Math.round(hoursCompleted * 60)
+  const completedMinutes = useProgressMinutes(actualMinutes, period)
   const goalMinutes = Math.round(goalHours * 60)
   const { remaining: remainingMinutes, over: beyondMinutes } = goalProgress({
     minutes: completedMinutes,
@@ -104,11 +108,11 @@ const GoalProgressStats = ({
 
   const heroSpoken = showsGoalInHero
     ? i18n.t('durationSpoken.ofGoal', {
-        value: formatMinutesSpoken(completedMinutes),
+        value: formatMinutesSpoken(actualMinutes),
         goal: formatMinutesSpoken(goalMinutes),
       })
     : formatMinutesSpoken(
-        periodState === 'future' ? goalMinutes : completedMinutes
+        periodState === 'future' ? goalMinutes : actualMinutes
       )
 
   let metaLead: string | null = null

@@ -1,3 +1,4 @@
+import useProgressMinutes from '@/hooks/useProgressMinutes'
 import { StyleSheet, View } from 'react-native'
 import ContextMenu from '@/components/ui/ContextMenu'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
@@ -19,6 +20,7 @@ import type { ScheduleStatus } from '@/lib/scheduleStatus'
 import GoalSplitBar from '@/features/plans/components/GoalSplitBar'
 
 type Props = {
+  period: string
   title: string
   goalMinutes: number
   loggedMinutes: number
@@ -34,6 +36,7 @@ type Props = {
 }
 
 export default function GoalMeterCard({
+  period,
   title,
   goalMinutes,
   loggedMinutes,
@@ -50,8 +53,9 @@ export default function GoalMeterCard({
   const wrap = largeText ? 'wrap' : 'nowrap'
   const oneLine = largeText ? undefined : 1
   const hasGoal = goalMinutes > 0
+  const displayedLogged = useProgressMinutes(loggedMinutes, period)
   const loggedLabel = i18n.t('scheduleCalendar.logged', {
-    value: useFormattedMinutesConcise(loggedMinutes),
+    value: useFormattedMinutesConcise(displayedLogged),
   })
   const { color: paceColor, icon: paceIcon } =
     useScheduleStatusPresentation(schedule)
@@ -72,7 +76,9 @@ export default function GoalMeterCard({
           : undefined
 
   const totalMinutes = tense === 'past' ? loggedMinutes : plannedMinutes
-  const total = useFormattedMinutesConcise(totalMinutes)
+  const total = useFormattedMinutesConcise(
+    useProgressMinutes(totalMinutes, period)
+  )
   const formattedGoal = useFormattedMinutesConcise(goalMinutes)
   const amount = hasGoal
     ? i18n.t(
@@ -92,6 +98,7 @@ export default function GoalMeterCard({
     tense === 'past'
       ? 0
       : (remainingPlannedMinutes ?? Math.max(0, plannedMinutes - loggedMinutes))
+  const displayedPlan = useProgressMinutes(barPlannedMinutes, period)
   const isEmptyUpcoming =
     tense !== 'past' &&
     loggedMinutes === 0 &&
@@ -209,8 +216,8 @@ export default function GoalMeterCard({
       </View>
       <GoalSplitBar
         goalMinutes={goalMinutes}
-        loggedMinutes={loggedMinutes}
-        plannedMinutes={barPlannedMinutes}
+        loggedMinutes={displayedLogged}
+        plannedMinutes={displayedPlan}
         height={6}
       />
       <View

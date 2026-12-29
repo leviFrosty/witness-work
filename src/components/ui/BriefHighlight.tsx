@@ -1,5 +1,6 @@
 import { type StyleProp, StyleSheet, type ViewStyle } from 'react-native'
 import Animated, {
+  ReduceMotion,
   type SharedValue,
   useAnimatedStyle,
   useReducedMotion,
@@ -14,7 +15,16 @@ export function useBriefHighlight() {
   const reducedMotion = useReducedMotion()
   const progress = useSharedValue(0)
 
-  const play = () => {
+  const play = (reason?: 'save') => {
+    if (reason === 'save') {
+      progress.value = 1
+      progress.value = withDelay(
+        reducedMotion ? 900 : 140,
+        withTiming(0, { duration: reducedMotion ? 0 : 900 }),
+        ReduceMotion.Never
+      )
+      return
+    }
     progress.value = withSequence(
       withTiming(1, { duration: reducedMotion ? 0 : 200 }),
       withDelay(1200, withTiming(0, { duration: reducedMotion ? 0 : 600 }))

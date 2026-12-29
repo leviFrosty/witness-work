@@ -1,3 +1,4 @@
+import { markSaved } from '@/stores/savedRow'
 import {
   CalendarPlus as CalendarPlusIcon,
   Caravan as CaravanIcon,
@@ -545,6 +546,7 @@ const VisitFormScreen = ({
     const earned = measureReward('visit')
     if (isEditing) updateConversation(visit)
     else addConversation(visit)
+    markSaved('visit', visit.id)
     toast.success(i18n.t('success'), {
       message: i18n.t(
         isEditing

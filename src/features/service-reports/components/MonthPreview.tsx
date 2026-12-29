@@ -1,3 +1,4 @@
+import useProgressMinutes from '@/hooks/useProgressMinutes'
 import { View } from 'react-native'
 import { ArrowForwardIcon } from '@/components/ui/DirectionalIcon'
 import LucideIcon from '@/components/ui/LucideIcon'
@@ -52,6 +53,10 @@ const MonthPreview = (props: { entry: TimeEntry }) => {
     ...reports.filter((report) => report.id !== props.entry.id),
     { ...props.entry, date: normalizeDateForStorage(props.entry.date) },
   ])
+  const displayed = useProgressMinutes(
+    after,
+    `${target.year}-${target.month}-${before}`
+  )
   const goal = effectiveGoalHours * 60
   const format = (minutes: number) =>
     formatMinutes(minutes, timeDisplayFormat).formatted
@@ -122,7 +127,7 @@ const MonthPreview = (props: { entry: TimeEntry }) => {
                 fontVariant: ['tabular-nums'],
               }}
             >
-              {format(after)}
+              {format(displayed)}
             </Text>
           </>
         )}
@@ -147,15 +152,15 @@ const MonthPreview = (props: { entry: TimeEntry }) => {
             overflow: 'hidden',
           }}
         >
-          {after > before && (
+          {displayed > before && (
             <View
               style={{
                 position: 'absolute',
                 start: share(before),
                 top: 0,
                 bottom: 0,
-                width: share(after - before),
-                minWidth: 12,
+                width: share(displayed - before),
+                minWidth: 3,
 
                 borderStartWidth: 2,
                 borderStartColor: theme.colors.background,
@@ -172,7 +177,7 @@ const MonthPreview = (props: { entry: TimeEntry }) => {
               start: 0,
               top: 0,
               bottom: 0,
-              width: share(Math.min(before, after)),
+              width: share(Math.min(before, displayed)),
               backgroundColor: theme.colors.accent,
               borderRadius: 999,
             }}

@@ -15,7 +15,6 @@ import useCategories from '@/stores/categories'
 import i18n from '@/lib/locales'
 import { planTypeLabel } from '@/lib/planTypeLabel'
 import useTheme from '@/contexts/theme'
-import Haptics from '@/lib/haptics'
 import SwipeableDelete from '@/components/ui/swipeableActions/Delete'
 import ContextMenu from '@/components/ui/ContextMenu'
 import type { DayPlan, PlanListItem } from '@/types/timeEntry'
@@ -204,7 +203,6 @@ const PlanRow = (props: {
 
   return (
     <SwipeableRow
-      onSwipeableWillOpen={() => Haptics.light()}
       containerStyle={{
         backgroundColor: theme.colors.background,
         borderRadius: cardStyle.borderRadius,

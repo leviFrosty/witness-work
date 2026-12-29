@@ -1,3 +1,4 @@
+import ListRowMotion from '@/components/ui/ListRowMotion'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { Pencil as PencilIcon, X as XIcon } from 'lucide-react-native'
@@ -86,71 +87,77 @@ const DayEntryList = (props: {
         const note = getNoteText(entry)?.trim().split('\n')[0]
         const detail = [type, note].filter(Boolean).join(' · ')
         return (
-          <ContextMenu
+          <ListRowMotion
             key={entry.id}
-            actions={[
-              [
-                !selected && {
-                  id: 'edit',
-                  title: i18n.t('edit'),
-                  systemImage: 'pencil',
-                  onPress: () => props.onSelect(entry),
-                },
-              ],
-              [
-                {
-                  id: 'delete',
-                  title: i18n.t('delete'),
-                  systemImage: 'trash',
-                  destructive: true,
-                  onPress: () => requestDelete(entry),
-                },
-              ],
-            ]}
-            onPress={() => props.onSelect(entry)}
-            accessibilityLabel={`${duration}, ${detail}`}
-            accessibilityState={{ selected }}
-            hoverRadius={theme.numbers.borderRadiusMd}
-            testID={`time-entry-day-entry-${entry.id}`}
+            kind='time'
+            id={entry.id}
+            radius={theme.numbers.borderRadiusMd}
           >
-            <View
-              style={{
-                minHeight: MIN_TOUCH_TARGET,
-                paddingHorizontal: 12,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 10,
-                borderRadius: theme.numbers.borderRadiusMd,
-                backgroundColor: selected ? theme.colors.card : 'transparent',
-              }}
+            <ContextMenu
+              actions={[
+                [
+                  !selected && {
+                    id: 'edit',
+                    title: i18n.t('edit'),
+                    systemImage: 'pencil',
+                    onPress: () => props.onSelect(entry),
+                  },
+                ],
+                [
+                  {
+                    id: 'delete',
+                    title: i18n.t('delete'),
+                    systemImage: 'trash',
+                    destructive: true,
+                    onPress: () => requestDelete(entry),
+                  },
+                ],
+              ]}
+              onPress={() => props.onSelect(entry)}
+              accessibilityLabel={`${duration}, ${detail}`}
+              accessibilityState={{ selected }}
+              hoverRadius={theme.numbers.borderRadiusMd}
+              testID={`time-entry-day-entry-${entry.id}`}
             >
-              <Text
+              <View
                 style={{
-                  fontFamily: theme.fonts.semiBold,
-                  fontSize: theme.fontSize('sm'),
-                  color: durationColor,
-                  fontVariant: ['tabular-nums'],
+                  minHeight: MIN_TOUCH_TARGET,
+                  paddingHorizontal: 12,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  borderRadius: theme.numbers.borderRadiusMd,
+                  backgroundColor: selected ? theme.colors.card : 'transparent',
                 }}
               >
-                {duration}
-              </Text>
-              <Text
-                numberOfLines={1}
-                style={{
-                  flex: 1,
-                  fontSize: theme.fontSize('sm'),
-                  color: selected ? theme.colors.text : theme.colors.textAlt,
-                }}
-              >
-                {detail}
-              </Text>
-              <LucideIcon
-                icon={selected ? XIcon : PencilIcon}
-                size={16}
-                color={selected ? theme.colors.text : theme.colors.textAlt}
-              />
-            </View>
-          </ContextMenu>
+                <Text
+                  style={{
+                    fontFamily: theme.fonts.semiBold,
+                    fontSize: theme.fontSize('sm'),
+                    color: durationColor,
+                    fontVariant: ['tabular-nums'],
+                  }}
+                >
+                  {duration}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    flex: 1,
+                    fontSize: theme.fontSize('sm'),
+                    color: selected ? theme.colors.text : theme.colors.textAlt,
+                  }}
+                >
+                  {detail}
+                </Text>
+                <LucideIcon
+                  icon={selected ? XIcon : PencilIcon}
+                  size={16}
+                  color={selected ? theme.colors.text : theme.colors.textAlt}
+                />
+              </View>
+            </ContextMenu>
+          </ListRowMotion>
         )
       })}
       {hidden > 0 && (

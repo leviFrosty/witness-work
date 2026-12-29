@@ -1,3 +1,4 @@
+import { markSaved } from '@/stores/savedRow'
 import useFormValidation from '@/hooks/useFormValidation'
 import { useEffect } from 'react'
 import ContentColumn from '@/components/ui/layout/ContentColumn'
@@ -235,6 +236,7 @@ export default function MileageTripFormScreen({ route, navigation }: Props) {
       toast.error(i18n.t('mileage.carUnavailable'))
       return
     }
+    markSaved('trip', trip.id)
     if (mode !== mileageEntryMode) setPreferences({ mileageEntryMode: mode })
     Haptics.success().catch(() => {})
     if (!existing)

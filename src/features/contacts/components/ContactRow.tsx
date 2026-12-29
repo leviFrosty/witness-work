@@ -30,7 +30,6 @@ import SwipeableRow, {
   type Swipeable,
   type SwipeSide,
 } from '@/components/ui/SwipeableRow'
-import Haptics from '@/lib/haptics'
 import SwipeableArchive from '@/features/contacts/components/swipeableActions/Archive'
 import SwipeableDismiss from '@/features/contacts/components/swipeableActions/Dismiss'
 import DismissContactSheet from '@/features/contacts/components/DismissContactSheet'
@@ -416,7 +415,7 @@ const ContactRow = ({
     <>
       <SwipeableRow
         enabled={!selectionMode}
-        onSwipeableWillOpen={() => Haptics.light()}
+        trailingTone={dataProtectionMode ? 'destructive' : 'neutral'}
         containerStyle={{ backgroundColor: 'transparent' }}
         renderLeadingActions={() => <SwipeableDismiss size='sm' />}
         renderTrailingActions={() => (

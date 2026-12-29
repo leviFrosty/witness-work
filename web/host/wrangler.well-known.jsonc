@@ -6,7 +6,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "ww-web-local",
-  "main": "src/worker.ts",
+  "main": "src/holdingWorker.ts",
   "compatibility_date": "2026-10-19",
   "assets": {
     "directory": "../../dist-well-known",

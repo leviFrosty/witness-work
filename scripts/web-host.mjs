@@ -189,7 +189,7 @@ export function deployPlan(
     commit: git.head,
     ...options,
     build: options.wellKnownOnly
-      ? `${WELL_KNOWN_DIR}/: the ${target} association files, a holding page at /, and a 404 for everything else, with the Worker (web/host/src/worker.ts)`
+      ? `${WELL_KNOWN_DIR}/: the ${target} association files, a holding page at /, and a 404 for everything else, with the Worker (web/host/src/holdingWorker.ts)`
       : options.prebuilt
         ? `dist/ as stamped (${target} at ${short(git.head)})`
         : `pnpm run web:build --env ${target}: ${buildSteps(target)
@@ -410,7 +410,7 @@ async function deployWellKnown(target, plan, git) {
   )
   for (const { file, bytes, sha256 } of plan.uploads)
     console.log(`  ${file}  ${bytes} bytes  sha256 ${sha256}`)
-  console.log('  the Worker, web/host/src/worker.ts')
+  console.log('  the Worker, web/host/src/holdingWorker.ts')
   for (const [file, contents] of Object.entries(associationFiles(target)))
     console.log(`\n${file}:\n${contents}`)
   const token = target === 'production' ? readProductionToken() : undefined

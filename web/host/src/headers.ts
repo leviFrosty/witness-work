@@ -113,11 +113,11 @@ export function headersFile(profile: WebProfile): string {
   return (
     [
       `/*\n${base.join('\n')}`,
-      `/_expo/static/*\n  Cache-Control: ${IMMUTABLE}`,
-      `/assets/*\n  Cache-Control: ${IMMUTABLE}`,
-      `/sw.js\n  Cache-Control: no-cache`,
-      `/manifest.webmanifest\n  Content-Type: application/manifest+json\n  Cache-Control: ${REVALIDATE}`,
-      `/canvaskit.wasm\n  Cache-Control: ${REVALIDATE}`,
+      `/_expo/static/*\n  ! Cache-Control\n  Cache-Control: ${IMMUTABLE}`,
+      `/assets/*\n  ! Cache-Control\n  Cache-Control: ${IMMUTABLE}`,
+      `/sw.js\n  ! Cache-Control\n  Cache-Control: no-cache`,
+      `/manifest.webmanifest\n  Content-Type: application/manifest+json\n  ! Cache-Control\n  Cache-Control: ${REVALIDATE}`,
+      `/canvaskit.wasm\n  ! Cache-Control\n  Cache-Control: ${REVALIDATE}`,
     ].join('\n\n') + '\n'
   )
 }

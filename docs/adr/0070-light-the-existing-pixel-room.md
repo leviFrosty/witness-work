@@ -10,7 +10,7 @@ The Home card and the locker share their pixel art, crop and touch coordinates w
 
 ## Decision
 
-Keep the player as the source of the 180 × 100 RGBA frame. When the lighting lab is available, the kitten’s Home and locker cards also export two one-byte-per-pixel maps (material and relief) and an RGBA optics map. The iOS Expo view accepts all four buffers together at the player cadence. It shades the original 146 × 90 crop at (22, 8) on the display clock and scales with nearest-neighbor sampling. No camera or gameplay state moves to Metal.
+Keep the player as the source of the 180 × 100 RGBA frame. When the lighting lab is available, Home and locker cards for every species also export two one-byte-per-pixel maps (material and relief) and an RGBA optics map. Each renderer accepts all four buffers together at the player cadence. It shades the original 146 × 90 crop at (22, 8) on the display clock and scales with nearest-neighbor sampling. No camera or gameplay state moves to the GPU.
 
 Use the same visible silhouette for direct shadows and diffuse transport. Encode support rather than an item ID so a new furnishing needs no shader branch. Transparent gaps preserve the surface underneath. Relief remains separate: a rug can make close contact with the floor without becoming a barrier to light across the room.
 
@@ -32,13 +32,13 @@ Regional forecasts require both server availability and a device opt-in. Only a 
 
 Each visiting buddy and its hat share a stable paw depth from the visit slot, not the current pose. Ignore selection outlines. Rays start just beyond the receiver's own plane, so pets can shade one another without shading themselves. Window rays follow the steeper floor projection at the paws and the window direction on raised surfaces. When visitors extend above the floor, place a second lamp shadow receiver two pixels behind the last row so those buddies can cast onto the wall.
 
-For one diffuse bounce, trace from each pixel to visible panes along the sky direction and to the lamp along its own line of sight. Then sweep that directly lit color across the entire drawing in 32 directions on High or 16 on Medium. Each line carries incoming radiance to the next pixel: the painted backdrop scatters part of it, opaque furniture, the pets and lamp stop it and can reflect from their lit side, and glass lets it escape. Average the incoming directions before tinting the receiving surface. Low skips the solve.
+For one diffuse bounce, trace from each pixel to visible panes along the sky direction and to the lamp along its own line of sight. On Metal, sweep that directly lit color across the entire drawing in 32 directions on High or 16 on Medium. Each line carries incoming radiance to the next pixel: the painted backdrop scatters part of it, opaque furniture, the pets and lamp stop it and can reflect from their lit side, and glass lets it escape. Average the incoming directions before tinting the receiving surface. Low skips the solve.
 
 On High, sweep the first window and lamp reflections again in 16 directions with 45% gain. Keep the same opaque barriers on both passes. Cache the window and lamp responses separately until the art, mask, light geometry or quality settings change. The display pass combines them with the current sky, weather and flame intensity. This keeps flicker and lightning responsive without rerunning transport or accumulating history when the room is still.
 
 The optics map stores emitted RGB independently of painted brightness. The low three bits of its fourth byte are a category, not opacity: backdrop (0), fur (1), soft material (2), hard material (3), primary lamp (4), glass (5), accessory (6) or eye highlight (7). The upper five bits identify the visitor slot (1–20, otherwise zero), keeping contacts between adjacent coats distinct. The window and primary lamp have dedicated lighting passes. Visible lamp cores tint the lamp's direct light, bounce and bloom without counting as extra emitters.
 
-Each open eye marks one pixel in the posed sprite. Treat it as fur for contact and edge detection, but reflect the visible sky, lamp and indirect colored light there instead of baking a white spot into the lit image. Blinks and covering layers remove the mark. Catchlights neither emit light nor seed bloom.
+Mark the open eye pixels in the posed sprite. Treat them as fur for contact and edge detection, but reflect the visible sky, lamp and indirect colored light at a fixed point within each eye, including the dog's one-pixel-wide eyes. Blinks and covering layers remove the mark. Catchlights neither emit light nor seed bloom.
 
 Cache visible glass, exposed background and bed coverage from the same paint order as the room. Draw outdoor events only on window glass, clip moving study pieces behind the bed, and subtract moving silhouettes before drawing background effects. Glass optics on material 2 identify a pane; the same optics on material 0 on the floor identify reflective water. Stamp water before furniture so reflections cannot paint over objects.
 
@@ -55,10 +55,12 @@ Solve short-range contact between adjacent objects alongside ground occlusion. C
 - A Skia image filter would retain the canvas but would not give the room direct control of Metal acceleration structures, command timing or presentation.
 - Radiance cascades reduce distant sampling at larger resolutions. On this 18,000-pixel grid, parallel line sweeps reuse each ray segment across receivers, visit each pixel once per direction, and avoid interpolating across thin silhouettes between cascade levels.
 - Embedding a full game engine would introduce another scene graph and asset pipeline for one small view. A native view lets the existing player keep ownership of poses and hit tests.
-- Use Metal directly on iOS. For Android, target a Vulkan backend consuming the same frames, masks and effect settings. Keep browser rendering separate; neither future backend is required to load the iOS module.
+- Use Metal directly on iOS, Vulkan on Android and WebGL2 in browsers. Share the projected shader passes between Vulkan and WebGL2 rather than shipping two translations. Build SPIR-V with the NDK at compile time; load the browser pipeline only for a lit room.
 
 ## Consequences
 
-The graphics profile is local to the device. Auto changes effect cost rather than the pixel grid. The overlay measures scene command-buffer time relative to the frame budget, not total GPU utilization. A missing native module or a failed renderer leaves the original canvas available. Other platforms can consume the same pixel and mask contract without adopting the iOS implementation.
+Only Metal on Apple9 or newer can use hardware tracing on High. The projected GLSL paths use bounded gathers rather than Metal's full sweeps so the same passes can run on WebGL2 without compute shaders. They cache shadows, occlusion, direct light and first bounce in normalized RGBA8 targets, then gather a second bounce on High in the final crop. Distant spill and rounding can differ from Metal. The uniform block has nine 16-byte slots, with unsigned flags at byte 64.
+
+The graphics profile is local to the device. Auto changes effect cost rather than the pixel grid. The overlay measures scene GPU time relative to the frame budget, not total GPU utilization. Missing timers and unavailable process or thermal measurements show a dash. A missing native module, failed initialization or lost context leaves the original canvas available.
 
 Transport uses the displayed art as an estimate of reflectance, not a separate unlit material pass. The relief map estimates local contact, not world-space depth. Weight contact between objects by their support depths so distant silhouettes do not darken one another just because they touch on screen. The material map represents only the visible surface at each pixel, not a stack of hidden surfaces. There is no geometry beyond the drawing.

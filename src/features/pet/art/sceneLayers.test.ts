@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { pixelAt } from '@/lib/pixelArt'
-import { DEFAULT_ROOM } from '@/types/pet'
+import { DEFAULT_ROOM, defaultCoatFor, PET_SPECIES_IDS } from '@/types/pet'
 import { darken } from './fx'
-import { SCENE_W, VISITOR_SPOTS } from './layout'
+import { SCENE_W, SPRITE_SIZE, VISITOR_SPOTS } from './layout'
 import { OPTIC } from './optics'
 import { DEMO_SIGN_DATA, roomLayerMasks, type ResolvedRoom } from './room'
 import { lampLightHeight, lampLightOrigin } from './room/lamp'
@@ -25,6 +25,23 @@ function draw(
 }
 
 describe('live room layers', () => {
+  it.each(PET_SPECIES_IDS)('preserves %s eyes for both owners', (species) => {
+    const actor = { ...pet, species, coat: defaultCoatFor(species) }
+    const input = { ...scene, pet: actor, visitors: [actor] }
+    const { optics, material, art } = draw(input, 1000)
+    expect(art.data).toEqual(composeScene(input, 1000).data)
+    const counts = [0, 0]
+    material.data.forEach((surface, index) => {
+      const offset = index * 4
+      const tag = optics.data[offset + 3]
+      if ((tag & 7) !== OPTIC.eye) return
+      counts[tag >> 3]++
+      expect(surface).toBe(tag >> 3 ? VISITOR_SPOTS[0][1] + SPRITE_SIZE + 3 : 1)
+      expect([...optics.data.subarray(offset, offset + 3)]).toEqual([0, 0, 0])
+    })
+    expect(counts).toEqual(species === 'dog' ? [4, 4] : [8, 8])
+  })
+
   it('keeps the candle base fixed and excludes the lamp from shadow receivers', () => {
     for (const lampLevel of [0, 2, 5]) {
       const [, flameY] = lampLightOrigin('candle', lampLevel)

@@ -1,7 +1,7 @@
 {
   "name": "pixel-light",
   "version": "0.1.0",
-  "description": "Metal lighting for the original pixel room.",
+  "description": "Accelerated lighting for the original pixel room.",
   "private": true,
-  "main": "index.ts"
+  "main": "index"
 }

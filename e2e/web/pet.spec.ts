@@ -5,41 +5,88 @@ import { expect, test } from './fixtures'
 
 const today = new Date().toISOString().slice(0, 10)
 
+const petState = {
+  petCompanion: {
+    pet: {
+      id: 'pet',
+      species: 'dog',
+      coat: 'gold',
+      name: 'Navi',
+      adoptedOn: today,
+      wakes: [],
+      keepsakes: [],
+      seed: 'abc1234def5678',
+      updatedAt: 1700000000000,
+    },
+    room: {
+      id: 'pet-room',
+      wallPattern: 'brick',
+      wallColor: 'terracotta',
+      wallColors: {},
+      floor: 'oak',
+      bed: 'basket',
+      shelf: 'books',
+      light: 'lamp',
+      rug: 'braided',
+      window: { time: 'day', season: 'spring' },
+      sign: 'none',
+      hat: 'duck',
+      unlockedItems: [],
+      purchases: [{ item: 'hat:duck', price: 0, on: today }],
+      updatedAt: 1700000000000,
+    },
+    deletedPetRecords: [],
+  },
+}
+
 test.use({
   colorScheme: 'dark',
-  storeState: {
-    petCompanion: {
-      pet: {
-        id: 'pet',
-        species: 'dog',
-        coat: 'gold',
-        name: 'Navi',
-        adoptedOn: today,
-        wakes: [],
-        keepsakes: [],
-        seed: 'abc1234def5678',
-        updatedAt: 1700000000000,
-      },
-      room: {
-        id: 'pet-room',
-        wallPattern: 'brick',
-        wallColor: 'terracotta',
-        wallColors: {},
-        floor: 'oak',
-        bed: 'basket',
-        shelf: 'books',
-        light: 'lamp',
-        rug: 'braided',
-        window: { time: 'day', season: 'spring' },
-        sign: 'none',
-        hat: 'duck',
-        unlockedItems: [],
-        purchases: [{ item: 'hat:duck', price: 0, on: today }],
-        updatedAt: 1700000000000,
-      },
-      deletedPetRecords: [],
+  storeState: { ...petState, labs: { choices: { pixelLight: false } } },
+})
+
+test.describe('Room lighting', () => {
+  test.use({
+    preferences: { developerTools: true },
+    storeState: {
+      ...petState,
+      labs: { choices: { pixelLight: true } },
+      'pixel-room-graphics': { monitor: true, profile: 'high' },
     },
-  },
+  })
+
+  test('renders the room with WebGL2 and repaints in 2D after context loss', async ({
+    app,
+  }) => {
+    const supported = await app.evaluate(() => {
+      const context = document.createElement('canvas').getContext('webgl2')
+      const loss = context?.getExtension('WEBGL_lose_context')
+      loss?.loseContext()
+      return Boolean(loss)
+    })
+    test.skip(!supported, 'No WebGL2 context loss extension')
+    await app.getByText('Navi', { exact: true }).first().click()
+    await expect(app.getByText('No hat', { exact: true })).toBeVisible()
+    const monitor = app.getByTestId('room-monitor')
+    await expect(monitor).toBeVisible({ timeout: 20000 })
+    await expect(monitor).toContainText('WebGL2')
+    const room = app.locator('canvas[width="146"][height="90"]:visible').last()
+    const lost = await room.evaluate((canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext('webgl2')
+      const loss = context?.getExtension('WEBGL_lose_context')
+      loss?.loseContext()
+      return Boolean(loss)
+    })
+    expect(lost).toBe(true)
+    await expect(monitor).not.toBeVisible()
+    await expect
+      .poll(() =>
+        room.evaluate(
+          (canvas: HTMLCanvasElement) =>
+            canvas.getContext('2d')?.getImageData(73, 45, 1, 1).data[3]
+        )
+      )
+      .toBe(255)
+  })
 })
 
 async function inspectCanvases(page: Page) {

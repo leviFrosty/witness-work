@@ -1,5 +1,5 @@
 enum RoomShader {
-  static let catchlightGain = 0.345
+  static let catchlightGain = 0.435
 
   static let common = """
   #include <metal_stdlib>

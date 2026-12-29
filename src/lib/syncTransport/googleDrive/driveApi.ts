@@ -1,3 +1,4 @@
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import {
   SyncTransportError,
   SyncTransportErrorCode,
@@ -244,6 +245,7 @@ export function createDriveApi(options: DriveApiOptions) {
     let body: string
     let headers: Headers
     try {
+      if (isLocalOnly()) throw new SyncTransportError('network', 'Offline')
       const response = await fetchImpl(url, {
         method: init.method,
         headers: { ...init.headers, Authorization: `Bearer ${token}` },

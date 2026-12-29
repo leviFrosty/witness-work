@@ -1,4 +1,5 @@
 import { perf } from '@/lib/perf'
+import { isLocalOnly, onLocalOnly } from '@/lib/appUpdate/localOnly'
 import { isKnownOffline } from '@/lib/http/online'
 import {
   classifyNetworkError,
@@ -79,7 +80,12 @@ export async function request<T = unknown>(
           options.retry?.retryTimeouts !== false) ||
         failure.kind === 'rateLimited' ||
         (failure.kind === 'server' && failure.status !== 501)
-      if (attempt >= retries || !retryable || options.signal?.aborted)
+      if (
+        isLocalOnly() ||
+        attempt >= retries ||
+        !retryable ||
+        options.signal?.aborted
+      )
         throw failure
       await sleep(retryDelay(attempt, failure, options.retry), options.signal)
     }
@@ -91,7 +97,7 @@ async function attemptRequest<T>(
   method: string
 ): Promise<HttpResponse<T>> {
   if (options.signal?.aborted) throw new HttpError('cancelled')
-  if (!options.ignoreOfflineState && isKnownOffline())
+  if (isLocalOnly() || (!options.ignoreOfflineState && isKnownOffline()))
     throw new HttpError('offline')
 
   const controller = new AbortController()
@@ -110,6 +116,7 @@ async function attemptRequest<T>(
     body = JSON.stringify(options.json)
   }
 
+  const unsubscribe = onLocalOnly(onCallerAbort)
   try {
     perf.count('http:request')
     const response = await (options.fetchImpl ?? fetch)(options.url, {
@@ -120,10 +127,12 @@ async function attemptRequest<T>(
       signal: controller.signal,
     })
     if (response.ok && options.responseType === 'bytes') {
+      const data = new Uint8Array(await response.arrayBuffer())
+      if (isLocalOnly()) throw new HttpError('offline')
       return {
         status: response.status,
         headers: response.headers,
-        data: new Uint8Array(await response.arrayBuffer()) as T,
+        data: data as T,
       }
     }
     const text =
@@ -163,17 +172,20 @@ async function attemptRequest<T>(
         )
       }
     }
+    if (isLocalOnly()) throw new HttpError('offline')
     return {
       status: response.status,
       headers: response.headers,
       data: data as T,
     }
   } catch (error) {
+    if (isLocalOnly()) throw new HttpError('offline')
     if (error instanceof HttpError) throw error
     if (timedOut) throw new HttpError('timeout')
     if (options.signal?.aborted) throw new HttpError('cancelled')
     throw toHttpError(error)
   } finally {
+    unsubscribe()
     clearTimeout(timer)
     options.signal?.removeEventListener('abort', onCallerAbort)
   }

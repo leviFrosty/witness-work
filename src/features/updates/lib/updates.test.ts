@@ -4,6 +4,8 @@ const runtime = vi.hoisted(() => ({
   enabled: true,
   platform: 'ios',
   check: vi.fn(),
+  store: vi.fn(),
+  storeBuild: false,
   capture: vi.fn(),
   captureException: vi.fn(),
   knownOffline: false,
@@ -12,6 +14,11 @@ const runtime = vi.hoisted(() => ({
   appState: 'active',
   appStateListeners: [] as ((state: string) => void)[],
   launchRead: Promise.resolve(),
+}))
+vi.mock('@/lib/appUpdate/iosRelease', () => ({
+  storeBuild: () => runtime.storeBuild,
+  checkStoreRelease: runtime.store,
+  shouldRemind: () => true,
 }))
 vi.mock('react-native', () => ({
   AppState: {
@@ -64,6 +71,7 @@ vi.mock('@/lib/http/online', () => ({
 }))
 
 import { resetAppUpdateState, useAppUpdate } from '@/stores/appUpdate'
+import { useStoreUpdate } from '@/stores/storeUpdate'
 import { resetToasts, useToasts } from '@/stores/toasts'
 import {
   applyPendingUpdate,
@@ -79,6 +87,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('__DEV__', false)
   runtime.enabled = true
+  runtime.storeBuild = false
+  runtime.store.mockResolvedValue({ kind: 'disabled' })
+  useStoreUpdate.setState({ result: null, reminder: null })
   runtime.platform = 'ios'
   runtime.knownOffline = false
   runtime.prepared = false
@@ -86,6 +97,58 @@ beforeEach(() => {
   runtime.check.mockResolvedValue(null)
   resetAppUpdateState()
   resetToasts()
+})
+
+describe('App Store checks', () => {
+  const release = {
+    kind: 'available',
+    version: '1.53.0',
+    installed: '1.52.2',
+    releasedAt: 1,
+  }
+  beforeEach(() => {
+    runtime.storeBuild = true
+    runtime.store.mockResolvedValue(release)
+  })
+
+  it('offers the store even when a bundle is staged without restarting', async () => {
+    useAppUpdate.setState({ status: 'ready', bundleId: 'staged' })
+    expect(await checkOrApplyUpdate()).toBe('available')
+    expect(runtime.store).toHaveBeenCalledWith(true)
+    expect(runtime.check).not.toHaveBeenCalled()
+    expect(useStoreUpdate.getState().result).toEqual({
+      store: release,
+      ready: true,
+    })
+    expect(latestToast()).toBeUndefined()
+  })
+
+  it('offers both options after an inline download', async () => {
+    runtime.check.mockResolvedValue({ updateBundle: async () => true })
+    expect(await checkOrApplyUpdate()).toBe('available')
+    expect(useStoreUpdate.getState().result).toEqual({
+      store: release,
+      ready: true,
+    })
+  })
+
+  it('still offers a store release if the in-app check fails', async () => {
+    runtime.check.mockRejectedValue(new Error('OTA failure'))
+    expect(await checkOrApplyUpdate()).toBe('available')
+    expect(useStoreUpdate.getState().result).toEqual({
+      store: release,
+      ready: false,
+    })
+  })
+
+  it('never claims to be current when the store is unreachable', async () => {
+    runtime.store.mockResolvedValue({ kind: 'failed' })
+    expect(await checkOrApplyUpdate()).toBe('failed')
+    expect(useStoreUpdate.getState().result?.store.kind).toBe('failed')
+    runtime.prepared = true
+    expect(await checkOrApplyUpdate()).toBe('available')
+    expect(useStoreUpdate.getState().result?.ready).toBe(true)
+  })
 })
 
 it('downloads an available update inline, marks it ready, and shows a restart toast', async () => {

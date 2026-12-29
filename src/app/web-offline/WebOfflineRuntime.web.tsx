@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useLocalOnly } from '@/lib/appUpdate/localOnly'
 import { AppState } from 'react-native'
 import { useAfterLaunch } from '@/app/launch/useAfterLaunch'
 import { analytics } from '@/lib/analytics'
@@ -154,5 +155,7 @@ function ServiceWorkerUpdates() {
 }
 
 export default function WebOfflineRuntime() {
-  return <ServiceWorkerUpdates />
+  return useLocalOnly((state) => state.restriction) ? null : (
+    <ServiceWorkerUpdates />
+  )
 }

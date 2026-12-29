@@ -1,4 +1,5 @@
 import type { Coordinate } from '@/types/contact'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 
 const NUMBER = String.raw`-?\d{1,3}(?:\.\d+)?`
 const PAIR = String.raw`(${NUMBER})\s*(?:,|%2C)\s*(${NUMBER})`
@@ -92,7 +93,7 @@ export const resolveLinkCoordinate = async (
   fetchLink: typeof fetch = fetch
 ): Promise<Coordinate | undefined> => {
   const direct = coordinateFromLink(url)
-  if (direct || !isShortMapLink(url)) return direct
+  if (direct || isLocalOnly() || !isShortMapLink(url)) return direct
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), RESOLVE_TIMEOUT_MS)
   try {

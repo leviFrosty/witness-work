@@ -1,4 +1,6 @@
 import type { PropsWithChildren } from 'react'
+import OfflineUpdateLayout from '@/app/update-required/OfflineUpdateLayout'
+import { useLocalOnly } from '@/lib/appUpdate/localOnly'
 import { StyleSheet, View } from 'react-native'
 import {
   SafeAreaInsetsContext,
@@ -12,12 +14,13 @@ import OfflineBanner, {
 export default function WebBannersLayout({ children }: PropsWithChildren) {
   const insets = useSafeAreaInsets()
   const offline = useOfflineBannerShows()
+  const localOnly = useLocalOnly((state) => !!state.restriction)
   return (
-    <View style={styles.fill}>
-      <OfflineBanner />
-      <InstallAppBanner />
+    <OfflineUpdateLayout>
+      {!localOnly && <OfflineBanner />}
+      {!localOnly && <InstallAppBanner />}
       <View style={styles.fill}>
-        {offline && insets.top > 0 ? (
+        {offline && !localOnly && insets.top > 0 ? (
           <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
             {children}
           </SafeAreaInsetsContext.Provider>
@@ -25,7 +28,7 @@ export default function WebBannersLayout({ children }: PropsWithChildren) {
           children
         )}
       </View>
-    </View>
+    </OfflineUpdateLayout>
   )
 }
 

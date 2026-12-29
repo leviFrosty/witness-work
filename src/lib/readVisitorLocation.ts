@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import { readLaunchAppConfig } from '@/lib/appUpdate/launchConfig'
 import { devCountryOverride } from '@/lib/launchAddress'
 import {
@@ -22,6 +23,7 @@ const fetchConfigLocation = async (): Promise<VisitorLocation | null> =>
   (await withTimeout(readLaunchAppConfig())).location ?? null
 
 const fetchTrace = async (): Promise<string> => {
+  if (isLocalOnly()) throw new Error('offline')
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), READ_TIMEOUT_MS)
   try {

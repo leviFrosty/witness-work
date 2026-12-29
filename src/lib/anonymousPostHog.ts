@@ -1,4 +1,5 @@
 import PostHog from 'posthog-react-native'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import {
   PostHogPersistedProperty as P,
   retriable,
@@ -83,6 +84,7 @@ export class AnonymousPostHog extends PostHog {
 
     await retriable(
       async () => {
+        if (isLocalOnly()) return
         const allowed = messages.filter(
           (message): message is PostHogEventProperties & { event: string } =>
             typeof message?.event === 'string' &&

@@ -3,7 +3,7 @@
 # assert: __WW_DEV__.appUpdate.requests().some((r) => r.path.startsWith('/app/v1/config') && r.status === 200)
 # assert: __WW_DEV__.appUpdate.requests().some((r) => r.status === 426)
 appId: com.leviwilkerson.jwtimedev
-name: ww-api raises the minimum version, so Update Required covers the app until it comes down again; then a 426 from ww-api covers it for the rest of the launch
+name: A minimum version can be lowered, and a 426 allows explicitly working offline
 ---
 - extendedWaitUntil:
     visible: Home
@@ -14,7 +14,7 @@ name: ww-api raises the minimum version, so Update Required covers the app until
 - evalScript: >-
     __WW_DEV__.appUpdate.minAppVersion('99.0.0') === 'started'
 - extendedWaitUntil:
-    visible: Update Required
+    visible: Update to use online services
     timeout: 20000
 - assertVisible: Version 99.0.0 or later is needed.
 - assertVisible:
@@ -24,7 +24,7 @@ name: ww-api raises the minimum version, so Update Required covers the app until
 - evalScript: >-
     __WW_DEV__.appUpdate.minAppVersion(null) === 'started'
 - extendedWaitUntil:
-    notVisible: Update Required
+    notVisible: Update to use online services
     timeout: 20000
 - tapOn: Contacts
 - assertVisible: Ada Reyes
@@ -41,6 +41,13 @@ name: ww-api raises the minimum version, so Update Required covers the app until
     element: Account
 - tapOn: Account
 - extendedWaitUntil:
-    visible: Update Required
+    visible: Update to use online services
     timeout: 30000
 - assertNotVisible: or later is needed
+- tapOn: Use WitnessWork offline
+- assertVisible: Turn off online services
+- tapOn: Go Back
+- assertVisible: Update WitnessWork
+- tapOn: Use WitnessWork offline
+- tapOn: Turn off online services
+- assertVisible: Outdated version · Offline only

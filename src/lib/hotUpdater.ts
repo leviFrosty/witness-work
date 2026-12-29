@@ -1,4 +1,5 @@
 import { HotUpdater } from '@hot-updater/react-native'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import Constants from 'expo-constants'
 import { DevSettings, Platform } from 'react-native'
 import { errorTracking } from '@/lib/errorTracking'
@@ -49,6 +50,7 @@ export async function hasPreparedUpdate() {
 }
 
 export async function checkHotUpdate() {
+  if (isLocalOnly()) return null
   let checkError: unknown
   const update = await hotUpdater.checkForUpdate({
     updateStrategy: 'fingerprint',
@@ -58,7 +60,7 @@ export async function checkHotUpdate() {
     },
   })
   if (checkError) throw checkError
-  return update
+  return isLocalOnly() ? null : update
 }
 
 export async function reloadApp() {

@@ -1,4 +1,5 @@
 import { perf } from '@/lib/perf'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { create } from 'zustand'
@@ -132,7 +133,7 @@ function publishLoadedFlags(): void {
 }
 
 async function load(): Promise<void> {
-  if (loading) return
+  if (loading || isLocalOnly()) return
   loading = true
   if (!hasCurrentValues()) clearFlags('loading')
   try {

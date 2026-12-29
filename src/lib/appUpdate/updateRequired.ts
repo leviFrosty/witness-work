@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isLocalOnly, useLocalOnly } from '@/lib/appUpdate/localOnly'
 import { HttpError, request } from '@/lib/http/request'
 import { belowMinVersion } from '@/lib/appUpdate/versionGate'
 import { SESSION_CAPABILITIES } from '@/lib/serverAccount/capabilities'
@@ -16,8 +17,12 @@ export type UpdateRequired = {
 }
 
 export const useUpdateRequired = create<{ required: UpdateRequired | null }>(
-  () => ({ required: null })
+  () => ({ required: useLocalOnly.getState().restriction })
 )
+
+useLocalOnly.subscribe(({ restriction }) => {
+  if (restriction) useUpdateRequired.setState({ required: restriction })
+})
 
 export function requireUpdateFromServer(currentVersion: string | null) {
   const required = useUpdateRequired.getState().required
@@ -154,6 +159,7 @@ export function createAppConfigCheck(deps: {
   let lastAt = -Infinity
   let pending: Promise<void> | null = null
   return function check({ force = false }: { force?: boolean } = {}) {
+    if (isLocalOnly()) return Promise.resolve()
     if (pending) return pending
     if (!force && deps.now() - lastAt < APP_CONFIG_MIN_INTERVAL_MS)
       return Promise.resolve()
@@ -161,6 +167,7 @@ export function createAppConfigCheck(deps: {
     pending = deps
       .fetchConfig()
       .then(({ minAppVersion, sync = null, buddies, platformSealing }) => {
+        if (isLocalOnly()) return
         deps.onConfig?.({
           minAppVersion,
           sync,

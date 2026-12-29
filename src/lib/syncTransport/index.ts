@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import { isLocalOnly } from '@/lib/appUpdate/localOnly'
 import { iCloudTransport } from '@/lib/syncTransport/iCloudTransport'
 import {
   registeredAndroidTransport,
@@ -52,6 +53,7 @@ function platformTransport(): SyncTransport {
 }
 
 export function syncTransport(): SyncTransport {
+  if (isLocalOnly()) return unavailableTransport
   const transport = platformTransport()
   return transport === unavailableTransport
     ? transport

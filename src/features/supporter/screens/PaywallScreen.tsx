@@ -900,6 +900,7 @@ const PaywallScreen = ({ scribeAi = false }: { scribeAi?: boolean }) => {
         <SegmentedControl<SupporterBilling>
           variant='pill'
           size='sm'
+          fitContent
           value={supporterBilling}
           onChange={(billing) => {
             setSupporterBilling(billing)

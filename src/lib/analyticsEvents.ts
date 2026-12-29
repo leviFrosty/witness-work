@@ -125,6 +125,7 @@ export const analyticsEventNames = [
   'badges_opened',
   'badges_setting_changed',
   'badges_welcome_closed',
+  'buddies_add_method_selected',
   'buddies_alerts_shown',
   'buddies_device_join_failed',
   'buddies_device_joined',

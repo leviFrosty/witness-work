@@ -1229,10 +1229,10 @@ keeps their own hours, reminder, and Type. These answer whether people make
 those Plans their own, and whether seeing who's going leads people who meet on
 a Plan to pair. Never names, relay ids, Plan details, or how many are going.
 
-| Event                     | When                                                                                                                                                          | Properties                                                                                                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `buddy_linked_plan_saved` | Save on the Edit form of a Plan that follows a buddy's invitation (hours, reminder, or Type).                                                                 | `own_hours`: the User's hours differ from the organizer's after saving.                                                                                              |
-| `buddy_guest_tapped`      | Someone on Who's Going who isn't the User's buddy was tapped (`opened`: the note on how to become buddies showed), or its Show My Buddies Code (`show_code`). | `action: opened \| show_code`. Pairings that follow show as `buddy_paired`; the Buddy Code screen's view has `previous_screen`. Tapping a buddy there sends nothing. |
+| Event                     | When                                                                                                                                                         | Properties                                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `buddy_linked_plan_saved` | Save on the Edit form of a Plan that follows a buddy's invitation (hours, reminder, or Type).                                                                | `own_hours`: the User's hours differ from the organizer's after saving.                                                                                              |
+| `buddy_guest_tapped`      | Someone on Who's Going who isn't the User's buddy was tapped (`opened`: the note on how to become buddies showed), or its Show QR code action (`show_code`). | `action: opened \| show_code`. Pairings that follow show as `buddy_paired`; the Buddy Code screen's view has `previous_screen`. Tapping a buddy there sends nothing. |
 
 ### Buddies sharing
 
@@ -1257,6 +1257,10 @@ Settings' header.
 | `buddies_settings_undone` | Undo in Buddies Settings' header took back a change made there.                                                        | `scope: all \| buddy`: where the change was made.                                                                                                                                                                                                                                                                        |
 
 ### Buddies pairing
+
+`buddies_add_method_selected` records which option someone chose in Add a Buddy
+or I have an invite (`method: link | qr | scan | paste`). It does not mean an
+invite was created or accepted. Never include links, names or search text.
 
 `buddies_opened` (`source: schedule_row | home_together | profile | sidebar |
 plan_form | route_builder`, `has_requests`) counts the ways into Buddies.

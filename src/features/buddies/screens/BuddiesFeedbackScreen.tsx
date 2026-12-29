@@ -12,17 +12,14 @@ import {
 } from 'posthog-react-native'
 import { applySurveyTranslation } from '@posthog/core/surveys'
 import ActionButton from '@/components/ui/ActionButton'
-import Badge from '@/components/ui/Badge'
 import Card from '@/components/ui/Card'
 import Divider from '@/components/ui/Divider'
 import InfoPopover from '@/components/ui/InfoPopover'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
-import WholeWordsText from '@/components/ui/WholeWordsText'
 import Switch from '@/components/ui/Switch'
 import Wrapper from '@/components/ui/layout/Wrapper'
 import useTheme from '@/contexts/theme'
-import useAccessibilityTextSize from '@/hooks/useAccessibilityTextSize'
 import { analytics, surveyClient } from '@/lib/analytics'
 import { errorTracking } from '@/lib/errorTracking'
 import i18n, { handleLangFallback } from '@/lib/locales'
@@ -44,7 +41,6 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Buddies Feedback'>
 
 export default function BuddiesFeedbackScreen({ route }: Props) {
   const theme = useTheme()
-  const largeText = useAccessibilityTextSize()
   const navigation = useNavigation<RootStackNavigation>()
   const source = route.params?.source ?? 'unknown'
   const { locale } = usePreferences()
@@ -152,39 +148,9 @@ export default function BuddiesFeedbackScreen({ route }: Props) {
           foldColumn,
         ]}
       >
-        <View style={{ gap: 10 }}>
-          <View
-            style={{
-              flexDirection: 'row',
-              flexWrap: largeText ? 'wrap' : 'nowrap',
-              alignItems: 'center',
-            }}
-          >
-            <WholeWordsText
-              style={{
-                flexShrink: 1,
-                fontFamily: theme.fonts.bold,
-                fontSize: theme.fontSize('xl'),
-              }}
-            >
-              {i18n.t('buddies_alphaHeadline')}
-            </WholeWordsText>
-            <InfoPopover
-              title={i18n.t('buddies_alphaInfoTitle')}
-              description={i18n.t('buddies_alphaBody')}
-            />
-            <Badge
-              color={theme.colors.accentTranslucent}
-              size='xs'
-              textStyle={{ color: theme.colors.accent }}
-            >
-              {i18n.t('alpha')}
-            </Badge>
-          </View>
-          <Text style={{ color: theme.colors.textAlt }}>
-            {i18n.t('buddies_feedbackCardBody')}
-          </Text>
-        </View>
+        <Text style={{ color: theme.colors.textAlt }}>
+          {i18n.t('buddies_feedbackCardBody')}
+        </Text>
 
         <Card style={{ gap: 16 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -197,11 +163,11 @@ export default function BuddiesFeedbackScreen({ route }: Props) {
               style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
             >
               <Text style={{ flexShrink: 1, fontFamily: theme.fonts.semiBold }}>
-                {i18n.t('buddies_alphaSecurityTitle')}
+                {i18n.t('buddies_onboardingEncryptedTitle')}
               </Text>
               <InfoPopover
-                title={i18n.t('buddies_alphaSecurityTitle')}
-                description={i18n.t('buddies_alphaSecurityBody')}
+                title={i18n.t('buddies_onboardingEncryptedTitle')}
+                description={i18n.t('buddies_onboardingEncryptedBody')}
               />
             </View>
           </View>

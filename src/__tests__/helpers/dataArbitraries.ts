@@ -788,6 +788,7 @@ export const deviceArb: fc.Arbitrary<DeviceState> = fc
         deletedPetRecords: lists.deletedPetRecords,
         routineEntries: [],
         readingPlans: [],
+        routineNotes: [],
         deletedRoutineRecords: [],
         territoryRecords: [],
         deletedTerritoryRecords: [],

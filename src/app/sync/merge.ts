@@ -34,6 +34,7 @@ import type { PetRecord, PetRoomRecord, PetTombstone } from '@/types/pet'
 import type {
   ReadingPlanRun,
   RoutineEntry,
+  RoutineNote,
   RoutineTombstone,
 } from '@/types/routine'
 import {
@@ -85,6 +86,7 @@ export type MergeResult = {
   deletedPetRecords: PetTombstone[]
   routineEntries: RoutineEntry[]
   readingPlans: ReadingPlanRun[]
+  routineNotes: RoutineNote[]
   deletedRoutineRecords: RoutineTombstone[]
   territoryRecords: TerritorySyncRecord[]
   deletedTerritoryRecords: TerritorySyncTombstone[]
@@ -131,6 +133,8 @@ type LocalState = {
 
   readingPlans?: ReadingPlanRun[]
 
+  routineNotes?: RoutineNote[]
+
   deletedRoutineRecords?: RoutineTombstone[]
 
   territoryRecords?: TerritorySyncRecord[]
@@ -156,6 +160,7 @@ export function mergePayload(
     deletedConversationFieldDefs: localState.deletedConversationFieldDefs ?? [],
     routineEntries: localState.routineEntries ?? [],
     readingPlans: localState.readingPlans ?? [],
+    routineNotes: localState.routineNotes ?? [],
     deletedRoutineRecords: localState.deletedRoutineRecords ?? [],
     territoryRecords: localState.territoryRecords ?? [],
     deletedTerritoryRecords: localState.deletedTerritoryRecords ?? [],
@@ -366,6 +371,10 @@ export function mergePayload(
     local.readingPlans,
     remoteRoutine?.readingPlans as ReadingPlanRun[] | undefined
   )
+  const mergedRoutineNotes = mergeRoutine(
+    local.routineNotes,
+    remoteRoutine?.routineNotes as RoutineNote[] | undefined
+  )
 
   const mergedTerritories = mergeSlices(
     {
@@ -428,6 +437,7 @@ export function mergePayload(
     deletedPetRecords: mergedPetTombstones,
     routineEntries: mergedRoutineEntries,
     readingPlans: mergedReadingPlans,
+    routineNotes: mergedRoutineNotes,
     deletedRoutineRecords: mergedRoutineTombstones,
     territoryRecords: mergedTerritories.territoryRecords,
     deletedTerritoryRecords: mergedTerritories.deletedTerritoryRecords,

@@ -12,9 +12,13 @@ import SimpleProgressBar from '@/components/ui/SimpleProgressBar'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
+import type { NoteUpdate } from '@/lib/richText/notes'
 import { portionLabel } from '@/lib/routine/labels'
-import type { RoutineEntry } from '@/types/routine'
+import { noteFor, notesById } from '@/lib/routine/notes'
+import type { RoutineEntry, RoutineNote } from '@/types/routine'
 import PlanDatesSheet from '@/features/routine/components/PlanDatesSheet'
+import RoutineCurrentNote from '@/features/routine/components/RoutineCurrentNote'
+import { routineNotePreview } from '@/features/routine/lib/noteLabels'
 import RoutineHabitRow from '@/features/routine/components/RoutineHabitRow'
 import RoutineOutlineButton from '@/features/routine/components/RoutineOutlineButton'
 import type { ActivePlan } from '@/features/routine/hooks/useRoutineToday'
@@ -45,17 +49,25 @@ const caption = (row: AgendaRow, readToday: boolean): string => {
 export default function ReadingPlanBlock({
   plan,
   entries,
+  notes,
+  currentNote,
   today,
   onRead,
   onUnread,
   onChoosePlan,
+  onOpenNote,
+  onUpdateCurrentNote,
 }: {
   plan: ActivePlan
   entries: readonly RoutineEntry[]
+  notes: readonly RoutineNote[]
+  currentNote: RoutineNote | null
   today: string
   onRead: (portion: number) => void
   onUnread: (portion: number, day: string) => void
   onChoosePlan: () => void
+  onOpenNote: (day: string, options?: { hasEntry?: boolean }) => void
+  onUpdateCurrentNote: (update: NoteUpdate) => void
 }) {
   const theme = useTheme()
   const [datesOpen, setDatesOpen] = useState(false)
@@ -65,6 +77,7 @@ export default function ReadingPlanBlock({
   const rows = planAgenda(run, entries)
   const completed = planCompleted(run, entries)
   const readToday = readPlanToday(run, entries, today)
+  const noteMap = notesById(notes)
   const small = { fontSize: theme.fontSize('sm'), color: theme.colors.textAlt }
   const dates = run.finishBy
     ? i18n.t('routine.screen.planStartedFinishBy', {
@@ -200,9 +213,10 @@ export default function ReadingPlanBlock({
           </Button>
         ) : null}
         {completedOpen
-          ? completed
-              .slice(0, completedShown)
-              .map((row) => (
+          ? completed.slice(0, completedShown).map((row) => {
+              const rowNote = noteFor(noteMap, 'bibleReading', row.on)
+              const preview = routineNotePreview(rowNote)
+              return (
                 <RoutineHabitRow
                   key={row.portion.index}
                   testID={`routine-completed-${row.portion.index}`}
@@ -212,10 +226,13 @@ export default function ReadingPlanBlock({
                       : planDateLabel(row.on)
                   }
                   label={portionLabel(row.portion)}
+                  notePreview={preview}
                   done
+                  onOpen={() => onOpenNote(row.on, { hasEntry: true })}
                   onToggle={() => onUnread(row.portion.index, row.on)}
                 />
-              ))
+              )
+            })
           : null}
         {completedOpen && completed.length > completedShown ? (
           <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
@@ -227,7 +244,12 @@ export default function ReadingPlanBlock({
           </View>
         ) : null}
       </View>
-      <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
+      <RoutineCurrentNote
+        note={currentNote}
+        onEdit={() => onOpenNote(today)}
+        onChange={onUpdateCurrentNote}
+      />
+      <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 20 }}>
         <RoutineOutlineButton
           label={i18n.t('routine.screen.changePlan')}
           onPress={onChoosePlan}

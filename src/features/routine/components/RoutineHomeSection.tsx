@@ -16,8 +16,10 @@ import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { allDone } from '@/lib/routine/habits'
 import { habitLabel } from '@/lib/routine/labels'
+import { noteFor, notesById } from '@/lib/routine/notes'
 import type { RootStackNavigation } from '@/types/rootStack'
 import ReadingLinkButton from '@/features/routine/components/ReadingLinkButton'
+import { routineNotePreview } from '@/features/routine/lib/noteLabels'
 import RoutineHabitRow from '@/features/routine/components/RoutineHabitRow'
 import useRoutineToday from '@/features/routine/hooks/useRoutineToday'
 import { toggleHabit } from '@/features/routine/lib/checkHabit'
@@ -29,7 +31,8 @@ export default function RoutineHomeSection() {
   const theme = useTheme()
   const navigation = useNavigation<RootStackNavigation>()
   const routine = useRoutineToday()
-  const { today, items } = routine
+  const { today, items, notes } = routine
+  const noteMap = notesById(notes)
   const [expandedOn, setExpandedOn] = useState<string | null>(null)
 
   useEffect(() => {
@@ -160,36 +163,41 @@ export default function RoutineHomeSection() {
             </Text>
           </Button>
         ) : (
-          items.map(({ habit, done }) => (
-            <RoutineHabitRow
-              key={habit}
-              habit={habit}
-              testID={`routine-habit-${habit}`}
-              label={habitLabel(habit)}
-              detail={itemDetail({
-                habit,
-                done,
-                settings: routine.settings,
-                entries: routine.entries,
-                today,
-                studies: routine.studiesThisWeek,
-                plan: routine.plan,
-              })}
-              done={done}
-              accessory={
-                habit === 'bibleReading' &&
-                !done &&
-                routine.plan?.progress.next ? (
-                  <ReadingLinkButton
-                    portion={routine.plan.progress.next}
-                    testID='routine-home-open-reading'
-                  />
-                ) : undefined
-              }
-              onOpen={() => openHabit(navigation, habit, 'home')}
-              onToggle={() => toggleHabit({ habit, day: today, today, done })}
-            />
-          ))
+          items.map(({ habit, done }) => {
+            const currentNote = noteFor(noteMap, habit, today)
+            const notePreview = routineNotePreview(currentNote)
+            return (
+              <RoutineHabitRow
+                key={habit}
+                habit={habit}
+                testID={`routine-habit-${habit}`}
+                label={habitLabel(habit)}
+                detail={itemDetail({
+                  habit,
+                  done,
+                  settings: routine.settings,
+                  entries: routine.entries,
+                  today,
+                  studies: routine.studiesThisWeek,
+                  plan: routine.plan,
+                })}
+                notePreview={notePreview}
+                done={done}
+                accessory={
+                  habit === 'bibleReading' &&
+                  !done &&
+                  routine.plan?.progress.next ? (
+                    <ReadingLinkButton
+                      portion={routine.plan.progress.next}
+                      testID='routine-home-open-reading'
+                    />
+                  ) : undefined
+                }
+                onOpen={() => openHabit(navigation, habit, 'home')}
+                onToggle={() => toggleHabit({ habit, day: today, today, done })}
+              />
+            )
+          })
         )}
       </View>
     </Card>

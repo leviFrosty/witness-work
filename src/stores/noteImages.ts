@@ -1,5 +1,6 @@
 import useConversations from '@/stores/conversationStore'
 import useMileage from '@/stores/mileage'
+import useRoutine from '@/stores/routine'
 import useSharedCars from '@/stores/sharedCars'
 import useServiceReport from '@/stores/serviceReport'
 import { richTextImages } from '@/lib/richText/inspect'
@@ -49,6 +50,7 @@ export function referencedNoteImageIds(): Set<string> {
   for (const car of Object.values(useSharedCars.getState().cars)) {
     for (const trip of car.trips) addImages(ids, trip)
   }
+  for (const note of useRoutine.getState().routineNotes) addImages(ids, note)
   return ids
 }
 

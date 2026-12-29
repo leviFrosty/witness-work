@@ -27,6 +27,7 @@ export default function useRoutineToday() {
   )
   const entries = useRoutine((s) => s.routineEntries)
   const plans = useRoutine((s) => s.readingPlans)
+  const notes = useRoutine((s) => s.routineNotes)
 
   const settings: RoutineSettings = {
     habits: prefs.habits,
@@ -48,6 +49,7 @@ export default function useRoutineToday() {
     today,
     settings,
     entries,
+    notes,
     items: todayItems(settings, entries, today),
     studiesThisWeek: studiesThisWeek(entries, today),
     plan,

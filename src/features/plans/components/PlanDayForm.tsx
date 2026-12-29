@@ -1,3 +1,4 @@
+import { markSaved } from '@/stores/savedRow'
 import useFormValidation from '@/hooks/useFormValidation'
 import { analytics } from '@/lib/analytics'
 import { formatTime } from '@/lib/dates'
@@ -1117,6 +1118,8 @@ const PlanDayForm = ({
           prefill?.minutes === undefined && plannedMinutes === planMinutes,
       })
     setSaveScopeModalOpen(false)
+    const savedId = detailsTarget?.dayPlanId ?? detailsTarget?.recurringPlanId
+    if (savedId) markSaved('plan', savedId)
     onSaved(detailsTarget)
   }
 

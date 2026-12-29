@@ -1,4 +1,9 @@
 import {
+  ContactsListCell,
+  ContactsListMotion,
+} from '@/features/contacts/components/ContactsListCell'
+import ListRowMotion from '@/components/ui/ListRowMotion'
+import {
   BookUser as BookUserIcon,
   Plus as PlusIcon,
   Search as SearchIcon,
@@ -542,109 +547,118 @@ const ContactsScreen = ({
         )}
       </View>
 
-      <FlashList
-        ref={listRef}
-        data={contactsList.items}
-        maintainVisibleContentPosition={{ disabled: true }}
-        keyExtractor={(item) => item.key}
-        getItemType={(item) => item.kind}
-        extraData={rowState}
-        renderItem={({ item }) => {
-          if (item.kind === 'header') {
-            return <ContactsListSectionHeader section={item.section} />
-          }
-          const { contact, section } = item
-          return (
-            <ContactRow
-              contact={contact}
-              index={conversationIndex}
-              searchMatches={searchMatchesById.get(contact.id)}
-              detail={
-                item.detail ??
-                sortRowDetail({
-                  sort: contactSort,
-                  sortLabel,
-                  contact,
-                  index: conversationIndex,
-                })
-              }
-              selected={isWide && selectedContact?.id === contact.id}
-              showsDisclosure={!isWide}
-              selectionMode={selection.selecting}
-              checked={selection.isSelected(contact.id)}
-              offersNotNow={section === 'beenAWhile'}
-              onSelect={() => selection.start(contact.id)}
-              onPress={() => {
-                if (selection.selecting) {
-                  selection.toggle(contact.id)
-                  return
-                }
-                if (section) {
-                  analytics.capture('contacts_suggested_contact_opened', {
-                    variant: section,
-                    nearby_shown: contactsList.showsNearby,
-                  })
-                }
-                paneScroll.current = null
-                if (!isWide) {
-                  navigation.navigate('Contact Details', { id: contact.id })
-                  return
-                }
-                revealedId.current = contact.id
-                pickedInPane.current = true
-                onSelectContact?.(contact.id)
-              }}
-            />
-          )
-        }}
-        ItemSeparatorComponent={ContactsListSeparator}
-        ListEmptyComponent={renderEmpty()}
-        ListFooterComponent={
-          dismissedCount > 0 && !selection.selecting ? (
-            <Button
-              onPress={() => navigation.navigate('Dismissed Contacts')}
-              hitSlop={8}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                alignSelf: 'center',
-                gap: 4,
-                marginTop: 20,
-                paddingVertical: 8,
-                paddingHorizontal: 12,
-              }}
-            >
-              <Text
+      <ContactsListMotion items={contactsList.items}>
+        <FlashList
+          CellRendererComponent={ContactsListCell}
+          ref={listRef}
+          data={contactsList.items}
+          maintainVisibleContentPosition={{ disabled: true }}
+          keyExtractor={(item) => item.key}
+          getItemType={(item) => item.kind}
+          extraData={rowState}
+          renderItem={({ item }) => {
+            if (item.kind === 'header') {
+              return <ContactsListSectionHeader section={item.section} />
+            }
+            const { contact, section } = item
+            return (
+              <ListRowMotion
+                kind='contact'
+                id={contact.id}
+                radius={theme.numbers.borderRadiusSm}
+              >
+                <ContactRow
+                  contact={contact}
+                  index={conversationIndex}
+                  searchMatches={searchMatchesById.get(contact.id)}
+                  detail={
+                    item.detail ??
+                    sortRowDetail({
+                      sort: contactSort,
+                      sortLabel,
+                      contact,
+                      index: conversationIndex,
+                    })
+                  }
+                  selected={isWide && selectedContact?.id === contact.id}
+                  showsDisclosure={!isWide}
+                  selectionMode={selection.selecting}
+                  checked={selection.isSelected(contact.id)}
+                  offersNotNow={section === 'beenAWhile'}
+                  onSelect={() => selection.start(contact.id)}
+                  onPress={() => {
+                    if (selection.selecting) {
+                      selection.toggle(contact.id)
+                      return
+                    }
+                    if (section) {
+                      analytics.capture('contacts_suggested_contact_opened', {
+                        variant: section,
+                        nearby_shown: contactsList.showsNearby,
+                      })
+                    }
+                    paneScroll.current = null
+                    if (!isWide) {
+                      navigation.navigate('Contact Details', { id: contact.id })
+                      return
+                    }
+                    revealedId.current = contact.id
+                    pickedInPane.current = true
+                    onSelectContact?.(contact.id)
+                  }}
+                />
+              </ListRowMotion>
+            )
+          }}
+          ItemSeparatorComponent={ContactsListSeparator}
+          ListEmptyComponent={renderEmpty()}
+          ListFooterComponent={
+            dismissedCount > 0 && !selection.selecting ? (
+              <Button
+                onPress={() => navigation.navigate('Dismissed Contacts')}
+                hitSlop={8}
                 style={{
-                  fontSize: theme.fontSize('sm'),
-                  color: theme.colors.textAlt,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  alignSelf: 'center',
+                  gap: 4,
+                  marginTop: 20,
+                  paddingVertical: 8,
+                  paddingHorizontal: 12,
                 }}
               >
-                {i18n.t('contacts_dismissed' as TranslationKey, {
-                  count: dismissedCount,
-                })}
-              </Text>
-              <LucideIcon
-                icon={ChevronForwardIcon}
-                size={theme.fontSize('sm')}
-                style={{ color: theme.colors.textAlt }}
-              />
-            </Button>
-          ) : null
-        }
-        keyboardShouldPersistTaps='handled'
-        keyboardDismissMode='on-drag'
-        drawDistance={flashListDrawDistance}
-        {...bars.scrollProps}
-        contentContainerStyle={{
-          paddingHorizontal: LIST_INSET,
-          paddingBottom:
-            bottomChrome +
-            16 +
-            (selection.selecting ? SELECTION_BAR_HEIGHT + 12 : 0),
-        }}
-      />
+                <Text
+                  style={{
+                    fontSize: theme.fontSize('sm'),
+                    color: theme.colors.textAlt,
+                  }}
+                >
+                  {i18n.t('contacts_dismissed' as TranslationKey, {
+                    count: dismissedCount,
+                  })}
+                </Text>
+                <LucideIcon
+                  icon={ChevronForwardIcon}
+                  size={theme.fontSize('sm')}
+                  style={{ color: theme.colors.textAlt }}
+                />
+              </Button>
+            ) : null
+          }
+          keyboardShouldPersistTaps='handled'
+          keyboardDismissMode='on-drag'
+          drawDistance={flashListDrawDistance}
+          {...bars.scrollProps}
+          contentContainerStyle={{
+            paddingHorizontal: LIST_INSET,
+            paddingBottom:
+              bottomChrome +
+              16 +
+              (selection.selecting ? SELECTION_BAR_HEIGHT + 12 : 0),
+          }}
+        />
+      </ContactsListMotion>
       {selection.selecting && (
         <ContactsSelectionBar
           contacts={selectedContacts}

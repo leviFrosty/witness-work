@@ -1,3 +1,4 @@
+import useProgressMinutes from '@/hooks/useProgressMinutes'
 import { ChartLine as ChartLineIcon } from 'lucide-react-native'
 import LucideIcon from '@/components/ui/LucideIcon'
 import { View } from 'react-native'
@@ -38,11 +39,18 @@ const ProjectedTotalCard = ({ scope }: Props) => {
 
   const { projection: result } = useProjectedTotal(scope, goalHours * 60)
 
+  const period =
+    scope.kind === 'month'
+      ? `${scope.year}-${scope.month}`
+      : String(scope.serviceYear)
+  const logged = useProgressMinutes(result.loggedMinutes, period)
+  const planned = useProgressMinutes(result.plannedMinutes, period)
+  const projected = useProgressMinutes(result.projectedMinutes, period)
   if (goalHours <= 0) return null
 
-  const loggedDisplay = formatHours(result.loggedMinutes)
-  const plannedDisplay = formatHours(result.plannedMinutes)
-  const projectedDisplay = formatHours(result.projectedMinutes)
+  const loggedDisplay = formatHours(logged)
+  const plannedDisplay = formatHours(planned)
+  const projectedDisplay = formatHours(projected)
 
   const delta = (() => {
     if (result.state === 'empty') {
@@ -124,8 +132,8 @@ const ProjectedTotalCard = ({ scope }: Props) => {
       </View>
 
       <GoalBar
-        loggedMinutes={result.loggedMinutes}
-        plannedMinutes={result.plannedMinutes}
+        loggedMinutes={logged}
+        plannedMinutes={planned}
         goalMinutes={result.goalMinutes}
         size='md'
         showTotalLabel={false}

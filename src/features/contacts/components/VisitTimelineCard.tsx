@@ -14,7 +14,6 @@ import useTheme from '@/contexts/theme'
 import useVisitMenuActions from '@/hooks/useVisitMenuActions'
 import { activeCustomFieldDefs } from '@/lib/customFields'
 import { formatTime } from '@/lib/dates'
-import Haptics from '@/lib/haptics'
 import i18n from '@/lib/locales'
 import { richTextImages } from '@/lib/richText/inspect'
 import { getNoteDoc, getNoteText, hasNote } from '@/lib/richText/notes'
@@ -291,7 +290,6 @@ const VisitTimelineCard = ({
 
   return (
     <SwipeableRow
-      onSwipeableWillOpen={() => Haptics.light()}
       renderTrailingActions={() => <SwipeableDelete />}
       onSwipeableOpen={(side, swipeable) => {
         if (side !== 'trailing') return

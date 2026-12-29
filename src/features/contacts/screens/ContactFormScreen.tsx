@@ -1,3 +1,4 @@
+import { markSaved } from '@/stores/savedRow'
 import { contactEditPatch, mayApplyGeocode } from '@/lib/contactEdits'
 import React, { useRef, useState, useCallback, useEffect } from 'react'
 import { Alert, TextInput, View } from 'react-native'
@@ -618,6 +619,7 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
                     return false
                   }
                   await submit()
+                  markSaved('contact', contact.id)
                   allowLeave()
                   if (!editMode)
                     analytics.capture('contact_created', {
@@ -668,6 +670,7 @@ const ContactFormScreen = ({ route, navigation }: Props) => {
     contact.address,
     contact.coordinate,
     contact.customFields,
+    contact.id,
     editMode,
     route.params.returnToContacts,
     route.params.returnOnSave,

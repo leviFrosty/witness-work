@@ -1,3 +1,4 @@
+import useProgressMinutes from '@/hooks/useProgressMinutes'
 import { View, StyleProp, ViewStyle } from 'react-native'
 import { useMemo } from 'react'
 import { usePreferences } from '@/stores/preferences'
@@ -60,16 +61,20 @@ const MonthServiceReportProgressBar = ({
     ]
   )
 
+  const displayed = useProgressMinutes(
+    adjustedMinutes.value,
+    `${year}-${month}`
+  )
   const progress = useMemo(
     () =>
       Math.min(
         goalProgress({
-          minutes: adjustedMinutes.value,
+          minutes: displayed,
           goalMinutes: goalHours * 60,
         }).fraction,
         1.0
       ),
-    [adjustedMinutes, goalHours]
+    [displayed, goalHours]
   )
 
   const minutesDetailed = useMemo(

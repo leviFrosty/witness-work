@@ -1,3 +1,4 @@
+import useProgressMinutes from '@/hooks/useProgressMinutes'
 import moment from 'moment'
 import { type LayoutRectangle, View } from 'react-native'
 import ContextMenu from '@/components/ui/ContextMenu'
@@ -83,14 +84,18 @@ export default function YearMonthTile({
   const weeks = Array.from({ length: cells.length / 7 }, (_, w) =>
     cells.slice(w * 7, w * 7 + 7)
   )
+  const period = `${year}-${month}`
+  const displayedLogged = useProgressMinutes(loggedMinutes, period)
+  const displayedPlan = useProgressMinutes(plannedMinutes, period)
+  const displayedTotal = displayedLogged + displayedPlan
   const total = loggedMinutes + plannedMinutes
   const amount =
     goalMinutes > 0
       ? i18n.t('scheduleCalendar.ofGoal', {
-          value: formatMinutesCompact(total) || formatPlainNumber(0),
+          value: formatMinutesCompact(displayedTotal) || formatPlainNumber(0),
           goal: formatMinutesCompact(goalMinutes),
         })
-      : formatMinutesCompact(total) || formatPlainNumber(0)
+      : formatMinutesCompact(displayedTotal) || formatPlainNumber(0)
   const spokenAmount =
     goalMinutes > 0
       ? i18n.t('durationSpoken.ofGoal', {
@@ -196,8 +201,8 @@ export default function YearMonthTile({
         ) : null}
         <GoalSplitBar
           goalMinutes={goalMinutes}
-          loggedMinutes={loggedMinutes}
-          plannedMinutes={plannedMinutes}
+          loggedMinutes={displayedLogged}
+          plannedMinutes={displayedPlan}
           height={4}
         />
         <Text

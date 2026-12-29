@@ -261,7 +261,6 @@ const TimeReportRow = ({ report, onPress, onNavigate }: TimeReportRowProps) => {
   return (
     <SwipeableRow
       key={report.id}
-      onSwipeableWillOpen={() => Haptics.light()}
       containerStyle={{
         backgroundColor: theme.colors.background,
         borderRadius: cardStyle.borderRadius,

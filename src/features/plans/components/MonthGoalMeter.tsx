@@ -44,6 +44,7 @@ export default function MonthGoalMeter({
 
   return (
     <GoalMeterCard
+      period={`${year}-${month}`}
       title={formatDisplay(
         { year, month, day: 1 },
         year === today.getFullYear() ? 'MMMM' : 'MMM YYYY'

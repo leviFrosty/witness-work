@@ -1,3 +1,5 @@
+import Animated from 'react-native-reanimated'
+import ListRowMotion, { rowTransition } from '@/components/ui/ListRowMotion'
 import {
   BellOff as BellOffIcon,
   Check as CheckIcon,
@@ -5,7 +7,7 @@ import {
   TriangleAlert as TriangleAlertIcon,
 } from 'lucide-react-native'
 import moment from 'moment'
-import { Fragment, RefObject } from 'react'
+import { RefObject } from 'react'
 import { View } from 'react-native'
 import { AppIcon } from '@/components/ui/LucideIcon'
 import LucideIcon from '@/components/ui/LucideIcon'
@@ -197,7 +199,7 @@ const VisitTimeline = ({
         const newer = index > 0 ? visits[index - 1] : undefined
         const highlighted = visit.id === highlightedVisitId
         return (
-          <Fragment key={visit.id}>
+          <Animated.View layout={rowTransition} key={visit.id}>
             {(newer || state) && (
               <RailConnector visit={visit} newer={newer} state={state} />
             )}
@@ -215,15 +217,17 @@ const VisitTimeline = ({
                 />
               </View>
               <View style={{ flex: 1, minWidth: 0, paddingLeft: 6 }}>
-                <VisitTimelineCard
-                  visit={visit}
-                  highlighted={highlighted}
-                  showAuthor={showAuthor}
-                  myMemberId={myMemberId}
-                />
+                <ListRowMotion kind='visit' id={visit.id}>
+                  <VisitTimelineCard
+                    visit={visit}
+                    highlighted={highlighted}
+                    showAuthor={showAuthor}
+                    myMemberId={myMemberId}
+                  />
+                </ListRowMotion>
               </View>
             </View>
-          </Fragment>
+          </Animated.View>
         )
       })}
       {oldest && visits.length > FIRST_CARDS && shown >= visits.length && (

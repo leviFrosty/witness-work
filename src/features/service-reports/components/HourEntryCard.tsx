@@ -1,3 +1,4 @@
+import useProgressMinutes from '@/hooks/useProgressMinutes'
 import { View } from 'react-native'
 import { Clock3 as ClockIcon } from 'lucide-react-native'
 import moment from 'moment'
@@ -23,7 +24,7 @@ export default function HourEntryCard() {
   const year = today.year()
   const { showsTimeEntry } = usePublisher({ month, year })
   const { effectiveGoalHours } = useMonthlyGoal({ month, year })
-  const minutes = useThisMonthMinutes()
+  const minutes = useProgressMinutes(useThisMonthMinutes(), `${year}-${month}`)
   const time = useFormattedMinutes(minutes)
   const goalMinutes = Math.round(effectiveGoalHours * 60)
   const goal = useFormattedMinutes(goalMinutes)

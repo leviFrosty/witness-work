@@ -244,6 +244,7 @@ export default function ScheduleYearView({
           </View>
           <View style={{ marginHorizontal: PADDING }}>
             <GoalMeterCard
+              period={String(serviceYear)}
               title={i18n.t('serviceYear')}
               goalMinutes={hasAnnualGoal ? pace.goalMinutes : 0}
               loggedMinutes={projection.loggedMinutes}

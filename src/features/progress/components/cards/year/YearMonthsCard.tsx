@@ -1,3 +1,4 @@
+import useProgressMinutes from '@/hooks/useProgressMinutes'
 import { CalendarCheck as TodayIcon } from 'lucide-react-native'
 import {
   type ReactElement,
@@ -174,10 +175,13 @@ const MonthRow = ({
       customCreditLimitHours,
     ]
   )
-  const completedMinutes = adjusted.value
+  const period = `${year}-${month}`
+  const completedMinutes = useProgressMinutes(adjusted.value, period)
+  const credit = useProgressMinutes(adjusted.credit, period)
+  const displayedPlan = useProgressMinutes(plannedMinutes, period)
 
   const completedDisplay = useFormattedMinutes(completedMinutes)
-  const plannedDisplay = useFormattedMinutes(plannedMinutes)
+  const plannedDisplay = useFormattedMinutes(displayedPlan)
   const goalMinutes = Math.round(goalHours * 60)
   const goalDisplay = useFormattedMinutes(goalMinutes)
   const deltaMinutes = completedMinutes - goalMinutes
@@ -351,8 +355,8 @@ const MonthRow = ({
         )}
         <GoalBar
           loggedMinutes={completedMinutes}
-          creditMinutes={adjusted.credit}
-          plannedMinutes={plannedMinutes}
+          creditMinutes={credit}
+          plannedMinutes={displayedPlan}
           goalMinutes={goalMinutes}
           scaleMinutes={barScaleMinutes}
           labels={false}

@@ -1,3 +1,4 @@
+import ListRowMotion from '@/components/ui/ListRowMotion'
 import { useState } from 'react'
 import { Platform, RefreshControl, ScrollView, View } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
@@ -293,17 +294,18 @@ export default function MileageScreen() {
                   {periodTrips.map((trip) => {
                     const author = people.loggedBy(trip)
                     return (
-                      <TripRow
-                        key={trip.id}
-                        trip={trip}
-                        vehicleName={
-                          showCarNames
-                            ? vehicles.find((v) => v.id === trip.vehicleId)
-                                ?.name
-                            : undefined
-                        }
-                        loggedBy={author && !author.me ? author : undefined}
-                      />
+                      <ListRowMotion key={trip.id} kind='trip' id={trip.id}>
+                        <TripRow
+                          trip={trip}
+                          vehicleName={
+                            showCarNames
+                              ? vehicles.find((v) => v.id === trip.vehicleId)
+                                  ?.name
+                              : undefined
+                          }
+                          loggedBy={author && !author.me ? author : undefined}
+                        />
+                      </ListRowMotion>
                     )
                   })}
                 </View>

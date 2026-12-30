@@ -34,6 +34,7 @@ interface Props {
   renderContactDetail?: MapContactDetailRenderer
   contacts: ContactMarker[]
   activeId?: string
+  showList: boolean
   revealRequest: number
   index: ConversationIndex
   onSelect: (id: string) => void
@@ -46,6 +47,7 @@ interface Props {
 export default function MapContactInspector({
   contacts,
   activeId,
+  showList,
   revealRequest,
   index,
   onSelect,
@@ -67,6 +69,7 @@ export default function MapContactInspector({
     (contact) => contact.id === activeContact?.id
   )
   const detail = useInspectorDetail({
+    showList,
     contactIds: contacts.map((contact) => contact.id),
     activeId,
     panelRef,

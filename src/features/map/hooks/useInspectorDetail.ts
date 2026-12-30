@@ -9,10 +9,12 @@ import {
 } from '@/features/map/lib/mapTestIds'
 
 export default function useInspectorDetail({
+  showList,
   contactIds,
   activeId,
   panelRef,
 }: {
+  showList: boolean
   contactIds: string[]
   activeId?: string
   panelRef: RefObject<View | null>
@@ -23,10 +25,10 @@ export default function useInspectorDetail({
 
   useEffect(() => {
     if (!detailId) return
-    if (!contactIds.includes(detailId)) setDetailId(null)
+    if (showList || !contactIds.includes(detailId)) setDetailId(null)
     else if (activeId && activeId !== detailId && contactIds.includes(activeId))
       setDetailId(activeId)
-  }, [activeId, contactIds, detailId])
+  }, [activeId, contactIds, detailId, showList])
 
   const focusOnWeb = (selector: string) => {
     if (Platform.OS !== 'web') return

@@ -2,6 +2,7 @@ import {
   ChevronDown as ChevronDownIcon,
   ChevronUp as ChevronUpIcon,
   Mail as MailIcon,
+  Map as MapIcon,
   MapPin as MapPinIcon,
   MessageSquareText as MessageSquareTextIcon,
   Navigation as NavigationIcon,
@@ -41,6 +42,7 @@ type Props = {
   onText?: () => void
   onEmail?: () => void
   onNavigate?: () => void
+  onShowOnMap?: () => void
 }
 
 type Line = {
@@ -58,11 +60,11 @@ const ContactReachCard = ({
   onText,
   onEmail,
   onNavigate,
+  onShowOnMap,
 }: Props) => {
   const theme = useTheme()
 
   const largeText = useAccessibilityTextSize()
-  const fitActionLabel = largeText ? FIT_ONE_LINE : undefined
   const { showContactPhone, showContactEmail } = usePreferences()
   const [expanded, setExpanded] = useState(false)
   const [summaryHovered, setSummaryHovered] = useState(false)
@@ -201,11 +203,19 @@ const ContactReachCard = ({
       icon: NavigationIcon,
       onPress: onNavigate,
     },
+    {
+      id: 'map',
+      label: i18n.t('contactDetails.showOnMap'),
+      icon: MapIcon,
+      onPress: onShowOnMap,
+    },
   ].filter((action) => action.onPress)
 
   if (lines.length === 0 && actions.length === 0) return null
 
   const summary = lines[0]
+  const compactActions = actions.length >= 4
+  const fitActionLabel = largeText || compactActions ? FIT_ONE_LINE : undefined
   const summaryText = summary?.text.split('\n')[0]
   const expandable = lines.length > 1 || (summary?.text.includes('\n') ?? false)
   const textStyle = { fontSize: theme.fontSize('md') + 0.5 }
@@ -355,7 +365,9 @@ const ContactReachCard = ({
                   fontFamily: theme.fonts.semiBold,
                 }}
               >
-                {action.label}
+                {action.id === 'map' && compactActions
+                  ? i18n.t('map')
+                  : action.label}
               </Text>
             </Button>
           ))}

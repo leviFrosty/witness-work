@@ -4043,7 +4043,8 @@
     "showMore": "Show more",
     "showLess": "Show less",
     "text": "Text",
-    "contactInfo": "Contact information"
+    "contactInfo": "Contact information",
+    "showOnMap": "Show on Map"
   },
   "calendarSync": "Calendar Sync",
   "calendarName": "WitnessWork",

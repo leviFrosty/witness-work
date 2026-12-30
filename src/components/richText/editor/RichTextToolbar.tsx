@@ -4,10 +4,10 @@ import {
   Bold as BoldIcon,
   Heading1 as Heading1Icon,
   Heading2 as Heading2Icon,
-  ImagePlus as ImagePlusIcon,
   Italic as ItalicIcon,
   KeyboardOff as KeyboardOffIcon,
   Link as LinkIcon,
+  Plus as PlusIcon,
   Strikethrough as StrikethroughIcon,
   Underline as UnderlineIcon,
 } from 'lucide-react-native'
@@ -25,6 +25,7 @@ import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import PointerTooltip from '@/components/ui/PointerTooltip'
 import PullDownMenu from '@/components/ui/PullDownMenu'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
+import { webFocusVisual } from '@/components/ui/webFocus'
 import {
   NOTE_MAX_WIDTH,
   type EditorCommand,
@@ -34,9 +35,10 @@ import useTheme from '@/contexts/theme'
 import { canCapturePhotos } from '@/lib/files/pickWebImages'
 import i18n from '@/lib/locales'
 
-export const TOOLBAR_HEIGHT = 48
+export const TOOLBAR_HEIGHT = Platform.select({ android: 52, default: 48 })
 
-const BUTTON_SIZE = Platform.OS === 'web' ? MIN_TOUCH_TARGET : 40
+const BUTTON_SIZE = MIN_TOUCH_TARGET
+const ADD_FACE = 34
 const ICON_SIZE = 20
 
 type Tool = {
@@ -86,14 +88,47 @@ function ToolButton(props: { tool: Tool; tooltip: 'top' | 'bottom' }) {
   )
 }
 
-function GroupDivider() {
+export function RichTextHistoryButtons(props: {
+  canUndo: boolean
+  canRedo: boolean
+  onUndo: () => void
+  onRedo: () => void
+  tooltip: 'top' | 'bottom'
+}) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <ToolButton
+        tooltip={props.tooltip}
+        tool={{
+          key: 'undo',
+          icon: UndoIcon,
+          label: i18n.t('richText_undo'),
+          disabled: !props.canUndo,
+          onPress: props.onUndo,
+        }}
+      />
+      <ToolButton
+        tooltip={props.tooltip}
+        tool={{
+          key: 'redo',
+          icon: RedoIcon,
+          label: i18n.t('richText_redo'),
+          disabled: !props.canRedo,
+          onPress: props.onRedo,
+        }}
+      />
+    </View>
+  )
+}
+
+function GroupDivider(props: { compact?: boolean }) {
   const theme = useTheme()
   return (
     <View
       style={{
         width: 1,
-        height: 22,
-        marginHorizontal: 4,
+        height: 20,
+        marginHorizontal: props.compact ? 2 : 4,
         alignSelf: 'center',
         backgroundColor: theme.colors.border,
       }}
@@ -105,17 +140,59 @@ const RichTextToolbar = (props: {
   format: EditorFormatState
   run: (command: EditorCommand) => void
   onLink: () => void
-
   onAddPhoto?: (source: 'camera' | 'library') => void
   onDismissKeyboard: () => void
   keyboardVisible: boolean
-
   embedded?: boolean
+  showHistory?: boolean
 }) => {
   const theme = useTheme()
-  const { format, run } = props
+  const { format, run, onAddPhoto } = props
   const inList = format.list !== null
   const tooltip = props.embedded ? 'bottom' : 'top'
+  const showHistory = props.showHistory ?? !!props.embedded
+
+  const listTools: Tool[] = [
+    {
+      key: 'bulletList',
+      icon: ListIcon,
+      label: i18n.t('richText_bulletList'),
+      active: format.list === 'bulletList',
+      onPress: () => run({ type: 'toggleList', list: 'bulletList' }),
+    },
+    {
+      key: 'orderedList',
+      icon: ListOrderedIcon,
+      label: i18n.t('richText_numberedList'),
+      active: format.list === 'orderedList',
+      onPress: () => run({ type: 'toggleList', list: 'orderedList' }),
+    },
+    {
+      key: 'taskList',
+      icon: ListChecksIcon,
+      label: i18n.t('richText_checklist'),
+      active: format.list === 'taskList',
+      onPress: () => run({ type: 'toggleList', list: 'taskList' }),
+    },
+    ...(inList
+      ? [
+          {
+            key: 'outdent',
+            icon: OutdentIcon,
+            label: i18n.t('richText_outdent'),
+            disabled: !format.canOutdent,
+            onPress: () => run({ type: 'outdent' }),
+          },
+          {
+            key: 'indent',
+            icon: IndentIcon,
+            label: i18n.t('richText_indent'),
+            disabled: !format.canIndent,
+            onPress: () => run({ type: 'indent' }),
+          },
+        ]
+      : []),
+  ]
 
   const groups: Tool[][] = [
     [
@@ -164,43 +241,7 @@ const RichTextToolbar = (props: {
         onPress: () => run({ type: 'setBlock', block: 'heading2' }),
       },
     ],
-    [
-      {
-        key: 'bulletList',
-        icon: ListIcon,
-        label: i18n.t('richText_bulletList'),
-        active: format.list === 'bulletList',
-        onPress: () => run({ type: 'toggleList', list: 'bulletList' }),
-      },
-      {
-        key: 'orderedList',
-        icon: ListOrderedIcon,
-        label: i18n.t('richText_numberedList'),
-        active: format.list === 'orderedList',
-        onPress: () => run({ type: 'toggleList', list: 'orderedList' }),
-      },
-      {
-        key: 'taskList',
-        icon: ListChecksIcon,
-        label: i18n.t('richText_checklist'),
-        active: format.list === 'taskList',
-        onPress: () => run({ type: 'toggleList', list: 'taskList' }),
-      },
-      {
-        key: 'outdent',
-        icon: OutdentIcon,
-        label: i18n.t('richText_outdent'),
-        disabled: !inList || !format.canOutdent,
-        onPress: () => run({ type: 'outdent' }),
-      },
-      {
-        key: 'indent',
-        icon: IndentIcon,
-        label: i18n.t('richText_indent'),
-        disabled: !inList || !format.canIndent,
-        onPress: () => run({ type: 'indent' }),
-      },
-    ],
+    listTools,
     [
       {
         key: 'link',
@@ -210,85 +251,96 @@ const RichTextToolbar = (props: {
         onPress: props.onLink,
       },
     ],
-    [
-      {
-        key: 'undo',
-        icon: UndoIcon,
-        label: i18n.t('richText_undo'),
-        disabled: !format.canUndo,
-        onPress: () => run({ type: 'undo' }),
-      },
-      {
-        key: 'redo',
-        icon: RedoIcon,
-        label: i18n.t('richText_redo'),
-        disabled: !format.canRedo,
-        onPress: () => run({ type: 'redo' }),
-      },
-    ],
   ]
 
-  const { onAddPhoto } = props
-  const photoButton = onAddPhoto && (
-    <PullDownMenu
-      accessibilityLabel={i18n.t('richText_addPhoto')}
-      testID='note-editor-photo'
-      actions={[
-        !(Platform.OS === 'web' && !canCapturePhotos()) && {
-          id: 'camera',
-          title: i18n.t('richText_takePhoto'),
-          systemImage: 'camera',
-          onPress: () => onAddPhoto('camera'),
-        },
-        {
-          id: 'library',
-          title: i18n.t('richText_choosePhoto'),
-          systemImage: 'photo.on.rectangle',
-          onPress: () => onAddPhoto('library'),
-        },
-      ]}
+  const addButton = onAddPhoto && (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: props.embedded ? 3 : 5,
+        borderEndWidth: 1,
+        borderEndColor: theme.colors.border,
+      }}
     >
-      <View
-        style={{
-          width: BUTTON_SIZE,
-          height: BUTTON_SIZE,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
+      <PointerTooltip
+        label={i18n.t('richText_addPhoto')}
+        placement={tooltip}
+        effect='none'
       >
-        <LucideIcon
-          icon={ImagePlusIcon}
-          size={ICON_SIZE}
-          color={theme.colors.text}
-        />
-      </View>
-    </PullDownMenu>
+        <PullDownMenu
+          accessibilityLabel={i18n.t('richText_addPhoto')}
+          testID='note-editor-photo'
+          pointerEffect='highlight'
+          hoverRadius={999}
+          focusMode='proxy'
+          actions={[
+            !(Platform.OS === 'web' && !canCapturePhotos()) && {
+              id: 'camera',
+              title: i18n.t('richText_takePhoto'),
+              systemImage: 'camera',
+              onPress: () => onAddPhoto('camera'),
+            },
+            {
+              id: 'library',
+              title: i18n.t('richText_choosePhoto'),
+              systemImage: 'photo.on.rectangle',
+              onPress: () => onAddPhoto('library'),
+            },
+          ]}
+        >
+          <View
+            style={{
+              width: BUTTON_SIZE,
+              height: BUTTON_SIZE,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <View
+              {...webFocusVisual}
+              style={{
+                width: ADD_FACE,
+                height: ADD_FACE,
+                borderRadius: ADD_FACE / 2,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: props.embedded
+                  ? theme.colors.card
+                  : theme.colors.backgroundLighter,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+              }}
+            >
+              <LucideIcon icon={PlusIcon} size={19} color={theme.colors.text} />
+            </View>
+          </View>
+        </PullDownMenu>
+      </PointerTooltip>
+    </View>
   )
 
   const tools = groups.map((group, index) => {
-    const buttons = (
-      <>
-        {group.map((tool) => (
-          <ToolButton key={tool.key} tool={tool} tooltip={tooltip} />
-        ))}
-        {group[0]?.key === 'link' && photoButton}
-      </>
-    )
     const key = group[0]?.key ?? index
-    return props.embedded ? (
-      <View
-        key={key}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
-      >
-        {buttons}
-      </View>
-    ) : (
+    return (
       <Fragment key={key}>
-        {index > 0 && <GroupDivider />}
-        {buttons}
+        {index > 0 && <GroupDivider compact={props.embedded} />}
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: props.embedded ? 0 : 2,
+          }}
+        >
+          {group.map((tool) => (
+            <ToolButton key={tool.key} tool={tool} tooltip={tooltip} />
+          ))}
+        </View>
       </Fragment>
     )
   })
+
+  const hasTrailing = showHistory || props.keyboardVisible
 
   return (
     <View
@@ -314,6 +366,7 @@ const RichTextToolbar = (props: {
           alignItems: 'center',
         }}
       >
+        {addButton}
         {props.embedded ? (
           <View
             style={{
@@ -321,9 +374,8 @@ const RichTextToolbar = (props: {
               flexDirection: 'row',
               flexWrap: 'wrap',
               alignItems: 'center',
-              paddingHorizontal: 6,
+              paddingHorizontal: 3,
               paddingVertical: 2,
-              columnGap: 12,
             }}
           >
             {tools}
@@ -343,25 +395,36 @@ const RichTextToolbar = (props: {
             {tools}
           </ScrollView>
         )}
-        {props.keyboardVisible && (
+        {hasTrailing && (
           <View
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              paddingHorizontal: 4,
+              paddingHorizontal: props.embedded ? 2 : 4,
               borderStartWidth: 1,
               borderStartColor: theme.colors.border,
             }}
           >
-            <ToolButton
-              tooltip={tooltip}
-              tool={{
-                key: 'dismiss',
-                icon: KeyboardOffIcon,
-                label: i18n.t('richText_hideKeyboard'),
-                onPress: props.onDismissKeyboard,
-              }}
-            />
+            {showHistory && (
+              <RichTextHistoryButtons
+                canUndo={format.canUndo}
+                canRedo={format.canRedo}
+                onUndo={() => run({ type: 'undo' })}
+                onRedo={() => run({ type: 'redo' })}
+                tooltip={tooltip}
+              />
+            )}
+            {props.keyboardVisible && (
+              <ToolButton
+                tooltip={tooltip}
+                tool={{
+                  key: 'dismiss',
+                  icon: KeyboardOffIcon,
+                  label: i18n.t('richText_hideKeyboard'),
+                  onPress: props.onDismissKeyboard,
+                }}
+              />
+            )}
           </View>
         )}
       </View>

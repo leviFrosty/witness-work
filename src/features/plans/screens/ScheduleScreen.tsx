@@ -1,6 +1,6 @@
 import { perf } from '@/lib/perf'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { BackHandler, Platform, View } from 'react-native'
+import { BackHandler, Platform, type ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   BottomTabScreenProps,
@@ -36,8 +36,13 @@ import TodayRouteEntry from '@/features/route-planning/components/TodayRouteEntr
 import MonthGoalEditor from '@/features/plans/components/MonthGoalEditor'
 import ScheduleCalendarStage from '@/features/plans/components/ScheduleCalendarStage'
 import ScheduleTrailingPanel from '@/features/plans/components/ScheduleTrailingPanel'
-import type { ScheduleView } from '@/features/plans/components/ScheduleViewToggle'
-import SegmentedControl from '@/components/ui/SegmentedControl'
+import ScheduleViewToggle, {
+  type ScheduleView,
+} from '@/features/plans/components/ScheduleViewToggle'
+import ScheduleDayHeader from '@/features/plans/components/ScheduleDayHeader'
+import { timelineOffset } from '@/features/plans/components/DayTimeline'
+import { minutesOfDay } from '@/features/plans/lib/planTime'
+import ScheduleDayView from '@/features/plans/components/ScheduleDayView'
 import useEditableMonthGoal from '@/features/plans/hooks/useEditableMonthGoal'
 import useScheduleCalendar from '@/features/plans/hooks/useScheduleCalendar'
 import useScheduleDayIndex from '@/features/plans/hooks/useScheduleDayIndex'
@@ -81,8 +86,19 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
     showCurrentServiceYear,
   } = calendar
 
+  const dayScroll = useRef<ScrollView>(null)
+  const showToday = () => {
+    const now = new Date()
+    if (!moment(selectedDate).isSame(now, 'day')) selectDay(now)
+    else
+      dayScroll.current?.scrollTo({
+        y: timelineOffset(minutesOfDay(now)),
+        animated: true,
+      })
+  }
   useTabReselect(() => {
-    if (view === 'month') jumpToToday()
+    if (view === 'day') showToday()
+    else if (view === 'month') jumpToToday()
     else showCurrentServiceYear()
   })
 
@@ -91,6 +107,11 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
 
   const dayInView = useRef(false)
   const layoutChanged = useEffectEvent((wide: boolean) => {
+    if (view === 'day') {
+      dayInView.current = false
+      if (wide) setSelectedDateSheet((current) => ({ ...current, open: false }))
+      return
+    }
     if (wide) {
       dayInView.current = selectedDateSheet.open
       if (selectedDateSheet.open) {
@@ -161,7 +182,7 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
 
     if (
       isWide ||
-      view === 'year' ||
+      view !== 'month' ||
       !revealDay(date.toDate(), sheetHeight.current)
     )
       showMonth({ year: date.year(), month: date.month() })
@@ -169,7 +190,10 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
     setSelectedDateSheet({ open: !isWide, date: date.toDate() })
   }, [linkedDate, isWide, view, navigation, showMonth, revealDay])
 
-  const bars = useHideBarsOnScroll({ paused: selectedDateSheet.open })
+  const bars = useHideBarsOnScroll({
+    enabled: view !== 'day',
+    paused: selectedDateSheet.open,
+  })
   const scrollAway = useScrollAwayMotion(bars.hidden)
 
   const selectedDate = selectedDateSheet.date
@@ -180,7 +204,39 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
       selectedDate.getFullYear()
     ) ?? []
 
+  const selectDay = (date: Date) => {
+    dayInView.current = false
+    setSelectedDateSheet({ open: false, date })
+    calendar.showDay(date)
+  }
+
+  const switchView = (next: ScheduleView) => {
+    if (next === view) return
+    if (next === 'day') {
+      const { year, month } = calendar.dayMonth()
+      const inMonth = (d: Date) =>
+        d.getFullYear() === year && d.getMonth() === month
+      const today = new Date()
+      selectDay(
+        selectedDateSheet.open ||
+          (isWide && dayInView.current && view === 'month') ||
+          inMonth(selectedDate)
+          ? selectedDate
+          : inMonth(today)
+            ? today
+            : new Date(year, month, 1, 12)
+      )
+      return
+    }
+    if (view === 'day') {
+      setSelectedDateSheet({ open: false, date: selectedDate })
+      if (next === 'month') revealDay(selectedDate, 0)
+    }
+    changeView(next, 'toggle')
+  }
+
   const pressDay = (date: Date) => {
+    if (view === 'day') return selectDay(date)
     if (isWide) dayInView.current = true
     setSelectedDateSheet({ open: !isWide, date })
     if (!isWide && sheetHeight.current) revealDay(date, sheetHeight.current)
@@ -194,6 +250,17 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
   const stage = (
     <ScheduleCalendarStage
       calendar={calendar}
+      dayView={
+        view === 'day' ? (
+          <ScheduleDayView
+            date={selectedDate}
+            index={index}
+            onSelectDate={selectDay}
+            scroll={dayScroll}
+            bottomInset={bottomInset}
+          />
+        ) : undefined
+      }
       index={index}
       buddyMarkers={buddyMarkers}
       selectedKey={
@@ -211,40 +278,50 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
     />
   )
 
+  const headerContent = isWide
+    ? { paddingHorizontal: 0 }
+    : [{ maxWidth: 720 }, foldColumn]
+  const toggle = (
+    <View
+      style={
+        isWide
+          ? { paddingBottom: 10 }
+          : [
+              {
+                width: '100%',
+                maxWidth: 720,
+                alignSelf: 'center',
+                paddingHorizontal: 15,
+                paddingBottom: 6,
+              },
+              foldColumn,
+            ]
+      }
+    >
+      <ScheduleViewToggle value={view} onChange={switchView} />
+    </View>
+  )
   const header = (
     <ScrollAwayHeader hidden={bars.hidden} motion={scrollAway.motion}>
-      <RootHeader
-        title={i18n.t('Schedule')}
-        contentStyle={
-          isWide ? { paddingHorizontal: 0 } : [{ maxWidth: 720 }, foldColumn]
-        }
-      >
-        <View
-          style={
+      {view === 'day' ? (
+        <ScheduleDayHeader
+          date={selectedDate}
+          contentStyle={headerContent}
+          onSelect={selectDay}
+          onToday={showToday}
+          onDetails={
             isWide
-              ? { paddingBottom: 10 }
-              : [
-                  {
-                    width: '100%',
-                    maxWidth: 720,
-                    alignSelf: 'center',
-                    paddingHorizontal: 15,
-                    paddingBottom: 6,
-                  },
-                  foldColumn,
-                ]
+              ? undefined
+              : () => setSelectedDateSheet({ open: true, date: selectedDate })
           }
         >
-          <SegmentedControl<ScheduleView>
-            value={view}
-            onChange={(next) => changeView(next, 'toggle')}
-            options={[
-              { key: 'month', label: i18n.t('month') },
-              { key: 'year', label: i18n.t('year') },
-            ]}
-          />
-        </View>
-      </RootHeader>
+          {toggle}
+        </ScheduleDayHeader>
+      ) : (
+        <RootHeader title={i18n.t('Schedule')} contentStyle={headerContent}>
+          {toggle}
+        </RootHeader>
+      )}
     </ScrollAwayHeader>
   )
 
@@ -302,7 +379,7 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
           onHeightChange={(height) => {
             sheetHeight.current = height
             coverBottom(height)
-            if (height) revealDay(selectedDate, height)
+            if (height && view === 'month') revealDay(selectedDate, height)
           }}
           renderPlanForm={renderDaySheetPlanForm}
           renderPlanDetails={daySheetPlanDetails}

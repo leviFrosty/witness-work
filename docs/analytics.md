@@ -82,6 +82,8 @@ from 1.46.0 and earlier don't have it, so break those down by `$os` (`iOS`,
 | `buddies_push_registration`                        | `outcome: failed` only, once per UTC day per `reason`; successful and skipped registrations are no longer sent (December 2026).                                                                                                                              |
 | `icloud_restore_probe_result`                      | Once per session for each status/source; automatic repeated probes are suppressed.                                                                                                                                                                           |
 | `saved_view_applied`                               | Once per session and surface (`source`); reach of Saved View switching, not how often people switch.                                                                                                                                                         |
+| `schedule_day_view_opened`                         | Once per session when Day is selected.                                                                                                                                                                                                                       |
+| `schedule_day_entry_opened`                        | Once per session per type of entry opened from Day.                                                                                                                                                                                                          |
 | `schedule_year_view_opened`                        | Once per session and way in (`source`); reach of the Schedule's Year view, not every zoom.                                                                                                                                                                   |
 | `recovery_key_viewed`                              | Once per session; reach of the recovery key, not repeat views.                                                                                                                                                                                               |
 | `account_backup_failed`                            | Once per UTC day and reason; which failures affect people, not how often a phone retries.                                                                                                                                                                    |
@@ -1091,14 +1093,14 @@ Contact names, notes, topics, dates, ids, and buddy names are never sent.
 
 ## Schedule calendar
 
-The Schedule tab has a Month view (continuous weeks with this and next month's
-goals above them) and a Year view (the Service Year's twelve months), switched
-in the header, by pinching, or by tapping a Service Year divider. The product
-question is whether people zoom out to plan across months and the Service
-Year, and which way in they find.
+The Calendar header switches between Day, Month and Year. The Day events
+show which types of entries people open from the timeline. The Year event
+shows how people find the service year overview.
 
 | Event                       | When / properties                                                                                                                                          |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schedule_day_view_opened`  | Calendar switched to Day. No date or calendar contents.                                                                                                    |
+| `schedule_day_entry_opened` | An entry opened from Day. `source` is `day`, `recurring`, `followUp`, `share` or `report`. No identifiers or times.                                        |
 | `schedule_year_view_opened` | The Year view opened. `source`: `toggle` (header switch), `pinch`, or `divider` (a Service Year divider in the weeks). Capped once per session and source. |
 
 Zooming back into a month, scrolling between months, and jumping to today send

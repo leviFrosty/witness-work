@@ -1,18 +1,13 @@
 import moment from 'moment'
 import { useRef } from 'react'
 import { type ScrollView, View } from 'react-native'
-import {
-  BulletListIcon,
-  ChevronBackwardIcon,
-  ChevronForwardIcon,
-} from '@/components/ui/DirectionalIcon'
+import { BulletListIcon } from '@/components/ui/DirectionalIcon'
 import IconButton from '@/components/ui/IconButton'
-import Text from '@/components/ui/MyText'
 import PointerTooltip from '@/components/ui/PointerTooltip'
 import useTheme from '@/contexts/theme'
 import useNow from '@/hooks/useNow'
 import useLocalDay from '@/hooks/useLocalDay'
-import { formatWeekdayMonthDayCompact, formatDate } from '@/lib/dates'
+import DayDateStrip from './DayDateStrip'
 import { localDayKey } from '@/lib/normalizeDate'
 import i18n from '@/lib/locales'
 import useServiceReport from '@/stores/serviceReport'
@@ -23,9 +18,7 @@ import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { calendarEntries } from '../lib/calendarEntries'
 import { minutesOfDay } from '../lib/planTime'
 import type { ScheduleDayIndex } from '../lib/scheduleDayIndex'
-import Button from '@/components/ui/Button'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
-import useReadableAccent from '@/hooks/useReadableAccent'
 import DayTimeline, { timelineOffset } from './DayTimeline'
 
 export default function ScheduleDayView({
@@ -41,8 +34,7 @@ export default function ScheduleDayView({
   onDetails?: () => void
   bottomInset: number
 }) {
-  const { colors, fonts, fontSize } = useTheme()
-  const accent = useReadableAccent()
+  const { colors } = useTheme()
   const scroll = useRef<ScrollView>(null)
   const day = localDayKey(date)
   const today = useLocalDay()
@@ -72,71 +64,15 @@ export default function ScheduleDayView({
     else
       scroll.current?.scrollTo({ y: timelineOffset(current), animated: true })
   }
-  const step = (days: number) =>
-    onSelectDate(moment(date).add(days, 'day').toDate())
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 12,
-          paddingVertical: 6,
-          gap: 4,
-        }}
+      <DayDateStrip
+        key={day}
+        date={date}
+        today={today}
+        onSelect={onSelectDate}
+        onToday={showToday}
       >
-        <IconButton
-          icon={ChevronBackwardIcon}
-          accessibilityLabel={i18n.t('routeBuilder_previousDay')}
-          onPress={() => step(-1)}
-          size={22}
-          style={{ padding: (MIN_TOUCH_TARGET - 22) / 2, borderRadius: 999 }}
-        />
-        <Text
-          accessibilityRole='header'
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          style={{
-            flex: 1,
-            textAlign: 'center',
-            fontFamily: fonts.bold,
-            fontSize: fontSize('lg'),
-          }}
-        >
-          {moment(date).isSame(now, 'year')
-            ? formatWeekdayMonthDayCompact(moment(date))
-            : formatDate(date, { style: 'medium' })}
-        </Text>
-        <IconButton
-          icon={ChevronForwardIcon}
-          accessibilityLabel={i18n.t('routeBuilder_nextDay')}
-          onPress={() => step(1)}
-          size={22}
-          style={{ padding: (MIN_TOUCH_TARGET - 22) / 2, borderRadius: 999 }}
-        />
-        <Button
-          onPress={showToday}
-          accessibilityLabel={i18n.t('today')}
-          style={{
-            paddingHorizontal: 10,
-            minHeight: MIN_TOUCH_TARGET,
-            justifyContent: 'center',
-            maxWidth: '26%',
-            borderRadius: 999,
-          }}
-        >
-          <Text
-            adjustsFontSizeToFit
-            numberOfLines={1}
-            style={{
-              color: accent,
-              fontFamily: fonts.semiBold,
-              fontSize: fontSize('md'),
-            }}
-          >
-            {i18n.t('today')}
-          </Text>
-        </Button>
         {onDetails && (
           <PointerTooltip label={i18n.t('schedule_dayDetails')}>
             <IconButton
@@ -154,9 +90,10 @@ export default function ScheduleDayView({
             />
           </PointerTooltip>
         )}
-      </View>
+      </DayDateStrip>
       <DayTimeline
-        key={day}
+        day={day}
+        onStep={(days) => onSelectDate(moment(date).add(days, 'day').toDate())}
         entries={entries}
         scroll={scroll}
         current={current}

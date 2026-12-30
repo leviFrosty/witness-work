@@ -160,3 +160,61 @@ test('Calendar Day opens the occurrence, untimed plan and follow-up', async ({
     await expect(item).toBeVisible()
   }
 })
+
+test('Calendar Day keeps the hour when swiping and picks dates from the expanded week', async ({
+  app,
+  shot,
+}) => {
+  const button = (name: string) =>
+    app.getByRole('button', { name, exact: true }).first()
+  const strip = app.getByTestId('calendar-strip')
+  const picker = app.getByTestId('calendar-picker')
+  const selected = app.getByTestId('calendar-date-' + key)
+  const hours = app.getByTestId('calendar-hours')
+  const drag = async (target: typeof strip, dx: number, dy: number) => {
+    const bounds = (await target.boundingBox())!
+    const x = bounds.x + bounds.width / 2
+    const y = bounds.y + bounds.height / 2
+    await app.mouse.move(x, y)
+    await app.mouse.down()
+    await app.mouse.move(x + dx, y + dy, { steps: 12 })
+    await app.mouse.up()
+  }
+  await button('Calendar').click()
+  await app.getByRole('radio', { name: 'Day', exact: true }).click()
+  await button('Next Day').click()
+  await expect(strip.getByRole('button')).toHaveCount(7)
+  await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  await drag(strip, 0, 90)
+  await expect(picker).toHaveAttribute('aria-expanded', 'true')
+  await shot('calendar-picker')
+  await button('Next month').click()
+  const nextMonth = new Date(
+    Date.UTC(tomorrow.getFullYear(), tomorrow.getMonth() + 1, 15)
+  )
+    .toISOString()
+    .slice(0, 10)
+  const midMonth = app.getByTestId('calendar-date-' + nextMonth)
+  await midMonth.click()
+  await expect(midMonth).toHaveAttribute('aria-pressed', 'true')
+  await expect(strip.getByRole('button')).toHaveCount(7)
+  await picker.click()
+  await button('Previous month').click()
+  await selected.click()
+  await expect(picker).toHaveAttribute('aria-expanded', 'false')
+  await hours.hover()
+  await app.mouse.wheel(0, 190)
+  const offset = () => hours.evaluate((el) => el.scrollTop)
+  await expect.poll(offset).toBeGreaterThan(520)
+  const before = await offset()
+  await drag(hours, -130, 3)
+  const nextDay = new Date(date)
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1)
+  await expect(
+    app.getByTestId('calendar-date-' + nextDay.toISOString().slice(0, 10))
+  ).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(offset).toBe(before)
+  await drag(hours, 130, 3)
+  await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(offset).toBe(before)
+})

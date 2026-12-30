@@ -188,6 +188,7 @@ export type RootStackParamList = {
   ShareContact: {
     contactId: string
     initialScope?: ContactShareScope
+    visitId?: string
     memberId?: string
   }
   ContactNotes: {

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Avatar from '@/components/ui/Avatar'
-import { resolvePersonAvatar } from '@/features/contacts/lib/sharedContactLabels'
+import { resolvePersonAvatar } from '@/lib/resolvePersonAvatar'
 
 export default function SharedPersonAvatar({
   name,

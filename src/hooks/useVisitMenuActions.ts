@@ -121,6 +121,8 @@ export default function useVisitMenuActions(
     reschedule: canEditFollowUps ? reschedule : undefined,
     requestDelete,
     canModifyVisit,
+    canLogVisits,
+    canEditFollowUps,
     menu,
   }
 }

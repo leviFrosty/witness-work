@@ -12,6 +12,7 @@ import { useSharedContacts } from '@/contexts/sharedContacts'
 import useTheme from '@/contexts/theme'
 import { formatMonthDayCompact, formatTime } from '@/lib/dates'
 import i18n from '@/lib/locales'
+import { richTextImages } from '@/lib/richText/inspect'
 import type { RichText } from '@/types/richText'
 import type { ContactNoteItem } from '@/types/visit'
 
@@ -59,7 +60,8 @@ export default function FlatNoteRow({
     entry.note.length > LONG_NOTE_CHAR_THRESHOLD ||
     paragraphCount > 3 ||
     entry.note.split('\n').length > collapsedLines
-  const canExpand = isLikelyLong || measuredOverflow
+  const hasPhotos = richTextImages(entry.noteDoc.doc).length > 0
+  const canExpand = isLikelyLong || measuredOverflow || hasPhotos
 
   const authorLabel = entry.isMine
     ? i18n.t('sharedContacts.visitedByYou')
@@ -78,7 +80,11 @@ export default function FlatNoteRow({
 
   const timeText = formatNoteTimestamp(entry.createdAt)
   const canSwitchToShared =
-    entry.isMine && entry.visibility === 'private' && canAddShared
+    entry.isMine &&
+    entry.visibility === 'private' &&
+    canAddShared &&
+    entry.canShare &&
+    !hasPhotos
   const canSwitchToPrivate = entry.isMine && entry.visibility === 'shared'
 
   return (
@@ -193,6 +199,7 @@ export default function FlatNoteRow({
         note={entry}
         numberOfLines={expanded ? undefined : collapsedLines}
         preview={!expanded}
+        thumbnails
         linkCards={expanded}
         onTextLayout={
           !expanded

@@ -107,6 +107,25 @@ export const getOpenFollowUp = (
   return best
 }
 
+export function getShareFollowUp(
+  contactVisits: Visit[],
+  visitId?: string,
+  now = new Date()
+): Pick<UpNext, 'visit' | 'date' | 'topic'> | null {
+  if (visitId === undefined)
+    return getUpNext(contactVisits, now) ?? getOpenFollowUp(contactVisits, now)
+
+  const visit = contactVisits.find((item) => item.id === visitId)
+  if (!visit?.followUp) return null
+  const state = followUpState(visit, contactVisits, now)
+  if (state !== 'upcoming' && state !== 'missed') return null
+  return {
+    visit,
+    date: new Date(visit.followUp.date),
+    topic: visit.followUp.topic?.trim() || undefined,
+  }
+}
+
 export const JOURNEY_MIN_VISITS = 8
 
 export type JourneyDot = { id: string; outcome: VisitOutcome; position: number }

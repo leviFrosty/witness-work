@@ -5,11 +5,13 @@ import getTheme from '@/constants/theme'
 import { deviceAccountKey } from '@/lib/accountKey'
 import { useUpdateRequired } from '@/lib/appUpdate/updateRequired'
 import { fromB64u, toB64u } from '@/lib/bytes'
+import { formatSharedNames } from '@/lib/formatSharedNames'
 import { isLabOn } from '@/lib/labs'
 import type { LiveSignal } from '@/lib/liveSignal'
 import i18n from '@/lib/locales'
 import { logger } from '@/lib/logger'
 import { combineDateAndStartTime, localDayKey } from '@/lib/normalizeDate'
+import { isRichTextEmpty, richTextImages } from '@/lib/richText/inspect'
 import { richTextFromDoc, richTextFromPlainText } from '@/lib/richText/notes'
 import { withScopedOverride } from '@/lib/scopedSettings'
 import { accountSessions, peekAccountKey } from '@/lib/serverAccount'
@@ -71,7 +73,6 @@ import type { CustomFieldDefinition } from '@/types/customField'
 import type { RichText } from '@/types/richText'
 import type {
   FollowUpProposal,
-  NoteVisibility,
   PrivateContactNote,
   Visit,
   VisitCoVisitor,
@@ -271,14 +272,11 @@ function findChildSpaceForContact(contactId: string, visitId?: string) {
   const all = Object.values(
     useSharedContactsStore.getState().followUpChildSpaces
   )
-  if (visitId) {
-    const exact = all.find(
-      (m) => m.contactId === contactId && m.visitId === visitId
-    )
-    if (exact) return exact
-  }
   return all.find(
-    (m) => m.contactId === contactId && m.completionState !== 'done'
+    (m) =>
+      m.contactId === contactId &&
+      m.completionState !== 'canceled' &&
+      (visitId ? m.visitId === visitId : m.completionState !== 'done')
   )
 }
 
@@ -294,8 +292,9 @@ function findActiveFollowUpVisit(
 ): Visit | undefined {
   const visits = contactVisits(contactId)
   if (preferredVisitId) {
-    const exact = visits.find((v) => v.id === preferredVisitId && v.followUp)
-    if (exact) return exact
+    return visits.find(
+      (v) => v.id === preferredVisitId && v.followUp && !v.followUp.dismissed
+    )
   }
   const open = visits
     .filter((v) => v.followUp && !v.followUp.dismissed)
@@ -320,13 +319,6 @@ function contactSummaryMetrics(contactId: string) {
     ),
     isBibleStudy: visits.some((v) => v.isBibleStudy),
   }
-}
-
-function formatNamesList(names: string[]): string {
-  if (names.length === 0) return ''
-  if (names.length === 1) return names[0]
-  if (names.length === 2) return `${names[0]} & ${names[1]}`
-  return `${names[0]}, ${names[1]} +${names.length - 2}`
 }
 
 function formatAddressSummary(address?: Address): string | undefined {
@@ -480,7 +472,10 @@ function buildPolicyDataForContact(contact?: Contact): ContactPolicyRecordData {
   }
 }
 
-async function ensureContactSpace(contactId: string): Promise<{
+async function ensureContactSpace(
+  contactId: string,
+  initialAccess?: Partial<ContactAccessSettings>
+): Promise<{
   spaceId: string
   member: SpaceMemberKeys
   epoch: number
@@ -493,8 +488,9 @@ async function ensureContactSpace(contactId: string): Promise<{
 
   await deviceSpaceKeyring.ready()
 
-  if (contact.shared && contact.shared.scope !== 'followUp') {
-    if (contact.shared.role !== 'owner') return null
+  if (contact.shared) {
+    if (contact.shared.role !== 'owner' || contact.shared.scope === 'followUp')
+      return null
     const spaceId = contact.shared.spaceId
     const member = await deriveMember(spaceId)
     let keyInfo = await currentSpaceKey(spaceId)
@@ -522,7 +518,7 @@ async function ensureContactSpace(contactId: string): Promise<{
     memberId: member.memberId,
   })
 
-  const { seq, joinedAt } = await spacesClient.create({
+  const { joinedAt } = await spacesClient.create({
     spaceId,
     memberId: member.memberId,
     dhPub: member.dhPub,
@@ -558,6 +554,7 @@ async function ensureContactSpace(contactId: string): Promise<{
     { scope: 'contact' }
   )
   const policyData = buildPolicyDataForContact()
+  policyData.defaults = { ...policyData.defaults, ...initialAccess }
 
   const putResult = await putRecords(
     member,
@@ -677,6 +674,7 @@ async function ensureContactSpace(contactId: string): Promise<{
     spaceKey
   )
 
+  if (!putResult) return null
   const now = Date.now()
   const sharedMeta: SharedContactMeta = {
     spaceId,
@@ -711,7 +709,6 @@ async function ensureContactSpace(contactId: string): Promise<{
   }
 
   const cache = getSpaceCache(spaceId)
-  cache.hasHydrated = true
   cache.core = { data: coreData, stamp: now }
   cache.policy = policyData
   cache.memberRecords.set(member.memberId, memberRecord)
@@ -733,7 +730,7 @@ async function ensureContactSpace(contactId: string): Promise<{
   })
 
   useSharedContactsStore.getState().updateSpaceSync(spaceId, {
-    seq: putResult?.seq ?? seq,
+    seq: putResult.seq,
     epoch,
     rekeyNeeded: false,
     lastSyncedAt: now,
@@ -755,7 +752,7 @@ async function ensureFollowUpChildSpace(
   const contact = useContacts
     .getState()
     .contacts.find((c) => c.id === contactId)
-  if (!contact) return null
+  if (!contact || contact.shared?.role === 'guest') return null
   const anchorVisit = findActiveFollowUpVisit(contactId, preferredVisitId)
   if (!anchorVisit?.followUp) return null
 
@@ -791,7 +788,7 @@ async function ensureFollowUpChildSpace(
     memberId: member.memberId,
   })
 
-  const { seq, joinedAt } = await spacesClient.create({
+  const { joinedAt } = await spacesClient.create({
     spaceId,
     memberId: member.memberId,
     dhPub: member.dhPub,
@@ -930,9 +927,9 @@ async function ensureFollowUpChildSpace(
     spaceKey
   )
 
+  if (!putResult) return null
   const now = Date.now()
   const cache = getSpaceCache(spaceId)
-  cache.hasHydrated = true
   cache.core = { data: coreData, stamp: now }
   cache.memberRecords.set(member.memberId, memberRecord)
   cache.visitRecords.set(anchorVisit.id, {
@@ -962,7 +959,7 @@ async function ensureFollowUpChildSpace(
   })
 
   useSharedContactsStore.getState().updateSpaceSync(spaceId, {
-    seq: putResult?.seq ?? seq,
+    seq: putResult.seq,
     epoch,
     rekeyNeeded: false,
     lastSyncedAt: now,
@@ -1121,6 +1118,25 @@ async function publishOwnMemberRecord(
   }
 }
 
+function reconcileVisitNotes(
+  local: Visit,
+  incoming: VisitNoteEntry[] | undefined,
+  cache: SpaceCache
+): VisitNoteEntry[] | undefined {
+  const entries = new Map((incoming ?? []).map((entry) => [entry.id, entry]))
+  const deletedIds = new Set(cache.moderation?.deletedNoteIds)
+  for (const entry of local.noteEntries ?? []) {
+    if (deletedIds.has(entry.id)) continue
+    const record = cache.noteRecords.get(entry.id)
+    if (record?.deleted) continue
+    const next = entries.get(entry.id)
+    if (!record || (next && next.updatedAt < entry.updatedAt)) {
+      entries.set(entry.id, entry)
+    }
+  }
+  return entries.size ? [...entries.values()] : undefined
+}
+
 async function runSyncSpace(spaceId: string): Promise<boolean> {
   await deviceSpaceKeyring.ready()
 
@@ -1166,7 +1182,7 @@ async function runSyncSpace(spaceId: string): Promise<boolean> {
     return false
   }
 
-  if (!lastPage) return false
+  if (!lastPage || spaceCaches.get(spaceId) !== cache) return false
 
   if (!deviceSpaceKeyring.key(spaceId, lastPage.epoch) && lastPage.wrap) {
     try {
@@ -1381,7 +1397,7 @@ async function runSyncSpace(spaceId: string): Promise<boolean> {
         }
         useConversations.getState().updateConversation({
           id: localVisit.id,
-          noteEntries: anchorNotes,
+          noteEntries: reconcileVisitNotes(localVisit, anchorNotes, cache),
           ...(nextFollowUp ? { followUp: nextFollowUp } : {}),
         })
       }
@@ -1490,20 +1506,35 @@ async function runSyncSpace(spaceId: string): Promise<boolean> {
       }
     }
 
-    const existingVisitIds = new Set(
-      useConversations.getState().conversations.map((v) => v.id)
+    const localById = new Map(
+      useConversations.getState().conversations.map((v) => [v.id, v])
     )
     for (const visit of projected.visits) {
-      if (existingVisitIds.has(visit.id)) {
+      const local = localById.get(visit.id)
+      if (local) {
+        if (local.contact.id !== visit.contact.id) continue
+        if (
+          isNowOwner &&
+          findChildSpaceForContact(local.contact.id, visit.id)
+        ) {
+          visit.noteEntries = reconcileVisitNotes(
+            local,
+            visit.noteEntries,
+            cache
+          )
+        }
         useConversations.getState().updateConversation(visit)
       } else {
         useConversations.getState().addConversation(visit)
-        existingVisitIds.add(visit.id)
+        localById.set(visit.id, visit)
       }
     }
 
     for (const deletedVisitId of projected.deletedVisitIds) {
-      if (existingVisitIds.has(deletedVisitId)) {
+      if (
+        existingContact &&
+        localById.get(deletedVisitId)?.contact.id === existingContact.id
+      ) {
         useConversations.getState().deleteConversation(deletedVisitId)
       }
     }
@@ -1691,7 +1722,7 @@ async function createAndSendSpaceInvites(
 async function shareContact(
   contactId: string,
   buddyInboxIds: string[],
-  options?: { scope?: ContactShareScope; visitId?: string }
+  options?: Parameters<SharedContactsActions['shareContact']>[2]
 ): Promise<boolean> {
   if (usePreferences.getState().dataProtectionMode) {
     toast.info(i18n.t('sharedContacts.dataProtectionNote'))
@@ -1787,7 +1818,7 @@ async function shareContact(
       startLiveSockets()
       toast.success(
         i18n.t('sharedContacts.sharedFollowUpToast', {
-          names: formatNamesList(invitedNames),
+          names: formatSharedNames(invitedNames),
         })
       )
       return true
@@ -1800,7 +1831,7 @@ async function shareContact(
   }
 
   try {
-    const space = await ensureContactSpace(contactId)
+    const space = await ensureContactSpace(contactId, options?.initialAccess)
     if (!space) return false
 
     const contact = useContacts
@@ -1864,7 +1895,7 @@ async function shareContact(
     startLiveSockets()
     toast.success(
       i18n.t('sharedContacts.sharedToast', {
-        names: formatNamesList(invitedNames),
+        names: formatSharedNames(invitedNames),
       })
     )
     return true
@@ -1876,7 +1907,8 @@ async function shareContact(
 
 async function joinContactInvite(inviteKey: string): Promise<string | null> {
   const invite = useSharedContactsStore.getState().incomingInvites[inviteKey]
-  if (!invite || invite.status === 'cancelled') return null
+  if (!invite || invite.status === 'cancelled' || invite.status === 'declined')
+    return null
 
   const alreadyLocal = findContactBySpaceId(invite.spaceId)
   if (alreadyLocal) {
@@ -2401,11 +2433,13 @@ async function resolveTransferDisposition(
 
 function removeFollowUpBuddyFromVisits(
   contactId: string,
-  inboxId: string
+  inboxId: string,
+  visitId?: string
 ): boolean {
   let removed = false
   withApplyingRemote(() => {
     for (const visit of contactVisits(contactId)) {
+      if (visitId && visit.id !== visitId) continue
       if (!visit.followUp?.buddies?.includes(inboxId)) continue
       removed = true
       const nextBuddies = visit.followUp.buddies.filter((id) => id !== inboxId)
@@ -2524,13 +2558,18 @@ async function stopSharingWith(
     inviteId?: string
     inboxId?: string
     scope?: ContactShareScope
+    visitId?: string
   }
 ): Promise<boolean> {
   if (target.scope === 'followUp') {
-    const child = findChildSpaceForContact(contactId)
+    const child = findChildSpaceForContact(contactId, target.visitId)
     if (!child || (!target.inviteId && !target.memberId)) {
       if (target.inboxId) {
-        const removed = removeFollowUpBuddyFromVisits(contactId, target.inboxId)
+        const removed = removeFollowUpBuddyFromVisits(
+          contactId,
+          target.inboxId,
+          target.visitId
+        )
         if (removed) {
           toast.info(
             i18n.t('sharedContacts.stoppedToast', {
@@ -2550,7 +2589,11 @@ async function stopSharingWith(
         pendingInvites: child.pendingInvites ?? [],
         afterRevoke: (resolvedInboxId) => {
           if (resolvedInboxId) {
-            removeFollowUpBuddyFromVisits(contactId, resolvedInboxId)
+            removeFollowUpBuddyFromVisits(
+              contactId,
+              resolvedInboxId,
+              child.visitId
+            )
           }
         },
       })
@@ -2580,77 +2623,77 @@ async function stopSharingWith(
   }
 }
 
+async function disconnectSpace(spaceId: string, owner: boolean) {
+  const member = await deriveMember(spaceId)
+  try {
+    if (owner) await spacesClient.deleteSpace(authOf(member))
+    else await spacesClient.leave(authOf(member))
+  } catch (error) {
+    if (!isSpaceError(error, 'gone')) throw error
+  }
+  closeLiveSocket(spaceId)
+  spaceCaches.delete(spaceId)
+  deviceSpaceKeyring.forget(spaceId)
+  useSharedContactsStore.getState().forgetSpaceSync(spaceId)
+  useSharedContactsStore.getState().forgetFollowUpChildSpace(spaceId)
+}
+
+async function endContactSharing(contactId: string): Promise<boolean> {
+  const contact = useContacts
+    .getState()
+    .contacts.find((c) => c.id === contactId)
+  try {
+    for (const child of Object.values(
+      useSharedContactsStore.getState().followUpChildSpaces
+    )) {
+      if (child.contactId === contactId)
+        await disconnectSpace(child.spaceId, true)
+    }
+    if (contact?.shared) {
+      await disconnectSpace(
+        contact.shared.spaceId,
+        contact.shared.role === 'owner'
+      )
+      withApplyingRemote(() =>
+        useContacts
+          .getState()
+          .updateContact({ id: contactId, shared: undefined })
+      )
+    }
+    return true
+  } catch (error) {
+    logger.warn(
+      `[sharedContacts] endContactSharing failed: ${errorLabel(error)}`
+    )
+    toast.error(i18n.t('sharedContacts.stopFailed'))
+    return false
+  }
+}
+
 async function leaveSharedContact(contactId: string): Promise<boolean> {
   const contact = useContacts
     .getState()
     .contacts.find((c) => c.id === contactId)
-  if (!contact?.shared) return false
-
-  const { spaceId, role } = contact.shared
-
-  try {
-    const member = await deriveMember(spaceId)
-    if (role === 'owner') {
-      await spacesClient.deleteSpace(authOf(member)).catch((error: unknown) => {
-        if (!isSpaceError(error, 'gone')) throw error
-      })
-    } else {
-      await spacesClient.leave(authOf(member)).catch((error: unknown) => {
-        if (!isSpaceError(error, 'gone')) throw error
-      })
-    }
-
-    closeLiveSocket(spaceId)
-    spaceCaches.delete(spaceId)
-    deviceSpaceKeyring.forget(spaceId)
-    useSharedContactsStore.getState().forgetSpaceSync(spaceId)
-
+  if (!contact?.shared || !(await endContactSharing(contactId))) return false
+  if (contact.shared.role === 'guest') {
     withApplyingRemote(() => {
-      if (role === 'guest') {
-        for (const visit of contactVisits(contact.id)) {
-          useConversations.getState().deleteConversation(visit.id)
-        }
-        useContacts.getState().deleteContact(contact.id)
-      } else {
-        useContacts.getState().updateContact({
-          id: contact.id,
-          shared: undefined,
-        })
+      for (const visit of contactVisits(contact.id)) {
+        useConversations.getState().deleteConversation(visit.id)
       }
+      useContacts.getState().deleteContact(contact.id)
     })
-
-    toast.info(i18n.t('sharedContacts.leftToast', { contact: contact.name }))
-    return true
-  } catch (error) {
-    logger.warn(
-      `[sharedContacts] leaveSharedContact failed: ${errorLabel(error)}`
-    )
-    return false
   }
+  toast.info(i18n.t('sharedContacts.leftToast', { contact: contact.name }))
+  return true
 }
 
 async function dismissSharedFollowUp(contactId: string): Promise<boolean> {
   const contact = useContacts
     .getState()
     .contacts.find((c) => c.id === contactId)
-  if (!contact?.shared || contact.shared.scope !== 'followUp') return false
-
-  const { spaceId } = contact.shared
-  try {
-    const member = await deriveMember(spaceId)
-    await spacesClient.leave(authOf(member)).catch((error: unknown) => {
-      if (!isSpaceError(error, 'gone')) throw error
-    })
-  } catch (error) {
-    logger.warn(
-      `[sharedContacts] dismissSharedFollowUp leave failed: ${errorLabel(error)}`
-    )
-  }
-
-  closeLiveSocket(spaceId)
-  spaceCaches.delete(spaceId)
-  deviceSpaceKeyring.forget(spaceId)
-  useSharedContactsStore.getState().forgetSpaceSync(spaceId)
+  if (contact?.shared?.scope !== 'followUp' || contact.shared.role !== 'guest')
+    return false
+  if (!(await endContactSharing(contactId))) return false
 
   withApplyingRemote(() => {
     for (const visit of contactVisits(contact.id)) {
@@ -3016,7 +3059,9 @@ async function addSharedVisitNote(input: {
     .contacts.find((c) => c.id === input.contactId)
   const visit = useConversations
     .getState()
-    .conversations.find((v) => v.id === input.visitId)
+    .conversations.find(
+      (v) => v.id === input.visitId && v.contact.id === input.contactId
+    )
   if (!contact || !visit) return false
 
   if (
@@ -3036,8 +3081,10 @@ async function addSharedVisitNote(input: {
   const colorsMap = buddyColorsMap()
   const now = Date.now()
   const entryId = newSpaceId(getRandomBytes)
+  if (richTextImages(input.noteDoc.doc).length) return false
   const normalized = richTextFromDoc(input.noteDoc.doc)
   const noteText = normalized.note || input.note.trim()
+  if (!noteText) return false
 
   const primaryMember = await deriveMember(spaceIds[0])
   const authorColor =
@@ -3060,18 +3107,7 @@ async function addSharedVisitNote(input: {
     updatedAt: now,
   }
 
-  withApplyingRemote(() => {
-    const latest = useConversations
-      .getState()
-      .conversations.find((v) => v.id === input.visitId)
-    if (!latest) return
-    useConversations.getState().updateConversation({
-      id: latest.id,
-      noteEntries: [...(latest.noteEntries ?? []), localEntry],
-    })
-  })
-
-  let anyOk = false
+  let saved = 0
   for (const spaceId of spaceIds) {
     try {
       const member = await deriveMember(spaceId)
@@ -3083,7 +3119,7 @@ async function addSharedVisitNote(input: {
       }
       const recId = noteEntryRecordId(member.memberId, entryId)
       const stamp = syncTimestamp(now)
-      await putRecords(
+      const result = await putRecords(
         member,
         (ep, key) => [
           {
@@ -3101,6 +3137,7 @@ async function addSharedVisitNote(input: {
         keyInfo.epoch,
         keyInfo.key
       )
+      if (!result) continue
       getSpaceCache(spaceId).noteRecords.set(entryId, {
         noteId: entryId,
         authorMemberId: member.memberId,
@@ -3108,7 +3145,7 @@ async function addSharedVisitNote(input: {
         stamp,
         data: recordData,
       })
-      anyOk = true
+      saved++
     } catch (error) {
       logger.warn(
         `[sharedContacts] addSharedVisitNote failed: ${errorLabel(error)}`
@@ -3116,7 +3153,24 @@ async function addSharedVisitNote(input: {
     }
   }
 
-  return anyOk
+  if (!saved) return false
+  if (saved < spaceIds.length)
+    toast.error(i18n.t('sharedContacts.notePartiallyShared'))
+  withApplyingRemote(() => {
+    const latest = useConversations
+      .getState()
+      .conversations.find(
+        (v) => v.id === input.visitId && v.contact.id === input.contactId
+      )
+    if (!latest || latest.noteEntries?.some((entry) => entry.id === entryId))
+      return
+    useConversations.getState().updateConversation({
+      id: latest.id,
+      noteEntries: [...(latest.noteEntries ?? []), localEntry],
+    })
+  })
+
+  return true
 }
 
 async function editSharedVisitNote(input: {
@@ -3131,7 +3185,9 @@ async function editSharedVisitNote(input: {
     .contacts.find((c) => c.id === input.contactId)
   const visit = useConversations
     .getState()
-    .conversations.find((v) => v.id === input.visitId)
+    .conversations.find(
+      (v) => v.id === input.visitId && v.contact.id === input.contactId
+    )
   const existingEntry = visit?.noteEntries?.find((e) => e.id === input.entryId)
   if (!contact || !visit || !existingEntry) return false
 
@@ -3140,8 +3196,10 @@ async function editSharedVisitNote(input: {
 
   const myProf = await getMyProfile()
   const now = Date.now()
+  if (richTextImages(input.noteDoc.doc).length) return false
   const normalized = richTextFromDoc(input.noteDoc.doc)
   const noteText = normalized.note || input.note.trim()
+  if (!noteText) return false
   const resolvedDoc = normalized.note
     ? normalized.noteDoc
     : richTextFromPlainText(noteText)
@@ -3149,7 +3207,9 @@ async function editSharedVisitNote(input: {
   const primaryMember = await deriveMember(spaceIds[0])
   const child = findChildSpaceForContact(input.contactId, input.visitId)
   const isOwner = Boolean(child) || contact.shared?.role === 'owner'
-  const isOwnEntry = existingEntry.authorMemberId === primaryMember.memberId
+  const isOwnEntry =
+    existingEntry.authorMemberId === primaryMember.memberId ||
+    existingEntry.authorMemberId === contact.shared?.myMemberId
   if (!isOwnEntry && !isOwner) return false
 
   const editedByName = !isOwnEntry ? myProf.name : existingEntry.editedByName
@@ -3161,20 +3221,7 @@ async function editSharedVisitNote(input: {
     ...(editedByName ? { editedByName } : {}),
   }
 
-  withApplyingRemote(() => {
-    const latest = useConversations
-      .getState()
-      .conversations.find((v) => v.id === input.visitId)
-    if (!latest) return
-    useConversations.getState().updateConversation({
-      id: latest.id,
-      noteEntries: (latest.noteEntries ?? []).map((e) =>
-        e.id === input.entryId ? updatedEntry : e
-      ),
-    })
-  })
-
-  let anyOk = false
+  let saved = 0
   for (const spaceId of spaceIds) {
     try {
       const member = await deriveMember(spaceId)
@@ -3185,9 +3232,7 @@ async function editSharedVisitNote(input: {
       const cachedNote = cache.noteRecords.get(input.entryId)
       const targetAuthorId =
         cachedNote?.authorMemberId ??
-        (existingEntry.authorMemberId === primaryMember.memberId
-          ? member.memberId
-          : existingEntry.authorMemberId)
+        (isOwnEntry ? member.memberId : existingEntry.authorMemberId)
       const recId = noteEntryRecordId(targetAuthorId, input.entryId)
       const recordData: SharedVisitNoteRecordData = {
         ...updatedEntry,
@@ -3211,7 +3256,7 @@ async function editSharedVisitNote(input: {
             }
           : null
 
-      await putRecords(
+      const result = await putRecords(
         member,
         (ep, key) => {
           const batch: SpacePutRecord[] = [
@@ -3252,6 +3297,7 @@ async function editSharedVisitNote(input: {
         keyInfo.key
       )
 
+      if (!result) continue
       cache.noteRecords.set(input.entryId, {
         noteId: input.entryId,
         authorMemberId: targetAuthorId,
@@ -3260,7 +3306,7 @@ async function editSharedVisitNote(input: {
         data: recordData,
       })
       if (nextMod) cache.moderation = nextMod
-      anyOk = true
+      saved++
     } catch (error) {
       logger.warn(
         `[sharedContacts] editSharedVisitNote failed: ${errorLabel(error)}`
@@ -3268,7 +3314,25 @@ async function editSharedVisitNote(input: {
     }
   }
 
-  return anyOk
+  if (!saved) return false
+  if (saved < spaceIds.length)
+    toast.error(i18n.t('sharedContacts.notePartiallyShared'))
+  withApplyingRemote(() => {
+    const latest = useConversations
+      .getState()
+      .conversations.find(
+        (v) => v.id === input.visitId && v.contact.id === input.contactId
+      )
+    if (!latest) return
+    useConversations.getState().updateConversation({
+      id: latest.id,
+      noteEntries: (latest.noteEntries ?? []).map((e) =>
+        e.id === input.entryId ? updatedEntry : e
+      ),
+    })
+  })
+
+  return true
 }
 
 async function deleteSharedVisitNote(input: {
@@ -3281,7 +3345,9 @@ async function deleteSharedVisitNote(input: {
     .contacts.find((c) => c.id === input.contactId)
   const visit = useConversations
     .getState()
-    .conversations.find((v) => v.id === input.visitId)
+    .conversations.find(
+      (v) => v.id === input.visitId && v.contact.id === input.contactId
+    )
   const existingEntry = visit?.noteEntries?.find((e) => e.id === input.entryId)
   if (!contact || !visit || !existingEntry) return false
 
@@ -3291,23 +3357,12 @@ async function deleteSharedVisitNote(input: {
   const primaryMember = await deriveMember(spaceIds[0])
   const child = findChildSpaceForContact(input.contactId, input.visitId)
   const isOwner = Boolean(child) || contact.shared?.role === 'owner'
-  const isOwnEntry = existingEntry.authorMemberId === primaryMember.memberId
+  const isOwnEntry =
+    existingEntry.authorMemberId === primaryMember.memberId ||
+    existingEntry.authorMemberId === contact.shared?.myMemberId
   if (!isOwnEntry && !isOwner) return false
 
-  withApplyingRemote(() => {
-    const latest = useConversations
-      .getState()
-      .conversations.find((v) => v.id === input.visitId)
-    if (!latest) return
-    useConversations.getState().updateConversation({
-      id: latest.id,
-      noteEntries: (latest.noteEntries ?? []).filter(
-        (e) => e.id !== input.entryId
-      ),
-    })
-  })
-
-  let anyOk = false
+  let saved = 0
   for (const spaceId of spaceIds) {
     try {
       const member = await deriveMember(spaceId)
@@ -3318,9 +3373,7 @@ async function deleteSharedVisitNote(input: {
       const cachedNote = cache.noteRecords.get(input.entryId)
       const targetAuthorId =
         cachedNote?.authorMemberId ??
-        (existingEntry.authorMemberId === primaryMember.memberId
-          ? member.memberId
-          : existingEntry.authorMemberId)
+        (isOwnEntry ? member.memberId : existingEntry.authorMemberId)
       const recId = noteEntryRecordId(targetAuthorId, input.entryId)
       const stamp = syncTimestamp()
 
@@ -3336,7 +3389,7 @@ async function deleteSharedVisitNote(input: {
           }
         : null
 
-      await putRecords(
+      const result = await putRecords(
         member,
         (ep, key) => {
           const batch: SpacePutRecord[] = [
@@ -3378,6 +3431,7 @@ async function deleteSharedVisitNote(input: {
         keyInfo.key
       )
 
+      if (!result) continue
       cache.noteRecords.set(input.entryId, {
         noteId: input.entryId,
         authorMemberId: targetAuthorId,
@@ -3385,7 +3439,7 @@ async function deleteSharedVisitNote(input: {
         stamp,
       })
       if (nextMod) cache.moderation = nextMod
-      anyOk = true
+      saved++
     } catch (error) {
       logger.warn(
         `[sharedContacts] deleteSharedVisitNote failed: ${errorLabel(error)}`
@@ -3393,7 +3447,32 @@ async function deleteSharedVisitNote(input: {
     }
   }
 
-  return anyOk
+  if (saved !== spaceIds.length) return false
+  withApplyingRemote(() => {
+    const latest = useConversations
+      .getState()
+      .conversations.find(
+        (v) => v.id === input.visitId && v.contact.id === input.contactId
+      )
+    if (!latest) return
+    useConversations.getState().updateConversation({
+      id: latest.id,
+      noteEntries: (latest.noteEntries ?? []).filter(
+        (e) => e.id !== input.entryId
+      ),
+    })
+  })
+
+  return true
+}
+
+function privateNoteFields(
+  input: Pick<PrivateContactNote, 'note' | 'noteDoc'>
+) {
+  const normalized = richTextFromDoc(input.noteDoc.doc)
+  if (!isRichTextEmpty(normalized.noteDoc.doc)) return normalized
+  const note = input.note.trim()
+  return note ? { note, noteDoc: richTextFromPlainText(note) } : null
 }
 
 function addPrivateNote(input: {
@@ -3406,19 +3485,15 @@ function addPrivateNote(input: {
     .getState()
     .contacts.find((c) => c.id === input.contactId)
   if (!contact) return null
-  const normalized = richTextFromDoc(input.noteDoc.doc)
-  const noteText = normalized.note || input.note.trim()
-  if (!noteText) return null
+  const fields = privateNoteFields(input)
+  if (!fields) return null
   const now = Date.now()
   const id = newSpaceId(getRandomBytes)
   const record: PrivateContactNote = {
     id,
     contactId: input.contactId,
     ...(input.visitId ? { visitId: input.visitId } : {}),
-    note: noteText,
-    noteDoc: normalized.note
-      ? normalized.noteDoc
-      : richTextFromPlainText(noteText),
+    ...fields,
     createdAt: now,
     updatedAt: now,
   }
@@ -3436,9 +3511,8 @@ function editPrivateNote(input: {
     useSharedContactsStore.getState().privateNotes[input.contactId] ?? []
   const existing = list.find((item) => item.id === input.entryId)
   if (!existing) return false
-  const normalized = richTextFromDoc(input.noteDoc.doc)
-  const noteText = normalized.note || input.note.trim()
-  if (!noteText) {
+  const fields = privateNoteFields(input)
+  if (!fields) {
     useSharedContactsStore
       .getState()
       .deletePrivateNoteRecord(input.contactId, input.entryId)
@@ -3446,10 +3520,7 @@ function editPrivateNote(input: {
   }
   useSharedContactsStore.getState().upsertPrivateNote({
     ...existing,
-    note: noteText,
-    noteDoc: normalized.note
-      ? normalized.noteDoc
-      : richTextFromPlainText(noteText),
+    ...fields,
     updatedAt: Date.now(),
   })
   return true
@@ -3468,12 +3539,23 @@ function deletePrivateNote(input: {
   return true
 }
 
-async function setNoteVisibility(input: {
-  contactId: string
-  visitId?: string
-  entryId: string
-  visibility: NoteVisibility
-}): Promise<boolean> {
+type VisibilityChange = Parameters<
+  SharedContactsActions['setNoteVisibility']
+>[0]
+const pendingVisibility = new Map<string, Promise<boolean>>()
+
+function setNoteVisibility(input: VisibilityChange): Promise<boolean> {
+  const key = JSON.stringify([input.contactId, input.entryId])
+  const pending = pendingVisibility.get(key)
+  if (pending) return pending
+  const change = changeVisibility(input).finally(() =>
+    pendingVisibility.delete(key)
+  )
+  pendingVisibility.set(key, change)
+  return change
+}
+
+async function changeVisibility(input: VisibilityChange): Promise<boolean> {
   if (input.visibility === 'shared') {
     const list =
       useSharedContactsStore.getState().privateNotes[input.contactId] ?? []
@@ -3482,8 +3564,8 @@ async function setNoteVisibility(input: {
     const visits = contactVisits(input.contactId)
     const child = findChildSpaceForContact(input.contactId)
     const targetVisitId =
-      input.visitId ??
       existing.visitId ??
+      input.visitId ??
       child?.visitId ??
       visits.find((v) => v.followUp && !v.followUp.dismissed)?.id ??
       visits[0]?.id
@@ -3495,6 +3577,10 @@ async function setNoteVisibility(input: {
       noteDoc: existing.noteDoc,
     })
     if (!published) return false
+    const latest =
+      useSharedContactsStore.getState().privateNotes[input.contactId]
+    if (latest?.find((item) => item.id === input.entryId) !== existing)
+      return true
     useSharedContactsStore
       .getState()
       .deletePrivateNoteRecord(input.contactId, input.entryId)
@@ -3508,6 +3594,18 @@ async function setNoteVisibility(input: {
   const entry = targetVisit?.noteEntries?.find((e) => e.id === input.entryId)
   if (!targetVisit || !entry) return false
 
+  const memberIds = await Promise.all(
+    resolveSpacesForNote(input.contactId, targetVisit.id).map(
+      async (id) => (await deriveMember(id)).memberId
+    )
+  )
+  if (!memberIds.includes(entry.authorMemberId)) return false
+  const removed = await deleteSharedVisitNote({
+    contactId: input.contactId,
+    visitId: targetVisit.id,
+    entryId: entry.id,
+  })
+  if (!removed) return false
   useSharedContactsStore.getState().upsertPrivateNote({
     id: entry.id,
     contactId: input.contactId,
@@ -3517,25 +3615,6 @@ async function setNoteVisibility(input: {
     createdAt: entry.createdAt,
     updatedAt: Date.now(),
   })
-  const removed = await deleteSharedVisitNote({
-    contactId: input.contactId,
-    visitId: targetVisit.id,
-    entryId: entry.id,
-  })
-  if (!removed) {
-    withApplyingRemote(() => {
-      const latest = useConversations
-        .getState()
-        .conversations.find((v) => v.id === targetVisit.id)
-      if (!latest) return
-      useConversations.getState().updateConversation({
-        id: latest.id,
-        noteEntries: (latest.noteEntries ?? []).filter(
-          (e) => e.id !== entry.id
-        ),
-      })
-    })
-  }
   return true
 }
 
@@ -3547,7 +3626,7 @@ async function pushPolicyToSpace(
   const keyInfo = await currentSpaceKey(spaceId)
   if (!keyInfo) return false
   const stamp = syncTimestamp()
-  await putRecords(
+  const result = await putRecords(
     member,
     (ep, key) => [
       {
@@ -3571,26 +3650,52 @@ async function pushPolicyToSpace(
     keyInfo.epoch,
     keyInfo.key
   )
+  if (!result) return false
   getSpaceCache(spaceId).policy = policyData
   return true
 }
 
-async function updateContactAccess(input: {
-  contactId: string
-  memberId?: string | null
-  patch: Partial<ContactAccessSettings>
-  resetKeys?: (keyof ContactAccessSettings)[]
-}): Promise<boolean> {
+type AccessChange = Parameters<SharedContactsActions['updateContactAccess']>[0]
+const pendingPolicyWrites = new Map<string, Promise<boolean>>()
+
+function queuePolicyWrite(spaceId: string, write: () => Promise<boolean>) {
+  const previous = pendingPolicyWrites.get(spaceId) ?? Promise.resolve(true)
+  const next = previous
+    .then(write)
+    .catch((error) => {
+      logger.warn(`[sharedContacts] policy update failed: ${errorLabel(error)}`)
+      return false
+    })
+    .finally(() => {
+      if (pendingPolicyWrites.get(spaceId) === next)
+        pendingPolicyWrites.delete(spaceId)
+    })
+  pendingPolicyWrites.set(spaceId, next)
+  return next
+}
+
+async function updateContactAccess(input: AccessChange): Promise<boolean> {
+  const shared = useContacts
+    .getState()
+    .contacts.find((c) => c.id === input.contactId)?.shared
+  const saved =
+    shared?.role === 'owner' &&
+    (await queuePolicyWrite(shared.spaceId, () =>
+      saveContactAccess(input, shared.spaceId)
+    ))
+  if (!saved) toast.error(i18n.t('sharedContacts.accessChangeFailed'))
+  return saved
+}
+
+async function saveContactAccess(
+  input: AccessChange,
+  spaceId: string
+): Promise<boolean> {
   const contact = useContacts
     .getState()
     .contacts.find((c) => c.id === input.contactId)
-  if (!contact?.shared || contact.shared.role !== 'owner') {
-    if (!input.memberId) {
-      useSharedContactsStore.getState().setContactAccessDefaults(input.patch)
-      return true
-    }
+  if (contact?.shared?.role !== 'owner' || contact.shared.spaceId !== spaceId)
     return false
-  }
 
   const currentDefaults: ContactAccessSettings = {
     ...DEFAULT_CONTACT_ACCESS,
@@ -3630,29 +3735,22 @@ async function updateContactAccess(input: {
     ...(nextOverrides ? { overrides: nextOverrides } : {}),
   }
 
+  if (!(await pushPolicyToSpace(spaceId, policyData))) return false
+  const latest = useContacts
+    .getState()
+    .contacts.find((c) => c.id === input.contactId)?.shared
+  if (latest?.role !== 'owner' || latest.spaceId !== spaceId) return false
   withApplyingRemote(() => {
-    const latest = useContacts
-      .getState()
-      .contacts.find((c) => c.id === input.contactId)
-    if (!latest?.shared) return
     useContacts.getState().updateContact({
       id: input.contactId,
       shared: {
-        ...latest.shared,
+        ...latest,
         accessDefaults: nextDefaults,
         accessOverrides: nextOverrides,
       },
     })
   })
-
-  try {
-    return await pushPolicyToSpace(contact.shared.spaceId, policyData)
-  } catch (error) {
-    logger.warn(
-      `[sharedContacts] updateContactAccess failed: ${errorLabel(error)}`
-    )
-    return false
-  }
+  return true
 }
 
 async function syncOwnerPolicies(): Promise<void> {
@@ -3666,10 +3764,15 @@ async function syncOwnerPolicies(): Promise<void> {
         Boolean(c.shared.spaceId)
     )
   for (const contact of ownedContacts) {
-    const policyData = buildPolicyDataForContact(contact)
-    await pushPolicyToSpace(contact.shared!.spaceId, policyData).catch(
-      () => undefined
-    )
+    const spaceId = contact.shared!.spaceId
+    await queuePolicyWrite(spaceId, async () => {
+      const latest = useContacts
+        .getState()
+        .contacts.find((c) => c.id === contact.id)
+      if (latest?.shared?.role !== 'owner' || latest.shared.spaceId !== spaceId)
+        return false
+      return pushPolicyToSpace(spaceId, buildPolicyDataForContact(latest))
+    })
   }
 }
 
@@ -3701,8 +3804,7 @@ async function pushContactChange(contactId: string): Promise<boolean> {
     .getState()
     .contacts.find((c) => c.id === contactId)
   if (!contact?.shared) return false
-  if (contact.shared.scope === 'followUp' && contact.shared.role !== 'owner')
-    return false
+  if (contact.shared.role !== 'owner') return false
 
   const { spaceId } = contact.shared
   try {
@@ -4667,6 +4769,7 @@ export const sharedContactsEngine: SharedContactsEngine = {
   declineTransfer,
   resolveTransferDisposition,
   stopSharingWith,
+  endContactSharing,
   leaveSharedContact,
   dismissSharedFollowUp,
   completeSharedFollowUp,

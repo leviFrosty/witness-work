@@ -340,3 +340,46 @@ test.describe('pasting a photo into a note', () => {
     await expect(app.locator('.note-image')).toHaveCount(10)
   })
 })
+
+test.describe('private conversation notes', () => {
+  test.use({
+    seed: { contacts: [contact], conversations: [visit] },
+    preferences: { badgesWelcome: 'done', showBadges: false },
+    storeState: { labs: { choices: { sharedContacts: true } } },
+    signedIn: true,
+    colorScheme: 'dark',
+  })
+
+  test('a photo without text stays in one private note after reload', async ({
+    app,
+    shot,
+  }) => {
+    await openContact(app)
+    await app.getByTestId(`visit-card-${VISIT}`).first().click()
+    await app.getByTestId('shared-visit-add-note').click()
+    await app.locator('.ProseMirror').click()
+    await transfer(app, 'paste', { files: [await png('garden.png')] })
+    await expect.poll(() => shownPhotos(app)).toBe(1)
+    await app.getByTestId('note-editor-done').click()
+
+    const notes = async () => {
+      const row = await readStoreRow(app, 'mmkv.default', 'shared-contacts')
+      return row
+        ? (JSON.parse(row as string).state.privateNotes[CONTACT] ?? [])
+        : []
+    }
+    await expect.poll(async () => (await notes()).length).toBe(1)
+    const [entry] = await notes()
+    expect(entry).toMatchObject({ visitId: VISIT, note: '' })
+    expect(imagesIn(entry.noteDoc.doc)).toHaveLength(1)
+    expect((await storedVisit(app)).noteEntries).toBeUndefined()
+    await app.goto('/')
+    await openContact(app)
+    await app.getByTestId(`visit-card-${VISIT}`).first().click()
+    const row = app.getByTestId(`note-entry-${entry.id}`)
+    await expect(row).toBeVisible()
+    await row.getByTestId(`note-toggle-expand-${entry.id}`).click()
+    await expect(row.locator('img[src^="blob:"]').first()).toBeVisible()
+    await shot('private-photo-after-reload')
+  })
+})

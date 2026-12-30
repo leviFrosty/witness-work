@@ -1,3 +1,6 @@
+import FollowUpAttendees from '@/components/FollowUpAttendees'
+import { useSharedContacts } from '@/contexts/sharedContacts'
+import { followUpPeople, type FollowUpPerson } from '@/lib/followUpPeople'
 import type { ReactNode } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import DetailsHeaderActions from '@/components/DetailsHeaderActions'
@@ -30,7 +33,9 @@ export type FollowUpDetailsBuddiesSlot = (props: {
   visit: Visit
   now: number
   onInvited: () => void
-  surface: string
+  people: FollowUpPerson[]
+  hasSharedSpace: boolean
+  onManage?: () => void
 }) => ReactNode
 
 export default function VisitDetails({
@@ -46,6 +51,7 @@ export default function VisitDetails({
 }) {
   const navigation = useNavigation<RootStackNavigation>()
   const openContactDetails = useOpenContact()
+  const sharedContacts = useSharedContacts()
   const sharedContactsLab = useLab('sharedContacts')
   const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
   const conversations = useConversations((s) => s.conversations)
@@ -70,11 +76,12 @@ export default function VisitDetails({
       notAtHome: !!visit.notAtHome,
       hasFollowUp: !!visit.followUp,
     })
-  const { edit, reschedule, menu } = useVisitMenuActions(visit, {
-    withoutEdit: true,
-    overSheet: true,
-    onDeleted: () => track('delete'),
-  })
+  const { edit, reschedule, menu, canEditFollowUps, canLogVisits } =
+    useVisitMenuActions(visit, {
+      withoutEdit: true,
+      overSheet: true,
+      onDeleted: () => track('delete'),
+    })
 
   const openContact = () => {
     const state = navigation.getState()
@@ -123,10 +130,41 @@ export default function VisitDetails({
     (visit.noteEntries?.length ?? 0) > 0 ||
     sharedContactsLab
 
-  const followUpFirst =
-    status === 'upcoming' ||
-    status === 'overdue' ||
-    (status === 'kept' && !!answer?.notAtHome)
+  const pending = status === 'upcoming' || status === 'overdue'
+  const showSharing = pending && !dataProtectionMode
+  const shared = contact.shared
+  const owner = !shared || shared.role === 'owner'
+  const ownerInbox = shared?.members.find((m) => m.role === 'owner')?.inboxId
+  const suggest =
+    !owner &&
+    shared?.myEffectiveAccess?.followUpChanges === 'suggest' &&
+    ownerInbox
+      ? () =>
+          navigation.navigate('ProposeFollowUpChanges', {
+            from: ownerInbox,
+            shareId: shared.spaceId,
+            contactId: contact.id,
+            visitId: visit.id,
+          })
+      : undefined
+  const manage =
+    sharedContactsLab && owner
+      ? () =>
+          navigation.navigate('ShareContact', {
+            contactId: contact.id,
+            initialScope: 'followUp',
+            visitId: visit.id,
+          })
+      : undefined
+  const people = showSharing
+    ? followUpPeople(visit, shared, childFollowUpSpaces, sharedContacts)
+    : []
+  const leadName =
+    visit.followUp?.leadMemberId &&
+    visit.followUp.leadMemberId === shared?.myMemberId
+      ? i18n.t('sharedContacts.visitedByYou')
+      : visit.followUp?.leadName
+  const followUpFirst = pending || (status === 'kept' && !!answer?.notAtHome)
   const summary = (
     <VisitSummaryCard
       visit={visit}
@@ -151,17 +189,31 @@ export default function VisitDetails({
         later={status ? undefined : nextVisit(visit, contactVisits)}
         now={now}
         actionColor={actionColor}
-        renderBuddies={
-          dataProtectionMode || !renderFollowUpBuddies
-            ? undefined
-            : (surface) =>
-                renderFollowUpBuddies({
-                  visit,
-                  now,
-                  surface,
-                  onInvited: () => track('invite_buddy'),
-                })
+        invite={
+          showSharing &&
+          owner &&
+          renderFollowUpBuddies?.({
+            visit,
+            now,
+            people,
+            onManage: manage,
+            hasSharedSpace: Boolean(shared) || hasChildSpaceForVisit,
+            onInvited: () => track('invite_buddy'),
+          })
         }
+        attendees={
+          showSharing ? (
+            <FollowUpAttendees
+              people={people}
+              leadName={leadName}
+              onManage={manage}
+              testID='visit-details-manage-buddies'
+            />
+          ) : null
+        }
+        canEdit={canEditFollowUps}
+        canLogVisits={canLogVisits}
+        onSuggest={suggest}
         onEdit={planFollowUp}
         onReschedule={reschedule}
         onDismiss={() => dismissFollowUp(visit)}

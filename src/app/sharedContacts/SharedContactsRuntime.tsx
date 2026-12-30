@@ -200,11 +200,16 @@ export default function SharedContactsRuntime() {
       )
       const childSpaceByContactId = new Map(
         childSpaces
-          .filter((m) => m.completionState !== 'done')
+          .filter(
+            (m) =>
+              m.completionState !== 'done' && m.completionState !== 'canceled'
+          )
           .map((m) => [m.contactId, m])
       )
       const childSpaceByVisitId = new Map(
-        childSpaces.map((m) => [m.visitId, m])
+        childSpaces
+          .filter((m) => m.completionState !== 'canceled')
+          .map((m) => [m.visitId, m])
       )
 
       if (sharedContactIds.size === 0 && childSpaces.length === 0) return

@@ -1,3 +1,4 @@
+import useSharedContactsStore from '@/stores/sharedContactsStore'
 import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
 import { usePreferences } from '@/stores/preferences'
@@ -11,7 +12,16 @@ import { syncTimestamp } from '@/lib/syncClock'
 import { deleteTemporaryCopies } from '@/lib/temporaryCopies'
 import type { Contact } from '@/types/contact'
 
+function erasePrivateNotes(contactIds: string[]) {
+  const { privateNotes, clearPrivateNotesForContact } =
+    useSharedContactsStore.getState()
+  const notes = contactIds.flatMap((id) => privateNotes[id] ?? [])
+  for (const id of contactIds) clearPrivateNotesForContact(id)
+  void deleteUnreferencedNoteImages(noteImageIdsOf(notes))
+}
+
 const hardDeleteContacts = (contactIds: string[]) => {
+  erasePrivateNotes(contactIds)
   const targets = new Set(contactIds)
   const { conversations, deleteConversation } = useConversations.getState()
   const visits = conversations.filter((v) => targets.has(v.contact.id))
@@ -44,6 +54,7 @@ export type DeleteAllHouseholderDataResult = {
 }
 
 export const deleteAllHouseholderData = (): DeleteAllHouseholderDataResult => {
+  erasePrivateNotes(Object.keys(useSharedContactsStore.getState().privateNotes))
   usePreferences.getState().clearPrefillAddress()
   const { deleteConversation } = useConversations.getState()
   const visits = useConversations.getState().conversations

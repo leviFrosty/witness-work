@@ -17,9 +17,10 @@ export function robotsTxt(): string {
 }
 
 function contentSecurityPolicy(): string {
+  const beacon = 'https://static.cloudflareinsights.com/beacon.min.js'
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src 'self' ${beacon} ${beacon}/`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",

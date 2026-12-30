@@ -12,8 +12,7 @@ export function androidRedirect(url: URL, country?: string | null) {
 
   const lang = url.searchParams.get('lang')
   const locale = lang && isHelpLocale(lang) ? lang : DEFAULT_LOCALE
-  // Our Play listing is unavailable in the US. The web app also works when
-  // Cloudflare has no country data (XX) or the visitor uses Tor (T1).
+
   const useWeb = !country || ['US', 'XX', 'T1'].includes(country)
   const location = useWeb
     ? helpPageUrl(locale, 'general', 'android-web-app')

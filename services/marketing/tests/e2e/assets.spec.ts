@@ -23,8 +23,6 @@ type Node = {
   text?: string
 }
 
-// Use plain assertions inside the bundle loops. Tracing a Playwright step per
-// block across every translation exhausts the test budget.
 function checkBlocks(blocks: Node[]) {
   for (const block of blocks) {
     if (block.type === 'image') {
@@ -151,7 +149,6 @@ test('robots.txt and the security headers match the build @api', async ({
   expect(headers['x-content-type-options']).toBe('nosniff')
   expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin')
   expect(headers['strict-transport-security']).toMatch(/^max-age=\d+/)
-  expect(headers['content-security-policy']).toContain("script-src 'self';")
   expect(headers['content-security-policy']).toContain(
     `connect-src 'self' ${SITE.helpSearchOrigin};`
   )
@@ -164,6 +161,24 @@ test('robots.txt and the security headers match the build @api', async ({
     expect(robots).toContain('Disallow: /')
     expect(headers['x-robots-tag']).toBe('noindex')
   }
+})
+
+test('a Help Center article can load the versioned Cloudflare beacon and report locally', async ({
+  page,
+}) => {
+  const url = 'https://static.cloudflareinsights.com/beacon.min.js/v123'
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      headers: { 'access-control-allow-origin': '*' },
+      body: "navigator.sendBeacon('/cdn-cgi/rum', 'test')",
+    })
+  )
+  await page.route('**/cdn-cgi/rum*', (route) => route.fulfill({ status: 204 }))
+  await page.goto('/help/general/android-web-app')
+  const report = page.waitForRequest('/cdn-cgi/rum')
+  await page.addScriptTag({ type: 'module', url })
+  expect((await report).method()).toBe('POST')
 })
 
 test("sitemap lists the site's pages @api", async ({ request }) => {

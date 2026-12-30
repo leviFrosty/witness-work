@@ -1,5 +1,13 @@
 import { useEffect } from 'react'
-import { BottomTabScreenProps } from '@react-navigation/bottom-tabs'
+import type {
+  BottomTabNavigationProp,
+  BottomTabScreenProps,
+} from '@react-navigation/bottom-tabs'
+import {
+  type RouteProp,
+  useNavigation,
+  useRoute,
+} from '@react-navigation/native'
 import ContactRow from '@/features/contacts/components/ContactRow'
 import ContactsScreen from '@/features/contacts/screens/ContactsScreen'
 import MapScreen from '@/features/map/screens/MapScreen'
@@ -46,9 +54,19 @@ export function ContactsMap(props: {
   onExploreEnd: () => void
 }) {
   const routeActions = useMapRouteActions()
+  const { params } =
+    useRoute<RouteProp<HomeTabStackParamList, 'Contacts' | 'Map'>>()
+  const navigation =
+    useNavigation<
+      BottomTabNavigationProp<HomeTabStackParamList, 'Contacts' | 'Map'>
+    >()
   return (
     <MapScreen
       {...props}
+      previewContactId={params?.previewContactId}
+      onPreviewHandled={() =>
+        navigation.setParams({ previewContactId: undefined })
+      }
       renderContactRow={renderMapContactRow}
       renderContactDetail={renderMapContactDetail}
       routeActions={routeActions}

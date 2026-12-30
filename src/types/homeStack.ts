@@ -8,13 +8,14 @@ export type HomeTabStackParamList = {
   Contacts:
     | {
         view?: ContactsView
+        previewContactId?: string
         focusSearch?: boolean
 
         contactId?: string
         highlightedVisitId?: string
       }
     | undefined
-  Map: undefined
+  Map: { previewContactId?: string } | undefined
   Tools: undefined
   Progress:
     | {

@@ -18,6 +18,7 @@ export const analyticsEventNames = [
   'map_find_contacts_result',
   'map_card_detail_changed',
   'map_contact_details_opened',
+  'contact_shown_on_map',
   'map_group_opened',
   'map_unavailable',
   'month_report_reminder_changed',

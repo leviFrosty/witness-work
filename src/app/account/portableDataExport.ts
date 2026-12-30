@@ -1,3 +1,4 @@
+import { PORTABLE_EXPORT_HEADER } from '@/app/account/portableDataFormat'
 import { backupFileContents } from '@/app/sync/backupFileContents'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { useRoutineDayLog } from '@/features/routine/stores/routineDayLog'
@@ -23,9 +24,7 @@ import useSharedCars from '@/stores/sharedCars'
 
 export const PORTABLE_DATA_EXPORT_FILE_NAME = 'witness-work-data-export.json'
 
-export type PortableDataExport = {
-  format: 'witnesswork-portable-export'
-  version: 1
+export type PortableDataExport = typeof PORTABLE_EXPORT_HEADER & {
   exportedAt: string
   serverAccountIncluded: boolean
   serverAccount: UnsealedServerAccountExport | null
@@ -83,8 +82,7 @@ export async function buildPortableDataExport(): Promise<PortableDataExport> {
   const scribeLedger = useScribeLedger.getState()
 
   return {
-    format: 'witnesswork-portable-export',
-    version: 1,
+    ...PORTABLE_EXPORT_HEADER,
     exportedAt: new Date().toISOString(),
     serverAccountIncluded: serverAccount !== null,
     serverAccount,

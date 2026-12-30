@@ -62,6 +62,20 @@ export const WALL_BOTTOM = 52
 const TOP = WALL_TOP
 const BOTTOM = WALL_BOTTOM
 
+export const MEADOW_FLOWERS = (() => {
+  const flowers: [number, number][] = []
+  const r = createRng(59)
+  for (let cy = TOP; cy < BOTTOM - 3; cy += 7) {
+    for (let cx = 0; cx < SCENE_W; cx += 8) {
+      const x = cx + 1 + Math.floor(r() * 6)
+      const y = cy + 1 + Math.floor(r() * 5)
+      if (r() < 0.12) continue
+      flowers.push([x, y])
+    }
+  }
+  return flowers
+})()
+
 function eachWallPixel(
   buf: PixelBuffer,
   paint: (x: number, y: number) => Rgb | null
@@ -398,19 +412,13 @@ const PATTERNS: Readonly<Record<WallPattern, PatternPainter>> = {
     }
   },
   meadow(buf, shade, light) {
-    const r = createRng(59)
-    for (let cy = TOP; cy < BOTTOM - 3; cy += 7) {
-      for (let cx = 0; cx < buf.width; cx += 8) {
-        const x = cx + 1 + Math.floor(r() * 6)
-        const y = cy + 1 + Math.floor(r() * 5)
-        if (r() < 0.12) continue
-        plot(buf, x, y - 1, light)
-        plot(buf, x - 1, y, light)
-        plot(buf, x + 1, y, light)
-        plot(buf, x - 1, y + 1, light)
-        plot(buf, x + 1, y + 1, light)
-        plot(buf, x, y, shade)
-      }
+    for (const [x, y] of MEADOW_FLOWERS) {
+      plot(buf, x, y - 1, light)
+      plot(buf, x - 1, y, light)
+      plot(buf, x + 1, y, light)
+      plot(buf, x - 1, y + 1, light)
+      plot(buf, x + 1, y + 1, light)
+      plot(buf, x, y, shade)
     }
   },
   honeycomb(buf, shade, light) {

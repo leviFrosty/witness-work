@@ -22,6 +22,7 @@ import {
   HAT_W,
   rect,
 } from './hatShapes'
+import { LIT } from './hatLights'
 import { BIG_HAT_BRIM_ROW, BIG_HAT_CX } from './hatCanvas'
 import {
   bigHatFrame,
@@ -81,8 +82,7 @@ const P = rgbPalette({
   petalPink: '#f39ab4',
   petalYellow: '#f6d55c',
   petalWhite: '#fbf7ef',
-  heartPink: '#d9577a',
-  heartYellow: '#e0a43a',
+  lampMount: '#514539',
   bucket: '#a8a06a',
   bucketShade: '#878050',
   bucketLight: '#c4bc86',
@@ -211,11 +211,11 @@ const SHORT_SPECS = {
       flower(C, 8.8, P.petalPink),
     ],
     feats: [
-      [C - 6, 10, P.heartPink],
-      [C + 5, 10, P.heartYellow],
-      [C - 3, 9, P.heartYellow],
-      [C + 2, 9, P.heartYellow],
-      [C - 1, 9, P.heartPink],
+      [C - 6, 10, LIT.heart],
+      [C + 5, 10, LIT.pollen],
+      [C - 3, 9, LIT.pollen],
+      [C + 2, 9, LIT.pollen],
+      [C - 1, 9, LIT.heart],
     ],
   },
   bucket: {
@@ -307,6 +307,13 @@ const SHORT_SPECS = {
         s: P.hardhatBrimShade,
         edge: true,
       },
+      { t: 'p', pts: rect(C - 2, 6, C + 2, 10), c: P.lampMount },
+    ],
+    feats: [
+      [C - 1, 7, LIT.headlamp],
+      [C, 7, LIT.headlamp],
+      [C - 1, 8, LIT.headlamp],
+      [C, 8, LIT.headlamp],
     ],
   },
   fedora: {

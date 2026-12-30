@@ -14,6 +14,10 @@ export const OPTIC = {
 export type Category = (typeof OPTIC)[keyof typeof OPTIC]
 export type Emission = (color: Rgb) => number
 
+export function emissionFor(strength: number, ...inks: Rgb[]): Emission {
+  return (color) => (inks.includes(color) ? strength : 0)
+}
+
 export function overlayOptics(
   optics: PixelBuffer,
   col: number,

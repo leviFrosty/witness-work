@@ -17,6 +17,25 @@ export type { FloorId }
 
 export const FLOOR_TOP = 62
 
+export const LILY_PADS: readonly (readonly [
+  number,
+  number,
+  number,
+  number,
+  boolean,
+])[] = [
+  [12, 72, 8, 0.6, true],
+  [6, 90, 6, 2.4, false],
+  [30, 65, 6, 1.4, false],
+  [22, 97, 5, 4.9, false],
+  [62, 66, 4, 5.2, false],
+  [110, 66, 6, 3.6, false],
+  [150, 67, 8, 4.4, true],
+  [130, 96, 7, 0.9, true],
+  [114, 84, 4, 2.6, false],
+  [168, 92, 7, 2, false],
+]
+
 const WHITE = rgb('#ffffff')
 const C = {
   wood: rgb('#b07a4c'),
@@ -861,25 +880,7 @@ const FLOORS: Readonly<
       plot(buf, x + 4, y + 1, S.pondRipple)
     }
 
-    const pads: readonly (readonly [
-      number,
-      number,
-      number,
-      number,
-      boolean,
-    ])[] = [
-      [12, 72, 8, 0.6, true],
-      [6, 90, 6, 2.4, false],
-      [30, 65, 6, 1.4, false],
-      [22, 97, 5, 4.9, false],
-      [62, 66, 4, 5.2, false],
-      [110, 66, 6, 3.6, false],
-      [150, 67, 8, 4.4, true],
-      [130, 96, 7, 0.9, true],
-      [114, 84, 4, 2.6, false],
-      [168, 92, 7, 2, false],
-    ]
-    for (const [cx, cy, rad, notch, blossom] of pads) {
+    for (const [cx, cy, rad, notch, blossom] of LILY_PADS) {
       const ry = rad * 0.55
       fillEllipse(buf, cx + 0.5, cy + 1, rad, ry, S.padDark)
       fillEllipse(buf, cx, cy, rad, ry, S.padGreen)

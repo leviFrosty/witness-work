@@ -1,5 +1,6 @@
 import type { ShapeSpec } from '@/lib/pixelArt'
 
+import { LIT } from './hatLights'
 import { box, domeOf, ell, feat, paint, poly, type Tones } from './hatCanvas'
 
 export type PlainHatId =
@@ -316,6 +317,13 @@ export const PLAIN_HAT_SPECS: Readonly<Record<PlainHatId, ShapeSpec>> = {
       ),
       coneBand(4.4, 7),
       coneBand(9.6, 11.6),
+      box(-1.8, 14, 1.8, 15, ['#553d31']),
+    ],
+    feats: [
+      feat(-1, 16, LIT.flame),
+      feat(0, 16, LIT.flame),
+      feat(-1, 17, LIT.amber),
+      feat(0, 17, LIT.amber),
     ],
   },
   melon: {
@@ -401,6 +409,7 @@ export const PLAIN_HAT_SPECS: Readonly<Record<PlainHatId, ShapeSpec>> = {
       paint(canopyWedge(-0.2, 4.2), ['#fff7e6', '#e7dcc6'], ['canopy']),
       paint(canopyWedge(8.2, 13), ['#fff7e6', '#e7dcc6'], ['canopy']),
     ],
+    feats: [-9, -3, 3, 9].map((d) => feat(d, 6, LIT.pearl)),
   },
   books: {
     shapes: [

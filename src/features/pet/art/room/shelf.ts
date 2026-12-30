@@ -5,10 +5,13 @@ import {
   mix,
   plot,
   rgb,
+  rgbPalette,
   type PixelBuffer,
   type Rgb,
 } from '@/lib/pixelArt'
 import { SHELF_IDS, type ShelfId } from '@/types/pet'
+
+import { emissionFor, type Emission } from '../optics'
 
 export { SHELF_IDS }
 export type { ShelfId }
@@ -18,6 +21,32 @@ export const SHELF_SHIFT_X = -58
 const SHIFT_X = SHELF_SHIFT_X
 
 const WHITE = rgb('#ffffff')
+
+const LIGHT = rgbPalette({
+  tea: '#ffab56',
+  brass: '#f6e08a',
+  window: '#ffe39b',
+  pearl: '#ffe4ef',
+  city: '#ffcf66',
+  eye: '#7eefff',
+  pilot: '#ff6052',
+  ready: '#91ee78',
+  star: '#c3e6ff',
+  fish: '#e8822a',
+  bubble: '#bdf4ff',
+})
+
+export const SHELF_EMISSION: Partial<Record<ShelfId, Emission>> = {
+  tea: emissionFor(0.85, LIGHT.tea),
+  gramophone: emissionFor(0.48, LIGHT.brass),
+  ship: emissionFor(1, LIGHT.window),
+  shells: emissionFor(0.7, LIGHT.pearl),
+  globe: emissionFor(0.9, LIGHT.city),
+  robot: emissionFor(1, LIGHT.eye, LIGHT.pilot, LIGHT.ready),
+  telescope: emissionFor(0.95, LIGHT.star),
+  fishbowl: (color) =>
+    color === LIGHT.bubble ? 0.74 : color === LIGHT.fish ? 0.34 : 0,
+}
 
 function shifted(buf: PixelBuffer) {
   return {
@@ -262,7 +291,7 @@ const ITEMS: Readonly<Record<ShelfId, (d: Draw) => void>> = {
       dot(x + 4, 29, shade)
       rect(x, 26, x + 1, 28, light)
       rect(x, 25, x + 6, 26, light)
-      rect(x + 1, 25, x + 5, 26, rgb('#a8643a'))
+      rect(x + 1, 25, x + 5, 26, LIGHT.tea)
       rect(x, 27, x + 6, 28, band)
       dot(x + 6, 26, deep)
       dot(x + 7, 27, deep)
@@ -280,7 +309,7 @@ const ITEMS: Readonly<Record<ShelfId, (d: Draw) => void>> = {
     const brass = rgb('#d2a544')
     const brassDark = rgb('#9a7226')
     const brassDeep = rgb('#6a4a14')
-    const shine = rgb('#f6e08a')
+    const shine = LIGHT.brass
     const vinyl = rgb('#26221e')
 
     line(d, 152, 25.4, 148.6, 21.6, brassDark, 3)
@@ -380,6 +409,7 @@ const ITEMS: Readonly<Record<ShelfId, (d: Draw) => void>> = {
     rect(138, 26, 156, 28, rgb('#4f86a8'))
     rect(141, 25, 156, 26, mix(hull, WHITE, 0.2))
     rect(142, 26, 155, 27, hull)
+    for (const x of [144, 147, 150, 153]) dot(x, 26, LIGHT.window)
     rect(143, 27, 153, 28, dim(hull, 0.8))
     rect(138, 27, 141, 28, mix(rgb('#4f86a8'), WHITE, 0.3))
     rect(154, 27, 156, 28, mix(rgb('#4f86a8'), WHITE, 0.3))
@@ -541,6 +571,8 @@ const ITEMS: Readonly<Record<ShelfId, (d: Draw) => void>> = {
     rect(157, 30, 158, 32, dim(coral, 0.82))
     rect(154, 30, 157, 32, mix(coral, WHITE, 0.3))
     dot(152, 24, mix(coral, WHITE, 0.45))
+    ell(155.5, 29, 1.6, 1.4, LIGHT.pearl)
+    dot(155, 28, WHITE)
 
     ell(165, 29.5, 3.2, 2.5, rgb('#eadcc2'))
     dot(164, 28, rgb('#b98a62'))
@@ -596,11 +628,14 @@ const ITEMS: Readonly<Record<ShelfId, (d: Draw) => void>> = {
     dot(149, 16, land)
     ell(152.5, 22.5, 2.2, 2.6, land)
     dot(151, 20, land)
-    dot(146, 22, land)
     dot(147, 23, land)
-    dot(154, 17, land)
     rect(146, 16, 147, 18, mix(ocean, WHITE, 0.45))
     dot(147, 15, mix(ocean, WHITE, 0.45))
+    dot(148, 17, LIGHT.city)
+    dot(146, 22, LIGHT.city)
+    dot(152, 21, LIGHT.city)
+    dot(153, 24, LIGHT.city)
+    dot(154, 17, LIGHT.city)
 
     for (let a = 90; a <= 270; a += 4) {
       const r = (a * Math.PI) / 180
@@ -630,9 +665,9 @@ const ITEMS: Readonly<Record<ShelfId, (d: Draw) => void>> = {
     rect(143, 19, 144, 27, mix(tin, WHITE, 0.4))
     rect(156, 19, 157, 27, tinDark)
     rect(146, 21, 154, 25, panel)
-    dot(147, 22, red)
+    dot(147, 22, LIGHT.pilot)
     dot(149, 22, brass)
-    dot(151, 22, rgb('#6fbf5a'))
+    dot(151, 22, LIGHT.ready)
     rect(147, 24, 153, 25, tinDark)
 
     rect(140, 20, 143, 22, tinDark)
@@ -647,14 +682,14 @@ const ITEMS: Readonly<Record<ShelfId, (d: Draw) => void>> = {
     rect(154, 13, 155, 19, tinDark)
     ell(148, 15, 1.5, 1.5, rgb('#f4ead0'))
     ell(152, 15, 1.5, 1.5, rgb('#f4ead0'))
-    dot(148, 15, panel)
-    dot(152, 15, panel)
+    dot(148, 15, LIGHT.eye)
+    dot(152, 15, LIGHT.eye)
     rect(147, 17, 153, 18, panel)
     rect(144, 14, 145, 17, red)
     rect(155, 14, 156, 17, red)
 
     rect(150, 9, 151, 12, panel)
-    dot(150, 8, red)
+    dot(150, 8, LIGHT.pilot)
   },
   telescope(d) {
     const { ell, dot } = d
@@ -674,7 +709,8 @@ const ITEMS: Readonly<Record<ShelfId, (d: Draw) => void>> = {
     line(d, 159, 22, 141, 13.6, shine)
     ell(138, 13.5, 2.4, 2.4, brassDark)
     ell(137.5, 13, 1.4, 1.4, rgb('#2f4058'))
-    dot(137, 12, rgb('#9fc0e0'))
+    dot(137, 12, LIGHT.star)
+    dot(136, 13, LIGHT.star)
     line(d, 147, 16.5, 145.5, 19.5, brassDark)
     line(d, 155, 20, 153.5, 23, brassDark)
 
@@ -686,7 +722,7 @@ const ITEMS: Readonly<Record<ShelfId, (d: Draw) => void>> = {
     const rim = rgb('#8fb7bf')
     const glass = rgb('#d4e8ea')
     const water = rgb('#6fb0c8')
-    const orange = rgb('#e8822a')
+    const orange = LIGHT.fish
     const plant = rgb('#4f8a3a')
     rect(143, 31, 158, 32, rgb('#8a5a36'))
     ell(150.5, 24, 8.5, 7.5, rim)
@@ -706,8 +742,8 @@ const ITEMS: Readonly<Record<ShelfId, (d: Draw) => void>> = {
     rect(156, 23, 157, 28, dim(orange, 0.85))
     dot(152, 24, rgb('#2a2018'))
     dot(153, 26, mix(orange, WHITE, 0.4))
-    dot(150, 22, mix(water, WHITE, 0.6))
-    dot(149, 21, mix(water, WHITE, 0.6))
+    dot(150, 22, LIGHT.bubble)
+    dot(149, 21, LIGHT.bubble)
 
     dot(144, 21, WHITE)
     dot(144, 22, WHITE)

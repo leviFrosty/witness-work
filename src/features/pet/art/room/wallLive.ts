@@ -21,6 +21,7 @@ import {
   type RoomMoment,
 } from './live'
 import {
+  MEADOW_FLOWERS,
   MOUNTAIN_FAR,
   WALL_BOTTOM,
   WALL_RGB,
@@ -536,11 +537,79 @@ function drawSpill(
   }
 }
 
+function wallGlow(
+  m: RoomMoment,
+  open: PixelMask,
+  x: number,
+  y: number,
+  color: Rgb,
+  strength: number
+) {
+  if (m.optics && onWall(open, x, y))
+    writeOptics(m.optics, y * SCENE_W + x, OPTIC.background, color, strength)
+}
+
 export const WALL_LIVE: RoomLiveSet<WallPattern> = {
+  trellis: {
+    back(_buf, m, open) {
+      if (!isDarkTime(m.time)) return
+      for (let x = 6; x < SCENE_W; x += 12) {
+        const y = x % 24 === 6 ? 12 : 24
+        wallGlow(
+          m,
+          open,
+          x,
+          y,
+          SKY.goldLight,
+          0.68 + 0.21 * Math.sin(x + m.tMs * 0.0016)
+        )
+      }
+    },
+  },
+  meadow: {
+    back(_buf, m, open) {
+      if (!isDarkTime(m.time)) return
+      for (const [x, y] of MEADOW_FLOWERS) {
+        const pulse = Math.sin(x * 0.08 + y * 0.17 - m.tMs * 0.001)
+        if (pulse > 0.6) wallGlow(m, open, x, y, SKY.gold, (pulse - 0.6) * 1.75)
+      }
+    },
+  },
+  honeycomb: {
+    back(_buf, m, open) {
+      if (!isDarkTime(m.time)) return
+      for (let row = 0; row < 5; row++) {
+        const y = WALL_TOP + 2 + row * 9
+        for (let x = (row % 2) * 6; x < SCENE_W; x += 12) {
+          const wax = Math.sin(x * 0.36 + y * 0.82 + m.tMs * 0.00093)
+          if (wax < 0.7) continue
+          for (let dx = -3; dx <= 3; dx++) {
+            wallGlow(
+              m,
+              open,
+              x + dx,
+              y + 4 - Math.floor(Math.abs(dx) / 2),
+              SKY.dawn,
+              (wax - 0.7) * 1.45
+            )
+          }
+        }
+      }
+    },
+  },
   clouds: {
     back(buf, m, open) {
       const tones = tonesOf(m.wallColor)
-      for (const cloud of CLOUDS) drawCloud(buf, open, cloud, m.tMs, tones)
+      if (isDarkTime(m.time)) {
+        for (const [x, y, phase] of STARS) {
+          if (!onWall(open, x, y)) continue
+          const glow = 0.52 + 0.38 * Math.sin(m.tMs * 0.0017 + phase)
+          blend(buf, x, y, SKY.star, glow)
+          wallGlow(m, open, x, y, SKY.star, glow)
+        }
+      }
+      for (const cloud of CLOUDS)
+        drawCloud(buf, open, cloud, m.tMs, tones, m.optics)
     },
   },
   leaves: {
@@ -557,8 +626,14 @@ export const WALL_LIVE: RoomLiveSet<WallPattern> = {
         const speed = Math.cos(swing)
         const shape =
           LEAF_SHAPES[speed > 0.35 ? 'right' : speed < -0.35 ? 'left' : 'flat']
-        for (const [dx, dy, vein] of shape)
-          put(buf, open, x + dx, y + dy, vein ? tones.far : tones.near)
+        const amber = isDarkTime(m.time)
+          ? 0.36 + 0.28 * Math.sin(swing + leaf.phase)
+          : 0
+        for (const [dx, dy, vein] of shape) {
+          const color = vein ? mix(tones.far, SKY.gold, amber) : tones.near
+          put(buf, open, x + dx, y + dy, color, m.optics)
+          if (vein && amber) wallGlow(m, open, x + dx, y + dy, SKY.gold, amber)
+        }
       }
     },
   },

@@ -5,6 +5,7 @@ import {
   type ShapeSpec,
 } from '@/lib/pixelArt'
 
+import { LIT } from './hatLights'
 import { dome, HAT_BRIM_ROW, HAT_CX, rect } from './hatShapes'
 
 export type WhimsyHatId =
@@ -285,6 +286,9 @@ export const WHIMSY_HAT_SPECS: Readonly<Record<WhimsyHatId, ShapeSpec>> = {
     feats: [
       ...run(R - 10, C - 2, C + 1, P.sailShade),
       [C - 4, R - 3, P.hullShade],
+      [C - 3, R - 16, LIT.headlamp],
+      [C - 8, R - 5, LIT.ruby],
+      [C + 7, R - 4, LIT.mint],
     ],
   },
 

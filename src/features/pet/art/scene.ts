@@ -51,6 +51,7 @@ import {
 } from './room'
 import { roomLiveDim, roomLiveParts, type RoomMoment } from './roomLive'
 import {
+  createRoomSurfaces,
   hatSurface,
   lampSurface,
   overlay,
@@ -456,6 +457,8 @@ function drawVisitors(
 const subject = createMask(SCENE_W, SCENE_H)
 const exposed = createMask(SCENE_W, SCENE_H)
 
+let canvasSurfaces: RoomSurfaces | undefined
+
 const frontLayer = createBuffer(SCENE_W, SCENE_H)
 
 const SPARKLE = rgbPalette({ core: '#fffbe6', ray: '#ffd34a' })
@@ -476,9 +479,16 @@ function drawGiftSparkle(
   const sx = 98 + Math.round(Math.sin(tMs / 300) * 4)
   const sy = 84 + Math.round(Math.cos(tMs / 300) * 2)
   SPARKLE_SHAPE.forEach(([a, b], i) => {
-    setPixel(buf, sx + a, sy + b, i === 2 ? SPARKLE.core : SPARKLE.ray)
+    const color = i === 2 ? SPARKLE.core : SPARKLE.ray
+    setPixel(buf, sx + a, sy + b, color)
     if (optics)
-      writeOptics(optics, (sy + b) * SCENE_W + sx + a, OPTIC.background)
+      writeOptics(
+        optics,
+        (sy + b) * SCENE_W + sx + a,
+        OPTIC.background,
+        color,
+        i === 2 ? 1 : 0.55
+      )
   })
 }
 
@@ -490,6 +500,10 @@ export function composeScene(
   surfaces?: RoomSurfaces,
   lighting: 'canvas' | 'gpu' = 'canvas'
 ): PixelBuffer {
+  if (!surfaces && lighting === 'canvas') {
+    canvasSurfaces ??= createRoomSurfaces()
+    surfaces = canvasSurfaces
+  }
   const { room, moments = {}, reduceMotion = false } = input
   const level = Math.max(0, Math.min(5, Math.round(input.lampLevel)))
   const decor = {
@@ -507,6 +521,7 @@ export function composeScene(
   if (moments.star) drawShootingStar(out, tMs, masks.glass)
   const roomMoment: RoomMoment = {
     optics: surfaces?.optics,
+    relief: surfaces?.relief,
     bed: masks.bed,
     tMs: reduceMotion ? 0 : tMs,
     time: room.time,
@@ -555,7 +570,7 @@ export function composeScene(
     maskOpaque(subject, stool, 0, 0, false)
     if (surfaces && profiles) stampLayer(surfaces, stool, profiles.stool)
   }
-  const lampImage = lampSprite(room.lamp, level, tMs)
+  const lampImage = lampSprite(room.lamp, level, roomMoment.tMs)
   blit(out, lampImage, lamp.ox, lamp.oy)
   if (effects) maskOpaque(exposed, lampImage, lamp.ox, lamp.oy, false)
   maskOpaque(subject, lampImage, lamp.ox, lamp.oy, false)
@@ -607,7 +622,16 @@ export function composeScene(
       stampLayer(surfaces, frontLayer, profiles[front.part])
   }
   if (lighting === 'canvas')
-    applyLighting(out, room.lamp, level, room.time, tMs, subject, masks.glass)
+    applyLighting(
+      out,
+      room.lamp,
+      level,
+      room.time,
+      roomMoment.tMs,
+      subject,
+      masks.glass,
+      surfaces?.optics
+    )
   const roomDim = roomLiveDim(live, roomMoment)
   if (worn)
     drawHatRoom(
@@ -623,7 +647,7 @@ export function composeScene(
   else if (roomDim > 0) darken(out, roomDim)
   for (const fx of live.fx) fx(out, roomMoment, subject, exposed)
 
-  if (moments.gift) drawGiftSparkle(out, tMs, surfaces?.optics)
+  if (moments.gift) drawGiftSparkle(out, roomMoment.tMs, surfaces?.optics)
   if (input.particles) {
     drawParticles(out, input.particles, tMs, origin, {
       frozen: reduceMotion,

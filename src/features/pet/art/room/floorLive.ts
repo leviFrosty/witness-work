@@ -10,7 +10,7 @@ import type { FloorId } from '@/types/pet'
 import { blend, isDarkTime, showStrength } from '../fx'
 import { SCENE_H, SCENE_W } from '../layout'
 import { OPTIC, writeOptics } from '../optics'
-import { FLOOR_TOP, LAWN_FLOWERS } from './floor'
+import { FLOOR_TOP, LAWN_FLOWERS, LILY_PADS } from './floor'
 import { drawForestLife, hash01, wander } from './forestLife'
 import {
   isOpen,
@@ -20,6 +20,7 @@ import {
   type RoomLiveSet,
   type RoomMoment,
 } from './live'
+import { PondWater, swell } from './pondWater'
 
 const TAU = Math.PI * 2
 
@@ -178,6 +179,38 @@ function drawGrass(buf: PixelBuffer, m: RoomMoment, open: PixelMask): void {
       }
     }
   }
+  if (!isDarkTime(m.time) || !m.optics) return
+  for (const [x, y, kind] of LAWN_FLOWERS) {
+    if (!isOpen(open, x, y)) continue
+    const strength = 0.49 + 0.32 * Math.sin(m.tMs * 0.002 + x)
+    writeOptics(
+      m.optics,
+      y * SCENE_W + x,
+      OPTIC.background,
+      kind === 2 ? 0x90caff : 0xffda62,
+      strength
+    )
+  }
+}
+
+function lightLilies(_buf: PixelBuffer, m: RoomMoment, open: PixelMask) {
+  if (!isDarkTime(m.time) || !m.optics) return
+  for (const [cx, cy, , , blossom] of LILY_PADS) {
+    if (!blossom) continue
+    const strength = 0.6 + 0.25 * Math.sin(m.tMs * 0.0019 + cx)
+    for (let dx = -1; dx <= 1; dx++) {
+      const x = cx + 1 + dx
+      const y = cy - 3
+      if (isOpen(open, x, y))
+        writeOptics(
+          m.optics,
+          y * SCENE_W + x,
+          OPTIC.background,
+          dx ? 0xffbcdc : 0xffde81,
+          dx ? strength * 0.45 : strength
+        )
+    }
+  }
 }
 
 const SEA = rgbPalette({
@@ -229,9 +262,21 @@ function drawShore(buf: PixelBuffer, m: RoomMoment, open: PixelMask): void {
     if (lace > 0 && edge > peak && (x * 7 + (x >> 3)) % 5 < 2)
       tint(buf, open, x, peak, SEA.foam, 0.75 * lace)
     for (let y = Math.max(edge, FLOOR_TOP); y < SCENE_H; y++) {
+      if (!isOpen(open, x, y)) continue
       const d = y - edge
+      if (m.optics) writeOptics(m.optics, y * SCENE_W + x, OPTIC.glass)
       if (d === 0) {
         tint(buf, open, x, y, SEA.foam, 0.96)
+        if (m.optics && isDarkTime(m.time)) {
+          const spark = 0.5 + 0.5 * Math.cos(x * 0.48 - t * 0.004 + wobble)
+          writeOptics(
+            m.optics,
+            y * SCENE_W + x,
+            OPTIC.glass,
+            0x42faff,
+            0.12 + spark ** 4 * 0.62
+          )
+        }
       } else if (d === 1) {
         const frothy = (x + froth * 3 + (x >> 2)) % 4 < 2
         tint(buf, open, x, y, frothy ? SEA.foamSoft : SEA.shallow, 0.78)
@@ -599,8 +644,9 @@ function poseKoi(koi: Koi, tMs: number, since: number): void {
       effort *
       KOI_SWAY[j] *
       Math.sin(beat - j * KOI_WAVE_LAG)
-    jointX[j] = AT[0] - (ty / tl) * sway
-    jointY[j] = AT[1] * rows + (tx / tl) * sway
+    const lift = swell(AT[0], AT[1] * POND_TILT, tMs)
+    jointX[j] = AT[0] - (ty / tl) * sway + 0.38 * lift
+    jointY[j] = AT[1] * rows + (tx / tl) * sway - 0.66 * lift
   }
   for (let j = 0; j < BODY_CAPS; j++)
     setCap(
@@ -805,7 +851,7 @@ function paintKoiShadow(
 
 function paintKoi(
   buf: PixelBuffer,
-  open: PixelMask,
+  water: PondWater,
   koi: Koi,
   field: KoiField
 ): void {
@@ -821,7 +867,8 @@ function paintKoi(
       const body = clamp01(0.5 - field.body[f])
       if (fin <= 0 && body <= 0) continue
       const p = y * SCENE_W + x
-      if (open.data[p] !== 1) continue
+      if (!water.exposed.data[p]) continue
+      water.scales[p] = Math.max(water.scales[p], body, fin)
       const k = p * 4
       if (fin > 0) {
         d[k] += (((koi.fin >> 16) & 255) - d[k]) * fin
@@ -867,16 +914,17 @@ const RIPPLE_SPOTS: readonly (readonly [number, number, number, number])[] = [
   [108, 76, 7600, 5200],
 ]
 
-const GLINTS: readonly (readonly [number, number, number, number])[] = [
-  [10, 68, 4, 0.004],
-  [64, 72, 5, -0.003],
-  [120, 70, 3, 0.005],
-  [150, 96, 5, -0.004],
-  [30, 98, 4, 0.003],
-  [92, 90, 3, -0.005],
-  [170, 84, 4, 0.004],
-  [44, 80, 3, -0.003],
-]
+let pond: PondWater | undefined
+
+function tailWake(water: PondWater, koi: Koi, t: number, pat: number) {
+  const travel = koiTravel(koi, t, pat)
+  const cycles = (koi.seed + (travel * KOI_BEAT_PER_PX) / koi.size) / TAU
+  const phase = cycles - Math.floor(cycles)
+  const distance = (phase * TAU * koi.size) / KOI_BEAT_PER_PX
+  const tail = (KOI_JOINTS - 1) * KOI_SEGMENT * koi.size
+  pathAt(koi.path, koi.start * koi.path.length + travel - distance - tail)
+  water.wake(AT[0], AT[1] * POND_TILT, phase, 0.9 + 0.55 * dart(pat))
+}
 
 const PAT_RING_MS = 1500
 const KOI_LEAP_MS = 1700
@@ -886,25 +934,27 @@ const LEAP_FROM: readonly [number, number] = [24, 96]
 const LEAP_TO: readonly [number, number] = [47, 97]
 const LEAP_RISE = 17
 
-function drawKoi(buf: PixelBuffer, m: RoomMoment, open: PixelMask): void {
+function drawKoi(buf: PixelBuffer, m: RoomMoment, room: PixelMask): void {
   const t = m.tMs
   const pat = sincePat(m)
+  const water = (pond ??= new PondWater())
+  water.begin(room, t)
+  const open = water.exposed
   for (let i = 0; i < KOI.length; i++) {
     poseKoi(KOI[i], t, pat)
     fillKoiField(KOI_FIELDS[i])
     paintKoiShadow(buf, open, KOI_FIELDS[i])
+    tailWake(water, KOI[i], t, pat)
   }
   for (let i = 0; i < KOI.length; i++)
-    paintKoi(buf, open, KOI[i], KOI_FIELDS[i])
-  for (const [x, y, len, drift] of GLINTS) {
-    const gx = (((x + t * drift) % SCENE_W) + SCENE_W) % SCENE_W
-    const a = 0.3 + 0.25 * Math.sin(t * 0.0013 + x)
-    for (let k = 0; k < len; k++) tint(buf, open, gx + k, y, POND.ripple, a)
-  }
+    paintKoi(buf, water, KOI[i], KOI_FIELDS[i])
+  water.render(buf, m)
   for (const [x, y, period, offset] of RIPPLE_SPOTS) {
     const age = (((t + offset) % period) + period) % period
     if (age > 2600) continue
     const p = age / 2600
+    if (age < 1150)
+      water.twinkle(buf, m, x, y, Math.sin((Math.PI * age) / 1150) ** 2)
     ring(buf, open, x, y, 1.5 + p * 7, POND.ripple, 0.55 * (1 - p))
     if (p > 0.3)
       ring(buf, open, x, y, (p - 0.3) * 7, POND.ripple, 0.4 * (1 - p))
@@ -1086,10 +1136,26 @@ function drawKoiLeap(
           const fin = capField(x, y, body, all)
           blend(buf, x, y, POND.goldDark, clamp01(0.5 - fin))
           blend(buf, x, y, POND.goldLight, clamp01(0.1 - fin))
+          if (fin < 0 && m.optics)
+            writeOptics(
+              m.optics,
+              y * SCENE_W + x,
+              OPTIC.background,
+              POND.goldLight,
+              0.12
+            )
         }
         if (body === 0) continue
         const edge = capField(x, y, 0, body)
         if (edge >= 0.5) continue
+        if (m.optics)
+          writeOptics(
+            m.optics,
+            y * SCENE_W + x,
+            OPTIC.background,
+            POND.gold,
+            0.36 * clamp01(0.5 - edge)
+          )
         const i = FIELD.cap
         const above = capAy[i] + (capBy[i] - capAy[i]) * FIELD.along - y
         const joint = leapCapJoint[i]
@@ -1110,8 +1176,15 @@ function drawKoiLeap(
       const tl = Math.hypot(LEAP_TO[0] - LEAP_FROM[0], slope)
       const ex = jointX[0] + ((LEAP_TO[0] - LEAP_FROM[0]) / tl) * 0.5
       const ey = jointY[0] + (slope / tl) * 0.5 - 0.6
-      if (visible(Math.round(ex), Math.round(ey)))
+      if (visible(Math.round(ex), Math.round(ey))) {
         blend(buf, ex, ey, POND.eye, 1)
+        if (m.optics)
+          writeOptics(
+            m.optics,
+            Math.round(ey) * SCENE_W + Math.round(ex),
+            OPTIC.background
+          )
+      }
     }
   }
   for (const [at, from, count] of [
@@ -1308,6 +1381,7 @@ function drawFireflies(
 
 export const FLOOR_LIVE: RoomLiveSet<FloorId> = {
   grass: { back: drawGrass },
+  lilypond: { back: lightLilies },
   shore: { back: drawShore },
   koi: {
     back: drawKoi,

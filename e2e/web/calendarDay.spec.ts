@@ -16,7 +16,12 @@ const cart = {
 test.use({
   colorScheme: 'dark',
   signedIn: true,
-  preferences: { role: 'regularPioneer', roleHistory: null },
+  preferences: {
+    role: 'regularPioneer',
+    roleHistory: null,
+    badgesWelcome: 'done',
+    showBadges: false,
+  },
   seed: {
     contacts: [
       { id: 'chen', name: 'Chen Wei', createdAt: new Date().toISOString() },
@@ -148,6 +153,10 @@ test('Calendar Day opens the occurrence, untimed plan and follow-up', async ({
     await expect(
       app.getByRole('heading', { name: heading, exact: true })
     ).toBeVisible()
-    await button('Go Back').click()
+    await app
+      .getByRole('button', { name: /^(Close|Go Back)$/ })
+      .first()
+      .click()
+    await expect(item).toBeVisible()
   }
 })

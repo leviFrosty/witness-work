@@ -1091,11 +1091,9 @@ Contact names, notes, topics, dates, ids, and buddy names are never sent.
 
 ## Schedule calendar
 
-The Schedule tab has a Month view (continuous weeks with this and next month's
-goals above them) and a Year view (the Service Year's twelve months), switched
-in the header, by pinching, or by tapping a Service Year divider. The product
-question is whether people zoom out to plan across months and the Service
-Year, and which way in they find.
+The Calendar header switches between Day, Month and Year. The Day events
+show which types of entries people open from the timeline. The Year event
+shows how people find the service year overview.
 
 | Event                       | When / properties                                                                                                                                          |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |

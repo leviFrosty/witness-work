@@ -1,15 +1,19 @@
+import { useState } from 'react'
 import { Alert, View } from 'react-native'
 import {
   ArchiveRestore as ArchiveRestoreIcon,
   Smartphone as SmartphoneIcon,
   Trash2 as Trash2Icon,
 } from 'lucide-react-native'
+import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
+import LucideIcon from '@/components/ui/LucideIcon'
 import Section from '@/components/ui/inputs/Section'
 import InputRowButton from '@/components/ui/inputs/InputRowButton'
 import useTheme from '@/contexts/theme'
 import SectionTitle from '@/features/settings/components/shared/SectionTitle'
 import SectionFooter from '@/features/settings/components/account/SectionFooter'
-import { deleteAllBackups, deleteBackupSlot } from '@/app/account/backup'
+import SnapshotDetailSheet from '@/features/settings/components/account/SnapshotDetailSheet'
+import { deleteAllBackups } from '@/app/account/backup'
 import { offerRestore } from '@/app/account/backupRestore'
 import { formatDateTime } from '@/lib/dates'
 import { formatBytes } from '@/lib/formatBytes'
@@ -29,6 +33,8 @@ export default function BackupSlotsSection({
 }) {
   const theme = useTheme()
   const restoring = useBackupState((state) => state.restoring)
+  const [selected, setSelected] = useState<BackupSlot | null>(null)
+  const [resolvedNames, setResolvedNames] = useState<Record<string, string>>({})
   if (slots.length === 0) return null
 
   const failedDeleting = () =>
@@ -36,28 +42,6 @@ export default function BackupSlotsSection({
       i18n.t('backup_deleteFailedTitle'),
       i18n.t('backup_deleteFailedBody')
     )
-
-  const confirmDeleteSlot = (slot: BackupSlot) => {
-    const mine = slot.slotId === mySlotId
-    Alert.alert(
-      i18n.t('backup_deleteSlotTitle'),
-      i18n.t(mine ? 'backup_deleteSlotMineBody' : 'backup_deleteSlotOtherBody'),
-      [
-        { text: i18n.t('cancel'), style: 'cancel' },
-        {
-          text: i18n.t('delete'),
-          style: 'destructive',
-          onPress: () =>
-            void deleteBackupSlot(slot.slotId, 'settings')
-              .catch((error: unknown) => {
-                logger.warn('[backup] deleting a slot failed', error)
-                failedDeleting()
-              })
-              .finally(onChanged),
-        },
-      ]
-    )
-  }
 
   const confirmDeleteAll = () =>
     Alert.alert(
@@ -93,18 +77,28 @@ export default function BackupSlotsSection({
         {slots.map((slot) => (
           <InputRowButton
             key={slot.slotId}
+            testID={`snapshot-row-${slot.slotId === mySlotId ? 'mine' : slot.slotId}`}
             leftIcon={SmartphoneIcon}
-            label={i18n.t(
-              slot.slotId === mySlotId
-                ? 'backup_slotThisPhone'
-                : 'backup_slotOther'
-            )}
+            label={
+              resolvedNames[slot.slotId] ??
+              i18n.t(
+                slot.slotId === mySlotId
+                  ? 'backup_slotThisPhone'
+                  : 'backup_slotOther'
+              )
+            }
             sublabel={i18n.t('backup_slotDetail', {
               when: formatDateTime(slot.uploadedAt, { style: 'medium' }),
               size: formatBytes(slot.size),
             })}
-            onPress={() => confirmDeleteSlot(slot)}
-          />
+            onPress={() => setSelected(slot)}
+          >
+            <LucideIcon
+              icon={ChevronForwardIcon}
+              size={18}
+              color={theme.colors.textAlt}
+            />
+          </InputRowButton>
         ))}
         <InputRowButton
           leftIcon={ArchiveRestoreIcon}
@@ -121,6 +115,17 @@ export default function BackupSlotsSection({
         />
       </Section>
       <SectionFooter text={i18n.t('backup_devicesFooter')} />
+      <SnapshotDetailSheet
+        slot={selected}
+        mine={selected !== null && selected.slotId === mySlotId}
+        onClose={() => setSelected(null)}
+        onChanged={onChanged}
+        onResolvedName={(slotId, name) =>
+          setResolvedNames((prev) =>
+            prev[slotId] === name ? prev : { ...prev, [slotId]: name }
+          )
+        }
+      />
     </View>
   )
 }

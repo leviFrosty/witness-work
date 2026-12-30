@@ -7,6 +7,7 @@ import {
   type BinaryFileInfo,
   type SyncFile,
   type SyncRead,
+  type SyncStorageUsage,
   type SyncTransport,
   type TransportSubscription,
 } from '@/lib/syncTransport/types'
@@ -514,9 +515,40 @@ export function createGoogleDriveTransport(deps: {
       const files: BinaryFileInfo[] = []
       for (const [name, copies] of listing) {
         if (!isValidImageFilename(name) || copies[0].size === 0) continue
-        files.push({ filename: name, modifiedAt: copies[0].modifiedAt })
+        files.push({
+          filename: name,
+          modifiedAt: copies[0].modifiedAt,
+          ...(copies[0].size !== null && { size: copies[0].size }),
+        })
       }
       return files
+    },
+
+    async storageUsage(): Promise<SyncStorageUsage | null> {
+      if (!deps.isConnected()) return null
+      const op = begin()
+      const [listing, quota] = await Promise.all([
+        list(op),
+        op.api.storageQuota().catch(() => null),
+      ])
+      let dataBytes = 0
+      let photoBytes = 0
+      let photoCount = 0
+      for (const [name, copies] of listing) {
+        const bytes = copies.reduce((sum, copy) => sum + (copy.size ?? 0), 0)
+        if (isSyncJsonName(name)) dataBytes += bytes
+        else if (isValidImageFilename(name) && copies[0].size !== 0) {
+          photoBytes += bytes
+          photoCount += 1
+        }
+      }
+      return {
+        dataBytes,
+        photoBytes,
+        photoCount,
+        photoLimit: null,
+        account: quota ? { used: quota.usage, limit: quota.limit } : null,
+      }
     },
 
     deleteBinaryFile: async (filename) => {

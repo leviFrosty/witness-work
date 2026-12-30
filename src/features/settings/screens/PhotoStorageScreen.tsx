@@ -24,14 +24,15 @@ import PhotoStorageBar, {
 } from '@/features/settings/components/sync/PhotoStorageBar'
 import useCloudSyncPhotoStorage from '@/features/settings/hooks/useCloudSyncPhotoStorage'
 import usePhotoStorageBreakdown from '@/features/settings/hooks/usePhotoStorageBreakdown'
+import { reloadPlatformSyncStorage } from '@/features/settings/hooks/usePlatformSyncStorage'
 import {
   PHOTO_STORAGE_CATEGORIES,
   deleteAllPhotos,
   emptyRecentlyDeletedPhotos,
+  refreshPhotoStorageBytes,
   removeUnusedPhotos,
   type PhotoStorageBreakdown,
 } from '@/app/sync/photoStorage'
-import { refreshCloudSyncPhotoUsage } from '@/app/sync/cloudSync'
 import { iCloudSync } from '@/app/sync/iCloudSync'
 import { analytics } from '@/lib/analytics'
 import { showAlert } from '@/lib/alert'
@@ -39,6 +40,9 @@ import { hasCapability } from '@/lib/platformCapabilities'
 import { formatBytes } from '@/lib/formatBytes'
 import i18n from '@/lib/locales'
 import { logger } from '@/lib/logger'
+import { platformSyncKey } from '@/lib/syncCopy'
+import { usesCloudSync } from '@/lib/syncTransport/provider'
+import { usePreferences } from '@/stores/preferences'
 import { toast } from '@/stores/toasts'
 
 type Action = 'unused' | 'recentlyDeleted' | 'all'
@@ -55,7 +59,12 @@ const RUN: Record<
 export default function PhotoStorageScreen() {
   const theme = useTheme()
   const focused = useIsFocused()
-  const { shown, usage } = useCloudSyncPhotoStorage()
+  const enabled = usePreferences((state) => state.iCloudSyncEnabled)
+  const onCloud = usePreferences(() => usesCloudSync())
+  const { shown: cloudShown, usage } = useCloudSyncPhotoStorage({
+    refresh: onCloud,
+  })
+  const shown = onCloud ? cloudShown : enabled
   const { breakdown, loading, failed, reload } = usePhotoStorageBreakdown(
     shown && focused
   )
@@ -84,8 +93,12 @@ export default function PhotoStorageScreen() {
     try {
       const deleted = await RUN[action](breakdown)
       await iCloudSync.imageWorkSettled()
-      const after = await refreshCloudSyncPhotoUsage()
-      const freed = Math.max(deleted, after ? breakdown.used - after.bytes : 0)
+      const afterBytes = await refreshPhotoStorageBytes()
+      if (!onCloud) void reloadPlatformSyncStorage()
+      const freed = Math.max(
+        deleted,
+        afterBytes !== null ? breakdown.used - afterBytes : 0
+      )
       analytics.capture('photo_storage_cleaned', { action, outcome: 'done' })
       toast.success(
         freed > 0
@@ -133,8 +146,13 @@ export default function PhotoStorageScreen() {
     )
 
   const { categories, used } = breakdown
-  const limit = breakdown.limit || usage?.limit || 0
-  const free = Math.max(0, limit - used)
+  const limit = breakdown.limit || (onCloud ? (usage?.limit ?? 0) : 0)
+  const hasLimit = limit > 0
+  const free = hasLimit ? Math.max(0, limit - used) : 0
+  const totalPhotos = PHOTO_STORAGE_CATEGORIES.reduce(
+    (sum, category) => sum + categories[category].count,
+    0
+  )
   const unused = categories.unused
   const deletedCount = breakdown.recentlyDeletedContactIds.length
   const hasRecommendations = unused.count > 0 || deletedCount > 0
@@ -150,7 +168,9 @@ export default function PhotoStorageScreen() {
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true)
-                void reload().finally(() => setRefreshing(false))
+                const tasks: Promise<unknown>[] = [reload()]
+                if (!onCloud) tasks.push(reloadPlatformSyncStorage())
+                void Promise.all(tasks).finally(() => setRefreshing(false))
               }}
               tintColor={theme.colors.accent}
             />
@@ -165,26 +185,41 @@ export default function PhotoStorageScreen() {
                   fontSize: theme.fontSize('xl'),
                 }}
               >
-                {i18n.t('photoStorage_used', {
-                  used: formatBytes(used),
-                  limit: formatBytes(limit),
-                })}
+                {hasLimit
+                  ? i18n.t('photoStorage_used', {
+                      used: formatBytes(used),
+                      limit: formatBytes(limit),
+                    })
+                  : i18n.t('photoStorage_usedTotal', {
+                      used: formatBytes(used),
+                    })}
               </Text>
               <Text
+                testID='photo-storage-subtitle'
                 style={{
                   fontSize: theme.fontSize('sm'),
                   color: theme.colors.textAlt,
                 }}
               >
-                {i18n.t('photoStorage_available', { size: formatBytes(free) })}
+                {hasLimit
+                  ? i18n.t('photoStorage_available', {
+                      size: formatBytes(free),
+                    })
+                  : totalPhotos === 0
+                    ? i18n.t(platformSyncKey('photoStorage_platformEmpty'))
+                    : i18n.t(platformSyncKey('photoStorage_platformCount'), {
+                        count: totalPhotos,
+                      })}
               </Text>
             </View>
-            <PhotoStorageBar
-              categories={categories}
-              used={used}
-              limit={limit}
-              height={22}
-            />
+            {(hasLimit || used > 0) && (
+              <PhotoStorageBar
+                categories={categories}
+                used={used}
+                limit={limit}
+                height={22}
+              />
+            )}
           </Card>
 
           {busy && (

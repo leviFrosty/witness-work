@@ -52,11 +52,19 @@ export default function PhotoStorageBar({
   legend?: boolean
 }) {
   const theme = useTheme()
+  const hasLimit = limit > 0
+  if (!hasLimit && used <= 0) return null
   const total = Math.max(limit, used, 1)
   const shown = PHOTO_STORAGE_CATEGORIES.filter(
     (category) => (categories?.[category].bytes ?? 0) > 0
   )
-  const free = Math.max(0, limit - used)
+  const free = hasLimit ? Math.max(0, limit - used) : 0
+  const accessibilityLabel = hasLimit
+    ? i18n.t('cloudSyncPhotoStorage_usage', {
+        used: formatBytes(used),
+        limit: formatBytes(limit),
+      })
+    : i18n.t('photoStorage_usedTotal', { used: formatBytes(used) })
 
   return (
     <View style={{ gap: 10 }}>
@@ -64,10 +72,7 @@ export default function PhotoStorageBar({
         testID='photo-storage-bar'
         accessible
         accessibilityRole='progressbar'
-        accessibilityLabel={i18n.t('cloudSyncPhotoStorage_usage', {
-          used: formatBytes(used),
-          limit: formatBytes(limit),
-        })}
+        accessibilityLabel={accessibilityLabel}
         accessibilityValue={{ min: 0, max: total, now: used }}
         style={{
           flexDirection: 'row',

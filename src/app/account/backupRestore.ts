@@ -447,6 +447,43 @@ export function inspectBackups(
   })
 }
 
+export function inspectSingleBackup(
+  slot: BackupSlot
+): Promise<DownloadedSlot | null> {
+  return asAccount(async (access) => {
+    const [downloaded] = await downloadBackups(access, [slot])
+    return downloaded ?? null
+  })
+}
+
+export async function restoreSingleBackup(
+  slot: Extract<DownloadedSlot, { ok: true }>,
+  source: RestoreSource
+): Promise<RestoreOutcome> {
+  const localData = hasMeaningfulLocalData()
+  const choice = await askToRestore([slot], localData)
+  analytics.capture('account_restore_chosen', { choice, source })
+  if (choice === 'skip') return { outcome: 'skipped' }
+  useBackupState.setState({ restoring: true })
+  try {
+    const result = applyRestore([slot], choice)
+    analytics.capture('account_restore_completed', {
+      mode: result.mode,
+      slots: result.slots,
+      skipped: 0,
+      source,
+    })
+    logBackup(
+      'info',
+      `restored single snapshot ${slot.slotId} (${result.mode})`
+    )
+    showRestored(result)
+    return result
+  } finally {
+    useBackupState.setState({ restoring: false })
+  }
+}
+
 export function dryRunRestore(slots: DownloadedSlot[]) {
   const payloads = slots.flatMap((slot) => (slot.ok ? [slot.payload] : []))
   const folded = foldBackupPayloads(payloads)

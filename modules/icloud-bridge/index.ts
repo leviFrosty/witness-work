@@ -26,6 +26,13 @@ export type UploadStatus = {
 export type BinaryFileInfo = {
   filename: string
   modifiedAt: number
+  size?: number
+}
+
+export type ICloudStorageUsage = {
+  syncDataBytes: number
+  photoBytes: number
+  photoCount: number
 }
 
 type ICloudBridgeEvents = {
@@ -51,6 +58,7 @@ declare class ICloudBridgeNative extends NativeModule<ICloudBridgeEvents> {
   writeBinary(filename: string, sourcePath: string): Promise<number>
   readBinary(filename: string, destinationPath: string): Promise<number>
   listBinaryFiles(): Promise<BinaryFileInfo[]>
+  storageUsage?(): Promise<ICloudStorageUsage | null>
   deleteBinaryFile(filename: string): Promise<null>
   deleteAllBinaries(): Promise<null>
 }
@@ -147,6 +155,11 @@ export async function readBinary(
 export async function listBinaryFiles(): Promise<BinaryFileInfo[]> {
   if (Platform.OS !== 'ios' || !native) return []
   return native.listBinaryFiles()
+}
+
+export async function storageUsage(): Promise<ICloudStorageUsage | null> {
+  if (Platform.OS !== 'ios' || !native?.storageUsage) return null
+  return native.storageUsage()
 }
 
 export async function deleteBinaryFile(filename: string): Promise<void> {

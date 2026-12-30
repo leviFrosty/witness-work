@@ -1,4 +1,5 @@
 import Section from '@/components/ui/inputs/Section'
+import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import InputRowContainer from '@/components/ui/inputs/InputRowContainer'
 import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
@@ -21,6 +22,7 @@ const PlatformSealingSection = () => {
       <InputRowContainer
         label={i18n.t('platformSealing_label')}
         info={i18n.t(platformSyncKey('platformSealing_info'))}
+        controlWidth='auto'
         lastInSection={!copy.footer}
         style={{ justifyContent: 'space-between' }}
       >
@@ -36,7 +38,7 @@ const PlatformSealingSection = () => {
             fontSize: 12,
             color: theme.colors.textAlt,
             paddingTop: 4,
-            paddingHorizontal: 12,
+            paddingHorizontal: inputLayout.horizontalPadding,
             paddingBottom: 16,
           }}
         >

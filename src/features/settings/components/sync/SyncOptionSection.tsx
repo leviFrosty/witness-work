@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import {
+  CircleAlert as AlertCircleIcon,
   Check as CheckIcon,
   Cloud as CloudIcon,
   CloudOff as CloudOffIcon,
@@ -22,6 +23,11 @@ import { cloudSyncOnly } from '@/lib/syncTransport/platform'
 import { usesGoogleDriveSync } from '@/lib/syncTransport'
 import type { SyncOption } from '@/app/sync/syncOption'
 
+export type SyncOptionIssue = {
+  severity: 'error' | 'warn'
+  label: string
+}
+
 export default function SyncOptionSection({
   option,
   busy,
@@ -30,6 +36,7 @@ export default function SyncOptionSection({
   offer,
   onDismissOffer,
   otherDevicesSignedIn,
+  issue,
 }: {
   option: SyncOption
 
@@ -42,6 +49,8 @@ export default function SyncOptionSection({
   onDismissOffer: () => void
 
   otherDevicesSignedIn: boolean | null
+
+  issue?: SyncOptionIssue | null
 }) {
   const theme = useTheme()
   const web = cloudSyncOnly()
@@ -62,27 +71,52 @@ export default function SyncOptionSection({
     sublabel?: string
     footnote?: ReactNode
     last?: boolean
-  }) => (
-    <InputRowButton
-      key={value}
-      label={label}
-      leftIcon={icon}
-      leftIconColor={iconColor}
-      sublabel={sublabel}
-      footnote={footnote}
-      onPress={() => onSelect(value)}
-      disabled={busy !== null}
-      checked={option === value}
-      lastInSection={last}
-      testID={`sync-option-${value}`}
-    >
-      {busy === value ? (
-        <ActivityIndicator size='small' color={theme.colors.textAlt} />
-      ) : option === value ? (
-        <LucideIcon icon={CheckIcon} size={20} color={theme.colors.accent} />
-      ) : null}
-    </InputRowButton>
-  )
+  }) => {
+    const selected = option === value
+    const rowIssue = selected ? (issue ?? null) : null
+    const issueColor =
+      rowIssue?.severity === 'error'
+        ? theme.colors.error
+        : theme.colors.warnText
+    const effectiveFootnote = rowIssue ? (
+      <Text
+        testID={`sync-option-${value}-issue`}
+        style={{
+          fontSize: theme.fontSize('xs'),
+          fontFamily: theme.fonts.medium,
+          color: issueColor,
+        }}
+      >
+        {rowIssue.label}
+      </Text>
+    ) : (
+      footnote
+    )
+
+    return (
+      <InputRowButton
+        key={value}
+        label={label}
+        leftIcon={icon}
+        leftIconColor={rowIssue ? issueColor : iconColor}
+        sublabel={rowIssue ? undefined : sublabel}
+        footnote={effectiveFootnote}
+        onPress={() => onSelect(value)}
+        disabled={busy !== null}
+        checked={selected}
+        lastInSection={last}
+        testID={`sync-option-${value}`}
+      >
+        {busy === value ? (
+          <ActivityIndicator size='small' color={theme.colors.textAlt} />
+        ) : rowIssue ? (
+          <LucideIcon icon={AlertCircleIcon} size={20} color={issueColor} />
+        ) : selected ? (
+          <LucideIcon icon={CheckIcon} size={20} color={theme.colors.accent} />
+        ) : null}
+      </InputRowButton>
+    )
+  }
 
   const cloudFootnote = (
     <Text
@@ -189,21 +223,17 @@ export default function SyncOptionSection({
             last: true,
           })}
       </Section>
-      <View style={{ paddingHorizontal: inputLayout.horizontalPadding }}>
-        <Text style={{ fontSize: 12, color: theme.colors.textAlt }}>
-          {i18n.t(
-            web
-              ? 'syncOption_cloudFooterWeb'
-              : option === 'cloud'
-                ? 'syncOption_cloudFooter'
-                : option === 'platform'
-                  ? otherDevicesSignedIn
-                    ? platformSyncKey('syncOption_platformFooterMixed')
-                    : platformSyncKey('syncOption_platformFooter')
-                  : platformSyncKey('syncOption_security')
-          )}
-        </Text>
-      </View>
+      {(web || (option === 'platform' && otherDevicesSignedIn)) && (
+        <View style={{ paddingHorizontal: inputLayout.horizontalPadding }}>
+          <Text style={{ fontSize: 12, color: theme.colors.textAlt }}>
+            {i18n.t(
+              web
+                ? 'syncOption_cloudFooterWeb'
+                : platformSyncKey('syncOption_platformFooterMixed')
+            )}
+          </Text>
+        </View>
+      )}
     </View>
   )
 }

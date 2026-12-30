@@ -6,7 +6,6 @@ import { analytics } from '@/lib/analytics'
 import InfoPopover from '@/components/ui/InfoPopover'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, View } from 'react-native'
-import { openURL } from '@/lib/links'
 import { X as XIcon } from 'lucide-react-native'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import { useNavigation } from '@react-navigation/native'
@@ -22,7 +21,6 @@ import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import InputRowContainer from '@/components/ui/inputs/InputRowContainer'
 import InputRowButton from '@/components/ui/inputs/InputRowButton'
 import Text from '@/components/ui/MyText'
-import Badge from '@/components/ui/Badge'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { platformSyncKey, syncKey } from '@/lib/syncCopy'
@@ -38,7 +36,11 @@ import { connectGoogleDriveFromUser } from '@/app/sync/googleDriveConnect'
 import GoogleDriveAccountSection from '@/features/settings/components/sync/GoogleDriveAccountSection'
 import PlatformSealingSection from '@/features/settings/components/sync/PlatformSealingSection'
 import CloudSyncPhotoStorageSection from '@/features/settings/components/sync/CloudSyncPhotoStorageSection'
+import PlatformSyncStorageSection from '@/features/settings/components/sync/PlatformSyncStorageSection'
 import PhotoStorageAlmostFullCard from '@/features/settings/components/sync/PhotoStorageAlmostFullCard'
+import SyncUnavailableCard from '@/features/settings/components/sync/SyncUnavailableCard'
+import { reloadPhotoStorageBreakdown } from '@/features/settings/hooks/usePhotoStorageBreakdown'
+import { reloadPlatformSyncStorage } from '@/features/settings/hooks/usePlatformSyncStorage'
 import { ICloudAccount, iCloudSync } from '@/app/sync/iCloudSync'
 import FirstEnableSheet, {
   FirstEnableChoice,
@@ -78,6 +80,7 @@ import {
 } from '@/app/sync/syncOption'
 import { switchFailureMessage } from '@/app/sync/switchFailureMessage'
 import SyncOptionSection, {
+  type SyncOptionIssue,
   useOtherDevicesSignedIn,
 } from '@/features/settings/components/sync/SyncOptionSection'
 
@@ -110,7 +113,6 @@ const PreferencesiCloudScreenInner = () => {
   const theme = useTheme()
   const {
     iCloudSyncEnabled,
-    iCloudSyncIncludeImages,
     lastiCloudPushedAt,
     lastiCloudPulledAt,
     lastiCloudUploadedAt,
@@ -707,6 +709,37 @@ const PreferencesiCloudScreenInner = () => {
   })
   const storageFull =
     iCloudSyncEnabled && available && iCloudUploadIssue === 'icloud-full'
+  const iCloudUnavailable =
+    iCloudSyncEnabled && !googleDrive && !onCloud && !available
+  const platformReady = onCloud || available
+  const cloudPaused =
+    onCloud &&
+    (cloudSyncEntitled === false || cloudSyncConfig?.enabled === false)
+  const syncOptionIssue: SyncOptionIssue | null = iCloudUnavailable
+    ? {
+        severity: 'error',
+        label: i18n.t('syncOption_iCloudUnavailable'),
+      }
+    : iCloudSyncEnabled && googleDrive && !onCloud && !available
+      ? {
+          severity: 'error',
+          label: i18n.t(
+            googleDriveNeedsReconnect
+              ? 'googleDriveAccountNeedsReconnect'
+              : 'googleDriveAccountNotConnected'
+          ),
+        }
+      : storageFull
+        ? {
+            severity: 'warn',
+            label: i18n.t('cloudSyncPhotoStorage_full'),
+          }
+        : cloudPaused
+          ? {
+              severity: 'warn',
+              label: i18n.t('iCloudStatusCloudSyncPaused'),
+            }
+          : null
 
   const handleImagesToggle = (next: boolean) => {
     if (next) {
@@ -767,6 +800,8 @@ const PreferencesiCloudScreenInner = () => {
               } finally {
                 setMigratingImages(false)
                 setPendingImagesEnable(null)
+                void reloadPlatformSyncStorage()
+                void reloadPhotoStorageBreakdown()
               }
             },
           },
@@ -822,16 +857,12 @@ const PreferencesiCloudScreenInner = () => {
               )
             } finally {
               setMigratingImages(false)
+              void reloadPlatformSyncStorage()
+              void reloadPhotoStorageBreakdown()
             }
           },
         },
       ]
-    )
-  }
-
-  const handleOpenADP = () => {
-    void openURL(
-      'https://support.apple.com/guide/security/advanced-data-protection-for-icloud-sec973254c5f/web'
     )
   }
 
@@ -882,51 +913,27 @@ const PreferencesiCloudScreenInner = () => {
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 8,
+              flexShrink: 1,
             }}
           >
-            <View
+            <Text
               style={{
-                flexDirection: 'row',
-                alignItems: 'center',
                 flexShrink: 1,
+                fontSize: theme.fontSize('lg'),
+                fontFamily: theme.fonts.semiBold,
+                color: theme.colors.text,
               }}
             >
-              <Text
-                style={{
-                  flexShrink: 1,
-                  fontSize: theme.fontSize('lg'),
-                  fontFamily: theme.fonts.semiBold,
-                  color: theme.colors.text,
-                }}
-              >
-                {i18n.t('syncSettingsTitle')}
-              </Text>
-              <InfoPopover
-                title={i18n.t('syncSettingsTitle')}
-                description={i18n.t('twoSentences', {
-                  first: i18n.t(
-                    cloudOffered
-                      ? platformSyncKey('syncSettings_description')
-                      : syncKey('iCloudSync_description')
-                  ),
-                  second: i18n.t(syncKey('iCloudBetaNotice')),
-                })}
-              />
-            </View>
-            <Badge color={theme.colors.accentTranslucent}>
-              <Text
-                style={{
-                  fontFamily: theme.fonts.semiBold,
-                  fontSize: theme.fontSize('xs'),
-                  textTransform: 'uppercase',
-                  color: theme.colors.accent,
-                }}
-              >
-                {i18n.t('beta')}
-              </Text>
-            </Badge>
+              {i18n.t('syncSettingsTitle')}
+            </Text>
+            <InfoPopover
+              title={i18n.t('syncSettingsTitle')}
+              description={i18n.t(
+                cloudOffered
+                  ? platformSyncKey('syncSettings_description')
+                  : syncKey('iCloudSync_description')
+              )}
+            />
           </View>
           <Text style={{ fontSize: 13, color: theme.colors.textAlt }}>
             {i18n.t(
@@ -950,6 +957,7 @@ const PreferencesiCloudScreenInner = () => {
             offer={offer}
             onDismissOffer={dismissCloudSyncOffer}
             otherDevicesSignedIn={otherDevicesSignedIn}
+            issue={syncOptionIssue}
           />
         )}
 
@@ -984,112 +992,111 @@ const PreferencesiCloudScreenInner = () => {
           </Card>
         )}
 
-        <Section>
-          {!cloudOffered && (
-            <InputRowContainer
-              label={i18n.t(syncKey('iCloudEnableLabel'))}
-              controlWidth='auto'
-              inlineAtLargeText
-              style={{ justifyContent: 'space-between' }}
-            >
-              <View
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+        {(!cloudOffered || !iCloudUnavailable) && (
+          <Section>
+            {!cloudOffered && (
+              <InputRowContainer
+                label={i18n.t(syncKey('iCloudEnableLabel'))}
+                controlWidth='auto'
+                inlineAtLargeText
+                lastInSection={iCloudUnavailable}
+                style={{ justifyContent: 'space-between' }}
               >
-                {syncing && (
-                  <ActivityIndicator
-                    size='small'
-                    color={theme.colors.textAlt}
-                  />
-                )}
-                <Switch
-                  accessibilityLabel={i18n.t(syncKey('iCloudEnableLabel'))}
-                  value={pendingEnable ?? iCloudSyncEnabled}
-                  onValueChange={handleToggle}
-                  disabled={syncing || pendingEnable !== null}
-                />
-              </View>
-            </InputRowContainer>
-          )}
-          <InputRowContainer
-            label={i18n.t(syncKey('iCloudStatusLabel'))}
-            lastInSection
-            style={{ justifyContent: 'space-between' }}
-          >
-            <View style={{ alignItems: 'flex-end', flexShrink: 1 }}>
-              <Text
-                style={{
-                  color: theme.colors.text,
-                  textAlign: alignText('end'),
-                }}
-              >
-                {status.text}
-              </Text>
-              {status.subtitle && (
-                <Text
+                <View
                   style={{
-                    color: theme.colors.textAlt,
-                    fontSize: 12,
-                    textAlign: alignText('end'),
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
                   }}
                 >
-                  {status.subtitle}
-                </Text>
-              )}
-            </View>
-          </InputRowContainer>
-          {storageFull && (
-            <Text
-              style={{
-                fontSize: 12,
-                color: theme.colors.textAlt,
-                paddingTop: 4,
-                paddingHorizontal: 12,
-                paddingBottom: 16,
-              }}
-            >
-              {i18n.t(syncKey('iCloudStorageFullHelp'))}
-            </Text>
-          )}
-        </Section>
+                  {syncing && (
+                    <ActivityIndicator
+                      size='small'
+                      color={theme.colors.textAlt}
+                    />
+                  )}
+                  <Switch
+                    accessibilityLabel={i18n.t(syncKey('iCloudEnableLabel'))}
+                    value={pendingEnable ?? iCloudSyncEnabled}
+                    onValueChange={handleToggle}
+                    disabled={syncing || pendingEnable !== null}
+                  />
+                </View>
+              </InputRowContainer>
+            )}
+            {!iCloudUnavailable && (
+              <InputRowContainer
+                label={i18n.t(syncKey('iCloudStatusLabel'))}
+                controlWidth='auto'
+                lastInSection
+                style={{ justifyContent: 'space-between' }}
+              >
+                <View style={{ alignItems: 'flex-end', flexShrink: 1 }}>
+                  <Text
+                    style={{
+                      color: theme.colors.text,
+                      textAlign: alignText('end'),
+                    }}
+                  >
+                    {status.text}
+                  </Text>
+                  {status.subtitle && (
+                    <Text
+                      style={{
+                        color: theme.colors.textAlt,
+                        fontSize: 12,
+                        textAlign: alignText('end'),
+                      }}
+                    >
+                      {status.subtitle}
+                    </Text>
+                  )}
+                </View>
+              </InputRowContainer>
+            )}
+            {storageFull && (
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: theme.colors.textAlt,
+                  paddingTop: 4,
+                  paddingHorizontal: inputLayout.horizontalPadding,
+                  paddingBottom: 16,
+                }}
+              >
+                {i18n.t(syncKey('iCloudStorageFullHelp'))}
+              </Text>
+            )}
+          </Section>
+        )}
+
+        {iCloudUnavailable && (
+          <SyncUnavailableCard
+            onOpenSettings={handleOpenSettings}
+            onSwitchToCloud={
+              cloudOffered ? () => void handleSelect('cloud') : undefined
+            }
+            switchingToCloud={switchingTo === 'cloud'}
+          />
+        )}
 
         <PhotoStorageAlmostFullCard source='sync' />
 
         <CloudSyncPhotoStorageSection />
 
+        <PlatformSyncStorageSection
+          available={available}
+          storageFull={storageFull}
+          migratingImages={migratingImages}
+          pendingImagesEnable={pendingImagesEnable}
+          onToggleImages={handleImagesToggle}
+        />
+
         {googleDrive && !onCloud && <GoogleDriveAccountSection />}
 
-        {iCloudSyncEnabled && !onCloud && <PlatformSealingSection />}
-
-        {!googleDrive && !onCloud && !available && (
-          <Section>
-            <InputRowButton
-              label={i18n.t(syncKey('iCloudOpenSettings'))}
-              onPress={handleOpenSettings}
-              lastInSection
-            >
-              <Text style={{ color: theme.colors.accent }}>
-                {i18n.t('open')}
-              </Text>
-            </InputRowButton>
-            <Text
-              style={{
-                fontSize: 12,
-                color: theme.colors.textAlt,
-                paddingTop: 4,
-                paddingHorizontal: 12,
-                paddingBottom: 16,
-              }}
-            >
-              {i18n.t(syncKey('iCloudOpenSettingsHelp'))}
-            </Text>
-          </Section>
+        {iCloudSyncEnabled && !onCloud && available && (
+          <PlatformSealingSection />
         )}
-
-        <View>
-          <Text style={{ fontSize: 12, color: theme.colors.textAlt }}>
-            {i18n.t(syncKey('iCloudPrivacyNote'))}
-          </Text>
-        </View>
 
         {iCloudSyncEnabled && developerTools && (
           <Section>
@@ -1163,7 +1170,7 @@ const PreferencesiCloudScreenInner = () => {
           </Section>
         )}
 
-        {iCloudSyncEnabled && (
+        {iCloudSyncEnabled && platformReady && (
           <Section>
             <InputRowButton
               label={i18n.t(syncKey('iCloudSyncNow'))}
@@ -1178,7 +1185,7 @@ const PreferencesiCloudScreenInner = () => {
           </Section>
         )}
 
-        {iCloudSyncEnabled && (
+        {iCloudSyncEnabled && platformReady && (
           <Section>
             <InputRowButton
               label={i18n.t(syncKey('iCloudDevices'))}
@@ -1197,82 +1204,7 @@ const PreferencesiCloudScreenInner = () => {
           </Section>
         )}
 
-        {iCloudSyncEnabled && !onCloud && (
-          <View style={{ gap: 8 }}>
-            <View
-              style={{
-                paddingHorizontal: inputLayout.horizontalPadding,
-                flexDirection: 'row',
-                alignItems: 'center',
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: theme.fontSize('md'),
-                  fontFamily: theme.fonts.semiBold,
-                  color: theme.colors.text,
-                }}
-              >
-                {i18n.t(syncKey('iCloudImagesSectionTitle'))}
-              </Text>
-              <InfoPopover
-                title={i18n.t(syncKey('iCloudImagesSectionTitle'))}
-                description={i18n.t(syncKey('iCloudImagesInfoFooter'))}
-              />
-            </View>
-            <Section>
-              <InputRowContainer
-                label={i18n.t(syncKey('iCloudImagesToggleLabel'))}
-                controlWidth='auto'
-                inlineAtLargeText
-                style={{ justifyContent: 'space-between' }}
-                lastInSection={googleDrive}
-              >
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 10,
-                  }}
-                >
-                  {migratingImages && (
-                    <ActivityIndicator
-                      size='small'
-                      color={theme.colors.textAlt}
-                    />
-                  )}
-                  <Switch
-                    accessibilityLabel={i18n.t(
-                      syncKey('iCloudImagesToggleLabel')
-                    )}
-                    value={pendingImagesEnable ?? iCloudSyncIncludeImages}
-                    onValueChange={handleImagesToggle}
-                    disabled={migratingImages || pendingImagesEnable !== null}
-                  />
-                </View>
-              </InputRowContainer>
-              {}
-              {!googleDrive && (
-                <InputRowButton
-                  label={i18n.t(syncKey('iCloudImagesLearnADP'))}
-                  onPress={handleOpenADP}
-                  lastInSection
-                >
-                  <Text style={{ color: theme.colors.accent }}>
-                    {i18n.t('open')}
-                  </Text>
-                </InputRowButton>
-              )}
-            </Section>
-            <View>
-              <Text style={{ fontSize: 12, color: theme.colors.textAlt }}>
-                {i18n.t(syncKey('iCloudImagesToggleSubtitle'))}
-              </Text>
-            </View>
-          </View>
-        )}
-
-        {iCloudSyncEnabled && rebuild && (
+        {iCloudSyncEnabled && platformReady && rebuild && (
           <Section>
             <InputRowButton
               label={i18n.t(syncKey('iCloudReset'))}

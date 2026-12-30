@@ -251,7 +251,7 @@ describe('photos', () => {
       '/doc/contact-c1.jpg'
     )
     expect(await kit.transport.listBinaryFiles()).toEqual([
-      { filename: name, modifiedAt },
+      { filename: name, modifiedAt, size: 3 },
     ])
     expect(await kit.transport.readBinary(name, '/doc/synced.jpg')).toBe(
       modifiedAt
@@ -476,5 +476,69 @@ describe('fewer requests', () => {
     allowed = true
     await kit.transport.poll()
     expect(listener).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('storage usage', () => {
+  it('returns file sizes from listBinaryFiles and computes app folder and account usage', async () => {
+    const kit = setup()
+    kit.drive.setQuota(kit.account, 15_000_000_000)
+    kit.drive.put(kit.account, 'witness-work-d1.json', '{"contacts":[]}')
+    kit.drive.put(
+      kit.account,
+      'witness-work-img-contact-c1--r1.jpg',
+      'a'.repeat(1200)
+    )
+    kit.drive.put(kit.account, 'witness-work-note-n1.jpg', 'b'.repeat(2500))
+
+    const binaries = await kit.transport.listBinaryFiles()
+    expect(binaries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          filename: 'witness-work-img-contact-c1--r1.jpg',
+          size: 1200,
+        }),
+        expect.objectContaining({
+          filename: 'witness-work-note-n1.jpg',
+          size: 2500,
+        }),
+      ])
+    )
+
+    const usage = await kit.transport.storageUsage?.()
+    expect(usage).toEqual({
+      dataBytes: 15,
+      photoBytes: 3700,
+      photoCount: 2,
+      photoLimit: null,
+      account: {
+        used: 3715,
+        limit: 15_000_000_000,
+      },
+    })
+  })
+
+  it('still returns app folder usage when Google quota lookup fails', async () => {
+    const kit = setup()
+    kit.drive.put(kit.account, 'witness-work-d1.json', '{"a":1}')
+    kit.drive.put(
+      kit.account,
+      'witness-work-img-profile--r1.jpg',
+      'p'.repeat(500)
+    )
+    kit.drive.failNext(
+      (r) => new URL(r.url).pathname === '/drive/v3/about',
+      403,
+      'unknown'
+    )
+
+    const usage = await kit.transport.storageUsage?.()
+    expect(usage).toEqual({
+      dataBytes: 7,
+      photoBytes: 500,
+      photoCount: 1,
+      photoLimit: null,
+      account: null,
+    })
   })
 })

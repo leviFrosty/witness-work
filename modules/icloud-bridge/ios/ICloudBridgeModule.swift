@@ -590,9 +590,11 @@ public class ICloudBridgeModule: Module {
 
     /// Enumerates every photo (`witness-work-img-*.jpg`, `witness-work-note-*.jpg`)
     /// in the ubiquity container.
-    /// Returns `[{ filename, modifiedAt }]` so the JS layer can diff by mtime
-    /// without a per-file round-trip. Does NOT trigger downloads for
-    /// placeholders — the caller drives downloads explicitly via `readBinary`.
+    /// Returns `[{ filename, modifiedAt, size? }]` so the JS layer can diff by mtime
+    /// and compute photo storage breakdowns without a per-file round-trip.
+    /// Uses `.fileSizeKey` (logical size, accurate even for dataless/evicted
+    /// iCloud items) and does NOT trigger downloads for placeholders — the caller
+    /// drives downloads explicitly via `readBinary`.
     AsyncFunction("listBinaryFiles") { (promise: Promise) in
       guard let documentsURL = self.documentsURL() else {
         promise.reject(ICloudBridgeError.unavailable)
@@ -607,7 +609,7 @@ public class ICloudBridgeModule: Module {
           }
           let contents = try FileManager.default.contentsOfDirectory(
             at: documentsURL,
-            includingPropertiesForKeys: [.contentModificationDateKey],
+            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
             options: []
           )
           var results: [[String: Any]] = []
@@ -616,18 +618,87 @@ public class ICloudBridgeModule: Module {
             if !self.isValidImageFilename(name) { continue }
             let values = try? url.resourceValues(forKeys: [
               .contentModificationDateKey,
+              .fileSizeKey,
             ])
             let modifiedAt = values?.contentModificationDate ?? Date()
-            results.append([
+            var entry: [String: Any] = [
               "filename": name,
               "modifiedAt": modifiedAt.timeIntervalSince1970 * 1000,
-            ])
+            ]
+            if let fileSize = values?.fileSize, fileSize >= 0 {
+              entry["size"] = fileSize
+            }
+            results.append(entry)
           }
           promise.resolve(results)
         } catch {
           promise.reject(
             "ICLOUD_LIST_BINARY",
             "Failed to enumerate binaries: \(error.localizedDescription)"
+          )
+        }
+      }
+    }
+
+    /// Reports how much space WitnessWork's own files occupy in the iCloud
+    /// ubiquity container (`syncDataBytes`, `photoBytes`, `photoCount`), or
+    /// `nil` when iCloud is unavailable.
+    ///
+    /// Apple provides no public API on iOS to read a user's total iCloud
+    /// account quota or remaining iCloud space — `URLResourceKey.volumeAvailableCapacityKey`
+    /// reports the local device's flash storage, not iCloud Drive, so we never
+    /// expose it here. Quota exhaustion is surfaced separately via `uploadStatus`
+    /// (`NSUbiquitousFileNotUploadedDueToQuotaError`).
+    ///
+    /// Reads `.fileSizeKey` (logical size) so evicted/dataless items still report
+    /// their cloud size without triggering any downloads.
+    AsyncFunction("storageUsage") { (promise: Promise) in
+      guard let documentsURL = self.documentsURL() else {
+        promise.resolve(nil)
+        return
+      }
+
+      DispatchQueue.global(qos: .utility).async {
+        do {
+          if !FileManager.default.fileExists(atPath: documentsURL.path) {
+            promise.resolve([
+              "syncDataBytes": 0,
+              "photoBytes": 0,
+              "photoCount": 0,
+            ])
+            return
+          }
+          let contents = try FileManager.default.contentsOfDirectory(
+            at: documentsURL,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: []
+          )
+          var syncDataBytes: Int64 = 0
+          var photoBytes: Int64 = 0
+          var photoCount: Int = 0
+          for url in contents {
+            let name = url.lastPathComponent
+            let isSync = self.isValidSyncFilename(name)
+            let isImage = !isSync && self.isValidImageFilename(name)
+            if !isSync && !isImage { continue }
+            let fileSize = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let bytes = Int64(max(0, fileSize))
+            if isSync {
+              syncDataBytes += bytes
+            } else {
+              photoBytes += bytes
+              photoCount += 1
+            }
+          }
+          promise.resolve([
+            "syncDataBytes": syncDataBytes,
+            "photoBytes": photoBytes,
+            "photoCount": photoCount,
+          ])
+        } catch {
+          promise.reject(
+            "ICLOUD_STORAGE_USAGE",
+            "Failed to read iCloud storage usage: \(error.localizedDescription)"
           )
         }
       }

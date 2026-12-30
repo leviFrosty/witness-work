@@ -1,6 +1,11 @@
-import { cloudSyncTransport } from '@/app/sync/cloudSync'
+import { refreshCloudSyncPhotoUsage } from '@/app/sync/cloudSync'
 import { iCloudSync } from '@/app/sync/iCloudSync'
+import {
+  activeSyncTransport,
+  usesCloudSync,
+} from '@/lib/syncTransport/provider'
 import { useCloudSyncPhotoUsage } from '@/lib/syncTransport/server/photoUsage'
+import type { SyncStorageUsage } from '@/lib/syncTransport/types'
 import {
   contactPhotoFilename,
   filenameForNoteImage,
@@ -11,6 +16,7 @@ import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
 import useMileage from '@/stores/mileage'
 import { referencedNoteImageIds } from '@/stores/noteImages'
+import { usePreferences } from '@/stores/preferences'
 import { useProfile } from '@/stores/profile'
 import useRoutine from '@/stores/routine'
 import useServiceReport from '@/stores/serviceReport'
@@ -51,14 +57,52 @@ export function currentPhotoStorageReferences(): PhotoStorageReferences {
   }
 }
 
+export async function loadPlatformSyncStorageUsage(): Promise<SyncStorageUsage | null> {
+  if (usesCloudSync() || !usePreferences.getState().iCloudSyncEnabled)
+    return null
+  const transport = activeSyncTransport()
+  if (!transport.storageUsage || !transport.isAvailable()) return null
+  return transport.storageUsage()
+}
+
 export async function loadPhotoStorageBreakdown(): Promise<PhotoStorageBreakdown> {
-  const files = await cloudSyncTransport.listBinaryFiles()
+  const transport = activeSyncTransport()
+  if (usesCloudSync()) {
+    const files = await transport.listBinaryFiles()
+    return categorizePhotoFiles({
+      files,
+      references: currentPhotoStorageReferences(),
+      usage: useCloudSyncPhotoUsage.getState().usage,
+      now: syncNow(),
+    })
+  }
+  const [files, storage] = await Promise.all([
+    transport.listBinaryFiles(),
+    transport.storageUsage
+      ? transport.storageUsage().catch(() => null)
+      : Promise.resolve(null),
+  ])
   return categorizePhotoFiles({
     files,
     references: currentPhotoStorageReferences(),
-    usage: useCloudSyncPhotoUsage.getState().usage,
+    usage: storage
+      ? {
+          bytes: storage.photoBytes,
+          count: storage.photoCount,
+          limit: storage.photoLimit,
+        }
+      : null,
     now: syncNow(),
   })
+}
+
+export async function refreshPhotoStorageBytes(): Promise<number | null> {
+  if (usesCloudSync()) {
+    const after = await refreshCloudSyncPhotoUsage()
+    return after?.bytes ?? null
+  }
+  const after = await loadPlatformSyncStorageUsage().catch(() => null)
+  return after?.photoBytes ?? null
 }
 
 const NO_AVATAR = { type: 'none', value: '' } as const

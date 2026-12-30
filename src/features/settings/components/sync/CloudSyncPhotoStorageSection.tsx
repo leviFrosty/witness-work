@@ -94,7 +94,6 @@ export default function CloudSyncPhotoStorageSection() {
         <InputRowContainer
           leftIcon={OptimizeIcon}
           label={i18n.t('optimizePhotoStorage')}
-          description={i18n.t('optimizePhotoStorage_description')}
           info={i18n.t('optimizePhotoStorage_info')}
           controlWidth='auto'
         >

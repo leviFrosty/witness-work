@@ -73,6 +73,10 @@ vi.mock('@/features/buddies/components/BuddyListRow', () => ({
     ),
 }))
 
+vi.mock('@/features/buddies/stores/buddiesStore', () => ({
+  useBuddies: () => undefined,
+}))
+
 vi.mock('@/features/buddies/lib/buddiesService', () => ({
   buddiesEngine: {
     confirmClaim: mocks.confirmClaim,

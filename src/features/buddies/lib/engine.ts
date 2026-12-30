@@ -1,3 +1,5 @@
+import { createPlanSuggestions, suggestionOnUpdate } from './planSuggestions'
+import { occurrenceKeyParts } from '@/features/buddies/lib/recurringInvites'
 import { perf } from '@/lib/perf'
 import moment from 'moment'
 import { fromB64u, fromUtf8, toB64u, utf8 } from '@/features/buddies/lib/bytes'
@@ -68,6 +70,7 @@ import {
   shareInviteSchema,
   ShareReply,
   shareReplySchema,
+  planSuggestionSchema,
   ShareType,
   type SharedPhoto,
 } from '@/features/buddies/lib/schemas'
@@ -82,6 +85,8 @@ import {
 import {
   BUDDY_CARD_HORIZON_DAYS,
   buildBuddyCardDays,
+  matchesSharedSlot,
+  sameCardSlot,
   withPlanTimes,
 } from '@/features/buddies/lib/card'
 import {
@@ -170,6 +175,10 @@ import {
   LEGACY_SHARE_RETENTION_MS,
   shareEventExpiry,
 } from '@/features/buddies/lib/shares'
+import {
+  personalSettings,
+  planChange,
+} from '@/features/buddies/lib/planChanges'
 import { hasSharedEventEnded } from '@/features/buddies/lib/shareTiming'
 import { guestTag } from '@/features/buddies/lib/guests'
 import { nextBuddyColorIndex } from '@/features/buddies/lib/buddyColors'
@@ -393,6 +402,8 @@ export type BuddiesEngineDeps = {
   getPet?: () => BuddyPet | undefined
 
   getShares?: () => OutgoingShareSpec[]
+  planningEnabled?: () => boolean
+  moveDayPlan?: (update: Partial<DayPlan>) => void
 
   shrinkAvatar?: (jpegBase64: string) => Promise<string | undefined>
 
@@ -401,6 +412,8 @@ export type BuddiesEngineDeps = {
   shareEndsAt?: (key: string) => number | undefined
 
   platform?: BuddyPlatform
+
+  onPlanReconfirmation?: () => void
 
   onPaired?: (pairing: BuddyPairing) => void
 
@@ -669,7 +682,7 @@ function rosterSignature(roster: Omit<Roster, 'v' | 'version'>) {
     [showOnCalendar ?? true, calendarUpdatedAt ?? 0],
     [petVisits ?? true, petVisitsUpdatedAt ?? 0],
     Object.entries(roster.answers)
-      .map(([key, { s, v, r }]) => `${key}:${s}:${v}:${r}`)
+      .map(([key, { s, v, r, p }]) => `${key}:${s}:${v}:${r}:${p ?? 0}`)
       .sort(),
     Object.keys(roster.read).sort(),
     Object.keys(roster.dismissed).sort(),
@@ -690,6 +703,11 @@ function rosterSignature(roster: Omit<Roster, 'v' | 'version'>) {
   ])
 }
 
+function occurrenceStart(spec: OutgoingShareSpec) {
+  if (!occurrenceKeyParts(spec.key)) return
+  return `${spec.details.d}|${spec.details.s ?? 'anytime'}`
+}
+
 function shareTiming(details: OutgoingShareSpec['details']) {
   const { d, s, m, location } = details
   return toB64u(sha256(utf8(JSON.stringify({ d, s, m, location }))))
@@ -707,6 +725,7 @@ function adoptionHash(
         JSON.stringify({
           key,
           type,
+          rsvpRev: spec.rsvpRev,
           details,
           noteDoc,
           endsAt,
@@ -1100,7 +1119,9 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
             overrides: overrides ?? {},
           })
       ),
-      outgoingInvites: state.outgoingInvites,
+      outgoingInvites: state.outgoingInvites.map(
+        ({ label, ...invite }) => invite
+      ),
       incomingClaims: state.incomingClaims.map(compactProfile),
       closedInviteIds: state.closedInviteIds,
       removedBuddies: state.removedBuddies,
@@ -1213,6 +1234,11 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
           shareId,
           omitKey(replies, inboxId),
         ])
+      ),
+      planSuggestions: Object.fromEntries(
+        Object.entries(state.planSuggestions).filter(
+          ([, item]) => item.from !== inboxId
+        )
       ),
       joinRequests: Object.fromEntries(
         Object.entries(state.joinRequests).filter(
@@ -2667,7 +2693,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
               !parsed.days.some(
                 (day) =>
                   day.d === request.d &&
-                  day.p.some((plan) => plan.s === request.s)
+                  day.p.some((plan) => sameCardSlot(plan, request))
               )
           )
           .map((request) => request.id)
@@ -2986,6 +3012,8 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
       const timing = shareTiming(spec.details)
       adopted[spec.key] = {
         shareId: shareIdFor(inboxId, spec.key),
+        rsvpRev: spec.rsvpRev,
+        occurrenceStart: occurrenceStart(spec),
         type: spec.type,
         endsAt: spec.endsAt,
         expiresAt: spec.expiresAt,
@@ -3003,6 +3031,44 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     store.setState((current) => ({
       outgoingShares: { ...current.outgoingShares, ...adopted },
     }))
+  }
+
+  const suggestions = createPlanSuggestions(
+    deps,
+    notify,
+    shareIdForKey,
+    deliverSuggestions,
+    publishShares
+  )
+
+  function deliverSuggestions() {
+    return outbox('suggestions', () =>
+      suggestions.sendPending(async (buddy, body) => {
+        if (!hasShareBudget(buddy.inboxId)) return false
+        const me = await ensureInbox()
+        try {
+          await sendEvent(
+            me,
+            buddy,
+            'share.reply',
+            body,
+            false,
+            eventIdFor(
+              'suggestion',
+              me.inboxId,
+              buddy.inboxId,
+              body.id,
+              body.rev
+            )
+          )
+          spendShareBudget(buddy.inboxId)
+          return true
+        } catch (error) {
+          endedByWrite(error, buddy.inboxId)
+          return false
+        }
+      })
+    )
   }
 
   function publishShares(): Promise<void> {
@@ -3061,11 +3127,38 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     return { t: 'image', v: data }
   }
 
+  function invalidateGoing(shareId: string, rsvpRev: number) {
+    const replies = store.getState().shareReplies[shareId]
+    if (!replies) return
+    const stale = new Set(
+      Object.keys(replies).filter((id) => {
+        const reply = replies[id]
+        return reply.status === 'going' && (reply.rsvpRev ?? 0) < rsvpRev
+      })
+    )
+    if (!stale.size) return
+    store.setState((state) => ({
+      shareReplies: {
+        ...state.shareReplies,
+        [shareId]: Object.fromEntries(
+          Object.entries(replies).filter(([id]) => !stale.has(id))
+        ),
+      },
+      notifications: state.notifications.filter(
+        (n) =>
+          n.kind !== 'shareReply' ||
+          n.shareKey !== shareId ||
+          !stale.has(n.from ?? '')
+      ),
+    }))
+  }
+
   async function sendShares() {
     if (!deps.getShares || !displayName()) return
     const now = deps.now()
     const specs = deps.getShares().filter((spec) => spec.expiresAt > now)
     resolveJoinRequests(specs)
+    suggestions.prune()
     const state = store.getState()
     if (
       specs.length === 0 &&
@@ -3085,7 +3178,9 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
       gone: new Set(),
     }
 
+    const alerted = new Set<string>()
     const deliver = async (
+      key: string,
       inboxId: string,
       kind: string,
       body: { id: string; rev: number },
@@ -3104,7 +3199,22 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         body.rev
       )
       try {
-        await sendEvent(me, buddy, kind, body, push, eventId)
+        const series = occurrenceKeyParts(key)?.seriesId
+        const group = series && `${inboxId}|${series}`
+        const alert = push && (!group || !alerted.has(group))
+        await sendEvent(me, buddy, kind, body, alert, eventId)
+        if (alert && group) alerted.add(group)
+        if (
+          series &&
+          kind === 'plan.cancel' &&
+          store.getState().shareReplies[body.id]?.[inboxId]
+        )
+          store.setState((state) => ({
+            shareReplies: {
+              ...state.shareReplies,
+              [body.id]: omitKey(state.shareReplies[body.id], inboxId),
+            },
+          }))
         spendShareBudget(inboxId)
         return 'sent'
       } catch (error) {
@@ -3142,10 +3252,22 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
           : omitKey(current.outgoingShares, key),
       }))
 
-    for (const spec of specs) {
-      const previous = store.getState().outgoingShares[spec.key]
+    for (const source of specs) {
+      const previous = store.getState().outgoingShares[source.key]
+      const spec = { ...source }
+      if (previous?.occurrenceStart) {
+        const moved = previous.occurrenceStart !== occurrenceStart(spec)
+        spec.rsvpRev =
+          Math.max(
+            previous.rsvpRev ?? 0,
+            spec.rsvpRev ?? 0,
+            moved && deps.planningEnabled?.() ? (spec.version ?? now) : 0
+          ) || undefined
+      }
       const shareId = shareIdFor(me.inboxId, spec.key)
       const recipients = new Set(spec.recipients.filter(activeBuddy))
+      if (spec.rsvpRev && spec.endsAt > now)
+        invalidateGoing(shareId, spec.rsvpRev)
       const replies =
         spec.type === 'plan' ? store.getState().shareReplies[shareId] : {}
 
@@ -3153,19 +3275,39 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         (inboxId) => replies?.[inboxId]?.status === 'going'
       )
       const listed = going.length > 0
+      const ended = spec.endsAt <= now
+      const suggestFor =
+        spec.type === 'plan' &&
+        !spec.recurring &&
+        !ended &&
+        deps.planningEnabled?.()
+          ? (spec.version ?? 0)
+          : undefined
+      const decisions = store.getState().planSuggestions
+      const decisionFor = (id: string) => {
+        if (suggestFor === undefined) return
+        const suggestion = decisions[incomingShareKey(id, shareId)]
+        return suggestion?.base === suggestFor ? suggestion.decision : undefined
+      }
+      const personalized = listed || [...recipients].some(decisionFor)
 
       if (
         previous?.adopted !== undefined &&
         previous.adopted === adoptionHash(spec, activeBuddy) &&
-        !listed
+        !personalized
       )
         continue
 
-      const ended = spec.endsAt <= now
       if (ended && !Object.keys(previous?.sent ?? {}).length) continue
       const prefix = SHARE_KIND_PREFIX[spec.type]
       const details = await sharedDetails(me, spec)
-      const content = { type: spec.type, details, expiresAt: spec.expiresAt }
+      const content = {
+        type: spec.type,
+        details,
+        expiresAt: spec.expiresAt,
+        suggestFor,
+        rsvpRev: spec.rsvpRev,
+      }
       const hashOf = (value: unknown) => toB64u(sha256(json(value)))
       const hash = hashOf(content)
       const guests = listed
@@ -3173,12 +3315,14 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         : []
 
       const contentFor = (inboxId: string) => {
-        if (!listed) return content
+        const decision = decisionFor(inboxId)
+        if (!listed && !decision) return content
         const others = guests.filter((guest) => guest.inboxId !== inboxId)
         const people = others.flatMap(({ guest }) => (guest ? [guest] : []))
         const more = others.length - people.length
         return {
           ...content,
+          decision,
           ...(people.length > 0 ? { people } : {}),
           ...(more > 0 ? { more } : {}),
         }
@@ -3186,7 +3330,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
 
       const revs = shareRevs(
         previous,
-        listed
+        personalized
           ? hashOf([...recipients].sort().map((id) => [id, contentFor(id)]))
           : hash,
         now,
@@ -3203,6 +3347,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         id: shareId,
         type: spec.type,
         ...shareEventExpiry(spec),
+        rsvpRev: spec.rsvpRev,
         details,
       }
       for (const inboxId of recipients) {
@@ -3216,14 +3361,16 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         const kind = `${prefix}.${update ? 'update' : 'invite'}`
         const push = !ended && (!update || sentTiming[inboxId] !== timing)
         const rev = revs.take(inboxId, kind, push)
-        const { people, more } = theirs as {
+        const { people, more, decision } = theirs as {
+          decision?: ShareInvite['decision']
           people?: ShareGuest[]
           more?: number
         }
         const outcome = await deliver(
+          spec.key,
           inboxId,
           kind,
-          fitEvent({ ...body, rev, people, more }),
+          fitEvent({ ...body, rev, people, more, suggestFor, decision }),
           push,
           (reason, name) =>
             unsentChanges.push([
@@ -3254,7 +3401,8 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         const going =
           store.getState().shareReplies[shareId]?.[inboxId]?.status === 'going'
         if (
-          (await deliver(inboxId, kind, cancel, going && !ended)) !== 'retry'
+          (await deliver(spec.key, inboxId, kind, cancel, going && !ended)) !==
+          'retry'
         ) {
           delete sent[inboxId]
           delete sentTiming[inboxId]
@@ -3263,6 +3411,8 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
       setUnsent(unsentChanges)
       saveSent(spec.key, {
         shareId,
+        rsvpRev: spec.rsvpRev,
+        occurrenceStart: occurrenceStart(spec),
         type: spec.type,
         endsAt: spec.endsAt,
         expiresAt: spec.expiresAt,
@@ -3287,7 +3437,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         for (const inboxId of Object.keys(sent)) {
           const rev = revs.take(inboxId, kind, !ended)
           const cancel = { v: 1, id: share.shareId, rev }
-          if ((await deliver(inboxId, kind, cancel, !ended)) !== 'retry')
+          if ((await deliver(key, inboxId, kind, cancel, !ended)) !== 'retry')
             delete sent[inboxId]
           else revs.leave(inboxId, kind, rev)
         }
@@ -3358,7 +3508,10 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
       const body = openEvent(me, buddy, event)
       const source = { id: event.eventId, seq: event.seq }
       if (event.kind === 'share.reply') {
-        applyReply(buddy, source, shareReplySchema.parse(body))
+        const reply = shareReplySchema.safeParse(body)
+        if (reply.success) applyReply(buddy, source, reply.data)
+        else
+          suggestions.receive(buddy, source, planSuggestionSchema.parse(body))
       } else if (action === 'cancel') {
         const cancel = shareCancelSchema.parse(body)
         applyCancel(buddy, source, cancel)
@@ -3375,10 +3528,24 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     if (expiresAt <= deps.now()) return
     const key = incomingShareKey(buddy.inboxId, invite.id)
     const existing = store.getState().incomingShares[key]
-    if (existing && existing.rev >= invite.rev) return
     const reopened = !existing || existing.status === 'cancelled'
+    const rsvpRev = invite.type === 'plan' ? invite.rsvpRev : undefined
+    const scheduleChange = (rsvpRev ?? 0) - (existing?.rsvpRev ?? 0)
+    if (!reopened && scheduleChange < 0) return
+    if (
+      existing &&
+      existing.rev >= invite.rev &&
+      (reopened || scheduleChange === 0)
+    )
+      return
+    const reset =
+      !reopened &&
+      scheduleChange > 0 &&
+      !hasSharedEventEnded(invite, deps.now())
+    const reconfirm = reset && existing.status === 'going'
     const changed =
       reopened ||
+      reset ||
       JSON.stringify(existing.details) !== JSON.stringify(invite.details)
     const share: IncomingShare = {
       from: buddy.inboxId,
@@ -3388,8 +3555,23 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
       details: invite.details,
       expiresAt,
       receivedAt: deps.now(),
-      status: reopened ? 'pending' : existing.status,
-      unsentReplyRev: reopened ? undefined : existing.unsentReplyRev,
+      rsvpRev,
+      status: reopened || reconfirm ? 'pending' : existing.status,
+      cancelledRev: existing?.cancelledRev,
+      unsentReplyRev:
+        reopened || reconfirm ? undefined : existing.unsentReplyRev,
+      replySendAt: reopened || reconfirm ? undefined : existing.replySendAt,
+      ...(!reopened && invite.type === 'plan'
+        ? {
+            planChange: changed
+              ? planChange(existing, invite.details, reset)
+              : existing.planChange,
+            personal: reset
+              ? personalSettings(existing, deps.getPlans().dayPlans)
+              : existing.personal,
+          }
+        : {}),
+      ...suggestionOnUpdate(existing, invite),
       ...(invite.people ? { people: invite.people } : {}),
       ...(invite.more ? { more: invite.more } : {}),
       alertSeqs: [...(existing?.alertSeqs ?? []), source.seq].slice(
@@ -3404,13 +3586,21 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
           ? Object.fromEntries(
               Object.entries(state.askedToJoin).filter(
                 ([, request]) =>
-                  request.to !== buddy.inboxId || request.d !== invite.details.d
+                  request.to !== buddy.inboxId ||
+                  request.d !== invite.details.d ||
+                  !matchesSharedSlot(request, invite.details)
               )
             )
           : state.askedToJoin,
     }))
 
-    if (!changed || hasSharedEventEnded(share, deps.now())) return
+    const result =
+      share.suggestion?.result !== existing?.suggestion?.result
+        ? share.suggestion?.result
+        : undefined
+    if ((!changed && !result) || hasSharedEventEnded(share, deps.now())) return
+
+    if (reconfirm) deps.onPlanReconfirmation?.()
 
     const unseenInvite = store
       .getState()
@@ -3425,7 +3615,9 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     }))
     notify({
       ...source,
-      kind: reopened || unseenInvite ? 'shareInvite' : 'shareUpdate',
+      kind:
+        reopened || (unseenInvite && !reset) ? 'shareInvite' : 'shareUpdate',
+      ...(result ? { suggestion: result } : {}),
       from: buddy.inboxId,
       name: buddy.name,
       shareKey: key,
@@ -3446,7 +3638,13 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     store.setState((state) => ({
       incomingShares: {
         ...state.incomingShares,
-        [key]: { ...existing, rev, status: 'cancelled', cancelledRev: rev },
+        [key]: {
+          ...existing,
+          rev,
+          status: 'cancelled',
+          cancelledRev: rev,
+          suggestion: undefined,
+        },
       },
       notifications: state.notifications.filter((n) => n.shareKey !== key),
     }))
@@ -3476,15 +3674,23 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
       id: string
       rev: number
       status: ShareReply
+      rsvpRev?: number
       listed?: true
       photo?: true
     }
   ) {
     const previous = store.getState().shareReplies[reply.id]?.[buddy.inboxId]
-    if (previous && previous.rev >= reply.rev) return
     const share = Object.values(store.getState().outgoingShares).find(
       (candidate) => candidate.shareId === reply.id
     )
+    const revision = reply.rsvpRev ?? 0
+    if (revision < (share?.rsvpRev ?? 0)) return
+    if (
+      previous &&
+      ((previous.rsvpRev ?? 0) > revision ||
+        ((previous.rsvpRev ?? 0) === revision && previous.rev >= reply.rev))
+    )
+      return
     store.setState((state) => ({
       shareReplies: {
         ...state.shareReplies,
@@ -3493,6 +3699,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
           [buddy.inboxId]: {
             status: reply.status,
             rev: reply.rev,
+            rsvpRev: reply.rsvpRev,
             at: deps.now(),
             ...(reply.status === 'going' && reply.listed
               ? { listed: true, ...(reply.photo ? { photo: true } : {}) }
@@ -3504,6 +3711,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         (n) =>
           !(
             n.kind === 'shareReply' &&
+            !n.suggestion &&
             n.shareKey === reply.id &&
             n.from === buddy.inboxId
           )
@@ -3530,13 +3738,18 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     const now = deps.now()
 
     if (hasSharedEventEnded(share, now)) return
+    const replyRev = Math.max(
+      now,
+      (store.getState().answerMarks[key]?.r ?? 0) + 1
+    )
     store.setState((state) => ({
       incomingShares: {
         ...state.incomingShares,
         [key]: {
           ...share,
           status,
-          unsentReplyRev: now,
+          planChange: undefined,
+          unsentReplyRev: replyRev,
           replySendAt: holdMs > 0 ? now + holdMs : undefined,
         },
       },
@@ -3545,7 +3758,13 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
       ),
     }))
 
-    markAnswer(key, { s: status, v: share.rev, r: now, x: share.expiresAt })
+    markAnswer(key, {
+      s: status,
+      p: share.rsvpRev,
+      v: share.rev,
+      r: replyRev,
+      x: share.expiresAt,
+    })
     markNotifications(
       store
         .getState()
@@ -3626,6 +3845,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
             id: share.shareId,
             rev,
             status: share.status,
+            rsvpRev: share.rsvpRev,
 
             ...(share.status === 'going'
               ? {
@@ -3651,8 +3871,9 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     me: BuddyIdentity,
     to: string,
     d: string,
-    s: number | undefined
+    plan: BuddyCardDay['p'][number]
   ): string {
+    const s = plan.s ?? `${plan.t ?? 'day'}-${plan.m}`
     return toB64u(
       sha256(
         utf8(`ww-buddies/v1/join|${me.inboxId}|${to}|${d}|${s ?? ''}`)
@@ -3668,7 +3889,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
   ) {
     if (expiresAt - deps.now() < JOIN_REQUEST_LEAD_MS) return
     const me = await ensureInbox()
-    const id = joinRequestIdFor(me, to, d, plan.s)
+    const id = joinRequestIdFor(me, to, d, plan)
     store.setState((state) => {
       const existing = state.askedToJoin[id]
       if (existing && !existing.withdrawn) return state
@@ -3687,6 +3908,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
                 id,
                 d,
                 ...(plan.s === undefined ? {} : { s: plan.s }),
+                ...(plan.t ? { t: plan.t } : {}),
                 m: plan.m,
                 expiresAt,
                 askedAt: rev,
@@ -3819,6 +4041,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
               d: request.d,
               ...(request.s === undefined ? {} : { s: request.s }),
               m: request.m,
+              ...(request.t ? { t: request.t } : {}),
               expiresAt: request.expiresAt,
             },
             alert,
@@ -3880,6 +4103,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
             rev: request.rev,
             d: request.d,
             ...(request.s === undefined ? {} : { s: request.s }),
+            ...(request.t ? { t: request.t } : {}),
             ...(request.m === undefined ? {} : { m: request.m }),
             expiresAt,
             receivedAt: existing?.receivedAt ?? deps.now(),
@@ -3929,6 +4153,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
           (spec) =>
             spec.type === 'plan' &&
             spec.details.d === request.d &&
+            matchesSharedSlot(request, spec.details) &&
             spec.recipients.includes(request.from)
         )
       )
@@ -5397,6 +5622,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         [key]: {
           ...share,
           status: mark.s,
+          planChange: undefined,
           ...(share.unsentReplyRev === undefined || superseded
             ? { unsentReplyRev: undefined, replySendAt: undefined }
             : {}),
@@ -5708,6 +5934,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     if (await confirmUnsureInvites()) rosterChanged = true
     await deliverReplies().catch(() => {})
     await deliverJoinRequests().catch(() => {})
+    await deliverSuggestions().catch(() => {})
     await deliverBadgeAnnouncements().catch(() => {})
     await deliverBadgeReactions().catch(() => {})
     await deliverCarEvents().catch(() => {})
@@ -6099,8 +6326,11 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     publishCards,
     fetchBuddyPhoto,
     publishShares,
+    invalidateGoing,
     adoptShares,
     replyToShare,
+    suggestPlanTime: suggestions.suggest,
+    decidePlanTime: suggestions.decide,
     deliverReplies,
     sendHeldReplies,
     askToJoin,

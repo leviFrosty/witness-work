@@ -1,3 +1,4 @@
+import { attendanceStatus } from '@/lib/buddyAttendance'
 import moment from 'moment'
 import { storedDayKey } from '@/lib/normalizeDate'
 import { followUpShareKey, planShareKey } from '@/features/buddies/lib/shares'
@@ -13,7 +14,7 @@ export const buddyTogetherMonths = ({
 }: {
   state: Pick<
     BuddiesState,
-    'outgoingShares' | 'shareReplies' | 'incomingShares'
+    'outgoingShares' | 'shareReplies' | 'incomingShares' | 'unsentShares'
   >
   dayPlans: readonly DayPlan[]
   visits: readonly Visit[]
@@ -24,24 +25,33 @@ export const buddyTogetherMonths = ({
   const add = (day: string) => {
     if (day <= today) months.add(day.slice(0, 7))
   }
-  const someoneGoing = (key: string) => {
+  const someoneGoing = (key: string, invited: string[]) => {
     const shareId = state.outgoingShares[key]?.shareId
     if (!shareId) return false
-    return Object.values(state.shareReplies[shareId] ?? {}).some(
-      (reply) => reply.status === 'going'
+    return invited.some(
+      (id) =>
+        attendanceStatus(
+          state.shareReplies[shareId]?.[id],
+          state.unsentShares[key]?.[id]
+        ) === 'going'
     )
   }
 
   for (const plan of dayPlans) {
     if (
       plan.buddyShare ||
-      (plan.buddies?.length && someoneGoing(planShareKey(plan.id)))
+      (plan.buddies?.length &&
+        someoneGoing(planShareKey(plan.id), plan.buddies))
     )
       add(storedDayKey(plan.date))
   }
   for (const visit of visits) {
     const followUp = visit.followUp
-    if (followUp?.buddies?.length && someoneGoing(followUpShareKey(visit.id)))
+    if (
+      followUp?.buddies?.length &&
+      !followUp.dismissed &&
+      someoneGoing(followUpShareKey(visit.id), followUp.buddies)
+    )
       add(moment(followUp.date).format('YYYY-MM-DD'))
   }
   for (const share of Object.values(state.incomingShares)) {

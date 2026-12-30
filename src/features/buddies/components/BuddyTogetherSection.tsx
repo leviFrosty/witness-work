@@ -19,14 +19,14 @@ export default function BuddyTogetherSection({
 }) {
   const theme = useTheme()
   const [expanded, setExpanded] = useState(false)
-  const { busy, answer } = useAnswerShare('buddy_detail')
+  const { busy, answer, conflictSheet } = useAnswerShare('buddy_detail')
   if (items.length === 0) return null
 
   const visible = expanded ? items : items.slice(0, COLLAPSED_COUNT)
   const collapsible = items.length > COLLAPSED_COUNT
 
   return (
-    <BuddiesSection title={i18n.t('buddies_together')}>
+    <BuddiesSection overlay={conflictSheet} title={i18n.t('buddies_together')}>
       {visible.map((item, index) => (
         <BuddyTogetherRow
           key={item.key}
@@ -35,8 +35,7 @@ export default function BuddyTogetherSection({
           busy={busy}
           last={!collapsible && index === visible.length - 1}
           onAnswer={(reply) =>
-            item.direction === 'incoming' &&
-            answer(item.shareKey, item.type, reply)
+            item.direction === 'incoming' && answer(item.shareKey, reply)
           }
         />
       ))}

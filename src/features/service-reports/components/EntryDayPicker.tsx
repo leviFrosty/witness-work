@@ -20,7 +20,7 @@ import { calendarDaysBetween, localDayKey } from '@/lib/normalizeDate'
 import { formatPlainNumber } from '@/lib/numbers'
 import { usePreferences } from '@/stores/preferences'
 import useServiceReport from '@/stores/serviceReport'
-import useReadableAccent from '@/features/service-reports/hooks/useReadableAccent'
+import useReadableAccent from '@/hooks/useReadableAccent'
 import {
   entryDayCount,
   entryDays,

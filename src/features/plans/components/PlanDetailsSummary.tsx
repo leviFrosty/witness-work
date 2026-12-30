@@ -12,7 +12,7 @@ import { useFormattedMinutes } from '@/lib/minutes'
 import { hasNote, type NoteUpdate } from '@/lib/richText/notes'
 import type { NoteFields } from '@/types/richText'
 import type { PlanLocation } from '@/types/timeEntry'
-import { formatPlanWhen } from '@/features/plans/lib/planWhen'
+import { formatPlanWhen } from '@/lib/planWhen'
 
 export type PlanDetailsFields = {
   title?: string
@@ -37,6 +37,7 @@ export type PlanDetailsFields = {
   onNoteChange?: (fields: NoteUpdate) => void
 
   lead?: ReactNode
+  afterDetails?: ReactNode
 }
 
 type Row = { label: string; value: string; description?: string }
@@ -95,6 +96,7 @@ export default function PlanDetailsSummary(props: PlanDetailsFields) {
           </InputRowContainer>
         ) : null}
       </Section>
+      {props.afterDetails}
       {props.note && hasNote(props.note) ? (
         <Section>
           <InputRowContainer

@@ -1,3 +1,4 @@
+import { followUpPeople } from '@/lib/followUpPeople'
 import {
   Plus as PlusIcon,
   UserRoundX as UserRoundXIcon,
@@ -53,7 +54,6 @@ import ContactDetailsActions, {
 import ContactHero from '@/features/contacts/components/ContactHero'
 import ContactReachCard from '@/features/contacts/components/ContactReachCard'
 import ContactVisitCard, {
-  type ContactFollowUpBuddy,
   type ContactVisitPlan,
 } from '@/features/contacts/components/ContactVisitCard'
 import ContactNotesPreviewCard from '@/features/contacts/components/notes/ContactNotesPreviewCard'
@@ -133,12 +133,13 @@ const ContactDetailsContent = ({
   const sharedContactsLab = useLab('sharedContacts')
   const { contacts, customFieldDefs } = useContacts()
   const { conversations } = useConversations()
+  const sharedContacts = useSharedContacts()
   const {
     buddies: sharedBuddies,
     answerFollowUpProposal,
     cancelTransfer,
     dismissSharedFollowUp,
-  } = useSharedContacts()
+  } = sharedContacts
   const incomingProposals = useSharedContactsStore(
     (s) => s.incomingFollowUpProposals
   )
@@ -366,48 +367,14 @@ const ContactDetailsContent = ({
     ) ??
     Object.values(followUpChildSpaces).find((m) => m.contactId === contact.id)
 
-  const followUpBuddies: ContactFollowUpBuddy[] = (() => {
-    const byId = new Map<string, ContactFollowUpBuddy>()
-    for (const inboxId of plan?.visit.followUp?.buddies ?? []) {
-      const b = sharedBuddies.find((cand) => cand.inboxId === inboxId)
-      const m = contact.shared?.members.find((cand) => cand.inboxId === inboxId)
-      const resolvedName = (b?.name ?? m?.name ?? '').trim()
-      if (!resolvedName) continue
-      byId.set(inboxId, {
-        id: inboxId,
-        name: resolvedName,
-        color: b?.color ?? m?.color,
-        avatar: b?.avatar ?? m?.avatar,
-        status: m ? 'going' : 'pending',
-      })
-    }
-    for (const m of activeChildSpace?.members ?? []) {
-      if (m.role === 'owner') continue
-      const key = m.inboxId ?? m.memberId
-      const b = m.inboxId
-        ? sharedBuddies.find((cand) => cand.inboxId === m.inboxId)
-        : undefined
-      byId.set(key, {
-        id: key,
-        name: b?.name ?? m.name,
-        color: b?.color ?? m.color,
-        avatar: b?.avatar ?? m.avatar,
-        status: 'going',
-      })
-    }
-    for (const inv of activeChildSpace?.pendingInvites ?? []) {
-      if (byId.get(inv.inboxId)?.name) continue
-      const b = sharedBuddies.find((cand) => cand.inboxId === inv.inboxId)
-      byId.set(inv.inboxId, {
-        id: inv.inboxId,
-        name: b?.name ?? inv.name,
-        color: b?.color ?? inv.color,
-        avatar: b?.avatar,
-        status: 'pending',
-      })
-    }
-    return [...byId.values()].filter((entry) => Boolean(entry.name))
-  })()
+  const followUpBuddies = plan
+    ? followUpPeople(
+        plan.visit,
+        contact.shared,
+        followUpChildSpaces,
+        sharedContacts
+      )
+    : []
 
   const proposerColorFor = (inboxId: string): string | undefined => {
     const b = sharedBuddies.find((cand) => cand.inboxId === inboxId)

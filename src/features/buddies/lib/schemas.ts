@@ -258,7 +258,20 @@ export const shareGuestSchema = z.object({
 })
 export type ShareGuest = z.infer<typeof shareGuestSchema>
 
+export const planSuggestionSchema = z.object({
+  v: z.literal(1),
+  id: relayId,
+  status: z.literal('suggested'),
+  rev: z.number().int().positive(),
+  base: z.number().int().nonnegative(),
+  d: shareDetailsSchema.shape.d,
+  s: z.number().int().min(0).max(1439),
+})
+export type PlanSuggestion = z.infer<typeof planSuggestionSchema>
+const rsvpRev = z.number().int().positive().optional().catch(undefined)
+
 export const shareInviteSchema = z.object({
+  rsvpRev,
   v: z.literal(1),
   id: relayId,
 
@@ -269,6 +282,14 @@ export const shareInviteSchema = z.object({
 
   keepUntil: z.number().optional(),
   details: shareDetailsSchema,
+  suggestFor: z.number().int().nonnegative().optional().catch(undefined),
+  decision: z
+    .object({
+      rev: z.number().int().positive(),
+      result: z.enum(['accepted', 'declined']),
+    })
+    .optional()
+    .catch(undefined),
 
   people: z
     .array(shareGuestSchema)
@@ -300,6 +321,7 @@ export const SHARE_REPLIES = ['going', 'declined'] as const
 export type ShareReply = (typeof SHARE_REPLIES)[number]
 
 export const shareReplySchema = z.object({
+  rsvpRev,
   v: z.literal(1),
   id: relayId,
   rev: z.number(),
@@ -312,6 +334,7 @@ export const shareReplySchema = z.object({
 
 export const joinRequestSchema = z.object({
   v: z.literal(1),
+  t: z.enum(BUDDY_TIMES_OF_DAY).optional().catch(undefined),
   id: relayId,
   rev: z.number(),
   d: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -612,6 +635,7 @@ export const rosterSchema = z.object({
     shareKey,
     z.object({
       s: z.enum([...SHARE_REPLIES, 'none']),
+      p: rsvpRev,
       v: z.number(),
       r: z.number(),
       x: z.number(),

@@ -221,7 +221,7 @@ A User's request to be invited to a buddy's Plan they saw on that buddy's calend
 _Avoid_: "join request" in UI copy (internal term), "Buddy request" (that's pairing).
 
 **Linked Plan**:
-A Day Plan added when the User answers Going to a buddy's Plan invitation. It follows its organizer: the day, time, title, place, note, and hours come from the invitation and change with it. Type, the reminder, and the User's own hours are the User's; hours they change stay theirs ("Anna planned 3 Hrs" shows beside them) until they set the organizer's again. It goes away when the organizer cancels or the User says Can't Make It.
+A Day Plan added when the User answers Going to a buddy's Plan invitation. It follows its organizer: the day, time, title, place, note, and hours come from the invitation and change with it. Type, the reminder, and the User's own hours are the User's; hours they change stay theirs ("Anna planned 3 Hrs" shows beside them) until they set the organizer's again. It goes away when the organizer cancels or the User says Can't Make It. With Plan Reconfirmation on for the organizer, changing the day or start time takes it off the schedule until the User says Going again.
 _Avoid_: "copy", "synced Plan".
 
 **Who's Going**:

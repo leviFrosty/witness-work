@@ -6,7 +6,7 @@ import useServiceReport from '@/stores/serviceReport'
 import type { RootStackNavigation } from '@/types/rootStack'
 import BuddyPicker from '@/features/buddies/components/BuddyPicker'
 import useBuddiesAvailability from '@/features/buddies/hooks/useBuddiesAvailability'
-import useShareReplies from '@/features/buddies/hooks/useShareReplies'
+import useShareAttendance from '@/features/buddies/hooks/useShareAttendance'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 import { planEndsAt, planShareKey } from '@/features/buddies/lib/shares'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
@@ -27,8 +27,9 @@ export default function RouteBuddies({
   )
   const updateDayPlan = useServiceReport((state) => state.updateDayPlan)
   const invitedIds = dayPlan?.buddies ?? []
-  const replies = useShareReplies(
-    dayPlan && invitedIds.length ? planShareKey(dayPlan.id) : undefined
+  const attendance = useShareAttendance(
+    dayPlan && planShareKey(dayPlan.id),
+    invitedIds
   )
 
   if (availability === 'hidden') return null
@@ -84,7 +85,7 @@ export default function RouteBuddies({
           chipsOnly
           value={invitedIds}
           onChange={invite}
-          replies={replies}
+          attendance={attendance}
         />
       }
     />

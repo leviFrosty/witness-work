@@ -1,3 +1,4 @@
+import { isLabOn } from '@/lib/labs'
 import { syncTimestamp } from '@/lib/syncClock'
 import { stampPastTombstone, withoutTombstones } from '@/lib/syncTombstones'
 import { create } from 'zustand'
@@ -20,6 +21,7 @@ import {
 import {
   migrateNormalizeDates,
   momentStoredDate,
+  storedDayKey,
   normalizeDateForStorage,
   normalizeDateForUpdate,
   normalizePartialRecurringPlan,
@@ -30,6 +32,13 @@ import { PersistStorage } from '@/stores/mmkv'
 import { getServiceYearFromDate } from '@/lib/serviceYear'
 import { skipRecurringInstancesOnDayPlanDates } from '@/lib/recurrence'
 import { hasNote } from '@/lib/richText/notes'
+
+const sharedStart = (plan: DayPlan) =>
+  plan.anytime ? undefined : plan.startTimeInMinutes
+
+const planStartChanged = (before: DayPlan, after: DayPlan) =>
+  storedDayKey(before.date) !== storedDayKey(after.date) ||
+  sharedStart(before) !== sharedStart(after)
 
 const initialState = {
   serviceReports: {} as TimeEntriesByYear,
@@ -227,12 +236,20 @@ export const useServiceReport = create(
               if (c.id !== normalized.id) {
                 return c
               }
-              return {
+              const next = {
                 ...c,
                 ...normalized,
                 ...savedOnStamp(options, c.savedOn),
                 updatedAt: syncTimestamp(c.updatedAt),
               }
+              if (
+                c.buddies?.length &&
+                next.buddies?.length &&
+                planStartChanged(c, next) &&
+                isLabOn('buddyPlanning')
+              )
+                next.buddyRsvpRev = next.updatedAt
+              return next
             }),
 
             ...(found

@@ -1,3 +1,5 @@
+import { followUpPeople } from '@/lib/followUpPeople'
+import useSharedContactsStore from '@/stores/sharedContactsStore'
 import { markSaved } from '@/stores/savedRow'
 import {
   CalendarPlus as CalendarPlusIcon,
@@ -381,7 +383,18 @@ const VisitFormScreen = ({
     const followUpVisit = params.followUpVisitId
       ? conversations.find((c) => c.id === params.followUpVisitId)
       : undefined
-    const followUpBuddyIds = new Set(followUpVisit?.followUp?.buddies ?? [])
+    const followUpBuddyIds = new Set(
+      followUpVisit
+        ? followUpPeople(
+            followUpVisit,
+            sharedMeta,
+            useSharedContactsStore.getState().followUpChildSpaces,
+            sharedContacts
+          )
+            .filter((person) => person.status === 'going')
+            .map((person) => person.id)
+        : []
+    )
     const preselectedCoVisitors: VisitCoVisitor[] =
       sharedMeta && followUpBuddyIds.size > 0
         ? otherSharedMembers

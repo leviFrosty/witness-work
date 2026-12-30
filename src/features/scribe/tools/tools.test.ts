@@ -747,6 +747,7 @@ describe('plans_list', () => {
 
   it('names the confirmed buddies invited to a Plan and the one it follows', async () => {
     const stores = fixtureStores({
+      goingByPlan: { [DAY_PLANS[0].id]: ['inbox-sam'] },
       dayPlans: [
         { ...DAY_PLANS[0], buddies: ['inbox-sam', 'inbox-ana'] },
         {

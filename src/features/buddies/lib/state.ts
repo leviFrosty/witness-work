@@ -2,6 +2,7 @@ import type { RichTextDoc } from '@/types/richText'
 import type {
   BuddyAvatar,
   BuddyCardDay,
+  BuddyTimeOfDay,
   CarReply,
   BuddyPet,
   BuddyPlanTimes,
@@ -9,6 +10,8 @@ import type {
   BuddyStreak,
   BuddyTenure,
   Roster,
+  PlanSuggestion,
+  ShareInvite,
   ShareDetails,
   ShareGuest,
   ShareReply,
@@ -16,6 +19,10 @@ import type {
 } from '@/features/buddies/lib/schemas'
 import type { BadgeReactionEmoji } from '@/features/buddies/lib/badgeReactions'
 import type { SharedBadge } from '@/types/badges'
+import type {
+  PlanChange,
+  PersonalPlanSettings,
+} from '@/features/buddies/lib/planChanges'
 import type { BuddyShareRef } from '@/types/timeEntry'
 import { SPACE_LIMITS } from '@/lib/sharedSpaces/client'
 import { hasSharedEventEnded } from '@/features/buddies/lib/shareTiming'
@@ -415,6 +422,7 @@ export type Buddy = {
 }
 
 export type OutgoingInvite = {
+  label?: string
   inviteId: string
   secret: string
   createdAt: number
@@ -513,6 +521,8 @@ export type ReceivedCard = {
 }
 
 export type OutgoingShareSpec = {
+  recurring?: boolean
+  rsvpRev?: number
   key: string
   type: ShareType
   details: ShareDetails
@@ -548,6 +558,8 @@ export type UploadedProfilePhoto = {
 }
 
 export type OutgoingShare = {
+  occurrenceStart?: string
+  rsvpRev?: number
   shareId: string
   type: ShareType
 
@@ -581,7 +593,22 @@ export type UnsentShare = {
 
 export type IncomingShareStatus = 'pending' | ShareReply | 'cancelled'
 
+export type SuggestedTime = PlanSuggestion & {
+  result?: 'accepted' | 'declined'
+  unsent?: boolean
+}
+
+export type ReceivedSuggestion = PlanSuggestion & {
+  from: string
+  planId: string
+  expiresAt: number
+  decision?: ShareInvite['decision']
+}
+
 export type IncomingShare = {
+  suggestFor?: number
+  suggestion?: SuggestedTime
+  rsvpRev?: number
   from: string
   shareId: string
   type: ShareType
@@ -590,6 +617,9 @@ export type IncomingShare = {
   expiresAt: number
   receivedAt: number
   status: IncomingShareStatus
+
+  planChange?: PlanChange
+  personal?: PersonalPlanSettings
 
   unsentReplyRev?: number
 
@@ -605,6 +635,7 @@ export type IncomingShare = {
 }
 
 export type AnswerMark = {
+  p?: number
   s: ShareReply | 'none'
   v: number
   r: number
@@ -616,19 +647,22 @@ export function newerAnswer(
   other: AnswerMark | undefined
 ): boolean {
   if (!other) return true
+  if (mark.s !== 'none' && other.s !== 'none' && mark.p !== other.p)
+    return (mark.p ?? 0) > (other.p ?? 0)
   if (mark.v !== other.v) return mark.v > other.v
   if ((mark.s === 'none') !== (other.s === 'none')) return mark.s === 'none'
   return mark.r > other.r
 }
 
 export function answerApplies(
-  share: Pick<IncomingShare, 'status' | 'cancelledRev'>,
+  share: Pick<IncomingShare, 'status' | 'cancelledRev' | 'rsvpRev'>,
   mark: AnswerMark
 ): mark is AnswerMark & { s: ShareReply } {
   return (
     mark.s !== 'none' &&
     share.status !== 'cancelled' &&
-    mark.v > (share.cancelledRev ?? -1)
+    mark.v > (share.cancelledRev ?? -1) &&
+    (mark.s === 'declined' || mark.p === share.rsvpRev)
   )
 }
 
@@ -704,6 +738,7 @@ export const replyHoldMs = (reply: ShareReply) =>
   reply === 'declined' ? REPLY_HOLD_MS : 0
 
 export type ReceivedReply = {
+  rsvpRev?: number
   status: ShareReply
   rev: number
   at: number
@@ -720,6 +755,7 @@ export type IncomingJoinRequest = {
 
   d: string
   s?: number
+  t?: BuddyTimeOfDay
   m?: number
   expiresAt: number
   receivedAt: number
@@ -734,6 +770,7 @@ export type OutgoingJoinRequest = {
   id: string
   d: string
   s?: number
+  t?: BuddyTimeOfDay
   m?: number
   expiresAt: number
   askedAt: number
@@ -966,6 +1003,7 @@ export type BuddyNotification = {
   spaceId?: string
   shareType?: ShareType
 
+  suggestion?: 'proposed' | 'accepted' | 'declined'
   reply?: ShareReply
 
   badges?: SharedBadge[]
@@ -1045,6 +1083,7 @@ export type BuddiesState = {
 
   guestAvatars: Record<string, { source: string; data: string }>
 
+  planSuggestions: Record<string, ReceivedSuggestion>
   incomingShares: Record<string, IncomingShare>
 
   joinRequests: Record<string, IncomingJoinRequest>
@@ -1120,6 +1159,7 @@ export const initialBuddiesState: BuddiesState = {
   profilePhoto: null,
   shareReplies: {},
   guestAvatars: {},
+  planSuggestions: {},
   incomingShares: {},
   joinRequests: {},
   askedToJoin: {},
@@ -1177,6 +1217,7 @@ type ExpiringState = Pick<
   | 'lapsedReconnects'
   | 'closedInviteIds'
   | 'incomingShares'
+  | 'planSuggestions'
   | 'shareReplies'
   | 'joinRequests'
   | 'askedToJoin'
@@ -1193,6 +1234,11 @@ export function withoutExpired(
   const incomingShares = Object.fromEntries(
     Object.entries(state.incomingShares).filter(
       ([, share]) => share.expiresAt > now
+    )
+  )
+  const planSuggestions = Object.fromEntries(
+    Object.entries(state.planSuggestions).filter(
+      ([, item]) => item.expiresAt > now
     )
   )
   const joinRequests = Object.fromEntries(
@@ -1247,6 +1293,7 @@ export function withoutExpired(
       )
     ),
     incomingShares,
+    planSuggestions,
     joinRequests,
     askedToJoin: Object.fromEntries(
       Object.entries(state.askedToJoin).filter(
@@ -1273,6 +1320,10 @@ export function withoutExpired(
             { incomingClaims, incomingShares, carInvites },
             now
           )) &&
+        (n.suggestion !== 'proposed' ||
+          (n.from &&
+            n.shareKey &&
+            incomingShareKey(n.from, n.shareKey) in planSuggestions)) &&
         (n.kind === 'joinRequest'
           ? !!n.shareKey &&
             n.shareKey in joinRequests &&
@@ -1305,7 +1356,11 @@ export function awaitsAnswer(
     return state.incomingClaims.some((c) => c.inviteId === entry.inviteId)
   if (entry.kind === 'shareInvite' || entry.kind === 'shareUpdate') {
     const share = state.incomingShares[entry.shareKey ?? '']
-    return share?.status === 'pending' && !hasSharedEventEnded(share, now)
+    return (
+      share?.status === 'pending' &&
+      share.expiresAt > now &&
+      !hasSharedEventEnded(share, now)
+    )
   }
   if (isSpaceInviteNotification(entry)) {
     const invite = state.carInvites?.[entry.shareKey ?? '']
@@ -1370,7 +1425,7 @@ export function withPendingInvitesQueued(
       return [
         {
           id: pendingInviteNotificationId(key),
-          kind: 'shareInvite',
+          kind: share.planChange ? 'shareUpdate' : 'shareInvite',
           at: share.receivedAt,
           read: false,
           from: share.from,

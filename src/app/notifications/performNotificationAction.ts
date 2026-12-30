@@ -1,9 +1,11 @@
 import { navigationRef } from '@/features/contacts/lib/linking'
-import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
+import {
+  answerShare,
+  type ConflictReview,
+} from '@/features/buddies/lib/answerShare'
 import { effectiveShareStatus } from '@/features/buddies/lib/linkedPlans'
-import offerReplaceOverlappingPlans from '@/features/buddies/lib/offerReplaceOverlappingPlans'
+import type { ConflictChoice } from '@/features/buddies/lib/invitationConflicts'
 import { hasSharedEventEnded } from '@/features/buddies/lib/shareTiming'
-import { replyHoldMs } from '@/features/buddies/lib/state'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { useBuddiesSession } from '@/features/buddies/stores/buddiesSession'
 import {
@@ -33,7 +35,8 @@ type Outcome = 'completed' | 'opened' | 'queued' | 'stale' | 'failed'
 
 export async function answerInvitation(
   push: BuddiesPushData,
-  answer: 'going' | 'declined'
+  answer: 'going' | 'declined',
+  reviewConflicts: (request: ConflictReview) => Promise<ConflictChoice>
 ): Promise<Outcome> {
   const state = useBuddies.getState()
   if (
@@ -68,12 +71,12 @@ export async function answerInvitation(
     return 'stale'
 
   const key = entry.shareKey
-  const sent = buddiesEngine.replyToShare(key, answer, {
-    holdMs: replyHoldMs(answer),
+  let committed = false
+  await answerShare('notifications', key, answer, reviewConflicts, () => {
+    committed = true
+    markSeen([entry.id])
   })
-  markSeen([entry.id])
-  if (answer === 'going') offerReplaceOverlappingPlans(key, entry.name)
-  await sent
+  if (!committed) return 'opened'
   return useBuddies.getState().incomingShares[key]?.unsentReplyRev !== undefined
     ? 'queued'
     : 'completed'

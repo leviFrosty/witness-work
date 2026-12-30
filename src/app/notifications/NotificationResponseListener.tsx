@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import * as Notifications from 'expo-notifications'
 import { navigationRef } from '@/features/contacts/lib/linking'
+import { useConflictReview } from '@/features/buddies/hooks/useAnswerShare'
 import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
 import {
   openBadgePush,
@@ -124,6 +125,7 @@ function markReminderSeen(target: ReminderData) {
 }
 
 export default function NotificationResponseListener() {
+  const { reviewConflicts, conflictSheet } = useConflictReview()
   const buddiesEnabled = useBuddiesEnabled()
   const onboarded = usePreferences((s) => s.onboardingComplete)
   const active = useAppActive()
@@ -248,7 +250,7 @@ export default function NotificationResponseListener() {
           isStorageLocked()
         )
           return 'stale'
-        const result = answerInvitation(push, action)
+        const result = answerInvitation(push, action, reviewConflicts)
         started.current = { item: pending, result }
         return result
       }
@@ -322,7 +324,8 @@ export default function NotificationResponseListener() {
     active,
     locked,
     blocked,
+    reviewConflicts,
   ])
 
-  return null
+  return locked || blocked ? null : conflictSheet
 }

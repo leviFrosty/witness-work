@@ -14,6 +14,7 @@ export function currentBuddyDayMarkers({
   sharing,
   cards,
   shareReplies,
+  unsentShares,
   incomingShares,
   registeredInboxId,
   dayPlans,
@@ -24,6 +25,7 @@ export function currentBuddyDayMarkers({
   | 'sharing'
   | 'cards'
   | 'shareReplies'
+  | 'unsentShares'
   | 'incomingShares'
   | 'registeredInboxId'
 > & { dayPlans: DayPlan[]; visits?: Visit[] }): Record<string, BuddyDayMarker> {
@@ -33,6 +35,7 @@ export function currentBuddyDayMarkers({
     cards,
     dayPlans,
     visits,
+    unsentShares,
     repliesFor: (plan) =>
       registeredInboxId !== null
         ? shareReplies[buddiesEngine.shareIdForKey(planShareKey(plan.id))]

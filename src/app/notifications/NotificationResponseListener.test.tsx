@@ -9,6 +9,7 @@ const runtime = vi.hoisted(() => ({
   storageLocked: false,
   dismiss: vi.fn(async () => {}),
   perform: vi.fn(async () => 'completed'),
+  reviewConflicts: vi.fn(),
   answer: vi.fn(async () => 'queued'),
   initial: null as unknown,
   listener: undefined as undefined | ((response: unknown) => void),
@@ -63,6 +64,12 @@ vi.mock('@/features/contacts/lib/linking', () => ({
     isReady: () => runtime.ready,
     navigate: runtime.navigate,
   },
+}))
+vi.mock('@/features/buddies/hooks/useAnswerShare', () => ({
+  useConflictReview: () => ({
+    reviewConflicts: runtime.reviewConflicts,
+    conflictSheet: null,
+  }),
 }))
 vi.mock('@/features/buddies/hooks/useBuddiesEnabled', () => ({
   default: () => runtime.buddiesEnabled,
@@ -394,7 +401,11 @@ it('does not answer after a relock during sync, then rechecks after unlock', asy
   await act(async () => {
     renderer?.update(<NotificationResponseListener />)
   })
-  expect(runtime.answer).toHaveBeenCalledExactlyOnceWith(push, 'going')
+  expect(runtime.answer).toHaveBeenCalledExactlyOnceWith(
+    push,
+    'going',
+    runtime.reviewConflicts
+  )
 })
 
 it('serializes separate actions and never repeats a dispatched operation across a foreground transition', async () => {

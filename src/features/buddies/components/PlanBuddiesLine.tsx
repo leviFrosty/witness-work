@@ -1,65 +1,85 @@
+import { formerInvitees, type Attendance } from '@/lib/buddyAttendance'
+import type { Buddy, UnsentShare } from '@/features/buddies/lib/state'
+import {
+  attendanceDescription,
+  attendanceText,
+} from '@/lib/buddyAttendanceText'
 import Text from '@/components/ui/MyText'
 import AvatarGroup, { AvatarGroupCount } from '@/components/ui/AvatarGroup'
 import XView from '@/components/ui/layout/XView'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
-import type { DayPlan } from '@/types/timeEntry'
+import type { DayPlan, PlanListItem } from '@/types/timeEntry'
+import { occurrencePlan } from '@/features/buddies/lib/recurringInvites'
 import BuddyAvatar from '@/features/buddies/components/BuddyAvatar'
-import ShareReplyBadge, {
-  shareReplyLabel,
-} from '@/features/buddies/components/ShareReplyBadge'
+import ShareReplyBadge from '@/components/ShareReplyBadge'
 import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
-import useShareReplies from '@/features/buddies/hooks/useShareReplies'
-import type { ShareReply } from '@/features/buddies/lib/schemas'
+import useShareAttendance from '@/features/buddies/hooks/useShareAttendance'
 import { planShareKey } from '@/features/buddies/lib/shares'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 
 const MAX_AVATARS = 4
 
-export default function PlanBuddiesLine({ plan }: { plan: DayPlan }) {
-  const theme = useTheme()
+export function usePlanBuddiesFooter() {
   const enabled = useBuddiesEnabled()
+  const unsent = useBuddies((state) => state.unsentShares)
+  return (item: PlanListItem) => {
+    const plan =
+      item.type === 'day' ? item.plan : occurrencePlan(item.plan, item.date)
+    const failures = unsent[planShareKey(plan.id)]
+    return enabled && (plan.buddyShare || plan.buddies?.length || failures) ? (
+      <PlanBuddiesLine plan={plan} failures={failures} />
+    ) : null
+  }
+}
+
+function PlanBuddiesLine({
+  plan,
+  failures,
+}: {
+  plan: DayPlan
+  failures?: Record<string, UnsentShare>
+}) {
+  const theme = useTheme()
   const buddies = useBuddies((state) => state.buddies)
-  const replies = useShareReplies(
-    plan.buddies?.length ? planShareKey(plan.id) : undefined
-  )
-  const unsent = useBuddies((state) =>
-    plan.buddies?.length ? state.unsentShares[planShareKey(plan.id)] : undefined
-  )
-  if (!enabled) return null
+  const attendance = useShareAttendance(planShareKey(plan.id), plan.buddies)
 
   const people: {
-    buddy: (typeof buddies)[number]
-    reply?: ShareReply
-  }[] = plan.buddyShare
-    ? buddies
-        .filter((buddy) => buddy.inboxId === plan.buddyShare?.from)
-        .map((buddy) => ({ buddy }))
-    : buddies
-        .filter((buddy) => plan.buddies?.includes(buddy.inboxId))
-        .map((buddy) => ({
-          buddy,
-          reply: replies?.[buddy.inboxId]?.status,
-        }))
-  if (people.length === 0) return null
-
+    inboxId: string
+    name: string
+    buddy?: Buddy
+    status: Attendance
+  }[] = buddies
+    .filter((buddy) =>
+      plan.buddyShare
+        ? buddy.inboxId === plan.buddyShare.from
+        : plan.buddies?.includes(buddy.inboxId)
+    )
+    .map((buddy) => ({
+      buddy,
+      inboxId: buddy.inboxId,
+      name: buddyDisplayName(buddy),
+      status: plan.buddyShare ? ('going' as const) : attendance[buddy.inboxId],
+    }))
+  if (!plan.buddyShare) {
+    for (const { inboxId, formerName, status } of formerInvitees(
+      failures,
+      buddies
+    )) {
+      people.push({ inboxId, name: formerName, status })
+    }
+  }
+  if (!people.length) return null
   const visible =
     people.length > MAX_AVATARS ? people.slice(0, MAX_AVATARS - 1) : people
   const overflow = people.length - visible.length
-  const names = people.map(({ buddy }) => buddyDisplayName(buddy)).join(', ')
+  const summary = plan.buddyShare
+    ? i18n.t('buddies_withName', { name: people[0].name })
+    : attendanceText(people)
   const accessibilityLabel = plan.buddyShare
-    ? i18n.t('buddies_withName', { name: names })
-    : people
-        .map(({ buddy, reply }) =>
-          [
-            buddyDisplayName(buddy),
-            unsent?.[buddy.inboxId]
-              ? i18n.t('buddies_notSent')
-              : shareReplyLabel(reply),
-          ].join(', ')
-        )
-        .join('; ')
+    ? summary
+    : attendanceDescription(people)
 
   return (
     <XView
@@ -68,23 +88,20 @@ export default function PlanBuddiesLine({ plan }: { plan: DayPlan }) {
       accessibilityLabel={accessibilityLabel}
     >
       <AvatarGroup size={24}>
-        {visible.map(({ buddy, reply }) => (
+        {visible.map(({ inboxId, name, buddy, status }) => (
           <BuddyAvatar
-            key={buddy.inboxId}
-            avatar={buddy.avatar}
-            name={buddyDisplayName(buddy)}
+            key={inboxId}
+            avatar={buddy?.avatar}
+            name={name}
             color={buddy}
           >
-            <ShareReplyBadge status={reply} />
+            <ShareReplyBadge status={status} />
           </BuddyAvatar>
         ))}
         {overflow > 0 ? <AvatarGroupCount count={overflow} /> : null}
       </AvatarGroup>
-      <Text
-        style={{ fontSize: theme.fontSize('sm'), flex: 1, width: 0 }}
-        numberOfLines={1}
-      >
-        {plan.buddyShare ? i18n.t('buddies_withName', { name: names }) : names}
+      <Text style={{ fontSize: theme.fontSize('sm'), flex: 1, width: 0 }}>
+        {summary}
       </Text>
     </XView>
   )

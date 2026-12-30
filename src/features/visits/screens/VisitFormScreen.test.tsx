@@ -62,6 +62,10 @@ vi.mock('@/contexts/theme', () => ({
   }),
 }))
 
+vi.mock('@/stores/sharedContactsStore', () => ({
+  default: { getState: () => ({ followUpChildSpaces: {} }) },
+}))
+
 vi.mock('@/contexts/sharedContacts', () => ({
   useSharedContacts: () => ({
     myInboxId: null,

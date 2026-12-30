@@ -147,6 +147,8 @@ export function setup({
       | 'keepBuddyPhotos'
       | 'withdrawnAt'
       | 'getShares'
+      | 'planningEnabled'
+      | 'moveDayPlan'
       | 'shareEndsAt'
       | 'account'
       | 'onSharesNotSent'

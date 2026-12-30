@@ -14,6 +14,8 @@ import useAccessibilityTextSize from '@/hooks/useAccessibilityTextSize'
 import i18n from '@/lib/locales'
 import useFullBrightness from '@/hooks/useFullBrightness'
 import BuddiesSection from '@/features/buddies/components/BuddiesSection'
+import TextInput from '@/components/ui/TextInput'
+import { analytics } from '@/lib/analytics'
 import BuddyRequestRow from '@/features/buddies/components/BuddyRequestRow'
 import { startBuddiesInvite } from '@/features/buddies/lib/shareInvite'
 import useInviteLinkActions from '@/features/buddies/hooks/useInviteLinkActions'
@@ -91,6 +93,9 @@ export default function BuddyCodePanel({
   const [attempt, setAttempt] = useState(0)
   const outgoingInvites = useBuddies((state) => state.outgoingInvites)
   const shownInviteId = code.state === 'ready' ? code.inviteId : null
+  const reconnecting = useBuddies((state) =>
+    shownInviteId ? !!state.reconnectInvites[shownInviteId] : false
+  )
   const claim = useBuddies((state) =>
     state.incomingClaims.find((c) => c.inviteId === shownInviteId)
   )
@@ -187,6 +192,30 @@ export default function BuddyCodePanel({
         </View>
       ) : (
         <>
+          {invite && !reconnecting && (
+            <TextInput
+              accessibilityLabel={i18n.t('buddies_linkLabel')}
+              placeholder={i18n.t('buddies_linkLabel')}
+              style={{ alignSelf: 'stretch' }}
+              maxLength={40}
+              autoCorrect={false}
+              returnKeyType='done'
+              value={invite.label ?? ''}
+              onChangeText={(label) =>
+                useBuddies.setState((state) => ({
+                  outgoingInvites: state.outgoingInvites.map((item) =>
+                    item.inviteId === invite.inviteId
+                      ? { ...item, label }
+                      : item
+                  ),
+                }))
+              }
+              onEndEditing={() => {
+                if (invite.label?.trim())
+                  analytics.capture('buddy_invite_labeled')
+              }}
+            />
+          )}
           <ContextMenu
             accessibilityLabel={i18n.t('buddies_codeTitle')}
             actions={[

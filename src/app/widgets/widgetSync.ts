@@ -1,3 +1,5 @@
+import { recurringInvitations } from '@/features/buddies/lib/recurringInvites'
+import type { Visit } from '@/types/visit'
 import { perf } from '@/lib/perf'
 import { Platform } from 'react-native'
 import * as BackgroundTask from 'expo-background-task'
@@ -78,12 +80,17 @@ export function setWidgetBuddiesEnabled(enabled: boolean): void {
   debouncedPush()
 }
 
-function buddyMarkers(): Record<string, BuddyDayMarker> {
+function buddyMarkers(visits: Visit[]): Record<string, BuddyDayMarker> {
   if (!mmkvStorage.getBoolean(BUDDIES_ENABLED_KEY)) return {}
   try {
+    const { dayPlans, recurringPlans } = useServiceReport.getState()
     return currentBuddyDayMarkers({
       ...useBuddies.getState(),
-      dayPlans: useServiceReport.getState().dayPlans,
+      visits,
+      dayPlans: [
+        ...dayPlans,
+        ...recurringInvitations(recurringPlans, Date.now()),
+      ],
     })
   } catch (e) {
     logger.warn('[widgetSync] buddy markers unavailable', e)
@@ -179,7 +186,9 @@ async function pushSnapshotNow(reason: string): Promise<void> {
         override: prefs.startOfWeek,
         region: prefs.formatRegion,
       }),
-      buddyMarkers: buddyMarkers(),
+      buddyMarkers: buddyMarkers(
+        hideHouseholderData ? [] : conversationsState.conversations
+      ),
       locale: prefs.locale ?? DEFAULT_LOCALE,
       nativeLocale: nativeLocale(language),
       accentColor,
@@ -278,6 +287,7 @@ export function installWidgetSync(): () => void {
       state.sharing.showOnCalendar !== previous.sharing.showOnCalendar ||
       state.cards !== previous.cards ||
       state.shareReplies !== previous.shareReplies ||
+      state.unsentShares !== previous.unsentShares ||
       state.incomingShares !== previous.incomingShares ||
       state.registeredInboxId !== previous.registeredInboxId
     )

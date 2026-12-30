@@ -1,3 +1,16 @@
+import {
+  recurringFieldChanges,
+  seriesExceptions,
+} from '@/features/plans/lib/recurringEdit'
+import SegmentedControl from '@/components/ui/SegmentedControl'
+import { useLab } from '@/lib/labs'
+import {
+  changeInvitations,
+  firstOccurrence,
+  hasRecurringInvitations,
+  invitedOn,
+  occurrenceId,
+} from '@/features/buddies/lib/recurringInvites'
 import { markSaved } from '@/stores/savedRow'
 import useFormValidation from '@/hooks/useFormValidation'
 import { analytics } from '@/lib/analytics'
@@ -32,9 +45,9 @@ import {
   combineDateAndStartTime,
   DEFAULT_START_TIME_IN_MINUTES,
   localDayFromUtcCursor,
+  localDayKey,
   momentStoredDate,
   preserveOrNormalizeStoredDate,
-  storedDateToLocalDate,
 } from '@/lib/normalizeDate'
 import {
   allEventsStartDate,
@@ -69,7 +82,7 @@ import type { DayPlan, PlanLocation } from '@/types/timeEntry'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 import BuddyPicker from '@/features/buddies/components/BuddyPicker'
 import LinkedPlanBanner from '@/features/buddies/components/LinkedPlanBanner'
-import useShareReplies from '@/features/buddies/hooks/useShareReplies'
+import useShareAttendance from '@/features/buddies/hooks/useShareAttendance'
 import { planShareKey } from '@/features/buddies/lib/shares'
 import { organizerMinutes } from '@/features/buddies/lib/linkedPlans'
 import { incomingShareKey } from '@/features/buddies/lib/state'
@@ -424,8 +437,6 @@ const PlanDayForm = ({
     addRecurringPlan,
     updateDayPlan,
     updateRecurringPlan,
-    addRecurringPlanOverride,
-    updateRecurringPlanOverride,
     removeRecurringPlanOverride,
     getRecurringPlanForDate,
     deleteSingleEventFromRecurringPlan,
@@ -631,8 +642,30 @@ const PlanDayForm = ({
     'location',
     initialLocation
   )
-  const initialInvitedBuddies =
-    existingDayPlan?.buddies ?? prefill?.buddies ?? []
+  const recurringInvites =
+    useLab('buddyPlanning') ||
+    !!(existingRecurringPlan && hasRecurringInvitations(existingRecurringPlan))
+  const editingDay = localDayKey(editingWriteDate)
+  const buddiesAvailability = useBuddiesAvailability()
+  const activeBuddies = useBuddies((state) => state.buddies).filter(
+    (buddy) => buddy.status === 'active'
+  )
+  const available = (ids?: string[]) =>
+    buddiesAvailability === 'hidden'
+      ? []
+      : activeBuddies
+          .filter((buddy) => ids?.includes(buddy.inboxId))
+          .map((buddy) => buddy.inboxId)
+  const currentBuddies = existingRecurringPlan
+    ? invitedOn(existingRecurringPlan, editingDay)
+    : (existingDayPlan?.buddies ?? available(prefill?.buddies))
+  const initialInvitedBuddies = params.inviteBuddyIds?.length
+    ? [...new Set([...currentBuddies, ...available(params.inviteBuddyIds)])]
+    : currentBuddies
+  const [inviteScope, setInviteScope] = useReloadState<'instance' | 'all'>(
+    'inviteScope',
+    prefill?.inviteScope ?? 'instance'
+  )
   const [invitedBuddies, setInvitedBuddies] = useReloadState<string[]>(
     'invitedBuddies',
     initialInvitedBuddies
@@ -658,10 +691,13 @@ const PlanDayForm = ({
   const { formatted: organizerHours } = useFormattedMinutes(
     plannedByOrganizer ?? 0
   )
-  const shareReplies = useShareReplies(
+  const attendance = useShareAttendance(
     existingDayPlan?.buddies?.length
       ? planShareKey(existingDayPlan.id)
-      : undefined
+      : existingRecurringPlan && currentBuddies.length
+        ? planShareKey(occurrenceId(existingRecurringPlan, editingDay))
+        : undefined,
+    currentBuddies
   )
 
   const {
@@ -729,6 +765,7 @@ const PlanDayForm = ({
         ...savedNote,
         categoryId: selectedCategoryId,
         buddies: invitedBuddies,
+        inviteScope,
         notifyMe,
         reminderOffset: notifyMeOffset,
         recurrence: {
@@ -752,7 +789,7 @@ const PlanDayForm = ({
 
   const theme = useTheme()
 
-  const editingContext = `${params.existingDayPlanId || 'new'}-${params.existingRecurringPlanId || 'new'}-${params.recurringPlanDate || params.date}-${params.recurring ? 'recurring' : ''}-${JSON.stringify(prefill ?? null)}`
+  const editingContext = `${params.existingDayPlanId || 'new'}-${params.existingRecurringPlanId || 'new'}-${params.recurringPlanDate || params.date}-${params.recurring ? 'recurring' : ''}-${JSON.stringify(prefill ?? null)}-${JSON.stringify(params.inviteBuddyIds)}`
   const filledFor = useRef(editingContext)
 
   useEffect(() => {
@@ -773,6 +810,7 @@ const PlanDayForm = ({
     setTitle(initialTitle)
     setLocation(initialLocation)
     setInvitedBuddies(initialInvitedBuddies)
+    setInviteScope(prefill?.inviteScope ?? 'instance')
     setNotifyMe(initialNotifyMe)
     setNotifyMeOffset(initialNotifyOffset())
     setTypeValue(resolveInitialTypeValue())
@@ -852,11 +890,23 @@ const PlanDayForm = ({
   }
 
   const saveExistingRecurringPlan = (
-    scope: RecurringSaveScope
+    scope: RecurringSaveScope,
+    recipients: string[]
   ): PlanDetailsTarget | undefined => {
     if (!existingRecurringPlan) return
 
     const payload = buildRecurringPayload()
+    const fields = recurringFieldChanges(
+      existingRecurringPlan,
+      editingWriteDate,
+      payload
+    )
+    const invitations = changeInvitations(
+      existingRecurringPlan,
+      editingDay,
+      recipients,
+      scope === 'instance' ? 'instance' : 'all'
+    )
     const editedDate = {
       recurringPlanId: existingRecurringPlan.id,
       date: payload.startDate.toISOString(),
@@ -887,9 +937,12 @@ const PlanDayForm = ({
           existingRecurringPlan.id,
           instanceDate
         )
-        const id = Crypto.randomUUID()
+        const id = currentBuddies.length
+          ? occurrenceId(existingRecurringPlan, editingDay)
+          : Crypto.randomUUID()
         addDayPlan({
           id,
+          buddies: recipients.length ? recipients : undefined,
           date: payload.startDate,
           startTimeInMinutes: payload.startTimeInMinutes,
           anytime: payload.anytime,
@@ -909,36 +962,34 @@ const PlanDayForm = ({
         return { dayPlanId: id }
       }
 
-      const override = {
-        date: instanceDate,
-        minutes: payload.minutes,
-        startTimeInMinutes: payload.startTimeInMinutes,
-        anytime,
-        note: payload.note,
-        noteDoc: payload.noteDoc,
-      }
-
-      const existingOverride = existingRecurringPlan.overrides?.some((o) =>
-        sameDay(o.date, instanceDate)
-      )
-
-      if (existingOverride) {
-        updateRecurringPlanOverride(existingRecurringPlan.id, override)
-      } else {
-        addRecurringPlanOverride(existingRecurringPlan.id, override)
-      }
+      const overrides = existingRecurringPlan.overrides ?? []
+      updateRecurringPlan({
+        id: existingRecurringPlan.id,
+        ...invitations,
+        ...(fields.changed
+          ? {
+              overrides: [
+                ...overrides.filter((o) => !sameDay(o.date, instanceDate)),
+                {
+                  date: instanceDate,
+                  minutes: payload.minutes,
+                  startTimeInMinutes: payload.startTimeInMinutes,
+                  anytime,
+                  note: payload.note,
+                  noteDoc: payload.noteDoc,
+                },
+              ],
+            }
+          : {}),
+      })
       return editedDate
     }
 
-    if (scope === 'future') {
-      if (sameDay(editingDate, existingRecurringPlan.startDate)) {
-        updateRecurringPlan({
-          id: existingRecurringPlan.id,
-          ...payload,
-        })
-        return editedDate
-      }
-
+    const series = { ...payload, ...fields.series, ...invitations }
+    if (
+      scope === 'future' &&
+      !sameDay(editingDate, existingRecurringPlan.startDate)
+    ) {
       const lastOldDate = localDayFromUtcCursor(
         storedDay(editingDate).clone().subtract(1, 'day')
       )
@@ -948,29 +999,34 @@ const PlanDayForm = ({
           ...existingRecurringPlan.recurrence,
           endDate: lastOldDate,
         },
-
-        overrides: existingRecurringPlan.overrides
-          ?.filter((override) =>
-            storedDay(override.date).isBefore(storedDay(editingDate), 'day')
-          )
-          .map((override) => ({
-            ...override,
-            date: storedDateToLocalDate(override.date),
-          })),
-        deletedDates: existingRecurringPlan.deletedDates
-          ?.filter((deletedDate) =>
-            storedDay(deletedDate).isBefore(storedDay(editingDate), 'day')
-          )
-          .map(storedDateToLocalDate),
+        ...seriesExceptions(existingRecurringPlan, editingWriteDate, 'before'),
       })
       const id = Crypto.randomUUID()
-      addRecurringPlan({ id, ...payload })
+      addRecurringPlan({
+        id,
+        ...series,
+        buddySeriesId:
+          existingRecurringPlan.buddySeriesId ?? existingRecurringPlan.id,
+        ...seriesExceptions(
+          { ...existingRecurringPlan, ...invitations },
+          editingWriteDate,
+          'from',
+          fields.changed
+        ),
+      })
       return { ...editedDate, recurringPlanId: id }
     }
 
     updateRecurringPlan({
       id: existingRecurringPlan.id,
-      ...payload,
+      ...series,
+      ...(fields.changed && recurringPlanData?.isOverride
+        ? {
+            overrides: existingRecurringPlan.overrides?.filter(
+              (o) => !sameDay(o.date, instanceDate)
+            ),
+          }
+        : {}),
       startDate: allEventsStartDate(
         existingRecurringPlan.startDate,
         editingDate,
@@ -1054,7 +1110,7 @@ const PlanDayForm = ({
           ),
         })
       } else if (existingRecurringPlan && scope) {
-        detailsTarget = saveExistingRecurringPlan(scope)
+        detailsTarget = saveExistingRecurringPlan(scope, stillInvited)
       }
 
       toast.success(i18n.t('success'), {
@@ -1081,11 +1137,23 @@ const PlanDayForm = ({
       } else {
         const id = Crypto.randomUUID()
         const payload = buildRecurringPayload()
+        const first = firstOccurrence({ id, ...payload }) ?? payload.startDate
         detailsTarget = {
           recurringPlanId: id,
-          date: payload.startDate.toISOString(),
+          date: first.toISOString(),
         }
-        addRecurringPlan({ id, ...payload })
+        addRecurringPlan({
+          id,
+          ...payload,
+          ...(recurringInvites && plannedBuddies
+            ? changeInvitations(
+                {},
+                localDayKey(first),
+                plannedBuddies,
+                inviteScope
+              )
+            : {}),
+        })
       }
 
       setPreferences({ planMinutes: plannedMinutes })
@@ -1095,6 +1163,20 @@ const PlanDayForm = ({
         durationMs: 2500,
       })
     }
+
+    if (
+      !oneTime &&
+      recurringInvites &&
+      (isEditMode
+        ? currentBuddies.some((id) => !stillInvited.includes(id)) ||
+          stillInvited.some((id) => !currentBuddies.includes(id))
+        : plannedBuddies)
+    )
+      analytics.capture('buddy_recurring_invites_saved', {
+        scope: scope ?? inviteScope,
+        creating: !isEditMode,
+        invited_buddies: stillInvited.length,
+      })
 
     if (!isEditMode)
       analytics.capture('plan_created', {
@@ -1110,7 +1192,8 @@ const PlanDayForm = ({
           : 0,
         has_title: !!plannedTitle,
         has_location: !!location,
-        invited_buddies: oneTime ? (plannedBuddies?.length ?? 0) : 0,
+        invited_buddies:
+          oneTime || recurringInvites ? (plannedBuddies?.length ?? 0) : 0,
         reminder_enabled: notifyMe,
         time_mode: anytime ? 'hours' : 'span',
         prefilled: !!prefill,
@@ -1161,10 +1244,6 @@ const PlanDayForm = ({
     })
   }
 
-  const buddiesAvailability = useBuddiesAvailability()
-  const activeBuddies = useBuddies((state) => state.buddies).filter(
-    (buddy) => buddy.status === 'active'
-  )
   const buddyRequests = useBuddies((state) => state.incomingClaims.length)
 
   const planHasEnded = anytime
@@ -1188,18 +1267,44 @@ const PlanDayForm = ({
   }
 
   const buddiesRow =
-    !oneTime || linkedShare || planHasEnded
+    (!oneTime && !recurringInvites) ||
+    linkedShare ||
+    (planHasEnded && (oneTime || !!existingRecurringPlan))
       ? undefined
       : activeBuddies.length && buddiesAvailability !== 'hidden'
         ? {
-            summary: invitedBuddyNames || undefined,
+            summary:
+              invitedBuddyNames && !oneTime && !existingRecurringPlan
+                ? [
+                    i18n.t(
+                      inviteScope === 'all'
+                        ? 'planInvite_series'
+                        : 'planInvite_first'
+                    ),
+                    invitedBuddyNames,
+                  ].join(' · ')
+                : invitedBuddyNames || undefined,
+            description: !oneTime ? i18n.t('planInvite_window') : undefined,
             picker: (
-              <BuddyPicker
-                chipsOnly
-                value={invitedBuddies}
-                onChange={setInvitedBuddies}
-                replies={shareReplies}
-              />
+              <>
+                {!oneTime && !existingRecurringPlan && (
+                  <SegmentedControl<'instance' | 'all'>
+                    variant='pill'
+                    options={[
+                      { key: 'instance', label: i18n.t('planInvite_first') },
+                      { key: 'all', label: i18n.t('planInvite_series') },
+                    ]}
+                    value={inviteScope}
+                    onChange={setInviteScope}
+                  />
+                )}
+                <BuddyPicker
+                  chipsOnly
+                  value={invitedBuddies}
+                  onChange={setInvitedBuddies}
+                  attendance={attendance}
+                />
+              </>
             ),
           }
         : buddiesAvailability === 'enabled'

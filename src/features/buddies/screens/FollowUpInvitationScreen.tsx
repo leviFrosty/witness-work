@@ -107,11 +107,7 @@ export default function FollowUpInvitationScreen({ route, navigation }: Props) {
         answering={{
           busy,
           answer: (target, reply) =>
-            void answer(
-              incomingShareKey(target.from, target.shareId),
-              'followUp',
-              reply
-            ),
+            void answer(incomingShareKey(target.from, target.shareId), reply),
         }}
       />
       {showProposals ? (

@@ -262,8 +262,12 @@ describe('buildScribeContext', () => {
     const { plans, buddies: listed } = build(
       fixtureStores({
         buddies: [...buddies].reverse(),
+        goingByPlan: { [DAY_PLANS[0].id]: ['inbox-sam', 'inbox-gone'] },
         dayPlans: [
-          { ...DAY_PLANS[0], buddies: ['inbox-sam', 'inbox-gone'] },
+          {
+            ...DAY_PLANS[0],
+            buddies: ['inbox-sam', 'inbox-ana', 'inbox-gone'],
+          },
           {
             ...DAY_PLANS[1],
             buddies: ['inbox-sam'],
@@ -276,7 +280,7 @@ describe('buildScribeContext', () => {
     expect(listed).toEqual(['b1 Ana', 'b2 Sam'])
     expect(plans.slice(0, 2)).toEqual([
       'p1 2026-10-22 120m 09:00 k0 with b2',
-      'p2 2026-10-24 180m anytime k0 "Group witnessing" with b2,b1',
+      'p2 2026-10-24 180m anytime k0 "Group witnessing" with b1',
     ])
   })
 

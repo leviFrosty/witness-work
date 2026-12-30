@@ -1,3 +1,4 @@
+import type { Visit } from '@/types/visit'
 import { describe, expect, it } from 'vitest'
 import { normalizeDateForStorage } from '@/lib/normalizeDate'
 import type { DayPlan } from '@/types/timeEntry'
@@ -12,6 +13,7 @@ import {
   type ReceivedCard,
 } from '@/features/buddies/lib/state'
 
+const going = { status: 'going', rev: 1, at: 1 } as const
 const today = '2026-10-04'
 const now = Date.parse('2026-10-04T12:00:00Z')
 
@@ -72,12 +74,48 @@ const build = (
   })
 
 describe('buildBuddyDayMarkers', () => {
-  it('puts invited buddies on the day, minus those who declined', () => {
+  it('keeps unanswered plans in availability and excludes unsent invitations even with an old reply', () => {
+    const sarah = buddy('sarah')
+    const tom = buddy('tom')
+    const markers = build({
+      buddies: [sarah, tom],
+      cards: { sarah: card(today) },
+      dayPlans: [plan('a', today, { buddies: ['sarah', 'tom'] })],
+      repliesFor: () => ({ tom: going }),
+      unsentShares: {
+        'plan:a': { tom: { reason: 'gone', name: 'Tom', at: now } },
+      },
+    })
+    expect(markers[today]).toEqual({ withBuddies: [], goingOut: [sarah] })
+  })
+
+  it('uses local Follow-up days and only buddies who said Going', () => {
+    const sarah = buddy('sarah')
+    const markers = build({
+      buddies: [sarah, buddy('tom')],
+      visits: [
+        {
+          id: 'v',
+          followUp: {
+            date: new Date(2026, 9, 4, 23, 30),
+            buddies: ['tom', 'sarah'],
+          },
+        } as Visit,
+      ],
+      followUpRepliesFor: () => ({ sarah: going }),
+    })
+    expect(markers[today].withBuddies).toEqual([sarah])
+  })
+
+  it('puts only confirmed buddies on the day', () => {
     const sarah = buddy('sarah')
     const markers = build({
       buddies: [sarah, buddy('tom')],
       dayPlans: [plan('p', '2026-10-06', { buddies: ['sarah', 'tom'] })],
-      repliesFor: () => ({ tom: { status: 'declined', rev: 1, at: 1 } }),
+      repliesFor: () => ({
+        sarah: going,
+        tom: { status: 'declined', rev: 1, at: 1 },
+      }),
     })
     expect(markers['2026-10-06']).toEqual({
       withBuddies: [sarah],
@@ -99,6 +137,7 @@ describe('buildBuddyDayMarkers', () => {
     const tom = buddy('tom')
     const markers = build({
       buddies: [sarah, tom],
+      repliesFor: () => ({ sarah: going, tom: going }),
       dayPlans: [
         plan('a', today, { buddies: ['sarah'] }),
         plan('b', today, { buddies: ['tom', 'sarah'] }),
@@ -141,6 +180,7 @@ describe('buildBuddyDayMarkers', () => {
     const tom = buddy('tom')
     const markers = build({
       buddies: [sarah, tom],
+      repliesFor: () => ({ sarah: going }),
       cards: {
         sarah: card('2026-10-06', '2026-10-07'),
         tom: card('2026-10-06'),

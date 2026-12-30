@@ -14,7 +14,8 @@ import BuddyAvatar from '@/features/buddies/components/BuddyAvatar'
 import useAskToJoin from '@/features/buddies/hooks/useAskToJoin'
 import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
 import usePlanSameTime from '@/features/buddies/hooks/usePlanSameTime'
-import useBuddyCalendarMarkers from '@/features/buddies/hooks/useBuddyCalendarMarkers'
+import useBuddiesTogether from '../hooks/useBuddiesTogether'
+import { matchesSharedSlot } from '@/features/buddies/lib/card'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 import { cardPlanLabel } from '@/features/buddies/lib/cardPlanLabel'
@@ -39,19 +40,35 @@ export default function BuddyPlansForDay({
   const incomingShares = useBuddies((state) => state.incomingShares)
   const key = moment(date).format('YYYY-MM-DD')
 
-  const withBuddies = useBuddyCalendarMarkers()[key]?.withBuddies ?? []
+  const { together } = useBuddiesTogether()
+  const joined = together.filter(
+    (item) => item.type === 'plan' && item.details.d === key
+  )
   if (!enabled) return null
 
   const rows = buddies
-    .filter(
-      (buddy) =>
-        buddy.status === 'active' &&
-        !withBuddies.some((other) => other.inboxId === buddy.inboxId)
-    )
+    .filter((buddy) => buddy.status === 'active')
     .flatMap((buddy) =>
-      (cards[buddy.inboxId]?.days.find((day) => day.d === key)?.p ?? []).map(
-        (plan, index) => ({ buddy, plan, key: `${buddy.inboxId}-${index}` })
-      )
+      (cards[buddy.inboxId]?.days.find((day) => day.d === key)?.p ?? [])
+        .filter(
+          (slot) =>
+            !joined.some(
+              (item) =>
+                matchesSharedSlot(slot, item.details) &&
+                (item.direction === 'incoming'
+                  ? item.status === 'going' && item.inboxId === buddy.inboxId
+                  : item.attendees.some(
+                      (person) =>
+                        person.inboxId === buddy.inboxId &&
+                        person.status === 'going'
+                    ))
+            )
+        )
+        .map((plan, index) => ({
+          buddy,
+          plan,
+          key: `${buddy.inboxId}-${index}`,
+        }))
     )
 
   const followUps = Object.values(incomingShares)

@@ -111,6 +111,7 @@ export default function DayTimeline({
           <ScrollView
             ref={scroll}
             testID='calendar-hours'
+            scrollsToTop={false}
             style={{
               flex: 1,
               backgroundColor: colors.card,

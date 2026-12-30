@@ -164,22 +164,18 @@ export function suggestedDay(days: ScheduleDay[]) {
 }
 
 export function layoutSchedule(plans: Plans[]) {
-  const events = plans
-    .flatMap((row, person) =>
+  return layoutTimeBlocks(
+    plans.flatMap((row, person) =>
       row.flatMap(({ s, m }) =>
-        s === undefined
-          ? []
-          : [
-              {
-                person,
-                s,
-                m: Math.min(m, DAY_MINUTES - s),
-                column: 0,
-                columns: 1,
-              },
-            ]
+        s === undefined ? [] : [{ person, s, m: Math.min(m, DAY_MINUTES - s) }]
       )
     )
+  )
+}
+
+export function layoutTimeBlocks<T extends PlanTime>(blocks: T[]) {
+  const events = blocks
+    .map((block) => ({ ...block, column: 0, columns: 1 }))
     .sort((a, b) => a.s - b.s || b.m - a.m)
   let groupStart = 0
   let groupEnd = 0

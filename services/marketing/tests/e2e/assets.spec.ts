@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { HELP_LOCALES } from '../../src/lib/help-center/locales.ts'
@@ -16,24 +17,29 @@ const MARKS = new Set(['bold', 'italic', 'strike', 'link'])
 
 type Node = {
   type: string
+  attrs?: { src: string; alt: string }
   content?: Node[]
   marks?: { type: string; attrs?: { href: string } }[]
   text?: string
 }
 
+// Use plain assertions inside the bundle loops. Tracing a Playwright step per
+// block across every translation exhausts the test budget.
 function checkBlocks(blocks: Node[]) {
   for (const block of blocks) {
-    expect(
-      BLOCKS.has(block.type) || block.type === 'listItem',
-      block.type
-    ).toBe(true)
+    if (block.type === 'image') {
+      assert(block.attrs?.src.startsWith(`${ORIGIN}/help/images/`))
+      assert(block.attrs?.alt)
+      continue
+    }
+    assert(BLOCKS.has(block.type) || block.type === 'listItem', block.type)
     if (block.type === 'paragraph' || block.type === 'heading') {
       for (const inline of block.content ?? []) {
-        expect(['text', 'hardBreak']).toContain(inline.type)
+        assert(['text', 'hardBreak'].includes(inline.type), inline.type)
         for (const mark of inline.marks ?? []) {
-          expect(MARKS.has(mark.type)).toBe(true)
+          assert(MARKS.has(mark.type), mark.type)
           if (mark.type === 'link')
-            expect(mark.attrs!.href).toMatch(/^(https:|mailto:)/)
+            assert.match(mark.attrs!.href, /^(https:|mailto:)/)
         }
       }
     } else {
@@ -78,26 +84,27 @@ test('bundles follow the contract and every locale has every entry @api', async 
     else expect(ids).toEqual(englishIds)
 
     for (const entry of bundle.entries) {
-      expect(entry.id).toMatch(/^[a-z][a-zA-Z0-9]*$/)
-      expect(entry.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-      expect(entry.platforms.length).toBeGreaterThan(0)
-
-      expect(
-        ['ios', 'android', 'web'].filter((p) => entry.platforms.includes(p))
-      ).toEqual(entry.platforms)
-      expect(typeof entry.pinned).toBe('boolean')
-      expect(Array.isArray(entry.related)).toBe(true)
-      expect(entry.question.length).toBeGreaterThan(0)
-      expect(entry.plainText.length).toBeGreaterThan(0)
-      expect(entry.doc.type).toBe('doc')
+      assert.match(entry.id, /^[a-z][a-zA-Z0-9]*$/)
+      assert.match(entry.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/)
+      assert(entry.platforms.length > 0)
+      assert.deepEqual(
+        ['ios', 'android', 'web'].filter((p) => entry.platforms.includes(p)),
+        entry.platforms
+      )
+      assert.equal(typeof entry.pinned, 'boolean')
+      assert(Array.isArray(entry.related))
+      assert(entry.question.length > 0)
+      assert(entry.plainText.length > 0)
+      assert.equal(entry.doc.type, 'doc')
       checkBlocks(entry.doc.content)
       const prefix = locale === 'en-US' ? '' : `/${locale}`
-      expect(entry.url).toBe(
+      assert.equal(
+        entry.url,
         `${ORIGIN}/help${prefix}/${entry.category}/${entry.slug}`
       )
-      if (locale === 'en-US') expect(entry.fallback).toBeUndefined()
+      if (locale === 'en-US') assert.equal(entry.fallback, undefined)
       if (entry.minAppVersion !== undefined)
-        expect(entry.minAppVersion).toMatch(/^\d+\.\d+\.\d+$/)
+        assert.match(entry.minAppVersion, /^\d+\.\d+\.\d+$/)
     }
   }
 })

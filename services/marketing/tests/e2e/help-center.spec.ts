@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import type { HelpBundle } from '../../src/lib/help-center/types.ts'
 import { SITE } from '../../src/lib/site.ts'
 
 const CATEGORY_COUNT: number = JSON.parse(
@@ -21,21 +22,100 @@ async function choosePlatform(
   )
 }
 
-test('home shows top questions and every category', async ({ page }) => {
+test('home groups only top questions and links to every category', async ({
+  page,
+  request,
+}) => {
   await page.goto(HOME)
   await expect(page).toHaveTitle('WitnessWork Help Center')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Help Center'
   )
-  const pinned = page.locator('[data-section="pinned"] [data-question]')
-  await expect(pinned.first()).toBeVisible()
-  expect(await pinned.count()).toBeGreaterThan(3)
-  await expect(
-    page.locator('[data-section="categories"] [data-category]')
-  ).toHaveCount(CATEGORY_COUNT)
+  const bundle: HelpBundle = await (
+    await request.get('/help/bundle/en-US.json')
+  ).json()
+  const pinned = bundle.entries.filter((entry) => entry.pinned)
+  await expect(page.locator('main [data-question]')).toHaveCount(pinned.length)
+  await choosePlatform(page, 'all')
+  const topics = page.getByRole('group', { name: 'Top Questions' })
+  for (const category of new Set(pinned.map((entry) => entry.category))) {
+    await topics.locator(`label:has(input[value="${category}"])`).click()
+    const visible = await topics
+      .getByRole('link')
+      .evaluateAll((links) =>
+        links.map((link) => link.getAttribute('data-question'))
+      )
+    expect(visible).toEqual(
+      pinned
+        .filter((entry) => entry.category === category)
+        .map((entry) => entry.id)
+    )
+  }
+  const directory = page.locator('[data-section="categories"]')
+  await expect(directory.getByRole('link')).toHaveCount(0)
+  await directory.locator('summary').click()
+  await expect(directory.getByRole('link')).toHaveCount(CATEGORY_COUNT)
   await expect(page.locator('#still-need-help')).toContainText(
     'support@witnesswork.app'
   )
+  await directory
+    .getByRole('link', { name: 'Contacts & Return Visits' })
+    .click()
+  await expect(page).toHaveURL(/\/help\/contacts$/)
+  await expect(page.locator('details[data-question]').first()).toBeVisible()
+})
+
+test('the useful home view fits on a laptop @desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto(HOME)
+  await expect(page.getByRole('searchbox')).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('#still-need-help')).toBeInViewport({ ratio: 1 })
+})
+
+test('the Android installation guide is reachable from General and by direct link', async ({
+  page,
+}) => {
+  await page.goto(HOME)
+  await page
+    .getByRole('link', { name: 'Install WitnessWork on Android from Chrome' })
+    .click()
+  await expect(page).toHaveURL(/\/help\/general\/android-web-app$/)
+  await page.reload()
+  await expect(page.locator('article')).toContainText(
+    'including the United States'
+  )
+  await expect(page.locator('article')).toContainText('Add to Home screen')
+  const screenshots = page.locator('article img')
+  await expect(screenshots).toHaveCount(4)
+  for (const screenshot of await screenshots.all()) {
+    await screenshot.scrollIntoViewIfNeeded()
+    await expect
+      .poll(() =>
+        screenshot.evaluate((image: HTMLImageElement) => image.naturalWidth)
+      )
+      .toBeGreaterThan(0)
+  }
+})
+
+test('the directory and pinned answers work without JavaScript', async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, baseURL })
+  try {
+    await page.goto('/help/ar')
+    await page.locator('input[value="time"]').focus()
+    await page.keyboard.press('Space')
+    await expect(
+      page.locator('[data-question="timeRollover"]')
+    ).toHaveAttribute('href', '/help/ar/time/time-rollover')
+    await expect(page.locator('[data-question="timeRollover"]')).toBeVisible()
+    await page.locator('[data-section="categories"] summary').click()
+    await page.locator('[data-category="time"] a').click()
+    await expect(page).toHaveURL(/\/help\/ar\/time$/)
+  } finally {
+    await page.close()
+  }
 })
 
 test('question page renders the answer with SEO metadata', async ({ page }) => {
@@ -66,7 +146,9 @@ test('question page renders the answer with SEO metadata', async ({ page }) => {
   expect(jsonLd.mainEntity[0].name).toBe(
     'Does my time automatically roll over to the next month?'
   )
-  expect(jsonLd.mainEntity[0].acceptedAnswer.text).toContain('Partial hours')
+  expect(jsonLd.mainEntity[0].acceptedAnswer.text).toContain(
+    'Automatic time rollover'
+  )
 })
 
 test('an untranslated answer shows English and points search engines at it', async ({
@@ -119,95 +201,73 @@ test("each page sets the document's language and direction", async ({
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
 })
 
-test('device filter hides other-platform answers and is remembered', async ({
+test('changing device filters pinned answers and persists on category pages', async ({
   page,
 }) => {
   await page.goto(HOME)
   await choosePlatform(page, 'all')
-  const android = page
-    .locator('[data-section="categories"] [data-ww-platforms="android"]')
-    .first()
-  const ios = page
-    .locator('[data-section="categories"] [data-ww-platforms="ios"]')
-    .first()
+  await page.getByText('Backups & Sync', { exact: true }).first().click()
+  const android = page.locator('[data-question="googleDriveSync"]')
+  const ios = page.locator('[data-question="iCloudSync"]')
   await expect(android).toBeVisible()
   await expect(ios).toBeVisible()
-
   await choosePlatform(page, 'ios')
   await expect(android).toBeHidden()
   await expect(ios).toBeVisible()
-
-  await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('data-ww-platform', 'ios')
-  await expect(page.locator('[data-platform-option="ios"]')).toHaveAttribute(
-    'aria-checked',
-    'true'
-  )
+  await page.goto('/help/backups')
+  await expect(page.getByRole('radio', { name: 'iOS' })).toBeChecked()
   await expect(android).toBeHidden()
-
+  await expect(ios).toBeVisible()
   await choosePlatform(page, 'android')
   await expect(ios).toBeHidden()
   await expect(android).toBeVisible()
-})
-
-test('device filter has a Web choice that hides phone-only answers', async ({
-  page,
-}) => {
-  await page.goto(HOME)
-  await expect(page.locator('[data-platform-option]')).toHaveText([
-    'All',
-    'iOS',
-    'Android',
-    'Web',
-  ])
-  const everywhere = page
-    .locator(
-      '[data-section="categories"] [data-question]:not([data-ww-platforms])'
-    )
-    .first()
-  const ios = page
-    .locator('[data-section="categories"] [data-ww-platforms="ios"]')
-    .first()
-  const android = page
-    .locator('[data-section="categories"] [data-ww-platforms="android"]')
-    .first()
-
-  const phones = page
-    .locator('[data-section="categories"] [data-ww-platforms="ios android"]')
-    .first()
-
   await choosePlatform(page, 'web')
-  await expect(page.locator('[data-platform-option="web"]')).toHaveAttribute(
-    'aria-checked',
-    'true'
-  )
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Web' })).toBeChecked()
   await expect(ios).toBeHidden()
   await expect(android).toBeHidden()
-  await expect(phones).toBeHidden()
-  await expect(everywhere).toBeVisible()
-
-  await choosePlatform(page, 'ios')
-  await expect(phones).toBeVisible()
-  await choosePlatform(page, 'web')
-
-  await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('data-ww-platform', 'web')
-  await expect(ios).toBeHidden()
+  await expect(page.locator('[data-question="calendarPrivacy"]')).toBeHidden()
+  await expect(page.locator('[data-question="cloudSync"]')).toBeVisible()
 })
 
 test('device filter defaults from the user agent @android', async ({
   page,
 }) => {
   await page.goto(HOME)
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-ww-platform',
-    'android'
-  )
+  await expect(page.getByRole('radio', { name: 'Android' })).toBeChecked()
+  await expect(page.locator('[data-question="widgets"]')).toBeHidden()
+})
+
+test('search replaces topics, responds to device changes and clears with Escape', async ({
+  page,
+}) => {
+  await page.route(SEARCH_WORKER, (route) => route.abort())
+  await page.goto(HOME)
+  await choosePlatform(page, 'ios')
+  const search = page.getByRole('searchbox')
+  await search.fill('Can I sync my data between devices?')
+  const result = page.locator('[data-result-slug="icloud-sync"]')
+  await expect(result).toBeVisible()
+  await expect(page.locator('[data-section="pinned"]')).toBeHidden()
+  await choosePlatform(page, 'android')
+  await expect(page.locator('[data-results-source]')).toBeVisible()
+  await expect(result).toHaveCount(0)
+  await search.press('Escape')
+  await expect(search).toHaveValue('')
+  await expect(page.locator('[data-question="androidWebApp"]')).toBeVisible()
+})
+
+test('a missing search bundle leaves the topic directory available', async ({
+  page,
+}) => {
+  await page.route('**/help/bundle/en-US.json', (route) => route.abort())
+  await page.goto(HOME)
+  await page.getByRole('searchbox').fill('rollover')
   await expect(
-    page
-      .locator('[data-section="categories"] [data-ww-platforms="ios"]')
-      .first()
-  ).toBeHidden()
+    page.getByText('Search is unavailable.', { exact: false })
+  ).toBeVisible()
+  await page.getByText('Browse by topic', { exact: true }).click()
+  await expect(page.locator('[data-category="time"] a')).toBeVisible()
 })
 
 test('search falls back to local results when the search Worker is down', async ({

@@ -246,9 +246,8 @@ test('the Help Center loads without breaking its Content-Security-Policy', async
 test('device filter defaults from the user agent @ios', async ({ page }) => {
   await page.goto('/help')
   await expect(page.locator('html')).toHaveAttribute('data-ww-platform', 'ios')
-  await expect(
-    page
-      .locator('[data-section="categories"] [data-ww-platforms="android"]')
-      .first()
-  ).toBeHidden()
+  await expect(page.getByRole('radio', { name: 'iOS' })).toBeChecked()
+  await page.locator('.ww-topic', { hasText: 'Backups & Sync' }).click()
+  await expect(page.locator('[data-question="googleDriveSync"]')).toBeHidden()
+  await expect(page.locator('[data-question="iCloudSync"]')).toBeVisible()
 })

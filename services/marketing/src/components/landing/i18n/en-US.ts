@@ -31,7 +31,7 @@ const enUS = {
     rating: '4.9',
     ratingLabel: 'from 700+ App Store ratings',
     screenAlt:
-      "WitnessWork's Home screen: Quick Actions with Scribe AI, this month's service report, and today's return visits.",
+      'WitnessWork’s Home screen shows this month’s service report and today’s return visits.',
   },
   proof: {
     title: 'Loved in the ministry',
@@ -45,7 +45,7 @@ const enUS = {
     eyebrow: 'Schedule',
     title: 'Plan your month in a tap.',
     body: "Pick the days you go out and the Assistant **spreads your goal across them**. Recurring plans, reminders, and your buddies' days keep the weeks on track.",
-    alt: 'The schedule calendar for October, with completed days in green and buddies on upcoming days.',
+    alt: 'The monthly calendar shows hours logged in green and upcoming plans.',
     detailAlt:
       'A planned morning of cart witnessing on Saturday with two buddies invited.',
   },
@@ -199,7 +199,7 @@ const enUS = {
       added: '+2 hrs added',
       on: 'on Apple Watch',
       encrypted: 'Encrypted',
-      month: 'October',
+      month: 'December',
       before: '45.8',
       after: '47.8',
       alt: 'Two hours added on Apple Watch travel, encrypted, to iPhone, iPhone Duo, iPad, an Android phone, and the web, and each one updates from 45.8 to 47.8 hours.',

@@ -33,7 +33,7 @@ const frFR: LandingMessages = {
     rating: '4,9',
     ratingLabel: 'sur plus de 700 avis dans l’App Store',
     screenAlt:
-      'L’écran Accueil de WitnessWork : Actions rapides avec Scribe AI, le rapport de service du mois et les nouvelles visites du jour.',
+      'L’écran d’accueil de WitnessWork affiche le rapport de service du mois et les nouvelles visites du jour.',
   },
   proof: {
     title: 'Apprécié dans le ministère',
@@ -47,7 +47,7 @@ const frFR: LandingMessages = {
     eyebrow: 'Calendrier',
     title: 'Planifiez votre mois en un geste.',
     body: 'Choisissez les jours où vous sortez et l’Assistant **répartit votre objectif entre eux**. Plans récurrents, rappels et jours de prédication de vos compagnons vous aident à garder le cap chaque semaine.',
-    alt: 'Le calendrier d’octobre, avec les jours accomplis en vert et les compagnons sur les jours à venir.',
+    alt: 'Calendrier du mois avec les heures enregistrées en vert et les activités prévues.',
     detailAlt:
       'Une matinée de témoignage avec chariot prévue samedi, avec deux compagnons invités.',
   },
@@ -215,7 +215,7 @@ const frFR: LandingMessages = {
       added: '+2 h ajoutées',
       on: 'sur Apple Watch',
       encrypted: 'Chiffré',
-      month: 'Octobre',
+      month: 'Décembre',
       before: '45,8',
       after: '47,8',
       alt: 'Deux heures ajoutées sur Apple Watch voyagent chiffrées vers l’iPhone, l’iPhone Duo, l’iPad, un téléphone Android et le web, et chacun passe de 45,8 à 47,8 heures.',

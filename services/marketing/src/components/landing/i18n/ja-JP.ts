@@ -33,7 +33,7 @@ const jaJP: LandingMessages = {
     rating: '4.9',
     ratingLabel: 'App Storeの700件以上の評価',
     screenAlt:
-      'WitnessWorkのホーム画面。Scribe AIを含むクイックアクション、今月の奉仕報告、今日の再訪問。',
+      'WitnessWorkのホーム画面に今月の奉仕報告と今日の再訪問が表示されています。',
   },
   proof: {
     title: '宣教の現場で愛されています',
@@ -47,7 +47,7 @@ const jaJP: LandingMessages = {
     eyebrow: 'スケジュール',
     title: 'ひと押しで、月の計画を。',
     body: '出かける日を選ぶと、アシスタントが**目標をその日数に振り分け**ます。定期的な計画、リマインダー、バディの予定で、毎週を順調に。',
-    alt: '10月のスケジュールのカレンダー。完了した日は緑、これからの日にはバディが表示されています。',
+    alt: '月間カレンダーに記録済みの時間が緑色で表示され、今後の予定も確認できます。',
     detailAlt: '土曜日のカート奉仕の計画。2人のバディを招待しています。',
   },
   visits: {
@@ -207,7 +207,7 @@ const jaJP: LandingMessages = {
       added: '+2時間を追加',
       on: 'Apple Watchで',
       encrypted: '暗号化',
-      month: '10月',
+      month: '12月',
       before: '45.8',
       after: '47.8',
       alt: 'Apple Watchで追加した2時間が暗号化されてiPhone、iPhone Duo、iPad、Androidスマートフォン、Webに届き、それぞれ45.8時間から47.8時間に更新される様子。',

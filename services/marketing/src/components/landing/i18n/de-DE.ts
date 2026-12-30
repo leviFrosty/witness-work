@@ -33,7 +33,7 @@ const deDE: LandingMessages = {
     rating: '4,9',
     ratingLabel: 'aus über 700 Bewertungen im App Store',
     screenAlt:
-      'Die Startseite von WitnessWork: Schnellaktionen mit Scribe AI, der Predigtdienstbericht dieses Monats und die heutigen Rückbesuche.',
+      'Die Startseite von WitnessWork zeigt den Predigtdienstbericht für diesen Monat und die heutigen Rückbesuche.',
   },
   proof: {
     title: 'Beliebt im Dienst',
@@ -47,7 +47,7 @@ const deDE: LandingMessages = {
     eyebrow: 'Zeitplan',
     title: 'Den Monat mit einem Tipp planen.',
     body: 'Wählen Sie die Tage, an denen Sie in den Dienst gehen, und der Assistent **verteilt Ihr Ziel darauf**. Wiederkehrende Pläne, Erinnerungen und die Diensttage Ihrer Buddies halten die Wochen auf Kurs.',
-    alt: 'Der Zeitplan-Kalender für Oktober: abgeschlossene Tage in Grün, Buddies an kommenden Tagen.',
+    alt: 'Monatskalender mit den erfassten Stunden in Grün und den nächsten Terminen.',
     detailAlt:
       'Ein geplanter Samstagvormittag am Literaturwagen mit zwei eingeladenen Buddies.',
   },
@@ -211,7 +211,7 @@ const deDE: LandingMessages = {
       added: '+2 Std. hinzugefügt',
       on: 'auf der Apple Watch',
       encrypted: 'Verschlüsselt',
-      month: 'Oktober',
+      month: 'Dezember',
       before: '45,8',
       after: '47,8',
       alt: 'Zwei auf der Apple Watch hinzugefügte Stunden reisen verschlüsselt zu iPhone, iPhone Duo, iPad, einem Android-Handy und dem Web, und jedes springt von 45,8 auf 47,8 Stunden.',

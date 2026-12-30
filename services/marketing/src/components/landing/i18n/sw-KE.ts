@@ -34,7 +34,7 @@ const swKE: LandingMessages = {
     rating: '4.9',
     ratingLabel: 'kutoka kwa ukadiriaji zaidi ya 700 wa App Store',
     screenAlt:
-      'Skrini ya Nyumbani ya WitnessWork: Vitendo vya Haraka vyenye Scribe AI, ripoti ya huduma ya mwezi huu, na ziara za kurudia za leo.',
+      'Skrini ya kwanza ya WitnessWork inaonyesha ripoti ya huduma ya mwezi huu na ziara za kurudia za leo.',
   },
   proof: {
     title: 'Inapendwa katika huduma',
@@ -48,7 +48,7 @@ const swKE: LandingMessages = {
     eyebrow: 'Ratiba',
     title: 'Panga mwezi wako kwa mguso.',
     body: 'Chagua siku unazotoka kuhubiri, na Msaidizi **atasambaza lengo lako katika siku hizo**. Mipango ya mara kwa mara, vikumbusho na siku za huduma za wenzi wako husaidia wiki zako kwenda vizuri.',
-    alt: 'Kalenda ya ratiba ya Oktoba, siku zilizokamilika zikiwa kijani na wenzi kwenye siku zijazo.',
+    alt: 'Kalenda ya mwezi inayoonyesha saa zilizorekodiwa kwa rangi ya kijani na mipango ijayo.',
     detailAlt:
       'Asubuhi ya Jumamosi iliyopangwa ya huduma ya mkokoteni wa machapisho na wenzi wawili waliokaribishwa.',
   },
@@ -215,7 +215,7 @@ const swKE: LandingMessages = {
       added: 'Saa +2 zimeongezwa',
       on: 'kwenye Apple Watch',
       encrypted: 'Imesimbwa',
-      month: 'Oktoba',
+      month: 'Desemba',
       before: '45.8',
       after: '47.8',
       alt: 'Saa mbili zilizoongezwa kwenye Apple Watch husafiri zikiwa zimesimbwa hadi iPhone, iPhone Duo, iPad, simu ya Android, na wavuti, na kila kimoja husasishwa kutoka saa 45.8 hadi 47.8.',

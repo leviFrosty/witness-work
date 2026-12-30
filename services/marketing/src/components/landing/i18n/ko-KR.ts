@@ -33,7 +33,7 @@ const koKR: LandingMessages = {
     rating: '4.9',
     ratingLabel: 'App Store 평점 700개 이상',
     screenAlt:
-      'WitnessWork 홈 화면: Scribe AI가 있는 빠른 작업, 이번 달 봉사 보고, 오늘의 재방문.',
+      'WitnessWork 홈 화면에 이번 달 봉사 보고와 오늘의 재방문이 표시됩니다.',
   },
   proof: {
     title: '봉사 현장에서 사랑받고 있어요',
@@ -47,7 +47,7 @@ const koKR: LandingMessages = {
     eyebrow: '일정',
     title: '한 달 계획, 한 번이면 끝.',
     body: '봉사에 나가는 날을 고르면 어시스턴트가 **목표를 그 날들에 나누어** 줍니다. 반복 계획, 알림, 버디들의 봉사 일정이 매주를 순조롭게 해 줘요.',
-    alt: '10월 일정 캘린더. 완료한 날은 초록색, 앞으로 올 날에는 버디가 표시되어 있어요.',
+    alt: '월별 달력에 기록한 시간이 초록색으로 표시되고 앞으로의 계획도 보입니다.',
     detailAlt: '토요일 카트 봉사 계획. 버디 두 명을 초대했어요.',
   },
   visits: {
@@ -205,7 +205,7 @@ const koKR: LandingMessages = {
       added: '+2시간 추가됨',
       on: 'Apple Watch에서',
       encrypted: '암호화됨',
-      month: '10월',
+      month: '12월',
       before: '45.8',
       after: '47.8',
       alt: 'Apple Watch에서 추가한 2시간이 암호화되어 iPhone, iPhone Duo, iPad, Android 휴대폰, 웹으로 전달되고, 각각 45.8시간에서 47.8시간으로 업데이트되는 모습.',

@@ -32,8 +32,7 @@ const zhCN: LandingMessages = {
     note: '永久免费 · 没有广告',
     rating: '4.9',
     ratingLabel: '来自 700 多个 App Store 评分',
-    screenAlt:
-      'WitnessWork 的主页：含 Scribe AI 的快捷操作、本月传道报告和今天的续访。',
+    screenAlt: 'WitnessWork 主页显示本月的传道报告和今天的续访。',
   },
   proof: {
     title: '深受传道员喜爱',
@@ -47,7 +46,7 @@ const zhCN: LandingMessages = {
     eyebrow: '计划',
     title: '轻轻一点，规划整月。',
     body: '选出你外出传道的日子，助理会**把目标分摊到这些日子**。定期计划、提醒和同伴的传道安排，帮你稳稳走好每一周。',
-    alt: '10月的计划日历：已完成的日子标为绿色，之后的日子显示同伴。',
+    alt: '月历以绿色显示已记录的小时数，还列出接下来的计划。',
     detailAlt: '星期六上午用移动书架传道的计划，已邀请两位同伴。',
   },
   visits: {
@@ -204,7 +203,7 @@ const zhCN: LandingMessages = {
       added: '已添加 +2 小时',
       on: '来自 Apple Watch',
       encrypted: '已加密',
-      month: '10月',
+      month: '12月',
       before: '45.8',
       after: '47.8',
       alt: '在 Apple Watch 上添加的 2 小时经加密传到 iPhone、iPhone Duo、iPad、一部 Android 手机和网页版，每一端都从 45.8 小时更新为 47.8 小时。',

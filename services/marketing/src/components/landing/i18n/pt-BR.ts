@@ -33,7 +33,7 @@ const ptBR: LandingMessages = {
     rating: '4,9',
     ratingLabel: 'em mais de 700 avaliações na App Store',
     screenAlt:
-      'A tela Início do WitnessWork: Ações rápidas com Scribe AI, o relatório de serviço do mês e as revisitas de hoje.',
+      'A tela inicial do WitnessWork mostra o relatório de serviço do mês e as revisitas de hoje.',
   },
   proof: {
     title: 'Querido no ministério',
@@ -47,7 +47,7 @@ const ptBR: LandingMessages = {
     eyebrow: 'Agenda',
     title: 'Planeje o mês com um toque.',
     body: 'Escolha os dias em que você sai e o Assistente **distribui seu alvo entre eles**. Planos recorrentes, lembretes e os dias de serviço dos seus Buddies mantêm as semanas no rumo.',
-    alt: 'A agenda de outubro, com os dias concluídos em verde e os buddies nos próximos dias.',
+    alt: 'Calendário mensal com as horas registradas em verde e os próximos planos.',
     detailAlt:
       'Uma manhã planejada de testemunho com carrinho no sábado, com dois buddies convidados.',
   },
@@ -215,7 +215,7 @@ const ptBR: LandingMessages = {
       added: '+2 h adicionadas',
       on: 'no Apple Watch',
       encrypted: 'Criptografado',
-      month: 'Outubro',
+      month: 'Dezembro',
       before: '45,8',
       after: '47,8',
       alt: 'Duas horas adicionadas no Apple Watch viajam criptografadas até o iPhone, o iPhone Duo, o iPad, um celular Android e a web, e cada um passa de 45,8 para 47,8 horas.',

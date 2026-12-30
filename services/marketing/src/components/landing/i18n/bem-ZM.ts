@@ -34,7 +34,7 @@ const bemZM: LandingMessages = {
     rating: '4.9',
     ratingLabel: 'ukufuma ku bantu 700+ abapeele amapointi pa App Store',
     screenAlt:
-      'Icikopo ca Home ica WitnessWork: Ifyakubomba Mu Kwangu na Scribe AI, lipoti ya mulimo wa mweshi uno, na bo mulebwekeshapo lelo.',
+      'Icikopo ca Home ica WitnessWork cilelanga lipoti ya mulimo wa mweshi uno na bo mulebwekeshapo lelo.',
   },
   proof: {
     title: 'Cisekesha mu mulimo wa kushimikila',
@@ -48,7 +48,7 @@ const bemZM: LandingMessages = {
     eyebrow: 'Schedule',
     title: 'Pangeni umweshi mu kutinta kamo.',
     body: 'Saleni inshiku mwaya mu mulimo, no Mwafwilisha **akalabanya ico mwapanga pa nshiku shene**. Ubupange bwa kubwekeshapo, ifibukisho, ne nshiku sha mulimo sha banenu aba Buddies fisunga imilungu mu nshila.',
-    alt: 'Schedule ya kalenda ya Okutobala, inshiku yapwa mu kashika kabuuta, na Buddies pa nshiku shikesa.',
+    alt: 'Kalenda ya mweshi ilelanga amaawala mwalemba mu kashika kabuuta na mapange ya nshiku shikesa.',
     detailAlt:
       'Ubupange bwa kushimikila ku cart pa Cibelushi, Buddies babili batangiwa.',
   },
@@ -215,7 +215,7 @@ const bemZM: LandingMessages = {
       added: '+amaawala 2 yalundwapo',
       on: 'pa Apple Watch',
       encrypted: 'Cingililwa',
-      month: 'Okutobala',
+      month: 'Disemba',
       before: '45.8',
       after: '47.8',
       alt: 'Amaawala yabili yalundwapo pa Apple Watch yaenda yasokelwa ukuya ku iPhone, iPhone Duo, iPad, foni ya Android, na pa web, kabili cila cimo cileisula ukufuma pa 45.8 ukufika pa 47.8 amaawala.',

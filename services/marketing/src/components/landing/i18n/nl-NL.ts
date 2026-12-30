@@ -33,7 +33,7 @@ const nlNL: LandingMessages = {
     rating: '4,9',
     ratingLabel: 'uit meer dan 700 beoordelingen in de App Store',
     screenAlt:
-      'Het Thuis-scherm van WitnessWork: Snelle acties met Scribe AI, het velddienstverslag van deze maand en de terugbezoeken van vandaag.',
+      'Het beginscherm van WitnessWork toont het velddienstbericht van deze maand en de nabezoeken van vandaag.',
   },
   proof: {
     title: 'Geliefd in de bediening',
@@ -47,7 +47,7 @@ const nlNL: LandingMessages = {
     eyebrow: 'Schema',
     title: 'Plan je maand met één tik.',
     body: 'Kies de dagen waarop je eropuit gaat en de Assistent **verdeelt je doel over die dagen**. Terugkerende plannen, herinneringen en de velddienstdagen van je buddies houden je weken op koers.',
-    alt: 'De schemakalender van oktober, met voltooide dagen in het groen en buddies op de komende dagen.',
+    alt: 'Maandkalender met de genoteerde uren in het groen en de komende plannen.',
     detailAlt:
       'Een geplande ochtend getuigen met een kar op zaterdag, met twee uitgenodigde buddies.',
   },
@@ -215,7 +215,7 @@ const nlNL: LandingMessages = {
       added: '+2 uur toegevoegd',
       on: 'op Apple Watch',
       encrypted: 'Versleuteld',
-      month: 'Oktober',
+      month: 'December',
       before: '45,8',
       after: '47,8',
       alt: 'Twee uur toegevoegd op Apple Watch reizen versleuteld naar iPhone, iPhone Duo, iPad, een Android-telefoon en het web, en elk gaat van 45,8 naar 47,8 uur.',

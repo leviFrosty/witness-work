@@ -33,7 +33,7 @@ const esES: LandingMessages = {
     rating: '4,9',
     ratingLabel: 'en más de 700 valoraciones del App Store',
     screenAlt:
-      'La pantalla Inicio de WitnessWork: Acciones rápidas con Scribe AI, el informe de servicio del mes y las revisitas de hoy.',
+      'La pantalla de inicio de WitnessWork muestra el informe de servicio del mes y las revisitas de hoy.',
   },
   proof: {
     title: 'Querida en la predicación',
@@ -47,7 +47,7 @@ const esES: LandingMessages = {
     eyebrow: 'Cronograma',
     title: 'Planifica tu mes con un toque.',
     body: 'Elige los días en que sales y el Asistente **reparte tu meta entre ellos**. Los planes recurrentes, los recordatorios y los días de tus compañeros mantienen tus semanas en marcha.',
-    alt: 'El calendario del cronograma de octubre, con los días completados en verde y los compañeros en los próximos días.',
+    alt: 'Calendario mensual con las horas registradas en verde y los próximos planes.',
     detailAlt:
       'Una mañana planificada de predicación con carrito el sábado, con dos compañeros invitados.',
   },
@@ -215,7 +215,7 @@ const esES: LandingMessages = {
       added: '+2 h agregadas',
       on: 'en el Apple Watch',
       encrypted: 'Cifrado',
-      month: 'Octubre',
+      month: 'Diciembre',
       before: '45,8',
       after: '47,8',
       alt: 'Dos horas agregadas en el Apple Watch viajan cifradas al iPhone, al iPhone Duo, al iPad, a un teléfono Android y a la web, y cada uno pasa de 45,8 a 47,8 horas.',

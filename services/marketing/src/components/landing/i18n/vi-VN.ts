@@ -33,7 +33,7 @@ const viVN: LandingMessages = {
     rating: '4,9',
     ratingLabel: 'từ hơn 700 lượt đánh giá trên App Store',
     screenAlt:
-      'Màn hình Trang chủ của WitnessWork: Thao tác nhanh có Scribe AI, báo cáo rao giảng tháng này và các lần thăm lại hôm nay.',
+      'Trang chủ WitnessWork hiển thị báo cáo rao giảng tháng này và các cuộc thăm lại hôm nay.',
   },
   proof: {
     title: 'Được yêu thích trong thánh chức',
@@ -47,7 +47,7 @@ const viVN: LandingMessages = {
     eyebrow: 'Lịch trình',
     title: 'Lên kế hoạch cả tháng chỉ với một chạm.',
     body: 'Chọn những ngày bạn đi rao giảng và Trợ lý sẽ **chia đều mục tiêu của bạn vào các ngày đó**. Kế hoạch định kỳ, lời nhắc và ngày đi rao giảng của bạn đồng hành giúp các tuần luôn đúng hướng.',
-    alt: 'Lịch trình tháng Mười: các ngày đã hoàn thành màu xanh lá và bạn đồng hành ở những ngày sắp tới.',
+    alt: 'Lịch tháng hiển thị số giờ đã ghi bằng màu xanh lá và các kế hoạch sắp tới.',
     detailAlt:
       'Kế hoạch sáng thứ Bảy làm chứng bằng xe đẩy, đã mời hai bạn đồng hành.',
   },
@@ -215,7 +215,7 @@ const viVN: LandingMessages = {
       added: 'Đã thêm +2 giờ',
       on: 'trên Apple Watch',
       encrypted: 'Đã mã hóa',
-      month: 'Tháng Mười',
+      month: 'Tháng Mười Hai',
       before: '45,8',
       after: '47,8',
       alt: 'Hai giờ thêm trên Apple Watch được mã hóa và gửi đến iPhone, iPhone Duo, iPad, một điện thoại Android và web, mỗi nơi cập nhật từ 45,8 lên 47,8 giờ.',

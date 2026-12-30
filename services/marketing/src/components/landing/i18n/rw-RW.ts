@@ -34,7 +34,7 @@ const rwRW: LandingMessages = {
     rating: '4,9',
     ratingLabel: 'ku bipimo birenga 700 byo muri App Store',
     screenAlt:
-      "Ahabanza ha WitnessWork: Ibikorwa byihuse na Scribe AI, raporo y'umurimo w'uku kwezi, n'ibyo gusubira gusura by'uyu munsi.",
+      'Ahabanza ha WitnessWork hagaragaza raporo y’umurimo w’uku kwezi n’abo gusubira gusura uyu munsi.',
   },
   proof: {
     title: 'Ikundwa mu murimo',
@@ -48,7 +48,7 @@ const rwRW: LandingMessages = {
     eyebrow: 'Gahunda',
     title: 'Tegura ukwezi kwawe ukozeho rimwe.',
     body: 'Hitamo iminsi ujya kubwiriza, maze Umufasha **agabanye intego yawe muri iyo minsi**. Gahunda zisubiramo, inyibutsa n’iminsi inshuti zawe za Buddies zijya kubwiriza bituma ibyumweru byawe bigenda neza.',
-    alt: "Kalendari ya gahunda y'Ukwakira, iminsi yarangiye ari icyatsi kibisi na buddies mu minsi izaza.",
+    alt: 'Kalendari y’ukwezi igaragaza amasaha yanditswe mu ibara ry’icyatsi na gahunda ziteganyijwe.',
     detailAlt:
       'Igitondo cyo ku wa gatandatu giteganyijwe cyo kubwiriza dukoresheje igare ririmo ibitabo, hatumiwemo buddies babiri.',
   },
@@ -216,7 +216,7 @@ const rwRW: LandingMessages = {
       added: 'Amasaha +2 yongeweho',
       on: 'kuri Apple Watch',
       encrypted: 'Byafunzwe',
-      month: 'Ukwakira',
+      month: 'Ukuboza',
       before: '45,8',
       after: '47,8',
       alt: 'Amasaha abiri yongewe kuri Apple Watch ajya afunze kuri iPhone, iPhone Duo, iPad, telefoni ya Android na murandasi, kandi buri kimwe kiva ku masaha 45,8 kigera kuri 47,8.',

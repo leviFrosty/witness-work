@@ -1,3 +1,4 @@
+import { backupFromImport } from '@/app/account/portableDataFormat'
 import { buildPayload, parsePayload } from '@/app/sync/payload'
 vi.mock('expo-constants', () => ({
   default: { expoConfig: { version: '1.0.0' } },
@@ -73,6 +74,42 @@ it('accepts a full serialized payload from the shipped stores', () => {
 })
 
 describe('JSON backup file validation', () => {
+  it('restores only the backup from Download My Data using the normal backup path', () => {
+    const backup = {
+      version: BACKUP_FILE_VERSION,
+      profileStore: { name: 'From backup' },
+    }
+    const portable = {
+      format: 'witnesswork-portable-export',
+      version: 1,
+      serverAccount: { profileStore: { name: 'Account' } },
+      local: {
+        backupStores: backup,
+        privacyPreferences: { analyticsEnabled: true },
+      },
+    }
+    expect(backupFromImport(backup)).toBe(backup)
+    const file = backupFromImport(portable)
+    expect(file).toBe(backup)
+    expect(restoreBackupFile(file!)).toEqual({ ok: true, droppedRecords: 0 })
+    expect(useProfile.getState().name).toBe('From backup')
+    expect(usePreferences.getState().analyticsEnabled).toBe(false)
+  })
+
+  it('rejects malformed or unsupported exports without falling back to other stores', () => {
+    const header = { format: 'witnesswork-portable-export', version: 1 }
+    const local = { backupStores: { contactStore: {} } }
+    expect(backupFromImport({ local })).toBeNull()
+    expect(backupFromImport({ ...header, contactStore: {} })).toBeNull()
+    expect(
+      backupFromImport({
+        ...header,
+        local: { backupStores: { contactStore: [] } },
+      })
+    ).toBeNull()
+    expect(backupFromImport({ ...header, version: 2, local })).toBeNull()
+  })
+
   it('rejects JSON that holds no WitnessWork store', () => {
     expect(isBackupFile({ foo: 1 })).toBe(false)
     expect(isBackupFile([])).toBe(false)

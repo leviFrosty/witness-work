@@ -1,6 +1,6 @@
 import moment from 'moment'
 import { atMinutesOfDay } from '@/lib/normalizeDate'
-import { layoutTimeBlocks } from './findTimeTogether'
+import { layoutTimeBlocks } from '@/lib/layoutTimeBlocks'
 import {
   invitationSchedule,
   type InvitationConflict,

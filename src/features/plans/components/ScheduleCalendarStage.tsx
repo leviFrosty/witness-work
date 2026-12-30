@@ -1,5 +1,5 @@
 import { perf } from '@/lib/perf'
-import { startTransition, useState } from 'react'
+import { type ReactNode, startTransition, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import type { CalendarMonth } from '@/lib/monthlyGoals'
@@ -23,6 +23,7 @@ type Props = {
   index: ScheduleDayIndex
   buddyMarkers: Record<string, BuddyDayMarker>
   selectedKey?: string
+  dayView?: ReactNode
 
   bottomInset: number
   collapsedBottomInset?: number
@@ -39,6 +40,7 @@ export default function ScheduleCalendarStage({
   index,
   buddyMarkers,
   selectedKey,
+  dayView,
   bottomInset,
   collapsedBottomInset,
   barsHidden,
@@ -81,14 +83,16 @@ export default function ScheduleCalendarStage({
   const monthActive = view === 'month'
 
   const [yearMounted, setYearMounted] = useState(false)
-  const showYear = yearMounted || !monthActive
+  const yearActive = view === 'year'
+  const showYear = yearMounted || yearActive
 
   const pinch = Gesture.Pinch()
+    .enabled(view !== 'day')
     .runOnJS(true)
     .onStart((event) => pinchStarted(event.focalX, event.focalY))
     .onEnd((event) => {
       if (monthActive && event.scale < PINCH_OUT) zoomOut('pinch')
-      else if (!monthActive && event.scale > PINCH_IN) zoomIn(pinchedMonth())
+      else if (yearActive && event.scale > PINCH_IN) zoomIn(pinchedMonth())
     })
 
   const layer = (active: boolean) =>
@@ -138,7 +142,7 @@ export default function ScheduleCalendarStage({
             onEndReached={onEndReached}
           />
         </View>
-        <View {...layer(!monthActive)}>
+        <View {...layer(yearActive)}>
           {showYear ? (
             <ScheduleYearView
               ref={yearRef}
@@ -147,7 +151,7 @@ export default function ScheduleCalendarStage({
               index={index}
               bottomInset={bottomInset}
               zoomStyle={zoom.yearZoomStyle}
-              scrollBars={monthActive ? undefined : scrollBars}
+              scrollBars={yearActive ? scrollBars : undefined}
               onChangeServiceYear={changeServiceYear}
               onPressMonth={zoomIn}
               editableGoal={editableGoal}
@@ -155,18 +159,20 @@ export default function ScheduleCalendarStage({
             />
           ) : null}
         </View>
-        <TodayButton
-          focusStore={focusStore}
-          monthActive={monthActive}
-          yearVisible={!isCurrentServiceYear}
-          yearDirection={
-            yearServiceYear > currentServiceYear ? 'backward' : 'forward'
-          }
-          bottom={bottomInset - 28}
-          collapsedBottom={collapsedBottomInset}
-          barsHidden={barsHidden}
-          onPress={monthActive ? jumpToToday : showCurrentServiceYear}
-        />
+        {dayView ?? (
+          <TodayButton
+            focusStore={focusStore}
+            monthActive={monthActive}
+            yearVisible={!isCurrentServiceYear}
+            yearDirection={
+              yearServiceYear > currentServiceYear ? 'backward' : 'forward'
+            }
+            bottom={bottomInset - 28}
+            collapsedBottom={collapsedBottomInset}
+            barsHidden={barsHidden}
+            onPress={monthActive ? jumpToToday : showCurrentServiceYear}
+          />
+        )}
       </View>
     </GestureDetector>
   )

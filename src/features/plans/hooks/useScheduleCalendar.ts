@@ -210,6 +210,7 @@ export default function useScheduleCalendar({
   }
 
   const onScroll = (y: number) => {
+    if (viewRef.current === 'day') return
     perf.count('schedule:scroll')
     const row = rowAt(y + focusLine())
     if (row !== undefined) focus(schedule.rows[row].month, true)
@@ -478,9 +479,29 @@ export default function useScheduleCalendar({
     return { year: yearServiceYear, month: 8 }
   }
 
-  const changeView = (next: ScheduleView, source: YearOpenSource) => {
+  const dayMonth = () =>
+    viewRef.current === 'year' ? monthForYearView() : focusedRef.current
+
+  const showDay = (date: Date) => {
+    const month = { year: date.getFullYear(), month: date.getMonth() }
+    if (viewRef.current !== 'day') analytics.capture('schedule_day_view_opened')
+    if (viewRef.current === 'year') zoom.zoomTo('month', null)
+    returnTo.current = null
+    setView('day')
+    if (!sameCalendarMonth(month, focusedRef.current)) {
+      focus(month, false)
+      jumpToMonth(month, false)
+    }
+    setYearServiceYear(serviceYearOf(month))
+  }
+
+  const changeView = (
+    next: Exclude<ScheduleView, 'day'>,
+    source: YearOpenSource
+  ) => {
     if (next === viewRef.current) return
     if (next === 'year') zoomOut(source)
+    else if (viewRef.current === 'day') setView('month')
     else zoomIn(monthForYearView())
   }
 
@@ -551,6 +572,8 @@ export default function useScheduleCalendar({
       setRange((current) => ({ ...current, first: current.first - 1 })),
     onEndReached: () =>
       setRange((current) => ({ ...current, last: current.last + 1 })),
+    dayMonth,
+    showDay,
     changeView,
     zoomOut,
     zoomIn,
@@ -564,12 +587,13 @@ export default function useScheduleCalendar({
 
     coverBottom: (height: number) => {
       sheetCover.current = height
+      if (viewRef.current === 'day') return
       if (!height) scrollBack()
       const row = rowAt(scrollOffset() + focusLine())
       if (row !== undefined) focus(schedule.rows[row].month, false)
     },
     showMonth: (month: CalendarMonth) => {
-      if (viewRef.current === 'year') zoomIn(month)
+      if (viewRef.current !== 'month') zoomIn(month)
       else jumpToMonth(month, true)
     },
     changeServiceYear,

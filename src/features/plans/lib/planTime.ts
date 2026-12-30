@@ -1,10 +1,8 @@
 import { formatStartTime } from '@/lib/dates'
 import i18n from '@/lib/locales'
+import { DAY_MINUTES, minutesOfDay } from '@/lib/layoutTimeBlocks'
 
-export const DAY_MINUTES = 24 * 60
-
-export const minutesOfDay = (date: Date) =>
-  date.getHours() * 60 + date.getMinutes()
+export { DAY_MINUTES, minutesOfDay }
 
 export const clockLabel = (minutes: number) => {
   const label = formatStartTime(minutes % DAY_MINUTES)

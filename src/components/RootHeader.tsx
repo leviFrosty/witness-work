@@ -1,4 +1,10 @@
-import { createContext, ReactNode, useContext, useState } from 'react'
+import {
+  createContext,
+  type ReactElement,
+  ReactNode,
+  useContext,
+  useState,
+} from 'react'
 import {
   Platform,
   Pressable,
@@ -39,7 +45,7 @@ const FLOAT_TRANSITION = {
 } as const
 
 type Props = {
-  title: string
+  title: string | ReactElement
 
   actions?: ReactNode
 
@@ -147,40 +153,44 @@ export default function RootHeader({
             <SidebarToggle mode='show' />
             {}
             {hasSidebar && sidebarVisible ? null : <AccountMenu />}
-            <Pressable
-              onPress={onPressTitle}
-              onLongPress={onLongPressTitle}
-              disabled={!onPressTitle && !onLongPressTitle}
-              delayLongPress={800}
-              onLayout={(e) => setTitleRoom(e.nativeEvent.layout.width)}
-              style={{ flex: 1 }}
-              {...(onPressTitle || onLongPressTitle
-                ? { accessibilityRole: 'header' as const }
-                : transparentToScreenReaders)}
-            >
-              {}
-              <Animated.View
-                style={{
-                  transformOrigin: isRtlLayout()
-                    ? 'right center'
-                    : 'left center',
-                  transform: [{ scale: compact ? 0.82 : 1 }],
-                  transitionProperty: 'transform',
-                  ...FLOAT_TRANSITION,
-                }}
+            {typeof title === 'string' ? (
+              <Pressable
+                onPress={onPressTitle}
+                onLongPress={onLongPressTitle}
+                disabled={!onPressTitle && !onLongPressTitle}
+                delayLongPress={800}
+                onLayout={(e) => setTitleRoom(e.nativeEvent.layout.width)}
+                style={{ flex: 1 }}
+                {...(onPressTitle || onLongPressTitle
+                  ? { accessibilityRole: 'header' as const }
+                  : transparentToScreenReaders)}
               >
                 {}
-                <Text
-                  accessibilityRole='header'
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.7}
-                  style={titleStyle}
+                <Animated.View
+                  style={{
+                    transformOrigin: isRtlLayout()
+                      ? 'right center'
+                      : 'left center',
+                    transform: [{ scale: compact ? 0.82 : 1 }],
+                    transitionProperty: 'transform',
+                    ...FLOAT_TRANSITION,
+                  }}
                 >
-                  {title}
-                </Text>
-              </Animated.View>
-            </Pressable>
+                  {}
+                  <Text
+                    accessibilityRole='header'
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.7}
+                    style={titleStyle}
+                  >
+                    {title}
+                  </Text>
+                </Animated.View>
+              </Pressable>
+            ) : (
+              <View style={{ flex: 1 }}>{title}</View>
+            )}
             {actions && (
               <TitleFitContext value={titleFit}>
                 {}
@@ -195,7 +205,7 @@ export default function RootHeader({
                 </View>
               </TitleFitContext>
             )}
-            {actions && (
+            {actions && typeof title === 'string' && (
               <View
                 pointerEvents='none'
                 accessibilityElementsHidden

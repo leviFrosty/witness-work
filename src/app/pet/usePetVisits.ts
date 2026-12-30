@@ -15,6 +15,7 @@ export default function usePetVisits(): PetVisit[] {
   const enabled = useBuddiesEnabled()
   const buddies = useBuddies((state) => state.buddies)
   const sharing = useBuddies((state) => state.sharing)
+  const unsentShares = useBuddies((state) => state.unsentShares)
   const shareReplies = useBuddies((state) => state.shareReplies)
   const incomingShares = useBuddies((state) => state.incomingShares)
   const registeredInboxId = useBuddies((state) => state.registeredInboxId)
@@ -26,6 +27,7 @@ export default function usePetVisits(): PetVisit[] {
   return petVisitorsFor({
     buddies,
     dayPlans,
+    unsentShares,
     visits,
     incomingShares: Object.values(incomingShares),
     todayKey: moment(today).format('YYYY-MM-DD'),

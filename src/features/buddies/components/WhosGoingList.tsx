@@ -1,3 +1,4 @@
+import { yourAttendanceLabel } from '@/lib/buddyAttendanceText'
 import type { ReactNode } from 'react'
 import { Alert, View } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
@@ -14,9 +15,7 @@ import type { RootStackNavigation } from '@/types/rootStack'
 import BuddiesSection from '@/features/buddies/components/BuddiesSection'
 import BuddyAvatar from '@/features/buddies/components/BuddyAvatar'
 import ShareBuddyRow from '@/features/buddies/components/ShareBuddyRow'
-import ShareReplyBadge, {
-  shareReplyLabel,
-} from '@/features/buddies/components/ShareReplyBadge'
+import ShareReplyBadge from '@/components/ShareReplyBadge'
 import useBuddiesCardName from '@/features/buddies/hooks/useBuddiesCardName'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 import type { WhosGoing } from '@/features/buddies/lib/guests'
@@ -118,7 +117,7 @@ function YouRow({
           fontSize: theme.fontSize('sm'),
         }}
       >
-        {shareReplyLabel(answer)}
+        {yourAttendanceLabel(answer)}
       </Text>
     </XView>
   )

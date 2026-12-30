@@ -8,6 +8,7 @@ import XView from '@/components/ui/layout/XView'
 import useTheme from '@/contexts/theme'
 import { formatDisplay, formatRelative } from '@/lib/dates'
 import i18n from '@/lib/locales'
+import { useLab } from '@/lib/labs'
 import { analytics } from '@/lib/analytics'
 import { usePreferences } from '@/stores/preferences'
 import type { RootStackNavigation } from '@/types/rootStack'
@@ -66,6 +67,7 @@ export default function BuddyTwoWeekStrip({
   const recurringPlans = useServiceReport((state) => state.recurringPlans)
   const planSameTime = usePlanSameTime('buddy_detail')
   const askToJoin = useAskToJoin('buddy_detail')
+  const canCompare = useLab('buddyPlanning') && buddy.status === 'active'
   const buddyName = buddyDisplayName(buddy)
 
   const start = moment().startOf('day')
@@ -144,10 +146,20 @@ export default function BuddyTwoWeekStrip({
               systemImage: 'calendar.badge.plus',
               onPress: () => planSameTime(key, plan),
             },
-            askToJoin.menuAction(buddy, key, plan),
+            askToJoin.menuAction(buddy, key, plan, index),
           ]),
           [
-            {
+            canCompare && {
+              id: 'find_time_together',
+              title: i18n.t('buddies_findTimeTogether'),
+              systemImage: 'calendar',
+              onPress: () =>
+                navigation.navigate('Find Time Together', {
+                  inboxId: buddy.inboxId,
+                  day: key,
+                }),
+            },
+            !canCompare && {
               id: 'invite_to_plan',
               title: i18n.t('buddies_inviteNameToPlan', { name: buddyName }),
               systemImage: 'person.2.badge.plus',

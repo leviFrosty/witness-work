@@ -216,6 +216,7 @@ export type RootStackParamList = {
     date?: string
 
     existingDayPlanId?: string
+    inviteBuddyIds?: string[]
     existingRecurringPlanId?: string
 
     recurringPlanDate?: string
@@ -232,6 +233,7 @@ export type RootStackParamList = {
       categoryId?: string
 
       buddies?: string[]
+      inviteScope?: 'instance' | 'all'
 
       notifyMe?: boolean
       reminderOffset?: {
@@ -312,6 +314,8 @@ export type RootStackParamList = {
   Buddies: undefined
 
   Buddy: { inboxId: string }
+
+  'Find Time Together': { inboxId: string; day?: string } | undefined
 
   BuddyEdit: { inboxId: string }
 

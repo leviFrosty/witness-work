@@ -1,8 +1,19 @@
+import {
+  occurrenceKeyParts,
+  occurrencePlan,
+  recurringInvitations,
+} from '@/features/buddies/lib/recurringInvites'
+import { getPlansIntersectingDay } from '@/lib/recurrence'
 import moment from 'moment'
 import { combineDateAndStartTime, storedDayKey } from '@/lib/normalizeDate'
 import { getRichNoteDoc } from '@/lib/richText/notes'
 import type { Contact } from '@/types/contact'
-import type { DayPlan, PlanLocation, PlanTombstone } from '@/types/timeEntry'
+import type {
+  DayPlan,
+  PlanLocation,
+  PlanTombstone,
+  RecurringPlan,
+} from '@/types/timeEntry'
 import type { Visit, VisitTombstone } from '@/types/visit'
 import type { ShareDetails } from '@/features/buddies/lib/schemas'
 import type { OutgoingShareSpec } from '@/features/buddies/lib/state'
@@ -110,13 +121,19 @@ export function shareEventExpiry(
 
 export function buildOutgoingShares(input: {
   dayPlans: DayPlan[]
+  recurringPlans?: RecurringPlan[]
   visits: Visit[]
   contacts: Contact[]
   now: number
   hideHouseholderDetails?: boolean
 }): OutgoingShareSpec[] {
   const specs: OutgoingShareSpec[] = []
-  for (const plan of input.dayPlans) {
+  const occurrences = recurringInvitations(
+    input.recurringPlans ?? [],
+    input.now,
+    PLAN_SHARE_RETENTION_MS / DAY_MS + 1
+  )
+  for (const plan of [...input.dayPlans, ...occurrences]) {
     if (!plan.buddies?.length || plan.buddyShare) continue
     const endsAt = planEndsAt(plan)
     const expiresAt = endsAt + PLAN_SHARE_RETENTION_MS
@@ -126,6 +143,8 @@ export function buildOutgoingShares(input: {
       key: planShareKey(plan.id),
       type: 'plan',
       details: planShareDetails(plan),
+      ...('recurringPlanId' in plan ? { recurring: true } : {}),
+      ...(plan.buddyRsvpRev ? { rsvpRev: plan.buddyRsvpRev } : {}),
       ...(noteDoc ? { noteDoc } : {}),
       recipients: plan.buddies,
       endsAt,
@@ -163,6 +182,8 @@ export function shareWithdrawnAt(
   data: {
     dayPlans: DayPlan[]
     deletedDayPlans: PlanTombstone[]
+    recurringPlans?: RecurringPlan[]
+    deletedRecurringPlans?: PlanTombstone[]
     visits: Visit[]
     deletedVisits: VisitTombstone[]
   }
@@ -178,17 +199,43 @@ export function shareWithdrawnAt(
     records.find((record) => record.id === id)?.updatedAt,
     tombstones.find((tombstone) => tombstone.id === id)?.deletedAt,
   ].filter((stamp): stamp is number => stamp !== undefined)
+  const occurrence = occurrenceKeyParts(key)
+  if (occurrence) {
+    for (const plan of data.recurringPlans ?? []) {
+      if (
+        (plan.buddySeriesId ?? plan.id) === occurrence.seriesId &&
+        plan.updatedAt
+      )
+        stamps.push(plan.updatedAt)
+    }
+    const deleted = data.deletedRecurringPlans?.find(
+      (t) => t.id === occurrence.seriesId
+    )
+    if (deleted) stamps.push(deleted.deletedAt)
+  }
   return stamps.length > 0 ? Math.max(...stamps) : undefined
 }
 
 export function shareEndsAt(
   key: string,
-  data: { dayPlans: DayPlan[]; visits: Visit[] }
+  data: {
+    dayPlans: DayPlan[]
+    recurringPlans?: RecurringPlan[]
+    visits: Visit[]
+  }
 ): number | undefined {
   const { kind, id } = parseShareKey(key)
   if (kind === 'plan') {
     const plan = data.dayPlans.find((record) => record.id === id)
-    return plan && !plan.buddyShare ? planEndsAt(plan) : undefined
+    if (plan) return !plan.buddyShare ? planEndsAt(plan) : undefined
+    const occurrence = occurrenceKeyParts(key)
+    if (!occurrence) return
+    const date = moment(occurrence.day, 'YYYY-MM-DD').hour(12).toDate()
+    const series = getPlansIntersectingDay(
+      date,
+      data.recurringPlans ?? []
+    ).find((p) => (p.buddySeriesId ?? p.id) === occurrence.seriesId)
+    return series && planEndsAt(occurrencePlan(series, date))
   }
   if (kind === 'followUp') {
     const followUp = data.visits.find((record) => record.id === id)?.followUp
@@ -204,9 +251,16 @@ function parseShareKey(key: string) {
   return { kind: key.slice(0, separator), id: key.slice(separator + 1) }
 }
 
-export function sharedKeys(dayPlans: DayPlan[], visits: Visit[]): Set<string> {
+export function sharedKeys(
+  dayPlans: DayPlan[],
+  visits: Visit[],
+  recurringPlans: RecurringPlan[] = []
+): Set<string> {
   const keys = new Set<string>()
-  for (const plan of dayPlans)
+  for (const plan of [
+    ...dayPlans,
+    ...recurringInvitations(recurringPlans, Date.now()),
+  ])
     if (plan.buddies?.length && !plan.buddyShare)
       keys.add(planShareKey(plan.id))
   for (const visit of visits)
@@ -217,12 +271,16 @@ export function sharedKeys(dayPlans: DayPlan[], visits: Visit[]): Set<string> {
 
 export function shareRecipientsKey(
   dayPlans: DayPlan[],
-  visits: Visit[]
+  visits: Visit[],
+  recurringPlans: RecurringPlan[] = []
 ): string {
   const entries: string[] = []
   const add = (key: string, buddies: string[]) =>
     entries.push(`${key}=${[...buddies].sort().join(',')}`)
-  for (const plan of dayPlans)
+  for (const plan of [
+    ...dayPlans,
+    ...recurringInvitations(recurringPlans, Date.now()),
+  ])
     if (plan.buddies?.length && !plan.buddyShare)
       add(planShareKey(plan.id), plan.buddies)
   for (const visit of visits)

@@ -22,7 +22,7 @@ import { usePreferences } from '@/stores/preferences'
 import useServiceReport from '@/stores/serviceReport'
 import { toast } from '@/stores/toasts'
 import type { TimeEntry } from '@/types/timeEntry'
-import useReadableAccent from '@/features/service-reports/hooks/useReadableAccent'
+import useReadableAccent from '@/hooks/useReadableAccent'
 import { entriesOnDay } from '@/features/service-reports/lib/entryDays'
 
 const MAX_ROWS = 3

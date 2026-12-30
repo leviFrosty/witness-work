@@ -1,3 +1,10 @@
+import ShareReplyBadge from '@/components/ShareReplyBadge'
+import {
+  attendanceDescription,
+  attendanceSummary,
+} from '@/lib/buddyAttendanceText'
+import { followUpPeople } from '@/lib/followUpPeople'
+import useSharedContactsStore from '@/stores/sharedContactsStore'
 import {
   CalendarClock as CalendarClockIcon,
   CircleCheck as CircleCheckIcon,
@@ -52,20 +59,21 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
     (s) => s.defaultNavigationMapProvider
   )
   const { visit, answeredBy, sharedFollowUp } = item
-  const { buddies: sharedBuddies, dismissSharedFollowUp } = useSharedContacts()
+  const sharedContacts = useSharedContacts()
+  const { dismissSharedFollowUp } = sharedContacts
+  const spaces = useSharedContactsStore((s) => s.followUpChildSpaces)
   const contact = useContacts((s) =>
     s.contacts.find((c) => c.id === visit.contact.id)
   )
 
   if (!contact || !visit.followUp) return null
 
-  const invitedBuddies = (visit.followUp.buddies ?? []).flatMap((inboxId) => {
-    const b = sharedBuddies.find((cand) => cand.inboxId === inboxId)
-    const m = contact.shared?.members.find((cand) => cand.inboxId === inboxId)
-    const name = b?.name ?? m?.name
-    if (!name) return []
-    return [{ id: inboxId, name, color: b?.color ?? m?.color }]
-  })
+  const invitedBuddies = followUpPeople(
+    visit,
+    contact.shared,
+    spaces,
+    sharedContacts
+  )
   const leadDisplay = (() => {
     const fu = visit.followUp
     if (!fu) return null
@@ -488,11 +496,19 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
             {!sharedFollowUp && (invitedBuddies.length > 0 || leadDisplay) && (
               <View
                 testID={`follow-up-card-buddies-${visit.id}`}
+                accessible
+                accessibilityLabel={[
+                  leadDisplay &&
+                    i18n.t('sharedContacts.leadLabel', { name: leadDisplay }),
+                  attendanceDescription(invitedBuddies),
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
               >
                 {invitedBuddies.length > 0 ? (
                   <AvatarGroup
-                    size={20}
+                    size={24}
                     ringColor={theme.colors.backgroundLighter}
                   >
                     {invitedBuddies.slice(0, 3).map((b) => (
@@ -500,15 +516,19 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
                         key={b.id}
                         avatar={{ type: 'none', value: '' }}
                         name={b.name}
-                        size={20}
+                        size={24}
                         background={b.color}
-                      />
+                      >
+                        <ShareReplyBadge
+                          status={b.status}
+                          ringColor={theme.colors.backgroundLighter}
+                        />
+                      </Avatar>
                     ))}
                   </AvatarGroup>
                 ) : null}
-                {leadDisplay ? (
+                {leadDisplay || invitedBuddies.length ? (
                   <Text
-                    numberOfLines={1}
                     style={{
                       flex: 1,
                       fontSize: theme.fontSize('xs') + 1,
@@ -516,7 +536,15 @@ export default function FollowUpCardEntry({ item, width, onNotAtHome }: Props) {
                       fontFamily: theme.fonts.medium,
                     }}
                   >
-                    {i18n.t('sharedContacts.leadLabel', { name: leadDisplay })}
+                    {[
+                      leadDisplay &&
+                        i18n.t('sharedContacts.leadLabel', {
+                          name: leadDisplay,
+                        }),
+                      attendanceSummary(invitedBuddies),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
                 ) : null}
               </View>

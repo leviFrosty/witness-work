@@ -1,3 +1,4 @@
+import { groupWaitingDates, waitingForReplies } from './waitingForReplies'
 import { describe, expect, it, vi } from 'vitest'
 import { formatStartTime } from '@/lib/dates'
 import { normalizeDateForStorage } from '@/lib/normalizeDate'
@@ -155,6 +156,24 @@ describe('buildBuddyPlanSummaries', () => {
     )
   })
 
+  it('does not claim a buddy is coming after an invitation update failed', () => {
+    const result = summaries({
+      dayPlans: [
+        {
+          id: 'joint',
+          date: normalizeDateForStorage(tomorrow),
+          minutes: 60,
+          buddies: ['maria'],
+        },
+      ],
+      repliesFor: () => ({ maria: { status: 'going', rev: 1, at: now } }),
+      unsentShares: {
+        'plan:joint': { maria: { reason: 'gone', name: 'Maria', at: now } },
+      },
+    })
+    expect(result.has('maria')).toBe(false)
+  })
+
   it('recognizes a linked acceptance on another device without inventing a time', () => {
     const result = summaries({
       incomingShares: {
@@ -233,5 +252,62 @@ describe('buildBuddyPlanSummaries', () => {
         ['tom', 'Next plan · tomorrow'],
       ])
     )
+  })
+})
+
+describe('outstanding replies', () => {
+  it('groups waiting buddies by outing and excludes failed sends, answers, withdrawn asks and hidden visits', () => {
+    const people = ['a', 'b', 'c', 'd', 'e'].map((id) => buddy(id))
+    const request = {
+      to: 'a',
+      id: 'r',
+      d: '2026-09-26',
+      m: 60,
+      expiresAt: 10,
+      askedAt: 1,
+      rev: 1,
+      sentRev: 1,
+      attempted: true,
+      pushed: true,
+    }
+    const item = {
+      direction: 'outgoing' as const,
+      key: 'plan:week',
+      type: 'plan' as const,
+      recurringPlanId: 'weekly',
+      details: { d: '2026-09-25', s: 600, m: 90 },
+      attendees: [
+        { inboxId: 'a', status: 'going' as const },
+        { inboxId: 'b', status: 'declined' as const },
+        { inboxId: 'c', status: 'unsent' as const },
+        { inboxId: 'd', status: 'invited' as const },
+        { inboxId: 'e', status: 'invited' as const },
+      ],
+    }
+    const rows = waitingForReplies({
+      buddies: people,
+      now: 5,
+      hideVisits: true,
+      askedToJoin: {
+        r: request,
+        expired: { ...request, expiresAt: 5 },
+        cancelled: { ...request, withdrawn: true },
+      },
+      together: [
+        item,
+        { ...item, key: 'followUp:v', type: 'followUp', visitId: 'v' },
+      ],
+    })
+    const recurring = [rows[0], { ...rows[0], d: '2026-10-02' }, rows[1]]
+    expect(groupWaitingDates(recurring).map((group) => group.count)).toEqual([
+      2, 1,
+    ])
+    expect(
+      groupWaitingDates(recurring, 'weekly').map((group) => group.row.d)
+    ).toEqual(['2026-09-25', '2026-09-25', '2026-10-02', '2026-09-26'])
+    expect(rows.map((r) => [r.kind, r.people.map((b) => b.inboxId)])).toEqual([
+      ['invitation', ['d', 'e']],
+      ['ask', ['a']],
+    ])
   })
 })

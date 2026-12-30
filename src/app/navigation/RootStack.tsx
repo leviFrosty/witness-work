@@ -5,11 +5,13 @@ import createSystemBackStackNavigator from '@/app/navigation/createSystemBackSta
 import Header from '@/components/ui/layout/Header'
 import RoutineSettingsButton from '@/features/routine/components/RoutineSettingsButton'
 import BuddyEditButton from '@/features/buddies/components/BuddyEditButton'
+import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import useTheme from '@/contexts/theme'
 import HorizontalSafeArea from '@/components/ui/layout/HorizontalSafeArea'
 import { habitLabel } from '@/lib/routine/labels'
 import { usePreferences } from '@/stores/preferences'
 import HomeTabStack from '@/app/navigation/HomeTabStack'
+import { useLab } from '@/lib/labs'
 import i18n from '@/lib/locales'
 import { settingsDetailScreens } from '@/app/navigation/settingsDetailScreens'
 import { RootStackParamList } from '@/types/rootStack'
@@ -37,6 +39,8 @@ const petLargeScreenOptions = () =>
       }
 
 const RootStackComponent = () => {
+  const { isWide } = useAdaptiveLayout()
+  const findTimeTogether = useLab('buddyPlanning')
   const onboardingComplete = usePreferences((s) => s.onboardingComplete)
 
   const holdOnboarding = useWebOnboardingHold() !== 'none'
@@ -604,6 +608,24 @@ const RootStackComponent = () => {
             require('@/features/buddies/screens/BuddyInviteScreen').default
           }
         />
+        {findTimeTogether && (
+          <RootStack.Screen
+            options={{
+              ...(Platform.OS === 'ios' && !isWide
+                ? { presentation: 'modal' as const }
+                : {
+                    presentation: 'transparentModal' as const,
+                    animation: 'fade' as const,
+                  }),
+              headerShown: false,
+            }}
+            name='Find Time Together'
+            getComponent={() =>
+              require('@/features/buddies/screens/FindTimeTogetherScreen')
+                .default
+            }
+          />
+        )}
         <RootStack.Screen
           options={{
             header: () => (

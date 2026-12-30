@@ -1,6 +1,6 @@
+import { buddyShortcutSummary } from '@/features/buddies/lib/buddyShortcutSummary'
 import { type StyleProp, View, type ViewStyle } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
-import moment from 'moment'
 import { Users as UsersIcon } from 'lucide-react-native'
 import Button from '@/components/ui/Button'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
@@ -10,7 +10,6 @@ import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import useTheme from '@/contexts/theme'
 import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import { analytics } from '@/lib/analytics'
-import { formatWeekdayMonthDayCompact } from '@/lib/dates'
 import i18n from '@/lib/locales'
 import type { RootStackNavigation } from '@/types/rootStack'
 import BuddyAvatar from '@/features/buddies/components/BuddyAvatar'
@@ -47,21 +46,9 @@ export default function BuddiesEntryRow({
   if (availability === 'hidden') return null
   const disabled = availability === 'disabled'
   const active = buddies.filter((buddy) => buddy.status === 'active')
-  const next = together.find((item) => item.status !== 'declined')
   const summary =
-    requests > 0
-      ? i18n.t('buddies_requestsWaiting')
-      : needsAnswer.length > 0
-        ? i18n.t('buddies_needsAnswer')
-        : next
-          ? i18n.t('buddies_nextTogether', {
-              date: formatWeekdayMonthDayCompact(
-                moment(next.details.d, 'YYYY-MM-DD')
-              ),
-            })
-          : active.length > 0
-            ? i18n.t('buddies_sharingPlans')
-            : i18n.t('buddies_emptyTitle')
+    buddyShortcutSummary(requests, needsAnswer.length, together) ??
+    i18n.t(active.length ? 'buddies_sharingPlans' : 'buddies_emptyTitle')
 
   const waiting = !disabled && (requests > 0 || needsAnswer.length > 0)
 

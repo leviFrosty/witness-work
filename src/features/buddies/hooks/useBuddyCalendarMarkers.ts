@@ -1,4 +1,6 @@
-import useServiceReport from '@/stores/serviceReport'
+import useInvitedPlans from '@/features/buddies/hooks/useInvitedPlans'
+import { usePreferences } from '@/stores/preferences'
+import useConversations from '@/stores/conversationStore'
 import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
 import type { BuddyDayMarker } from '@/features/buddies/lib/calendarMarkers'
 import { currentBuddyDayMarkers } from '@/features/buddies/lib/currentBuddyDayMarkers'
@@ -12,10 +14,15 @@ export default function useBuddyCalendarMarkers(): Record<
   const buddies = useBuddies((state) => state.buddies)
   const sharing = useBuddies((state) => state.sharing)
   const cards = useBuddies((state) => state.cards)
+  const protectedMode = usePreferences((state) => state.dataProtectionMode)
+  const visits = useConversations((state) =>
+    protectedMode ? undefined : state.conversations
+  )
+  const unsentShares = useBuddies((state) => state.unsentShares)
   const shareReplies = useBuddies((state) => state.shareReplies)
   const incomingShares = useBuddies((state) => state.incomingShares)
   const registeredInboxId = useBuddies((state) => state.registeredInboxId)
-  const dayPlans = useServiceReport((state) => state.dayPlans)
+  const dayPlans = useInvitedPlans()
   if (!enabled) return {}
 
   return currentBuddyDayMarkers({
@@ -26,5 +33,7 @@ export default function useBuddyCalendarMarkers(): Record<
     incomingShares,
     registeredInboxId,
     dayPlans,
+    visits,
+    unsentShares,
   })
 }

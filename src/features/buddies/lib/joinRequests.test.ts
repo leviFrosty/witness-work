@@ -9,7 +9,6 @@ import {
   joinRequestInvite,
   joinRequestStatus,
   joinRequestUnsent,
-  overlappingOwnPlans,
 } from '@/features/buddies/lib/joinRequests'
 import type {
   IncomingShare,
@@ -143,7 +142,28 @@ describe('joinRequestStatus', () => {
     ).toBe('canAsk')
   })
 
-  it('offers nothing once the buddy has invited this User that day', () => {
+  it('keeps other outings open after an invitation, even with coarse start times', () => {
+    const state = { askedToJoin: {}, incomingShares: { k: invite() } }
+    for (const slot of [
+      { s: 900, m: 120 },
+      { t: 'a' as const, m: 120 },
+      { m: 90 },
+    ]) {
+      expect(
+        joinRequestStatus(state, 'anna', thursday, slot, dayBefore).kind
+      ).toBe('canAsk')
+    }
+    expect(
+      joinRequestStatus(state, 'anna', thursday, { t: 'm', m: 120 }, dayBefore)
+        .kind
+    ).toBe('none')
+    const plans = [dayPlan('am'), dayPlan('pm', { startTimeInMinutes: 900 })]
+    expect(
+      findJoinRequestPlan({ d: thursday, t: 'a', m: 120 }, plans, [])?.plan.id
+    ).toBe('pm')
+  })
+
+  it('offers nothing for the outing the buddy already invited this User to', () => {
     const state = { askedToJoin: {}, incomingShares: { k: invite() } }
     expect(joinRequestStatus(state, 'anna', thursday, nine, dayBefore)).toEqual(
       { kind: 'none' }
@@ -266,53 +286,6 @@ describe('joinRequestInvite', () => {
   })
 })
 
-describe('overlappingOwnPlans', () => {
-  it('finds own one-time Plans that overlap the invitation in time', () => {
-    const plans = [
-      dayPlan('same'),
-      dayPlan('overlaps', { startTimeInMinutes: 600, minutes: 60 }),
-      dayPlan('after', { startTimeInMinutes: 660 }),
-      dayPlan('other day', {
-        date: normalizeDateForStorage('2026-10-09T12:00:00'),
-      }),
-      dayPlan('linked', { buddyShare: { from: 'anna', shareId: 's' } }),
-      dayPlan('invites', { buddies: ['mom'] }),
-    ]
-    expect(
-      overlappingOwnPlans({ d: thursday, ...nine }, plans, []).map(
-        (p) => p.plan.id
-      )
-    ).toEqual(['same', 'overlaps'])
-  })
-
-  it('finds recurring instances that overlap the invitation in time', () => {
-    const overlapping = overlappingOwnPlans(
-      { d: thursday, ...nine },
-      [],
-      [
-        weeklyPlan('morning', { startTimeInMinutes: 480 }),
-        weeklyPlan('evening', { startTimeInMinutes: 1080, minutes: 60 }),
-
-        weeklyPlan('moved', {
-          overrides: [
-            {
-              date: normalizeDateForStorage(`${thursday}T12:00:00`),
-              minutes: 120,
-              startTimeInMinutes: 720,
-            },
-          ],
-        }),
-        weeklyPlan('skipped', {
-          deletedDates: [normalizeDateForStorage(`${thursday}T12:00:00`)],
-        }),
-      ]
-    )
-    expect(overlapping.map((p) => [p.source, p.plan.id])).toEqual([
-      ['recurring', 'morning'],
-    ])
-  })
-})
-
 describe('joinRequestUnsent', () => {
   it('is unsent until the relay accepts its latest ask or withdrawal', () => {
     expect(joinRequestUnsent(asked())).toBe(false)
@@ -363,39 +336,5 @@ describe('anytime Plans and join requests', () => {
       findJoinRequestPlan({ d: thursday }, [anytime, dayPlan('morning')], [])
         ?.plan.id
     ).toBe('anytime')
-  })
-
-  it('treats an anytime Plan or invitation as overlapping the whole day', () => {
-    const evening = dayPlan('evening', { startTimeInMinutes: 19 * 60 })
-    const anytime = dayPlan('anytime', {
-      anytime: true,
-      startTimeInMinutes: 720,
-    })
-    const ids = (
-      details: Parameters<typeof overlappingOwnPlans>[0],
-      plans: DayPlan[]
-    ) => overlappingOwnPlans(details, plans, []).map(({ plan }) => plan.id)
-    expect(ids({ d: thursday, m: 60 }, [evening])).toEqual(['evening'])
-    expect(ids({ d: thursday, ...nine }, [anytime])).toEqual(['anytime'])
-  })
-
-  it('treats an anytime recurring instance as overlapping the whole day', () => {
-    const weekly: RecurringPlan = {
-      id: 'weekly',
-      startDate: normalizeDateForStorage('2026-10-01T12:00:00'),
-      minutes: 120,
-      startTimeInMinutes: 720,
-      anytime: true,
-      recurrence: {
-        frequency: RecurringPlanFrequencies.WEEKLY,
-        interval: 1,
-        endDate: null,
-      },
-    }
-    expect(
-      overlappingOwnPlans({ d: thursday, s: 19 * 60, m: 60 }, [], [weekly]).map(
-        ({ plan }) => plan.id
-      )
-    ).toEqual(['weekly'])
   })
 })

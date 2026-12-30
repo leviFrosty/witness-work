@@ -908,6 +908,12 @@ describe('buddies pairing', () => {
 
     await pair(mom, sue)
     await momsIpad.engine.createInvite()
+    momsIpad.store.setState((state) => ({
+      outgoingInvites: state.outgoingInvites.map((invite) => ({
+        ...invite,
+        label: 'Private label',
+      })),
+    }))
 
     await mom.engine.sync()
     expect(mom.store.getState().outgoingInvites).toEqual([])
@@ -923,6 +929,10 @@ describe('buddies pairing', () => {
       expect(device.store.getState().outgoingInvites).toHaveLength(1)
     }
 
+    expect(momsIpad.store.getState().outgoingInvites[0].label).toBe(
+      'Private label'
+    )
+    expect(mom.store.getState().outgoingInvites[0].label).toBeUndefined()
     await mom.engine.removeBuddy(anna.inboxId)
     await mom.engine.cancelInvite(
       mom.store.getState().outgoingInvites[0].inviteId
@@ -3328,7 +3338,40 @@ describe('asking to join', () => {
     expect(fake.alerts.filter(isJoinAlert)).toHaveLength(3)
   })
 
-  it('treats inviting the buddy that day as the answer, on both phones', async () => {
+  it('keeps a second request on the same day open on both phones', async () => {
+    const { levi, anna } = await duo()
+    await levi.engine.askToJoin(
+      anna.inboxId,
+      saturday,
+      { t: 'm', m: 120 },
+      startsAt
+    )
+    await levi.engine.askToJoin(
+      anna.inboxId,
+      saturday,
+      { t: 'a', m: 120 },
+      startsAt + 6 * HOUR
+    )
+    await anna.engine.sync()
+    expect(requestsOf(anna)).toHaveLength(2)
+    anna.setShares([
+      {
+        key: planShareKey('first'),
+        type: 'plan',
+        details: { d: saturday, ...nine },
+        recipients: [levi.inboxId],
+        endsAt: startsAt + 2 * HOUR,
+        expiresAt: startsAt + 3 * HOUR,
+      },
+    ])
+    await anna.engine.publishShares()
+    expect(requestsOf(anna)).toMatchObject([{ t: 'a' }])
+    expect(joinEntries(anna)).toHaveLength(1)
+    await levi.engine.sync()
+    expect(askedOf(levi)).toMatchObject([{ t: 'a' }])
+  })
+
+  it('treats inviting the buddy to that outing as the answer, on both phones', async () => {
     const { levi, anna } = await duo()
     await levi.engine.askToJoin(anna.inboxId, saturday, nine, startsAt)
     await levi.engine.askToJoin(

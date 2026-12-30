@@ -735,10 +735,10 @@ describe('golden turns', () => {
     expect(added[0].buddies ?? []).toEqual([])
   })
 
-  it('knows who goes along on a Plan, from the context', async () => {
+  it('keeps unconfirmed invitees out of a Plan’s companions', async () => {
     const result = await turn([{ calls: [], text: 'Tuesday at 9:30.' }], 'x')
     expect(result.bodies[0].context.plans).toContain(
-      'p3 2026-10-27 90m 09:30 k0 with b1'
+      'p3 2026-10-27 90m 09:30 k0'
     )
   })
 

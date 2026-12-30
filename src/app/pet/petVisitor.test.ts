@@ -62,7 +62,8 @@ const invitation = (
   ...extra,
 })
 
-const noReplies = () => undefined
+const going = { status: 'going', rev: 1, at: 1 } as const
+const confirmed = () => ({ anna: going, ben: going, cara: going })
 
 const visitsFor = (
   input: Partial<Parameters<typeof petVisitorsFor>[0]>
@@ -74,11 +75,27 @@ const visitsFor = (
     incomingShares: [],
     todayKey: today,
     now: NOW,
-    repliesFor: noReplies,
+    repliesFor: confirmed,
     ...input,
   })
 
 describe('petVisitorsFor', () => {
+  it('skips unanswered invitations and failed updates on both kinds of event', () => {
+    expect(
+      visitsFor({
+        dayPlans: [
+          plan('p', { date: noonUtc(today), buddies: ['anna', 'ben'] }),
+        ],
+        visits: [followUp('v', '2026-10-18T10:00:00', ['anna', 'ben'])],
+        repliesFor: () => ({ anna: going }),
+        unsentShares: {
+          'plan:p': { anna: { name: 'Anna', reason: 'gone', at: NOW } },
+          'followUp:v': { anna: { name: 'Anna', reason: 'gone', at: NOW } },
+        },
+      })
+    ).toEqual([])
+  })
+
   it("brings every buddy with a pet on today's Plans, earliest first", () => {
     const visits = visitsFor({
       dayPlans: [

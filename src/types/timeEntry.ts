@@ -88,6 +88,8 @@ export type DayPlan = {
 
   buddyShare?: LinkedShare
 
+  buddyRsvpRev?: number
+
   notifyMe?: boolean
 
   notifications?: import('@/types/visit').Notification[]
@@ -129,6 +131,10 @@ export type RecurringPlan = {
   id: string
   startDate: Date
   minutes: number
+
+  seriesBuddies?: string[]
+  buddyDates?: Record<string, string[]>
+  buddySeriesId?: string
 
   categoryId?: string
 

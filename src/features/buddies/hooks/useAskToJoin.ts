@@ -12,7 +12,11 @@ import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
 import { useBuddiesSession } from '@/features/buddies/stores/buddiesSession'
 
-type Source = 'buddy_plans_for_day' | 'buddy_detail'
+type Source =
+  | 'buddy_plans_for_day'
+  | 'buddy_detail'
+  | 'waiting'
+  | 'find_time_together'
 
 type CardPlan = BuddyCardDay['p'][number]
 
@@ -67,19 +71,20 @@ export default function useAskToJoin(source: Source) {
   const menuAction = (
     buddy: Buddy,
     d: string,
-    plan: CardPlan
+    plan: CardPlan,
+    index = 0
   ): ContextMenuAction | undefined => {
     const current = status(buddy, d, plan)
     if (current.kind === 'canAsk')
       return {
-        id: 'ask_to_join',
+        id: `ask_to_join_${index}`,
         title: i18n.t('buddies_askToJoin'),
         systemImage: 'person.badge.plus',
         onPress: () => ask(buddy, d, plan, current.expiresAt),
       }
     if (current.kind === 'asked')
       return {
-        id: 'withdraw_join_request',
+        id: `withdraw_join_request_${index}`,
         title: i18n.t('buddies_withdrawJoinRequest'),
         systemImage: 'person.badge.minus',
         onPress: () => withdraw(buddy, current.request.id),

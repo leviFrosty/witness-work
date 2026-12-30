@@ -126,6 +126,7 @@ const plan = record.extend({
   title: z.string().optional(),
   note: z.string().optional(),
   buddies: z.array(z.string()).optional(),
+  buddyRsvpRev: z.number().finite().optional(),
   buddyShare: z
     .object({
       from: z.string(),
@@ -140,6 +141,9 @@ const plan = record.extend({
   reminderOffsetMinutes: z.number().finite().nonnegative().optional(),
 })
 const recurring = record.extend({
+  seriesBuddies: z.array(z.string()).optional(),
+  buddyDates: z.record(dateKey, z.array(z.string())).optional(),
+  buddySeriesId: id.optional(),
   startDate: date,
   minutes: z.number().finite(),
   categoryId: id.optional(),

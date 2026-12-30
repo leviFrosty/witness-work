@@ -13,6 +13,10 @@ type LabDefinition = {
 }
 
 export const LABS = {
+  buddyPlanning: {
+    title: 'labs_buddyPlanningTitle',
+    description: 'labs_buddyPlanningDescription',
+  },
   pixelLight: {
     title: 'labs_pixelLightTitle',
     description: 'labs_pixelLightDescription',

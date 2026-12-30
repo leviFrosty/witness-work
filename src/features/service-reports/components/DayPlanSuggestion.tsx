@@ -8,7 +8,7 @@ import Text from '@/components/ui/MyText'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import { useFormattedMinutes } from '@/lib/minutes'
-import useReadableAccent from '@/features/service-reports/hooks/useReadableAccent'
+import useReadableAccent from '@/hooks/useReadableAccent'
 
 const DayPlanSuggestion = (props: {
   minutes: number

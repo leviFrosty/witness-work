@@ -1,3 +1,4 @@
+import { yourAttendanceLabel } from '@/lib/buddyAttendanceText'
 import { View } from 'react-native'
 import { Check as CheckIcon, X as XIcon } from 'lucide-react-native'
 import { useNavigation } from '@react-navigation/native'
@@ -13,9 +14,11 @@ import i18n, { type TranslationKey } from '@/lib/locales'
 import { useProfile } from '@/stores/profile'
 import type { RootStackNavigation } from '@/types/rootStack'
 import type { BuddyShareRef } from '@/types/timeEntry'
+import ShareAnswerButtons from './ShareAnswerButtons'
+import { SuggestPlanTime } from './PlanTimeSuggestions'
 import BuddiesSection from '@/features/buddies/components/BuddiesSection'
 import BuddyAvatar from '@/features/buddies/components/BuddyAvatar'
-import ShareReplyBadge from '@/features/buddies/components/ShareReplyBadge'
+import PlanChangeSummary from '@/features/buddies/components/PlanChangeSummary'
 import useBuddiesCardName from '@/features/buddies/hooks/useBuddiesCardName'
 import useReplyDelivery from '@/features/buddies/hooks/useReplyDelivery'
 import { buddyDisplayName } from '@/features/buddies/lib/buddyProfile'
@@ -30,6 +33,7 @@ import {
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 
 export type ShareAnswering = {
+  conflictSheet?: React.ReactNode
   busy: boolean
   answer: (share: BuddyShareRef, reply: ShareReply) => void
 }
@@ -58,6 +62,7 @@ export default function InvitationAnswerSection({
 
   return (
     <BuddiesSection
+      overlay={answering.conflictSheet}
       title={i18n.t('planDetails_whosGoing')}
       footer={
         share?.type === 'plan'
@@ -65,6 +70,13 @@ export default function InvitationAnswerSection({
           : undefined
       }
     >
+      {share?.planChange ? (
+        <PlanChangeSummary
+          inset
+          change={share.planChange}
+          details={share.details}
+        />
+      ) : null}
       <WhosGoingRow
         organizer={buddy}
         going={whosGoing(share, status, buddies)}
@@ -78,7 +90,14 @@ export default function InvitationAnswerSection({
         }
         last={!share}
       />
-      {share ? (
+      {share && status === 'pending' ? (
+        <View style={{ paddingHorizontal: 15, paddingVertical: 12 }}>
+          <ShareAnswerButtons
+            disabled={answering.busy}
+            onAnswer={(reply) => answering.answer(share, reply)}
+          />
+        </View>
+      ) : share ? (
         <YourAnswerRow
           status={status}
           delivery={delivery}
@@ -87,6 +106,9 @@ export default function InvitationAnswerSection({
             if (reply !== status) answering.answer(share, reply)
           }}
         />
+      ) : null}
+      {share?.type === 'plan' && buddy.status === 'active' ? (
+        <SuggestPlanTime share={share} />
       ) : null}
     </BuddiesSection>
   )
@@ -214,11 +236,10 @@ function YourAnswerRow({
         paddingRight: 9,
       }}
     >
-      <Avatar avatar={avatar} name={name} size={32}>
-        <ShareReplyBadge status={answer} />
-      </Avatar>
+      <Avatar avatar={avatar} name={name} size={32} />
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1}>{i18n.t('buddies_you')}</Text>
+        <Text style={note}>{yourAttendanceLabel(answer)}</Text>
         {delivery.label ? (
           <XView style={{ gap: 6 }}>
             <Text numberOfLines={1} style={{ ...note, flexShrink: 1 }}>

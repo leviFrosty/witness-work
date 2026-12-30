@@ -127,18 +127,16 @@ export function OwnPlanDetailsBody({
             ? (fields) => updateDayPlan({ id: item.plan.id, ...fields })
             : undefined
         }
-        lead={
-          <>
-            {item.type === 'day' && item.plan.buddyShare ? (
-              <InvitationAnswerSection
-                from={item.plan.buddyShare.from}
-                share={share}
-                status={share?.status === 'declined' ? 'declined' : 'going'}
-                answering={answering}
-              />
-            ) : null}
-            {showsTimer && isToday ? <PlanDetailsTimer /> : null}
-          </>
+        lead={showsTimer && isToday ? <PlanDetailsTimer /> : null}
+        afterDetails={
+          item.type === 'day' && item.plan.buddyShare ? (
+            <InvitationAnswerSection
+              from={item.plan.buddyShare.from}
+              share={share}
+              status={share?.status === 'declined' ? 'declined' : 'going'}
+              answering={answering}
+            />
+          ) : null
         }
       />
       <PlanDetailsBuddies

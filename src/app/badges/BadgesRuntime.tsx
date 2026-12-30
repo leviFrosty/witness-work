@@ -102,6 +102,7 @@ const BadgesRuntime = () => {
         if (
           activeBuddies(state) !== activeBuddies(previous) ||
           state.shareReplies !== previous.shareReplies ||
+          state.unsentShares !== previous.unsentShares ||
           state.incomingShares !== previous.incomingShares
         )
           schedule()

@@ -7,6 +7,7 @@ const runtime = vi.hoisted(() => ({
   check: vi.fn(),
   dismiss: vi.fn(),
   reply: vi.fn(),
+  seen: vi.fn(),
   prefs: {} as Record<string, unknown>,
   records: {} as Record<string, unknown>,
   buddies: {} as Record<string, unknown>,
@@ -32,9 +33,9 @@ vi.mock('@/features/contacts/lib/linking', () => ({
 vi.mock('@/features/buddies/lib/buddiesService', () => ({
   buddiesEngine: { replyToShare: runtime.reply },
 }))
-vi.mock('@/features/buddies/lib/offerReplaceOverlappingPlans', () => ({
-  default: vi.fn(),
-}))
+vi.mock('@/lib/labs', () => ({ isLabOn: () => true }))
+vi.mock('@/lib/userAction', () => ({ noteUserAction: vi.fn() }))
+vi.mock('@/lib/analytics', () => ({ analytics: { capture: vi.fn() } }))
 vi.mock('@/features/buddies/stores/buddiesStore', () => ({
   useBuddies: { getState: () => runtime.buddies },
 }))
@@ -42,7 +43,7 @@ vi.mock('@/features/buddies/stores/buddiesSession', () => ({
   useBuddiesSession: { getState: () => ({ relayDisabled: false }) },
 }))
 vi.mock('@/features/notifications/stores/notificationsTray', () => ({
-  markSeen: vi.fn(),
+  markSeen: runtime.seen,
   dismissNotifications: runtime.dismiss,
 }))
 vi.mock('@/features/routine/lib/checkHabit', () => ({
@@ -71,6 +72,7 @@ vi.mock('@/stores/conversationStore', () => ({
 }))
 vi.mock('@/stores/serviceReport', () => ({
   default: { getState: () => runtime.records },
+  useServiceReport: { getState: () => runtime.records },
 }))
 vi.mock('@/stores/routine', () => ({
   default: { getState: () => ({ routineEntries: runtime.entries }) },
@@ -254,10 +256,12 @@ it('prefills time without saving it and dismisses only the matching tray item', 
   expect(runtime.records.serviceReports).toEqual({})
 })
 
-it('requires the precise pending invitation and uses the offline outbox', async () => {
+function pendingInvitation() {
   const push = { kind: 'plan.invite', seq: 42, eventId: 'event' }
   const share = {
     type: 'plan',
+    shareId: 'invite',
+    rev: 1,
     from: 'b',
     details: { d: day, s: 600, m: 120 },
     expiresAt: anchor + 8000000,
@@ -274,17 +278,47 @@ it('requires the precise pending invitation and uses the offline outbox', async 
       { id: 'event', from: 'b', seq: 42, kind: 'shareInvite', shareKey: 'key' },
     ],
   }
-  expect(await answerInvitation({ ...push, eventId: 'another' }, 'going')).toBe(
-    'stale'
+  return { share, push }
+}
+
+it('reviews a notification conflict before committing and leaves cancellation unanswered', async () => {
+  const { push } = pendingInvitation()
+  const review = vi
+    .fn()
+    .mockResolvedValueOnce('cancel')
+    .mockResolvedValueOnce('keep_both')
+  expect(await answerInvitation(push, 'going', review)).toBe('opened')
+  expect(review).toHaveBeenCalledWith(
+    expect.objectContaining({
+      conflicts: [expect.objectContaining({ kind: 'private' })],
+    })
   )
-  expect(await answerInvitation(push, 'declined')).toBe('queued')
+  expect(runtime.reply).not.toHaveBeenCalled()
+  expect(runtime.seen).not.toHaveBeenCalled()
+  expect(await answerInvitation(push, 'going', review)).toBe('queued')
+  expect(runtime.reply).toHaveBeenCalledExactlyOnceWith(
+    'key',
+    'going',
+    expect.anything()
+  )
+  expect(runtime.seen).toHaveBeenCalledWith(['event'])
+})
+
+it('requires the precise pending invitation and uses the offline outbox', async () => {
+  const { push, share } = pendingInvitation()
+  const review = vi.fn()
+  expect(
+    await answerInvitation({ ...push, eventId: 'another' }, 'going', review)
+  ).toBe('stale')
+  expect(await answerInvitation(push, 'declined', review)).toBe('queued')
   expect(runtime.reply).toHaveBeenCalledWith('key', 'declined', {
     holdMs: 15000,
   })
   share.alertSeqs.push(43)
-  expect(await answerInvitation(push, 'going')).toBe('stale')
+  expect(await answerInvitation(push, 'going', review)).toBe('stale')
   share.alertSeqs.pop()
   share.status = 'going'
-  expect(await answerInvitation(push, 'declined')).toBe('stale')
+  expect(await answerInvitation(push, 'declined', review)).toBe('stale')
+  expect(review).not.toHaveBeenCalled()
   expect(runtime.reply).toHaveBeenCalledOnce()
 })

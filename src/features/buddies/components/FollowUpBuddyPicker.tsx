@@ -1,5 +1,6 @@
+import useConversations from '@/stores/conversationStore'
 import BuddyPicker from '@/features/buddies/components/BuddyPicker'
-import useShareReplies from '@/features/buddies/hooks/useShareReplies'
+import useShareAttendance from '@/features/buddies/hooks/useShareAttendance'
 import { followUpShareKey } from '@/features/buddies/lib/shares'
 
 export default function FollowUpBuddyPicker({
@@ -11,8 +12,13 @@ export default function FollowUpBuddyPicker({
   value: string[]
   onChange: (inboxIds: string[]) => void
 }) {
-  const replies = useShareReplies(
-    value.length > 0 ? followUpShareKey(visitId) : undefined
+  const saved = useConversations(
+    (state) =>
+      state.conversations.find((visit) => visit.id === visitId)?.followUp
+        ?.buddies
   )
-  return <BuddyPicker value={value} onChange={onChange} replies={replies} />
+  const attendance = useShareAttendance(followUpShareKey(visitId), saved)
+  return (
+    <BuddyPicker value={value} onChange={onChange} attendance={attendance} />
+  )
 }

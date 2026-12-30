@@ -20,10 +20,14 @@ import { formatMinutes } from '@/lib/minutes'
 import { formatPlanLocation } from '@/lib/placeSearch'
 import { usePreferences } from '@/stores/preferences'
 import type { MinuteDisplayFormat } from '@/types/timeEntry'
-import type { ShareDetails } from '@/features/buddies/lib/schemas'
+import { cardPlanLabel } from '../lib/cardPlanLabel'
+import type {
+  BuddyTimeOfDay,
+  ShareDetails,
+} from '@/features/buddies/lib/schemas'
 
 export function sharedEventText(
-  details: ShareDetails,
+  details: ShareDetails & { t?: BuddyTimeOfDay },
   isFollowUp: boolean,
   {
     timeDisplayFormat,
@@ -36,7 +40,9 @@ export function sharedEventText(
     details.s === undefined ? undefined : formatStartTime(details.s),
     details.m === undefined
       ? undefined
-      : formatMinutes(details.m, timeDisplayFormat).formatted,
+      : details.t
+        ? cardPlanLabel({ t: details.t, m: details.m }, timeDisplayFormat)
+        : formatMinutes(details.m, timeDisplayFormat).formatted,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -58,7 +64,7 @@ export default function SharedEventSummary({
   onOpen,
   nested,
 }: {
-  details: ShareDetails
+  details: ShareDetails & { t?: BuddyTimeOfDay }
   isFollowUp: boolean
   onOpen?: () => void
 
@@ -74,14 +80,14 @@ export default function SharedEventSummary({
 
   return (
     <View style={{ gap: 6 }}>
-      {title && onOpen ? (
+      {onOpen ? (
         <Button
           onPress={onOpen}
           accessibilityRole='button'
           style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
         >
           <Text style={{ fontFamily: theme.fonts.semiBold, flexShrink: 1 }}>
-            {title}
+            {title || i18n.t('buddies_plan')}
           </Text>
           <LucideIcon
             icon={ChevronForwardIcon}

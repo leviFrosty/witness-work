@@ -83,10 +83,12 @@ export function reconcileLinkedPlans(
   shares: IncomingShare[],
   {
     now,
+    updatesOnly = false,
     deletedPlanIds = new Set<string>(),
     answered = new Set<string>(),
   }: {
     now: number
+    updatesOnly?: boolean
     deletedPlanIds?: ReadonlySet<string>
     answered?: ReadonlySet<string>
   }
@@ -95,7 +97,18 @@ export function reconcileLinkedPlans(
   for (const share of shares) {
     if (share.type !== 'plan' || hasSharedEventEnded(share, now)) continue
     const linked = dayPlans.filter((plan) => sameRef(plan.buddyShare, share))
+    if (
+      share.rsvpRev &&
+      (share.status === 'pending' ||
+        (updatesOnly && share.status === 'declined'))
+    ) {
+      for (const plan of linked)
+        if ((plan.buddyRsvpRev ?? 0) < share.rsvpRev)
+          changes.remove.push(plan.id)
+      continue
+    }
     if (share.status === 'cancelled' || share.status === 'declined') {
+      if (updatesOnly) continue
       changes.remove.push(...linked.map((plan) => plan.id))
       continue
     }
@@ -104,9 +117,11 @@ export function reconcileLinkedPlans(
     const id = linkedPlanId(share)
     const [plan, ...duplicates] = [...linked].sort(byKeepOrder(id))
     for (const duplicate of duplicates) {
-      if (duplicate.id !== plan.id) changes.remove.push(duplicate.id)
+      if (!updatesOnly && duplicate.id !== plan.id)
+        changes.remove.push(duplicate.id)
     }
     if (!plan) {
+      if (updatesOnly) continue
       if (
         deletedPlanIds.has(id) &&
         !answered.has(incomingShareKey(share.from, share.shareId))
@@ -116,7 +131,14 @@ export function reconcileLinkedPlans(
         id,
         ...mirroredFields(share, false),
         minutes: organizerMinutes(share),
-        buddyShare: linkedTo(share),
+        ...share.personal,
+        ...(share.rsvpRev ? { buddyRsvpRev: share.rsvpRev } : {}),
+        buddyShare: {
+          ...linkedTo(share),
+          ...(share.personal?.minutes !== undefined
+            ? { ownMinutes: true }
+            : {}),
+        },
       })
       continue
     }
@@ -128,6 +150,7 @@ export function reconcileLinkedPlans(
       changes.update.push({
         id: plan.id,
         ...fields,
+        ...(share.rsvpRev ? { buddyRsvpRev: share.rsvpRev } : {}),
         buddyShare: linkedTo(share, plan.buddyShare),
       })
   }
@@ -162,8 +185,10 @@ export function sharesJustAccepted(
       .filter(
         ([key, share]) =>
           share.status === 'going' &&
-          share.unsentReplyRev !== undefined &&
-          share.unsentReplyRev !== previous[key]?.unsentReplyRev
+          ((share.unsentReplyRev !== undefined &&
+            share.unsentReplyRev !== previous[key]?.unsentReplyRev) ||
+            (share.rsvpRev !== undefined &&
+              previous[key]?.status === 'pending'))
       )
       .map(([key]) => key)
   )
@@ -177,19 +202,26 @@ export const isShownPlanShare = (
   share.status !== 'cancelled' &&
   share.expiresAt > now
 
+export const isOpenInvitation = (
+  share: IncomingShare | undefined,
+  now: number
+): share is IncomingShare =>
+  !!share &&
+  share.status !== 'cancelled' &&
+  share.expiresAt > now &&
+  !hasSharedEventEnded(share, now)
+
 export const isOpenPlanInvitation = (
   share: IncomingShare | undefined,
   now: number
 ): share is IncomingShare =>
-  isShownPlanShare(share, now) && !hasSharedEventEnded(share, now)
+  share?.type === 'plan' && isOpenInvitation(share, now)
 
 export const isOpenFollowUpInvitation = (
   share: IncomingShare | undefined,
   now: number
 ): share is IncomingShare =>
-  share?.type === 'followUp' &&
-  share.status !== 'cancelled' &&
-  share.expiresAt > now
+  share?.type === 'followUp' && isOpenInvitation(share, now)
 
 export function effectiveShareStatus(
   share: IncomingShare,
@@ -197,6 +229,7 @@ export function effectiveShareStatus(
 ): IncomingShareStatus {
   if (
     share.status === 'pending' &&
+    !share.rsvpRev &&
     dayPlans.some((plan) => sameRef(plan.buddyShare, share))
   )
     return 'going'

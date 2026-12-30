@@ -37,7 +37,7 @@ export default function PendingInviteRow({
   return (
     <BuddyListRow
       last={last}
-      muted
+      muted={!invite.label?.trim()}
       leading={
         <View
           style={{
@@ -57,7 +57,7 @@ export default function PendingInviteRow({
       title={
         reconnecting
           ? i18n.t('buddies_reconnectInviteRowTitle', { name: reconnecting })
-          : i18n.t('buddies_inviteRowTitle')
+          : invite.label?.trim() || i18n.t('buddies_inviteRowTitle')
       }
       subtitle={i18n.t('buddies_inviteRowSubtitle', {
         time: formatRelative(invite.expiresAt),

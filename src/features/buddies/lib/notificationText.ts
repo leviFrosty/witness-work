@@ -8,6 +8,12 @@ export function notificationHeadline(
   { car, territory }: { car?: string; territory?: string } = {}
 ): string {
   const name = { name: entry.name }
+  if (entry.suggestion === 'proposed')
+    return i18n.t('planSuggestion_from', name)
+  if (entry.suggestion === 'accepted')
+    return i18n.t('planSuggestion_notifAccepted', name)
+  if (entry.suggestion === 'declined')
+    return i18n.t('planSuggestion_notifDeclined', name)
   const followUp = entry.shareType === 'followUp'
   switch (entry.kind) {
     case 'claim':

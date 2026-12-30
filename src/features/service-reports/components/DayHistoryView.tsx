@@ -14,7 +14,7 @@ import usePublisher from '@/hooks/usePublisher'
 import moment from 'moment'
 import { dayPlansOnLocalDay } from '@/lib/dayPlansByDay'
 import { isStoredDateOnLocalDay } from '@/lib/normalizeDate'
-import { TimeEntry, DayPlan } from '@/types/timeEntry'
+import { TimeEntry } from '@/types/timeEntry'
 import TimeReportRow from '@/features/service-reports/components/TimeReportRow'
 import Empty from '@/components/ui/Empty'
 import Button from '@/components/ui/Button'
@@ -82,7 +82,7 @@ interface DayHistoryViewProps {
 
   onNavigate?: (navigate: () => void) => void
 
-  renderDayPlanFooter?: (plan: DayPlan) => ReactNode
+  renderPlanFooter?: (item: PlanListItem) => ReactNode
 
   inlineForms?: boolean
 
@@ -157,7 +157,7 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
   onLogTime,
   onPlanDay,
   onNavigate,
-  renderDayPlanFooter,
+  renderPlanFooter,
   inlineForms,
   renderPlanForm,
   onFormOpen,
@@ -459,11 +459,7 @@ const DayHistoryView: React.FC<DayHistoryViewProps> = ({
                     onLogTime={onLogTime}
                     onOpen={onPlanOpen}
                     onEdit={onPlanEdit}
-                    footer={
-                      item.type === 'day'
-                        ? renderDayPlanFooter?.(item.plan)
-                        : undefined
-                    }
+                    footer={renderPlanFooter?.(item)}
                   />
                 </ListRowMotion>
               ))

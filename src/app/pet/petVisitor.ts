@@ -1,3 +1,4 @@
+import { attendanceStatus } from '@/lib/buddyAttendance'
 import moment from 'moment'
 import { getStartTimeInMinutes, storedDayKey } from '@/lib/normalizeDate'
 import { resolveCoat, type PetVisit, type PetVisitActivity } from '@/types/pet'
@@ -6,6 +7,7 @@ import type { Visit } from '@/types/visit'
 import { followUpShareKey, planShareKey } from '@/features/buddies/lib/shares'
 import type {
   Buddy,
+  BuddiesState,
   IncomingShare,
   ReceivedReply,
 } from '@/features/buddies/lib/state'
@@ -23,6 +25,7 @@ export function petVisitorsFor({
   todayKey,
   now,
   repliesFor,
+  unsentShares,
   showsPet = () => true,
 }: {
   buddies: readonly VisitorBuddy[]
@@ -32,6 +35,7 @@ export function petVisitorsFor({
   todayKey: string
   now: number
 
+  unsentShares?: BuddiesState['unsentShares']
   repliesFor: (shareKey: string) => Record<string, ReceivedReply> | undefined
   showsPet?: (buddy: VisitorBuddy) => boolean
 }): PetVisit[] {
@@ -70,8 +74,11 @@ export function petVisitorsFor({
       activity,
     })
   }
-  const declined = (shareKey: string, inboxId: string) =>
-    repliesFor(shareKey)?.[inboxId]?.status === 'declined'
+  const going = (shareKey: string, inboxId: string) =>
+    attendanceStatus(
+      repliesFor(shareKey)?.[inboxId],
+      unsentShares?.[shareKey]?.[inboxId]
+    ) === 'going'
 
   for (const plan of dayPlans) {
     if (storedDayKey(plan.date) !== todayKey) continue
@@ -83,8 +90,7 @@ export function petVisitorsFor({
       continue
     }
     for (const inboxId of plan.buddies ?? []) {
-      if (!declined(planShareKey(plan.id), inboxId))
-        add(inboxId, start, activity)
+      if (going(planShareKey(plan.id), inboxId)) add(inboxId, start, activity)
     }
   }
 
@@ -95,7 +101,7 @@ export function petVisitorsFor({
     if (date.format('YYYY-MM-DD') !== todayKey) continue
     const start = date.hours() * 60 + date.minutes()
     for (const inboxId of followUp.buddies) {
-      if (declined(followUpShareKey(visit.id), inboxId)) continue
+      if (!going(followUpShareKey(visit.id), inboxId)) continue
       add(inboxId, start, { type: 'followUp', visitId: visit.id })
     }
   }

@@ -1,3 +1,4 @@
+import { isLabOn } from '@/lib/labs'
 import { currentBuddyLimits } from '@/features/buddies/lib/currentBuddyLimits'
 import { Platform } from 'react-native'
 import * as BuddiesKeychain from '../../../../modules/buddies-keychain'
@@ -214,9 +215,12 @@ const engine = createBuddiesEngine({
   getStreak: () => currentBuddyStreak(),
   getPet: currentBuddyPet,
   shrinkAvatar: shrinkGuestAvatar,
+  planningEnabled: () => isLabOn('buddyPlanning'),
+  moveDayPlan: (update) => useServiceReport.getState().updateDayPlan(update),
   getShares: () =>
     buildOutgoingShares({
       dayPlans: useServiceReport.getState().dayPlans,
+      recurringPlans: useServiceReport.getState().recurringPlans,
       visits: useConversations.getState().conversations,
       contacts: useContacts.getState().contacts,
       now: Date.now(),
@@ -225,11 +229,14 @@ const engine = createBuddiesEngine({
       ),
     }),
   withdrawnAt: (key) => {
-    const { dayPlans, deletedDayPlans } = useServiceReport.getState()
+    const { dayPlans, deletedDayPlans, recurringPlans, deletedRecurringPlans } =
+      useServiceReport.getState()
     const { conversations, deletedConversations } = useConversations.getState()
     return shareWithdrawnAt(key, {
       dayPlans,
       deletedDayPlans,
+      recurringPlans,
+      deletedRecurringPlans,
       visits: conversations,
       deletedVisits: deletedConversations,
     })
@@ -237,10 +244,13 @@ const engine = createBuddiesEngine({
   shareEndsAt: (key) =>
     shareEndsAt(key, {
       dayPlans: useServiceReport.getState().dayPlans,
+      recurringPlans: useServiceReport.getState().recurringPlans,
       visits: useConversations.getState().conversations,
     }),
   platform: devicePlatform(),
 
+  onPlanReconfirmation: () =>
+    analytics.capture('buddy_plan_reconfirmation_requested'),
   onPaired: ({ role, buddyPlatform, reconnect }) =>
     analytics.capture('buddy_paired', {
       role,

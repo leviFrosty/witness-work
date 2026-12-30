@@ -26,6 +26,7 @@ import XView from '@/components/ui/layout/XView'
 import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import { useSharedContacts } from '@/contexts/sharedContacts'
 import useTheme from '@/contexts/theme'
+import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import useDismissFollowUp from '@/hooks/useDismissFollowUp'
 import { navigateTo } from '@/lib/address'
 import { navigationRef } from '@/features/contacts/lib/linking'
@@ -35,6 +36,7 @@ import {
   contactStudiedForGivenMonth,
 } from '@/lib/conversations'
 import { formatDate } from '@/lib/dates'
+import { isContactDismissed } from '@/lib/dismissedContacts'
 import { useLab } from '@/lib/labs'
 import { getNoteText } from '@/lib/richText/notes'
 import { openURL } from '@/lib/links'
@@ -105,7 +107,7 @@ type Props = {
   navigation: ContactDetailsNavigation
   embedded?: boolean
 
-  back?: { label: string; onPress: () => void }
+  onBackToMapList?: () => void
 
   scrollY?: number
 
@@ -117,11 +119,12 @@ const ContactDetailsContent = ({
   highlightedVisitId,
   navigation,
   embedded = false,
-  back,
+  onBackToMapList,
   scrollY,
   onScrollY,
 }: Props) => {
   const theme = useTheme()
+  const { hasSidebar } = useAdaptiveLayout()
   const insets = useSafeAreaInsets()
   const bleed = useHorizontalBleed()
 
@@ -327,6 +330,19 @@ const ContactDetailsContent = ({
   const navigate = canNavigateTo(contact)
     ? () => navigateTo(contact, defaultNavigationMapProvider)
     : undefined
+  const showOnMap = () =>
+    navigationRef.dispatch(
+      CommonActions.navigate(
+        'Root',
+        hasSidebar
+          ? { screen: 'Map', params: { previewContactId: id } }
+          : {
+              screen: 'Contacts',
+              params: { view: 'map', previewContactId: id },
+            },
+        { pop: true }
+      )
+    )
 
   const hasInformation =
     contactAddressLines(contact).length > 0 ||
@@ -532,7 +548,7 @@ const ContactDetailsContent = ({
 
   return (
     <View
-      onAccessibilityEscape={back?.onPress}
+      onAccessibilityEscape={onBackToMapList}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
     >
       {embedded && (
@@ -553,22 +569,25 @@ const ContactDetailsContent = ({
               paddingEnd: 16 + controls.end,
             }}
           >
-            {back && (
+            {onBackToMapList && (
               <View
                 style={{
                   marginStart: -(MIN_TOUCH_TARGET - BACK_GLYPH) / 2,
                   marginEnd: -8,
                 }}
               >
-                <PointerTooltip label={back.label} effect='none'>
+                <PointerTooltip
+                  label={i18n.t('map_backToContactList')}
+                  effect='none'
+                >
                   <IconButton
                     icon={ChevronBackwardIcon}
                     size={BACK_GLYPH}
                     color={heroForeground}
-                    accessibilityLabel={back.label}
+                    accessibilityLabel={i18n.t('map_backToContactList')}
                     testID='contact-details-back'
                     frame
-                    onPress={back.onPress}
+                    onPress={onBackToMapList}
                   />
                 </PointerTooltip>
               </View>
@@ -807,6 +826,13 @@ const ContactDetailsContent = ({
               onText={text}
               onEmail={email}
               onNavigate={navigate}
+              onShowOnMap={
+                contact.coordinate &&
+                !isContactDismissed(contact) &&
+                !onBackToMapList
+                  ? showOnMap
+                  : undefined
+              }
             />
             {!isFollowUpShareGuest && (
               <ContactCustomFieldsCard contact={contact} />

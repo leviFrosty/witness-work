@@ -11,7 +11,7 @@ import Wrapper from '@/components/ui/layout/Wrapper'
 import MapView, { LatLng, Marker } from 'react-native-maps'
 import { Gesture } from 'react-native-gesture-handler'
 import useContacts from '@/stores/contactsStore'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useIsFocused, useNavigation } from '@react-navigation/native'
 import useTheme, { ThemeContext } from '@/contexts/theme'
 import { GlassColorSchemeOverrideContext } from '@/contexts/glassColorScheme'
@@ -128,10 +128,16 @@ const CAROUSEL_ANIMATION = {
 }
 
 const STOWED_HANDLE_HEIGHT = 28
+const NEIGHBORHOOD_DELTA = 0.022
 
 const STOW_TIMING = { duration: 280, easing: Easing.inOut(Easing.ease) }
 
-interface FullMapViewProps {
+interface MapPreviewProps {
+  previewContactId?: string
+  onPreviewHandled: () => void
+}
+
+interface FullMapViewProps extends MapPreviewProps {
   renderContactRow: MapContactRowRenderer
   renderContactDetail?: MapContactDetailRenderer
 
@@ -195,6 +201,8 @@ function useMapSearchIndex(
 
 const FullMapView = ({
   contactMarkers,
+  previewContactId,
+  onPreviewHandled,
   hasMappedContacts,
   activeContactCount,
   conversationIndex,
@@ -313,7 +321,7 @@ const FullMapView = ({
     visibleContactMarkers.find((contact) => contact.id === pinHover.pin?.id)
 
   const [activeContactId, setActiveContactId] = useState<string | undefined>(
-    () => contactMarkers[0]?.id
+    () => previewContactId ?? contactMarkers[0]?.id
   )
   const lastReconciledIndexRef = useRef<number>(0)
   const pendingMarkerSnapIdRef = useRef<string | undefined>(undefined)
@@ -376,12 +384,10 @@ const FullMapView = ({
       })
       pendingMarkerSnapIdRef.current = undefined
 
-      programmaticScrollRef.current = false
-
       if (!resolved) return
       lastReconciledIndexRef.current = resolved.index
       setActiveContactId(resolved.activeId)
-      fitToContactId(resolved.activeId)
+      if (!programmaticScrollRef.current) fitToContactId(resolved.activeId)
     },
     [visibleContactMarkers, fitToContactId]
   )
@@ -507,12 +513,12 @@ const FullMapView = ({
     return () => clearTimeout(timer)
   }, [isMapReady, isMapLoaded])
 
+  const cameraReady = isMapReady && isMapLoaded && hasMapLayout
   useEffect(() => {
     if (
       !hasFitOnMount.current &&
-      isMapReady &&
-      isMapLoaded &&
-      hasMapLayout &&
+      !previewContactId &&
+      cameraReady &&
       visibleContactMarkers.length > 0
     ) {
       fitMapToCoordinates(
@@ -522,7 +528,7 @@ const FullMapView = ({
       )
       hasFitOnMount.current = true
     }
-  }, [hasMapLayout, isMapReady, isMapLoaded, visibleContactMarkers])
+  }, [cameraReady, previewContactId, visibleContactMarkers])
 
   useEffect(() => {
     if (!isFocused || !appActive) return
@@ -569,16 +575,20 @@ const FullMapView = ({
     setIsTrackingUser(false)
   }, [])
 
-  const mapContactCreation = useMapContactCreation((id, coordinate) => {
+  const revealContact = (id: string) => {
     setCardsStowed(false)
     stowProgress.set(withTiming(0, STOW_TIMING))
-
+    setOpenGroupIds(null)
     setSearch('')
-    onContactCreated(id)
     pendingMarkerSnapIdRef.current = undefined
     setActiveContactId(id)
     setInspectorRevealRequest((request) => request + 1)
     stopTrackingUser()
+  }
+
+  const mapContactCreation = useMapContactCreation((id, coordinate) => {
+    onContactCreated(id)
+    revealContact(id)
     mapRef.current?.animateCamera({ center: coordinate }, { duration: 225 })
   })
 
@@ -774,6 +784,32 @@ const FullMapView = ({
     searchExpand.set(withSpring(0, SEARCH_SPRING_CLOSE))
     setSearchExpanded(false)
   }
+
+  const previewContact = useEffectEvent((id: string) => {
+    const coordinate = contactMarkers.find((c) => c.id === id)?.coordinate
+    if (coordinate) {
+      hasFitOnMount.current = true
+      collapseSearch()
+      mapContactCreation.cancel()
+      revealContact(id)
+      onExploreEnd?.()
+      mapRef.current?.animateToRegion(
+        {
+          ...coordinate,
+          latitudeDelta: NEIGHBORHOOD_DELTA,
+          longitudeDelta: NEIGHBORHOOD_DELTA,
+        },
+        225
+      )
+      analytics.capture('contact_shown_on_map')
+    }
+    onPreviewHandled()
+  })
+
+  useEffect(() => {
+    if (previewContactId && isFocused && cameraReady)
+      previewContact(previewContactId)
+  }, [previewContactId, isFocused, cameraReady])
 
   const handlePinItemPress = (item: MapPinItem) => {
     const ids = item.members.map((contact) => contact.id)
@@ -1255,6 +1291,7 @@ const FullMapView = ({
               }}
             >
               <MapContactInspector
+                showList={!!previewContactId}
                 renderContactRow={renderContactRow}
                 renderContactDetail={renderContactDetail}
                 contacts={visibleContactMarkers}
@@ -1487,27 +1524,30 @@ const FullMapView = ({
   )
 }
 
-function withDroppedContacts(
+function withExtraContacts(
   contacts: Contact[],
   activeContacts: Contact[],
-  droppedIds: string[]
+  extraIds: string[]
 ): Contact[] {
+  if (!extraIds.length) return contacts
   const shown = new Set(contacts.map((c) => c.id))
-  const dropped = activeContacts.filter(
-    (c) => droppedIds.includes(c.id) && !shown.has(c.id)
+  const extra = activeContacts.filter(
+    (c) => extraIds.includes(c.id) && !shown.has(c.id)
   )
-  return dropped.length > 0 ? [...contacts, ...dropped] : contacts
+  return extra.length > 0 ? [...contacts, ...extra] : contacts
 }
 
 const MapScreen = ({
   contacts,
+  previewContactId,
+  onPreviewHandled,
   renderContactRow,
   renderContactDetail,
   topInset = 0,
   onExplore,
   onExploreEnd,
   routeActions,
-}: {
+}: MapPreviewProps & {
   contacts: Contact[]
   renderContactRow: MapContactRowRenderer
 
@@ -1527,6 +1567,7 @@ const MapScreen = ({
   const colors = useMarkerColors()
 
   const [droppedIds, setDroppedIds] = useState<string[]>([])
+  const [extraPreviewId, setExtraPreviewId] = useState<string>()
 
   const conversationIndex = useConversationIndex(
     conversations,
@@ -1535,10 +1576,11 @@ const MapScreen = ({
 
   const activeContacts = filterActivesContacts(allContacts)
   const hasMappedContacts = activeContacts.some((c) => c.coordinate != null)
-  const pinnedContacts = withDroppedContacts(
+  const previewId = previewContactId ?? extraPreviewId
+  const pinnedContacts = withExtraContacts(
     contacts,
     activeContacts,
-    droppedIds
+    previewId ? [...droppedIds, previewId] : droppedIds
   )
 
   const contactMarkers: ContactMarker[] = pinnedContacts
@@ -1551,6 +1593,15 @@ const MapScreen = ({
   return (
     <Wrapper insets='none' style={{ flexGrow: 1, position: 'relative' }}>
       <FullMapView
+        previewContactId={previewContactId}
+        onPreviewHandled={() => {
+          setExtraPreviewId(
+            contacts.some((c) => c.id === previewContactId)
+              ? undefined
+              : previewContactId
+          )
+          onPreviewHandled()
+        }}
         renderContactRow={renderContactRow}
         renderContactDetail={renderContactDetail}
         contactMarkers={contactMarkers}

@@ -189,6 +189,73 @@ test.describe('with the test double', () => {
     await shot('maps-card')
   })
 
+  test('previews a contact from their details on a new and an open map', async ({
+    app,
+  }) => {
+    await app.emulateMedia({ colorScheme: 'dark' })
+    await answerMapKitTokens(app.context(), 200)
+    for (const person of [people[1]!, people[2]!]) {
+      await app.getByRole('button', { name: 'Contacts', exact: true }).click()
+      await app
+        .getByTestId(`contact-row-${person.id}`)
+        .and(app.getByRole('button'))
+        .click()
+      await app.getByRole('button', { name: 'Show on Map' }).click()
+
+      await expect(app.getByTestId('map-contact-card-open')).toContainText(
+        person.name
+      )
+      await expect(app.getByTestId('map-contact-detail')).toHaveCount(0)
+      await expect(pinFor(app, person.name)).toBeVisible()
+      await expect(pinFor(app, people[0]!.name)).toBeVisible()
+      await expect
+        .poll(() => receivedByFrame(app))
+        .toContainEqual(
+          expect.objectContaining({
+            type: 'camera',
+            region: expect.objectContaining(person.coordinate),
+          })
+        )
+      await app.getByTestId('map-contact-card-open').click()
+      const detail = app.getByTestId('map-contact-detail')
+      await expect(detail).toBeVisible()
+      await expect(
+        detail.getByRole('button', { name: 'Show on Map' })
+      ).toHaveCount(0)
+    }
+  })
+
+  test.describe('with a filtered contact list', () => {
+    test.use({
+      colorScheme: 'dark',
+      preferences: {
+        contactsView: 'list',
+        contactsFilters: [
+          { kind: 'name', op: 'equals', value: people[0]!.name },
+        ],
+        mapLocationPromptSeen: true,
+        hasCompletedMapOnboarding: true,
+      },
+    })
+
+    test('shows a pin outside the filter without changing the list', async ({
+      app,
+    }) => {
+      await answerMapKitTokens(app.context(), 200)
+      await app.setViewportSize({ width: 390, height: 844 })
+      const person = people[1]!
+      await app.goto(`/contact/${person.id}`)
+      await app.getByRole('button', { name: 'Show on Map' }).click()
+      await expect(pinFor(app, person.name)).toBeVisible()
+      await expect(pinFor(app, people[0]!.name)).toBeVisible()
+      await app.getByTestId('contacts-view-list').click()
+      await expect(
+        app.getByTestId(`contact-row-${people[0]!.id}`)
+      ).toBeVisible()
+      await expect(app.getByTestId(`contact-row-${person.id}`)).toHaveCount(0)
+    })
+  })
+
   test('comes back by itself once the browser is online', async ({ app }) => {
     await answerMapKitTokens(app.context(), 200)
     await app.context().setOffline(true)

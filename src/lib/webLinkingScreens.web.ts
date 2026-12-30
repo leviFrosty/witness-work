@@ -22,9 +22,17 @@ export const webTabScreens = {
   Contacts: {
     path: 'contacts/:contactId?',
     alias: ['Contacts'],
-    stringify: { focusSearch: leftOut, highlightedVisitId: leftOut },
+    stringify: {
+      focusSearch: leftOut,
+      highlightedVisitId: leftOut,
+      previewContactId: leftOut,
+    },
   },
-  Map: { path: 'map', alias: ['Map'] },
+  Map: {
+    path: 'map',
+    alias: ['Map'],
+    stringify: { previewContactId: leftOut },
+  },
   Progress: {
     path: 'progress',
     alias: ['Progress'],

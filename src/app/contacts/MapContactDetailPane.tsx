@@ -1,6 +1,5 @@
 import { useNavigation } from '@react-navigation/native'
 import ContactDetailsContent from '@/features/contacts/components/ContactDetailsContent'
-import i18n from '@/lib/locales'
 import type { RootStackNavigation } from '@/types/rootStack'
 
 export default function MapContactDetailPane({
@@ -17,7 +16,7 @@ export default function MapContactDetailPane({
       id={contactId}
       navigation={navigation}
       embedded
-      back={{ label: i18n.t('map_backToContactList'), onPress: onClose }}
+      onBackToMapList={onClose}
     />
   )
 }

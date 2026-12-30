@@ -68,8 +68,6 @@
     return clamp((vh - rect.top) / (vh + rect.height))
   }
 
-  // Sample the same curve that draws the connector, in its 100 × 100 viewBox.
-  // The icon stays round even when the page stretches the line across columns.
   function moveAppointment(el, progress) {
     var path = el.querySelector('path')
     if (!path) return
@@ -164,7 +162,6 @@
       step(3)
     }
     function run() {
-      // Play the example once, leaving the two proposed changes for the reader.
       if (reduce.matches || el.getAttribute('data-step') === '3') {
         finish()
         return

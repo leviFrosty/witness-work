@@ -122,6 +122,7 @@ test.describe('planning with a group', () => {
           'friend0|invite': {
             from: 'friend0',
             shareId: 'invite',
+            suggestFor: 1,
             type: 'plan',
             status: 'pending',
             rev: 1,
@@ -254,6 +255,7 @@ test.describe('planning with a group', () => {
 
   test('canceling a conflict lets the guest review it again and keep both Plans', async ({
     app,
+    shot,
   }) => {
     await buddiesEntry(app).click()
     await app.getByText('Anna Brooks', { exact: true }).last().click()
@@ -261,6 +263,22 @@ test.describe('planning with a group', () => {
     await expect(
       app.getByText("Who's Going", { exact: true }).filter({ visible: true })
     ).toBeVisible()
+    const preview = app.getByTestId('invitation-timeline')
+    await expect(preview.getByText('Letter writing')).toBeVisible()
+    await expect(
+      app.getByText('Schedule conflict', { exact: true })
+    ).toBeVisible()
+    await shot('plan-invitation')
+    const summary = app.getByTestId('invitation-summary')
+    await summary.click()
+    await expect(preview).toHaveCount(0)
+    await summary.click()
+    await expect(preview).toBeVisible()
+    await app.getByRole('button', { name: 'Suggest Another Time' }).click()
+    await expect(
+      app.getByText('Send Suggestion', { exact: true })
+    ).toBeVisible()
+    await app.getByRole('button', { name: 'Cancel', exact: true }).click()
     const going = app.getByRole('button', { name: 'Going', exact: true })
     await expect(going).toBeVisible()
     await going.click()

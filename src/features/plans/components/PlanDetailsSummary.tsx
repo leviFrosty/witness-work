@@ -97,17 +97,25 @@ export default function PlanDetailsSummary(props: PlanDetailsFields) {
         ) : null}
       </Section>
       {props.afterDetails}
-      {props.note && hasNote(props.note) ? (
-        <Section>
-          <InputRowContainer
-            label={i18n.t('note')}
-            lastInSection
-            controlWidth='full'
-          >
-            <RichNote note={props.note} onChange={props.onNoteChange} />
-          </InputRowContainer>
-        </Section>
-      ) : null}
+      <PlanDetailsNote note={props.note} onNoteChange={props.onNoteChange} />
     </View>
+  )
+}
+
+export function PlanDetailsNote({
+  note,
+  onNoteChange,
+}: Pick<PlanDetailsFields, 'note' | 'onNoteChange'>) {
+  if (!note || !hasNote(note)) return null
+  return (
+    <Section>
+      <InputRowContainer
+        label={i18n.t('note')}
+        lastInSection
+        controlWidth='full'
+      >
+        <RichNote note={note} onChange={onNoteChange} />
+      </InputRowContainer>
+    </Section>
   )
 }

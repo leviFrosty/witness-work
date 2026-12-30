@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Alert, View } from 'react-native'
 import moment from 'moment'
 import ActionButton from '@/components/ui/ActionButton'
@@ -36,14 +36,37 @@ const localTime = ({ d, s }: { d: string; s?: number }) =>
 const label = (time: { d: string; s: number }) =>
   formatDateTime(localTime(time), { style: 'medium' })
 
-export function SuggestPlanTime({ share }: { share: IncomingShare }) {
+export type SuggestionAction = {
+  toggle: () => void
+  label: string
+  busy: boolean
+}
+type SuggestionProps = {
+  share: IncomingShare
+  renderActions?: (suggest?: SuggestionAction) => ReactNode
+}
+export function SuggestPlanTime({ share, renderActions }: SuggestionProps) {
   const enabled = useLab('buddyPlanning')
   const { now } = useNow()
-  if (!enabled || !canSuggest(share, now)) return null
-  return <SuggestionForm key={share.suggestFor} share={share} now={now} />
+  if (!enabled || !canSuggest(share, now))
+    return renderActions ? (
+      <View style={{ paddingHorizontal: 16 }}>{renderActions()}</View>
+    ) : null
+  return (
+    <SuggestionForm
+      key={share.suggestFor}
+      share={share}
+      now={now}
+      renderActions={renderActions}
+    />
+  )
 }
 
-function SuggestionForm({ share, now }: { share: IncomingShare; now: number }) {
+function SuggestionForm({
+  share,
+  now,
+  renderActions,
+}: SuggestionProps & { now: number }) {
   const theme = useTheme()
   const [draft, setDraft] = useState<Date>()
   const [busy, setBusy] = useState(false)
@@ -91,13 +114,20 @@ function SuggestionForm({ share, now }: { share: IncomingShare; now: number }) {
     else if (result === 'queued') toast.info(i18n.t('planSuggestion_queued'))
     else toast.success(i18n.t('planSuggestion_sent'))
   }
+  const actionLabel = i18n.t(
+    draft
+      ? 'cancel'
+      : previous && !previous.result
+        ? 'planSuggestion_change'
+        : 'planSuggestion_button'
+  )
   return (
     <View
       style={{
-        borderTopWidth: 1,
+        borderTopWidth: renderActions ? 0 : 1,
         borderColor: theme.colors.border,
         paddingHorizontal: 16,
-        paddingBottom: draft ? 16 : 4,
+        paddingBottom: draft ? 16 : renderActions ? 0 : 4,
       }}
     >
       {previous && (previous.result !== 'accepted' || share.planChange) ? (
@@ -116,24 +146,25 @@ function SuggestionForm({ share, now }: { share: IncomingShare; now: number }) {
           )}
         </Text>
       ) : null}
-      <Button
-        onPress={toggle}
-        disabled={busy}
-        accessibilityRole='button'
-        style={{ minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' }}
-      >
-        <Text
-          style={{ color: theme.colors.accent, fontFamily: theme.fonts.medium }}
+      {renderActions && !draft ? (
+        renderActions({ toggle, label: actionLabel, busy })
+      ) : (
+        <Button
+          onPress={toggle}
+          disabled={busy}
+          accessibilityRole='button'
+          style={{ minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' }}
         >
-          {i18n.t(
-            draft
-              ? 'cancel'
-              : previous && !previous.result
-                ? 'planSuggestion_change'
-                : 'planSuggestion_button'
-          )}
-        </Text>
-      </Button>
+          <Text
+            style={{
+              color: theme.colors.accent,
+              fontFamily: theme.fonts.medium,
+            }}
+          >
+            {actionLabel}
+          </Text>
+        </Button>
+      )}
       {draft ? (
         <View style={{ gap: 12 }}>
           <DateTimePicker

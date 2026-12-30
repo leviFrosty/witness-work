@@ -5,6 +5,7 @@ import { RecurringPlanFrequencies, type RecurringPlan } from '@/lib/recurrence'
 import type { DayPlan } from '@/types/timeEntry'
 import type { Visit } from '@/types/visit'
 import type { IncomingShare } from '@/features/buddies/lib/state'
+import { invitationPreview } from './invitationPreview'
 import { invitationConflicts } from '@/features/buddies/lib/invitationConflicts'
 
 const thursday = '2026-10-08'
@@ -229,5 +230,62 @@ describe('Plan invitation conflicts', () => {
         start: 570,
       },
     ])
+  })
+})
+
+describe('Plan invitation preview', () => {
+  it('places nearby Plans around the invitation without treating adjacent hours as conflicts', () => {
+    const state = {
+      ...schedule,
+      dayPlans: [
+        dayPlan('early', { startTimeInMinutes: 420, minutes: 60 }),
+        dayPlan('before', { startTimeInMinutes: 480, minutes: 60 }),
+        dayPlan('overlap', { startTimeInMinutes: 600, minutes: 60 }),
+        dayPlan('after', { startTimeInMinutes: 660, minutes: 120 }),
+      ],
+    }
+    const { blocks, conflicts } = invitationPreview(invite(), state)
+    expect(blocks.map(({ s, m, columns }) => [s, m, columns])).toEqual([
+      [0, 60, 1],
+      [60, 120, 2],
+      [120, 60, 2],
+      [180, 60, 1],
+    ])
+    const last = blocks.at(-1)!
+    expect(last.end - last.start).toBe(120 * 60000)
+    expect(conflicts).toEqual(invitationConflicts(invite(), state))
+    expect(conflicts.map((c) => c.replace?.plan.id)).toEqual(['overlap'])
+  })
+  it('uses a list without assigning a time to an anytime invitation', () => {
+    const anytime = invite({ details: { d: thursday, m: 90 } })
+    const { blocks, list } = invitationPreview(anytime, {
+      ...schedule,
+      dayPlans: [dayPlan('mine')],
+      recurringPlans: [weeklyPlan('series', { anytime: true })],
+    })
+    expect(blocks).toEqual([])
+    expect(list.map((item) => item.start)).toEqual([undefined, 540])
+  })
+  it('keeps the next day visible past midnight and excludes a linked copy', () => {
+    const share = invite({ details: { d: thursday, s: 1410, m: 90 } })
+    const { blocks, conflicts } = invitationPreview(share, {
+      ...schedule,
+      dayPlans: [
+        dayPlan('linked', {
+          startTimeInMinutes: 1410,
+          buddyShare: { from: share.from, shareId: share.shareId, rev: 1 },
+        }),
+        dayPlan('next', {
+          date: normalizeDateForStorage('2026-10-09T12:00:00'),
+          startTimeInMinutes: 30,
+          minutes: 60,
+        }),
+      ],
+    })
+    expect(blocks.map(({ s, m }) => [s, m])).toEqual([
+      [60, 90],
+      [120, 60],
+    ])
+    expect(conflicts.map((c) => c.day)).toEqual(['2026-10-09'])
   })
 })

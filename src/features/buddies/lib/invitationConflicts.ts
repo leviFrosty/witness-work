@@ -39,7 +39,7 @@ export type InvitationConflict = {
   replace?: PlannedDayContribution
 }
 
-type Schedule = {
+export type InvitationScheduleSource = {
   dayPlans: DayPlan[]
   recurringPlans: RecurringPlan[]
   visits: Visit[]
@@ -60,6 +60,13 @@ function planWindow(day: string, start: number | undefined, minutes: number) {
 
 export function invitationConflicts(
   invitation: IncomingShare,
+  schedule: InvitationScheduleSource
+) {
+  return invitationSchedule(invitation, schedule).conflicts
+}
+
+export function invitationSchedule(
+  invitation: IncomingShare,
   {
     dayPlans,
     recurringPlans,
@@ -67,10 +74,14 @@ export function invitationConflicts(
     incomingShares,
     now,
     includeShared,
-  }: Schedule
-): InvitationConflict[] {
+  }: InvitationScheduleSource,
+  contextMinutes = 0
+) {
   const { d, s } = invitation.details
-  const { from, until } = planWindow(d, s, organizerMinutes(invitation))
+  const slot = planWindow(d, s, organizerMinutes(invitation))
+  const from = slot.from - contextMinutes * 60000
+  const until = slot.until + contextMinutes * 60000
+  const items: InvitationConflict[] = []
   const conflicts: InvitationConflict[] = []
   const linked = new Set([
     incomingShareKey(invitation.from, invitation.shareId),
@@ -79,11 +90,13 @@ export function invitationConflicts(
   function addPlan(item: InvitationConflict & { minutes: number }) {
     if (item.minutes <= 0 || (!includeShared && !item.replace)) return
     const window = planWindow(item.day, item.start, item.minutes)
-    if (window.from < until && window.until > Math.max(now, from))
+    if (!(window.from < until && window.until > Math.max(now, from))) return
+    items.push(item)
+    if (window.from < slot.until && window.until > slot.from)
       conflicts.push(item)
   }
 
-  const day = moment(d, 'YYYY-MM-DD').subtract(1, 'day')
+  const day = moment(from).startOf('day').subtract(1, 'day')
   for (; day.valueOf() < until; day.add(1, 'day')) {
     const date = day.toDate()
     const dayKey = day.format('YYYY-MM-DD')
@@ -120,13 +133,15 @@ export function invitationConflicts(
     if (time <= now || time < from || time >= until || !Number.isFinite(time))
       return
     const when = moment(time)
-    conflicts.push({
+    const item: InvitationConflict = {
       key,
       kind: 'followUp',
       day: when.format('YYYY-MM-DD'),
       start: when.hours() * 60 + when.minutes(),
       from: buddy,
-    })
+    }
+    items.push(item)
+    if (time >= slot.from && time < slot.until) conflicts.push(item)
   }
 
   if (includeShared) {
@@ -159,7 +174,13 @@ export function invitationConflicts(
       }
     }
   }
-  return conflicts.sort(
-    (a, b) => a.day.localeCompare(b.day) || (a.start ?? -1) - (b.start ?? -1)
-  )
+  const byTime = (a: InvitationConflict, b: InvitationConflict) =>
+    a.day.localeCompare(b.day) || (a.start ?? -1) - (b.start ?? -1)
+  return {
+    slot,
+    from,
+    until,
+    items: items.sort(byTime),
+    conflicts: conflicts.sort(byTime),
+  }
 }

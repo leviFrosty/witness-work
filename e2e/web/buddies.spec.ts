@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, profile, test } from './fixtures'
+import { selectUpcomingDate } from './calendarDate'
 
 test.use({
   signedIn: true,
@@ -157,9 +158,7 @@ test.describe('planning with a group', () => {
       .first()
       .click()
     await app.getByRole('radio', { name: 'Day', exact: true }).click()
-    const next = app.getByRole('button', { name: 'Next Day', exact: true })
-    await next.click()
-    await next.click()
+    await selectUpcomingDate(app, day)
     const invitation = app.getByTestId('calendar-share-friend0|invite')
     await expect(invitation).toBeInViewport()
     await invitation.click()

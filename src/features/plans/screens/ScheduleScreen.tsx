@@ -1,6 +1,6 @@
 import { perf } from '@/lib/perf'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { BackHandler, Platform, View } from 'react-native'
+import { BackHandler, Platform, type ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   BottomTabScreenProps,
@@ -39,6 +39,9 @@ import ScheduleTrailingPanel from '@/features/plans/components/ScheduleTrailingP
 import ScheduleViewToggle, {
   type ScheduleView,
 } from '@/features/plans/components/ScheduleViewToggle'
+import ScheduleDayHeader from '@/features/plans/components/ScheduleDayHeader'
+import { timelineOffset } from '@/features/plans/components/DayTimeline'
+import { minutesOfDay } from '@/features/plans/lib/planTime'
 import ScheduleDayView from '@/features/plans/components/ScheduleDayView'
 import useEditableMonthGoal from '@/features/plans/hooks/useEditableMonthGoal'
 import useScheduleCalendar from '@/features/plans/hooks/useScheduleCalendar'
@@ -83,8 +86,18 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
     showCurrentServiceYear,
   } = calendar
 
+  const dayScroll = useRef<ScrollView>(null)
+  const showToday = () => {
+    const now = new Date()
+    if (!moment(selectedDate).isSame(now, 'day')) selectDay(now)
+    else
+      dayScroll.current?.scrollTo({
+        y: timelineOffset(minutesOfDay(now)),
+        animated: true,
+      })
+  }
   useTabReselect(() => {
-    if (view === 'day') selectDay(new Date())
+    if (view === 'day') showToday()
     else if (view === 'month') jumpToToday()
     else showCurrentServiceYear()
   })
@@ -243,11 +256,7 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
             date={selectedDate}
             index={index}
             onSelectDate={selectDay}
-            onDetails={
-              isWide
-                ? undefined
-                : () => setSelectedDateSheet({ open: true, date: selectedDate })
-            }
+            scroll={dayScroll}
             bottomInset={bottomInset}
           />
         ) : undefined
@@ -269,33 +278,50 @@ const ScheduleScreen = ({ route, navigation }: Props) => {
     />
   )
 
+  const headerContent = isWide
+    ? { paddingHorizontal: 0 }
+    : [{ maxWidth: 720 }, foldColumn]
+  const toggle = (
+    <View
+      style={
+        isWide
+          ? { paddingBottom: 10 }
+          : [
+              {
+                width: '100%',
+                maxWidth: 720,
+                alignSelf: 'center',
+                paddingHorizontal: 15,
+                paddingBottom: 6,
+              },
+              foldColumn,
+            ]
+      }
+    >
+      <ScheduleViewToggle value={view} onChange={switchView} />
+    </View>
+  )
   const header = (
     <ScrollAwayHeader hidden={bars.hidden} motion={scrollAway.motion}>
-      <RootHeader
-        title={i18n.t('Schedule')}
-        contentStyle={
-          isWide ? { paddingHorizontal: 0 } : [{ maxWidth: 720 }, foldColumn]
-        }
-      >
-        <View
-          style={
+      {view === 'day' ? (
+        <ScheduleDayHeader
+          date={selectedDate}
+          contentStyle={headerContent}
+          onSelect={selectDay}
+          onToday={showToday}
+          onDetails={
             isWide
-              ? { paddingBottom: 10 }
-              : [
-                  {
-                    width: '100%',
-                    maxWidth: 720,
-                    alignSelf: 'center',
-                    paddingHorizontal: 15,
-                    paddingBottom: 6,
-                  },
-                  foldColumn,
-                ]
+              ? undefined
+              : () => setSelectedDateSheet({ open: true, date: selectedDate })
           }
         >
-          <ScheduleViewToggle value={view} onChange={switchView} />
-        </View>
-      </RootHeader>
+          {toggle}
+        </ScheduleDayHeader>
+      ) : (
+        <RootHeader title={i18n.t('Schedule')} contentStyle={headerContent}>
+          {toggle}
+        </RootHeader>
+      )}
     </ScrollAwayHeader>
   )
 

@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { selectUpcomingDate } from './calendarDate'
 
 const tomorrow = new Date()
 tomorrow.setDate(tomorrow.getDate() + 1)
@@ -90,7 +91,7 @@ test('Calendar Day scrolls independently, keeps the date and opens the overlappi
   const view = (name: string) => app.getByRole('radio', { name, exact: true })
   await button('Calendar').click()
   await view('Day').click()
-  await button('Next Day').click()
+  await selectUpcomingDate(app, key)
   const hours = app.getByTestId('calendar-hours')
   const morning = app.getByTestId('calendar-day-cart-' + key)
   const study = app.getByTestId('calendar-day-study-' + key)
@@ -107,12 +108,11 @@ test('Calendar Day scrolls independently, keeps the date and opens the overlappi
   await app.mouse.wheel(0, 800)
   await expect(morning).not.toBeInViewport()
   await expect(anytime).toBeInViewport()
-  await button('Previous Day').click()
+  const today = app.getByRole('button', { name: /^Today, / })
+  if (await today.count()) await today.click()
+  else await button('Today').click()
   await expect(morning).toHaveCount(0)
-  await button('Next Day').click()
-  await button('Today').click()
-  await expect(morning).toHaveCount(0)
-  await button('Next Day').click()
+  await selectUpcomingDate(app, key)
   await view('Month').click()
   await view('Day').click()
   await expect(study).toBeInViewport()
@@ -141,7 +141,7 @@ test('Calendar Day opens the occurrence, untimed plan and follow-up', async ({
     app.getByRole('button', { name, exact: true }).first()
   await button('Calendar').click()
   await app.getByRole('radio', { name: 'Day', exact: true }).click()
-  await button('Next Day').click()
+  await selectUpcomingDate(app, key)
   for (const [id, heading] of [
     ['recurring-group-' + key, 'Plan'],
     ['day-letters-' + key, 'Plan'],
@@ -182,9 +182,22 @@ test('Calendar Day keeps the hour when swiping and picks dates from the expanded
   }
   await button('Calendar').click()
   await app.getByRole('radio', { name: 'Day', exact: true }).click()
-  await button('Next Day').click()
+  await selectUpcomingDate(app, key)
   await expect(strip.getByRole('button')).toHaveCount(7)
   await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  await drag(strip, -130, 3)
+  const nextWeek = new Date(date)
+  nextWeek.setUTCDate(nextWeek.getUTCDate() + 7)
+  await expect(
+    app.getByTestId('calendar-date-' + nextWeek.toISOString().slice(0, 10))
+  ).toHaveAttribute('aria-pressed', 'true')
+  await button('Today').click()
+  await expect(button('Today')).toHaveCount(0)
+  await expect(strip.getByRole('button', { name: /^Today, / })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await selectUpcomingDate(app, key)
   await drag(strip, 0, 90)
   await expect(picker).toHaveAttribute('aria-expanded', 'true')
   await shot('calendar-picker')

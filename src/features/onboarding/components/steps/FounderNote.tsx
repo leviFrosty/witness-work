@@ -174,7 +174,7 @@ const FounderNote = ({ goBack, goNext }: Props) => {
                 }}
               >
                 <ExpoImage
-                  source={require('@/assets/levi-portrait.png')}
+                  source={require('@/assets/levi-portrait.webp')}
                   style={{
                     width: IMAGE_SIZE,
                     height: IMAGE_SIZE,
@@ -211,7 +211,7 @@ const FounderNote = ({ goBack, goNext }: Props) => {
 
           <View style={{ marginTop: 8, alignItems: 'flex-start', gap: 4 }}>
             <ExpoImage
-              source={require('@/assets/signature.png')}
+              source={require('@/assets/signature.webp')}
               style={{
                 width: 180,
                 height: 64,

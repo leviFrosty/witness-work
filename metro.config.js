@@ -6,6 +6,7 @@ const { bundleRedirect } = require('./metro/bundleRedirects')
 const config = getPostHogExpoConfig(__dirname)
 
 config.resolver.sourceExts.push('mjs')
+config.transformerPath = path.join(__dirname, 'metro', 'localeTransformer.js')
 
 const resolveRequest = config.resolver.resolveRequest
 config.resolver.resolveRequest = (context, moduleName, platform) => {
@@ -42,7 +43,7 @@ config.resolver.blockList = [
 const lucideVersion = require(
   path.join(lucidePackageDir(__dirname), 'package.json')
 ).version
-config.cacheVersion = `${config.cacheVersion ?? ''}+lucide-${lucideVersion}`
+config.cacheVersion = `${config.cacheVersion ?? ''}+lucide-${lucideVersion}+locale-deflate-v1`
 
 if (process.env.NODE_ENV === 'production') {
   config.cacheVersion += `+commit-${process.env.EXPO_PUBLIC_COMMIT_HASH ?? ''}`

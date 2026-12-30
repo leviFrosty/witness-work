@@ -165,7 +165,10 @@ describe('MilestoneShowcaseScreen', () => {
 
   beforeAll(() => {
     moduleInternals._load = (request, parent, isMain) => {
-      if (request.startsWith('@/assets/') && request.endsWith('.png')) {
+      if (
+        request.startsWith('@/assets/') &&
+        (request.endsWith('.png') || request.endsWith('.webp'))
+      ) {
         return request
       }
       return originalLoad(request, parent, isMain)

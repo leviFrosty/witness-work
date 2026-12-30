@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
 export type ImportMethod =
+  | 'phone_contacts'
   | 'notes'
   | 'paper'
   | 'mytime'

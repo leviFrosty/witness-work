@@ -23,6 +23,7 @@ export type PlatformCapability =
   | 'sharedCars'
   | 'territorySharing'
   | 'contactSharing'
+  | 'phoneContacts'
   | 'camera'
   | 'reverseGeocoding'
   | 'appSettings'
@@ -54,6 +55,7 @@ const capabilities: Record<PlatformCapability, readonly OS[]> = {
   sharedCars: ['ios', 'android'],
   territorySharing: ['ios', 'android'],
   contactSharing: ['ios', 'android', 'web'],
+  phoneContacts: ['ios', 'android'],
   camera: ['ios', 'android'],
   reverseGeocoding: ['ios', 'android'],
   appSettings: ['ios', 'android'],

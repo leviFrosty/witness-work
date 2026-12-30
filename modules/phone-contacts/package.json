@@ -1,0 +1,7 @@
+{
+  "name": "phone-contacts",
+  "version": "0.1.0",
+  "description": "User-selected contact details from the system picker.",
+  "main": "index.ts",
+  "private": true
+}

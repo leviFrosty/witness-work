@@ -1,4 +1,5 @@
 import {
+  BookUser,
   ArchiveRestore as ArchiveRestoreIcon,
   Cloud as CloudIcon,
   FileInput as FileInputIcon,
@@ -22,6 +23,7 @@ import { pickScribePaperPages } from '@/features/scribe/components/pickScribePap
 import { navigateToScribe } from '@/features/scribe/components/openScribe'
 import { askScribeConsent } from '@/features/scribe/components/scribeConsentGate'
 import { accountKeyReplaceable } from '@/app/account/accountKey'
+import PhoneContactImport from '@/features/contacts/components/PhoneContactImport'
 import ImportOptionCard from '@/features/onboarding/components/ImportOptionCard'
 import usePasskeySignInAvailable from '@/features/settings/hooks/usePasskeySignInAvailable'
 import type { RootStackNavigation } from '@/types/rootStack'
@@ -49,7 +51,12 @@ export const SIGN_IN_TYPES: ImportType[] = [
   'recovery_key',
 ]
 export const RESTORE_TYPES: ImportType[] = ['icloud', 'backup_json']
-export const IMPORT_TYPES: ImportType[] = ['notes', 'paper', 'mytime']
+export const IMPORT_TYPES: ImportType[] = [
+  'phone_contacts',
+  'notes',
+  'paper',
+  'mytime',
+]
 
 interface Props {
   source: 'onboarding' | 'settings'
@@ -114,7 +121,7 @@ export default function ImportOptions({
       params: { entry: source, paperPages, importMethod: 'paper' },
     })
   }
-  const select = (importType: ImportType) => {
+  const select = (importType: Exclude<ImportType, 'phone_contacts'>) => {
     analytics.capture('import_type_selected', {
       import_type:
         importType === 'icloud' && usesGoogleDriveSync()
@@ -167,6 +174,20 @@ export default function ImportOptions({
           completedStatus={statusOf('recovery_key')}
           onPress={() => select('recovery_key')}
         />
+      )}
+      {source === 'onboarding' && shows('phone_contacts') && (
+        <PhoneContactImport source='onboarding'>
+          {(pick) => (
+            <ImportOptionCard
+              icon={BookUser}
+              color={theme.colors.teal}
+              titleKey='phoneContacts_choose'
+              descKey='phoneContacts_description'
+              completedStatus={statusOf('phone_contacts')}
+              onPress={pick}
+            />
+          )}
+        </PhoneContactImport>
       )}
       {scribeShown && shows('notes') && (
         <ImportOptionCard

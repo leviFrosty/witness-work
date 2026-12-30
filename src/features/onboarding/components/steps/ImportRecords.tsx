@@ -1,3 +1,4 @@
+import { usePhoneContactsAvailable } from '@/features/contacts/hooks/usePhoneContactsAvailable'
 import { useContacts } from '@/stores/contactsStore'
 import { useConversations } from '@/stores/conversationStore'
 import { useServiceReport } from '@/stores/serviceReport'
@@ -53,15 +54,17 @@ const ImportRecords = ({ goBack, goNext }: StepProps) => {
   const scribe = useScribeAvailability()
   const paper = useScribePaperCapture()
   const paperAvailable = scribe.status !== 'hidden' && paper.available
+  const contactsAvailable = usePhoneContactsAvailable()
   const hasImportedData = useHasImportedData()
 
   useEffect(() => {
     if (!isFocused || mytime) return
     analytics.capture('onboarding_import_options_viewed', {
       notes_available: scribe.status === 'available',
+      contacts_available: contactsAvailable,
       paper_available: paperAvailable,
     })
-  }, [scribe.status, paperAvailable, isFocused, mytime])
+  }, [scribe.status, contactsAvailable, paperAvailable, isFocused, mytime])
 
   if (mytime) {
     return (

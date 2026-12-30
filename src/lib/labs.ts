@@ -17,6 +17,10 @@ export const LABS = {
     title: 'labs_buddyPlanningTitle',
     description: 'labs_buddyPlanningDescription',
   },
+  phoneContacts: {
+    title: 'phoneContacts_choose',
+    description: 'phoneContacts_description',
+  },
   pixelLight: {
     title: 'labs_pixelLightTitle',
     description: 'labs_pixelLightDescription',

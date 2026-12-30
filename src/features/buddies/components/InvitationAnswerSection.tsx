@@ -14,6 +14,7 @@ import i18n, { type TranslationKey } from '@/lib/locales'
 import { useProfile } from '@/stores/profile'
 import type { RootStackNavigation } from '@/types/rootStack'
 import type { BuddyShareRef } from '@/types/timeEntry'
+import PlanReplyActions from './PlanReplyActions'
 import ShareAnswerButtons from './ShareAnswerButtons'
 import { SuggestPlanTime } from './PlanTimeSuggestions'
 import BuddiesSection from '@/features/buddies/components/BuddiesSection'
@@ -43,7 +44,9 @@ export default function InvitationAnswerSection({
   share,
   status,
   answering,
+  preview,
 }: {
+  preview?: React.ReactNode
   from: string
   share?: IncomingShare
   status: Exclude<IncomingShareStatus, 'cancelled'>
@@ -63,13 +66,14 @@ export default function InvitationAnswerSection({
   return (
     <BuddiesSection
       overlay={answering.conflictSheet}
-      title={i18n.t('planDetails_whosGoing')}
+      title={preview ? undefined : i18n.t('planDetails_whosGoing')}
       footer={
         share?.type === 'plan'
           ? i18n.t('planDetails_invitedSeeWhosGoing')
           : undefined
       }
     >
+      {preview}
       {share?.planChange ? (
         <PlanChangeSummary
           inset
@@ -77,6 +81,7 @@ export default function InvitationAnswerSection({
           details={share.details}
         />
       ) : null}
+      {preview && <AttendeesHeading />}
       <WhosGoingRow
         organizer={buddy}
         going={whosGoing(share, status, buddies)}
@@ -90,7 +95,14 @@ export default function InvitationAnswerSection({
         }
         last={!share}
       />
-      {share && status === 'pending' ? (
+      {share && preview ? (
+        <PlanReplyActions
+          share={share}
+          canPropose={buddy.status === 'active'}
+          disabled={answering.busy}
+          answer={(reply) => answering.answer(share, reply)}
+        />
+      ) : share && status === 'pending' ? (
         <View style={{ paddingHorizontal: 15, paddingVertical: 12 }}>
           <ShareAnswerButtons
             disabled={answering.busy}
@@ -107,10 +119,28 @@ export default function InvitationAnswerSection({
           }}
         />
       ) : null}
-      {share?.type === 'plan' && buddy.status === 'active' ? (
+      {!preview && share?.type === 'plan' && buddy.status === 'active' ? (
         <SuggestPlanTime share={share} />
       ) : null}
     </BuddiesSection>
+  )
+}
+
+function AttendeesHeading() {
+  const { colors, fonts, fontSize } = useTheme()
+  return (
+    <Text
+      style={{
+        marginTop: 16,
+        paddingHorizontal: 16,
+        color: colors.textAlt,
+        fontFamily: fonts.semiBold,
+        fontSize: fontSize('sm'),
+        textTransform: 'uppercase',
+      }}
+    >
+      {i18n.t('planDetails_whosGoing')}
+    </Text>
   )
 }
 

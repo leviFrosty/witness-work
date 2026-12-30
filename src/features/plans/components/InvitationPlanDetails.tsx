@@ -5,7 +5,11 @@ import InvitationAnswerSection, {
   type ShareAnswering,
 } from '@/features/buddies/components/InvitationAnswerSection'
 import PlanDetailsLayout from '@/features/plans/components/PlanDetailsLayout'
-import PlanDetailsSummary from '@/features/plans/components/PlanDetailsSummary'
+import InvitationPreview from '@/features/buddies/components/InvitationPreview'
+import { useBuddies } from '@/features/buddies/stores/buddiesStore'
+import PlanDetailsSummary, {
+  PlanDetailsNote,
+} from '@/features/plans/components/PlanDetailsSummary'
 
 const NOT_ANSWERING: ShareAnswering = { busy: false, answer: () => {} }
 
@@ -17,6 +21,23 @@ export default function InvitationPlanDetails({
   answering?: ShareAnswering
 }) {
   const { details } = share
+  const hasOrganizer = useBuddies((state) =>
+    state.buddies.some((b) => b.inboxId === share.from)
+  )
+  if (answering && share.status === 'pending' && hasOrganizer) {
+    return (
+      <PlanDetailsLayout>
+        <InvitationAnswerSection
+          from={share.from}
+          share={share}
+          status={share.status}
+          answering={answering}
+          preview={<InvitationPreview share={share} />}
+        />
+        <PlanDetailsNote note={sharedNoteFields(details)} />
+      </PlanDetailsLayout>
+    )
+  }
   return (
     <PlanDetailsLayout>
       <PlanDetailsSummary

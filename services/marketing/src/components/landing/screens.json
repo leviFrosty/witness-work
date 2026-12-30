@@ -4,24 +4,9 @@
     "height": 2400,
     "widths": [420, 760]
   },
-  "duo-closed-home": {
-    "width": 1398,
-    "height": 2034,
-    "widths": [700, 1300]
-  },
-  "duo-open-contacts": {
-    "width": 2853,
-    "height": 2007,
-    "widths": [700, 1300]
-  },
-  "ipad-progress": {
-    "width": 2752,
-    "height": 2064,
-    "widths": [800, 1500]
-  },
   "ipad-schedule": {
     "width": 2752,
-    "height": 2064,
+    "height": 1996,
     "widths": [800, 1500]
   },
   "iphone-badges": {
@@ -64,27 +49,12 @@
     "height": 2436,
     "widths": [420, 760]
   },
-  "iphone-progress": {
-    "width": 1125,
-    "height": 2436,
-    "widths": [420, 760]
-  },
   "iphone-route": {
     "width": 1125,
     "height": 2436,
     "widths": [420, 760]
   },
   "iphone-schedule": {
-    "width": 1125,
-    "height": 2436,
-    "widths": [420, 760]
-  },
-  "iphone-scribe": {
-    "width": 1125,
-    "height": 2436,
-    "widths": [420, 760]
-  },
-  "iphone-year": {
     "width": 1125,
     "height": 2436,
     "widths": [420, 760]
@@ -105,8 +75,8 @@
     "widths": [800, 1500]
   },
   "widget-calendar": {
-    "width": 1003,
-    "height": 471,
+    "width": 1001,
+    "height": 477,
     "widths": [500, 1000]
   }
 }

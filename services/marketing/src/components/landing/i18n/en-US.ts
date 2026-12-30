@@ -17,97 +17,47 @@ const enUS = {
   },
   store: {
     appStore: 'Download on the App Store',
-    googlePlay: 'Get it on Google Play',
+    getFor: 'Get it for',
   },
   web: {
     open: 'Open in your browser',
     openShort: 'Open in browser',
-    or: 'Or download the app',
     computer: 'On a computer? Open WitnessWork in your browser.',
-    android: 'Android in the United States? Install the web app.',
   },
   hero: {
     title: 'Made for the ministry.',
-    body: 'Your time, plans, and return visits in one calm, private place, with gentle nudges that keep you on track.',
+    body: 'Still adding up hours at the end of the month? Log time as you go. WitnessWork prepares your report and shows you who to visit next.',
     note: 'Free forever · No ads',
     rating: '4.9',
     ratingLabel: 'from 700+ App Store ratings',
     screenAlt:
-      "WitnessWork's Home screen: Quick Actions with Scribe AI, this month's service report, and today's return visits.",
+      'WitnessWork’s Home screen shows this month’s service report and today’s return visits.',
   },
   proof: {
     title: 'Loved in the ministry',
     stats: [
       { value: '4.9', label: 'App Store rating' },
-      { value: '10K+', label: 'publishers every month' },
       { value: '100+', label: 'countries' },
       { value: '19', label: 'languages' },
     ],
-  },
-  statement: {
-    eyebrow: 'Why WitnessWork',
-    title: 'Less mental math. More ministry.',
-    body: "WitnessWork keeps count of your hours, plans, return visits, and Bible studies, so you always know where you stand and can give your attention to the people you're helping.",
-  },
-  journey: {
-    eyebrow: 'A day in service',
-    title: 'One day. Every device.',
-    body: 'From your first call to your last, WitnessWork moves with you.',
-    steps: [
-      {
-        time: '8:48 AM',
-        title: "See what's next",
-        body: "Up Next on your wrist shows your next return visit: who, where, and what you'll talk about.",
-        alt: 'Up Next on Apple Watch: a return visit with Maria Santos at 10:30 AM.',
-      },
-      {
-        time: '9:30 AM',
-        title: 'Start the morning',
-        body: "Today's plan, today's return visits, and this month's progress, all on Home.",
-        alt: "WitnessWork's Home screen with today's return visits.",
-      },
-      {
-        time: '10:30 AM',
-        title: 'Remember every conversation',
-        body: 'Log the visit and set the next one in seconds. Notes, studies, and follow-ups stay together.',
-        alt: "A contact's page with the next visit, notes, and conversation history.",
-      },
-      {
-        time: '4:00 PM',
-        title: 'Unfold for more',
-        body: 'Open iPhone Duo and your contacts and their history sit side by side.',
-        alt: "WitnessWork open on iPhone Duo with contacts beside a contact's details.",
-      },
-      {
-        time: '7:30 PM',
-        title: 'Look back on the day',
-        body: 'On iPad, review your month and service year, then plan the weeks ahead.',
-        alt: "WitnessWork on iPad in landscape, with this month's progress beside the sidebar.",
-      },
-    ],
-  },
-  progress: {
-    eyebrow: 'Progress',
-    title: 'Always know where you stand.',
-    body: 'See your hours, studies, and goal at a glance. WitnessWork works out **what it takes each day** to finish strong, counts credit hours and LDC the right way, and sends your report in a tap.',
-    month: 'This month',
-    year: 'This service year',
-    alt: 'Progress for the month: 45.8 of 50 hours, 1.5 hours a day to reach the goal, and 4 Bible studies.',
-    yearAlt:
-      'Service year pace: 4.4 hours ahead, with a chart of logged and planned hours.',
   },
   plan: {
     eyebrow: 'Schedule',
     title: 'Plan your month in a tap.',
     body: "Pick the days you go out and the Assistant **spreads your goal across them**. Recurring plans, reminders, and your buddies' days keep the weeks on track.",
-    alt: 'The schedule calendar for October, with completed days in green and buddies on upcoming days.',
+    alt: 'The monthly calendar shows hours logged in green and upcoming plans.',
     detailAlt:
       'A planned morning of cart witnessing on Saturday with two buddies invited.',
   },
   visits: {
     eyebrow: 'Return visits',
     title: 'Never lose a return visit.',
-    body: "Every householder, note, and follow-up lives in one place, **on a list or on a map**. WitnessWork reminds you who's due, so no one is forgotten.",
+    body: 'Save the question someone asked and the scripture you want to share. When you’re back in the area, see **who’s due for a visit** on the map.',
+    conversation: 'What did we talk about?',
+    followUp: 'When did I say I’d come back?',
+    nearby: 'Who else is nearby?',
+    contactAlt:
+      "A contact's page with the next visit, notes, and conversation history.",
     note: {
       when: 'Today, 10:30 AM',
       text: "Lesson 3 went well. She's reading ahead and asked what God's Kingdom will do. Next time: Daniel 2:44.",
@@ -122,6 +72,11 @@ const enUS = {
     title: 'Just say it.',
     body: 'Speak, type, or scan your notes. Scribe AI turns them into time, plans, contacts, and follow-ups. **Nothing is added until you tap Add.**',
     demo: {
+      report: {
+        label: 'Service Report',
+        before: '45.8 Hrs',
+        after: '47.3 Hrs',
+      },
       listening: 'Listening…',
       transcript:
         'I did an hour and a half this morning. Plan two hours tomorrow at 9 with Anna.',
@@ -201,7 +156,8 @@ const enUS = {
     eyebrow: 'Every device',
     title: 'One app. Every screen.',
     body: 'WitnessWork feels at home on every screen you use.',
-    poses: { closed: 'Closed', half: 'Half open' },
+    nextVisitAlt:
+      'Up Next on Apple Watch: a return visit with Maria Santos at 10:30 AM.',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -212,11 +168,6 @@ const enUS = {
         name: 'iPad',
         title: 'Room to plan.',
         body: 'A sidebar, side-by-side views, keyboard shortcuts, and pointer support make planning a pleasure.',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: 'Unfold your ministry.',
-        body: "Closed, it's your pocket companion. Open it, and Contacts, Schedule, and Progress spread across two columns that meet the fold.",
       },
       watch: {
         name: 'Apple Watch',
@@ -235,8 +186,6 @@ const enUS = {
       },
     },
     ipadAlt: 'WitnessWork on iPad with the sidebar and the schedule.',
-    duoClosedAlt: 'WitnessWork on the outer display of iPhone Duo.',
-    duoOpenAlt: 'WitnessWork open on iPhone Duo, in two columns.',
     watchAlt: 'WitnessWork on Apple Watch.',
     androidAlt: 'WitnessWork on an Android phone.',
     webAlt:
@@ -250,7 +199,7 @@ const enUS = {
       added: '+2 hrs added',
       on: 'on Apple Watch',
       encrypted: 'Encrypted',
-      month: 'October',
+      month: 'December',
       before: '45.8',
       after: '47.8',
       alt: 'Two hours added on Apple Watch travel, encrypted, to iPhone, iPhone Duo, iPad, an Android phone, and the web, and each one updates from 45.8 to 47.8 hours.',
@@ -262,15 +211,15 @@ const enUS = {
   privacy: {
     eyebrow: 'Privacy',
     title: 'Private by design.',
-    body: 'End-to-end encrypted. Your ministry records are personal, and WitnessWork treats them that way.',
+    body: 'Making plans with a friend? Your buddies can’t see your contacts, visit notes, or service reports.',
     items: [
       {
         title: 'End-to-end encrypted',
         body: 'Only your devices can read your synced and backed-up records, and only your buddies can read what you share with them.',
       },
       {
-        title: 'No sign-up. No ads.',
-        body: 'Your account is pseudonymous: no email, phone number, or password.',
+        title: 'No email. No ads.',
+        body: 'Create an account without giving your name, phone number, or email.',
       },
       {
         title: 'Kept on your device',
@@ -298,7 +247,7 @@ const enUS = {
   pricing: {
     eyebrow: 'Pricing',
     title: 'Everything you need. Free.',
-    body: 'No ads, no sign-up, no catch. Every feature for your ministry is free for everyone.',
+    body: 'Track time, plan your month, and keep up with return visits for free, without ads.',
     freeItems: [
       'Time and reports',
       'Goals and daily pace',

@@ -84,7 +84,7 @@ function Block({ block }: { block: RichTextBlock }) {
       return (
         <figure className='my-1'>
           <img
-            src={block.attrs.src}
+            src={new URL(block.attrs.src).pathname}
             alt={block.attrs.alt}
             width={block.attrs.width}
             height={block.attrs.height}

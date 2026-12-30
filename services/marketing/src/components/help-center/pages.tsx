@@ -1,10 +1,22 @@
-import { ArrowRight, ChevronDown, ChevronRight } from 'lucide-react'
-import type { ReactNode } from 'react'
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  Clock3,
+  Cloud,
+  LayoutGrid,
+  Mic,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
+import { Fragment, type ReactNode } from 'react'
 import { messagesFor } from '@/components/landing/i18n'
 import { WitnessWorkPage } from '@/components/landing/page-shell'
 import { Field } from '@/components/landing/ui'
 import { Island } from '@/islands/island'
 import { BUG_REPORT, FEATURE_REQUEST, SUPPORT_EMAIL } from '@/lib/links'
+import { supportPath } from '@/lib/paths'
 import {
   categoryTitle,
   entryFor,
@@ -126,17 +138,12 @@ function Breadcrumbs({
   )
 }
 
-function DeviceFilter({ ctx }: { ctx: Ctx }) {
-  return (
-    <Island
-      name='platform'
-      props={{
-        label: t(ctx, 'device'),
-        allLabel: t(ctx, 'all'),
-        webLabel: t(ctx, 'web'),
-      }}
-    />
-  )
+function deviceLabels(ctx: Ctx) {
+  return {
+    label: t(ctx, 'device'),
+    allLabel: t(ctx, 'all'),
+    webLabel: t(ctx, 'web'),
+  }
 }
 
 function Shell({
@@ -161,7 +168,6 @@ function Shell({
       languageHref={hrefFor}
       available={available}
     >
-      {}
       <script src='/help-platform.js' />
       <script type='module' src={ISLANDS_SCRIPT} />
       {head}
@@ -170,17 +176,23 @@ function Shell({
         data-help-center=''
         lang={ctx.locale}
         dir={localeDirection(ctx.locale)}
-        className='ww-help'
+        className={breadcrumbs ? 'ww-help' : 'ww-help ww-help-home'}
       >
-        <div className='mx-auto flex w-full max-w-[1040px] flex-col gap-16 px-5 sm:px-8 sm:gap-20'>
+        <div
+          className={
+            breadcrumbs
+              ? 'mx-auto flex w-full max-w-[1040px] flex-col gap-16 px-5 sm:px-8 sm:gap-20'
+              : 'mx-auto flex w-full max-w-[864px] flex-col px-5 sm:px-8'
+          }
+        >
           {breadcrumbs && (
             <div className='ww-help-bar'>
               <Breadcrumbs crumbs={breadcrumbs} />
-              <DeviceFilter ctx={ctx} />
+              <Island name='platform' props={deviceLabels(ctx)} />
             </div>
           )}
           {children}
-          <StillNeedHelp ctx={ctx} />
+          {breadcrumbs && <StillNeedHelp ctx={ctx} />}
         </div>
       </main>
     </WitnessWorkPage>
@@ -229,7 +241,9 @@ function QuestionLink({ ctx, entry }: { ctx: Ctx; entry: HelpEntry }) {
         data-question={entry.id}
       >
         <span className='flex flex-col gap-0.5'>
-          <span>{entry.question}</span>
+          <span lang={entry.fallback ? DEFAULT_LOCALE : undefined} dir='auto'>
+            {entry.question}
+          </span>
           <PlatformNote ctx={ctx} entry={entry} />
         </span>
         <ChevronRight className='ww-q-chevron' aria-hidden />
@@ -247,10 +261,101 @@ function categoryTitles(ctx: Ctx) {
   )
 }
 
-export function HomePage({ ctx }: { ctx: Ctx }) {
+const topicIcons: Record<string, LucideIcon> = {
+  general: CircleHelp,
+  time: Clock3,
+  backups: Cloud,
+  scribe: Mic,
+  buddies: Users,
+}
+
+function TopQuestions({ ctx }: { ctx: Ctx }) {
   const { center, locale } = ctx
-  const entries = center.questions.map((q) => entryFor(q, locale))
-  const pinned = entries.filter((entry) => entry.pinned)
+  // Lead with installation and navigation, then follow the content order.
+  const pinned = center.questions.filter((q) => q.pinned)
+  const topics = [
+    'general',
+    ...center.categories.filter((id) => id !== 'general'),
+  ]
+    .map((category) => ({
+      category,
+      questions: pinned.filter((q) => q.category === category),
+    }))
+    .filter(({ questions }) => questions.length)
+  if (!topics.length) return null
+  return (
+    <section data-section='pinned'>
+      <h2
+        id='top-questions'
+        className='relative text-2xl font-semibold tracking-tight'
+      >
+        {t(ctx, 'topQuestions')}
+      </h2>
+      <fieldset aria-labelledby='top-questions' className='ww-topics'>
+        {topics.map(({ category, questions }, index) => {
+          const Icon = topicIcons[category] ?? CircleHelp
+          const label = categoryTitle(center, locale, category)
+          return (
+            <Fragment key={category}>
+              <label className='ww-topic'>
+                <input
+                  type='radio'
+                  name='topic'
+                  className='sr-only'
+                  defaultChecked={index === 0}
+                  value={category}
+                />
+                <Icon className='size-[18px] shrink-0' aria-hidden />
+                {label}
+              </label>
+              <ul aria-label={label} className='ww-q-list'>
+                {questions.map((question) => (
+                  <QuestionLink
+                    key={question.id}
+                    ctx={ctx}
+                    entry={entryFor(question, locale)}
+                  />
+                ))}
+              </ul>
+            </Fragment>
+          )
+        })}
+      </fieldset>
+    </section>
+  )
+}
+
+function CategoryDirectory({ ctx }: { ctx: Ctx }) {
+  const { center, locale } = ctx
+  return (
+    <details data-section='categories' className='group open:w-full'>
+      <summary className='flex min-h-12 w-fit cursor-pointer list-none items-center justify-center gap-2 max-sm:mx-auto font-semibold text-[var(--ww-mint)] [&::-webkit-details-marker]:hidden'>
+        <LayoutGrid className='size-[18px]' aria-hidden />
+        {t(ctx, 'browseTopics')}
+        <ChevronDown className='size-4 group-open:rotate-180' aria-hidden />
+      </summary>
+      <ul className='mt-2 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3'>
+        {center.categories.map((category) => (
+          <li
+            key={category}
+            id={category}
+            data-category={category}
+            className='scroll-mt-24'
+            {...platformProps(categoryPlatforms(center, category))}
+          >
+            <a href={helpPageUrl(locale, category)} className='ww-q-row'>
+              {categoryTitle(center, locale, category)}
+              <ChevronRight className='ww-q-chevron' aria-hidden />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+export function HomePage({ ctx }: { ctx: Ctx }) {
+  const { locale } = ctx
   const title = `WitnessWork ${t(ctx, 'helpCenter')}`
   return (
     <Shell
@@ -270,15 +375,15 @@ export function HomePage({ ctx }: { ctx: Ctx }) {
     >
       <header className='ww-help-hero'>
         <Field className='ww-help-field' />
-        <p className='ww-eyebrow'>WitnessWork</p>
         <h1 className='ww-display ww-help-title'>{t(ctx, 'helpCenter')}</h1>
-        <p className='ww-lead max-w-[36rem]'>{t(ctx, 'intro')}</p>
-        <div className='mt-4 w-full max-w-[40rem] text-start'>
+        <div className='w-full text-start'>
           <Island
             name='search'
             props={{
               bundlePath: bundlePath(locale),
+              device: deviceLabels(ctx),
               placeholder: t(ctx, 'searchPlaceholder'),
+              unavailable: t(ctx, 'searchUnavailable'),
               noResults: t(ctx, 'noResults'),
               searching: t(ctx, 'searching'),
               clearLabel: t(ctx, 'clearSearch'),
@@ -292,67 +397,29 @@ export function HomePage({ ctx }: { ctx: Ctx }) {
             }}
           />
         </div>
-        <DeviceFilter ctx={ctx} />
       </header>
-
-      <section className='flex flex-col gap-6' data-section='pinned'>
-        <h2 className='ww-h3'>{t(ctx, 'topQuestions')}</h2>
-        <ul className='grid gap-3 sm:grid-cols-2'>
-          {pinned.map((entry) => (
-            <li key={entry.id} {...platformProps(entry.platforms)}>
-              <a
-                href={helpPageUrl(locale, entry.category, entry.slug)}
-                className='ww-topic group'
-                data-question={entry.id}
-              >
-                <span className='ww-topic-category'>
-                  {categoryTitle(center, locale, entry.category)}
-                </span>
-                <span className='ww-topic-question'>{entry.question}</span>
-                <span className='mt-auto flex items-end justify-between gap-3 pt-2'>
-                  <PlatformNote ctx={ctx} entry={entry} />
-                  <ArrowRight className='ww-topic-arrow' aria-hidden />
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className='flex flex-col gap-10' data-section='categories'>
-        <h2 className='ww-h3'>{t(ctx, 'allQuestions')}</h2>
-        <div className='ww-help-categories'>
-          {center.categories.map((category) => {
-            const inCategory = entries.filter(
-              (entry) => entry.category === category
-            )
-            if (inCategory.length === 0) return null
-            return (
-              <div
-                key={category}
-                id={category}
-                className='flex scroll-mt-24 flex-col gap-3 pb-14'
-                data-category={category}
-                {...platformProps(categoryPlatforms(center, category))}
-              >
-                <h3>
-                  <a
-                    href={helpPageUrl(locale, category)}
-                    className='ww-help-category'
-                  >
-                    {categoryTitle(center, locale, category)}
-                  </a>
-                </h3>
-                <ul className='ww-q-list'>
-                  {inCategory.map((entry) => (
-                    <QuestionLink key={entry.id} ctx={ctx} entry={entry} />
-                  ))}
-                </ul>
-              </div>
-            )
-          })}
+      <TopQuestions ctx={ctx} />
+      <div className='flex flex-wrap items-center justify-between gap-x-4 max-sm:flex-col'>
+        <CategoryDirectory ctx={ctx} />
+        <div
+          id='still-need-help'
+          className='flex flex-wrap items-center justify-center gap-x-4 text-sm'
+        >
+          <a
+            className='inline-flex min-h-11 items-center gap-1 text-[var(--ww-muted)] hover:text-[var(--ww-ink)]'
+            href={`${supportPath(locale)}#contact`}
+          >
+            {t(ctx, 'stillNeedHelp')}
+            <ArrowRight className='size-4 rtl:-scale-x-100' aria-hidden />
+          </a>
+          <a
+            href={`mailto:${SUPPORT_EMAIL}`}
+            className='ww-link inline-flex min-h-11 items-center'
+          >
+            {SUPPORT_EMAIL}
+          </a>
         </div>
-      </section>
+      </div>
     </Shell>
   )
 }

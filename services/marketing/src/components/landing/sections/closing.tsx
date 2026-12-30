@@ -27,7 +27,7 @@ import {
   type LandingMessages,
 } from '../i18n'
 import {
-  DownloadAlso,
+  StoreBadges,
   Field,
   PauseToggle,
   Reveal,
@@ -286,12 +286,7 @@ export function Cta({
           <WebAppLink label={t.web.open} size='lg' />
         </Reveal>
         <Reveal delay={240} className='mt-8 flex items-center gap-8'>
-          <DownloadAlso
-            locale={locale}
-            labels={t.store}
-            or={t.web.or}
-            android={t.web.android}
-          />
+          <StoreBadges locale={locale} labels={t.store} />
           <figure className='ww-qr hidden lg:flex'>
             <img
               src='/images/get-qr.svg'

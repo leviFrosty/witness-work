@@ -16,7 +16,7 @@ Two environments are deployed. Development is local only: `pnpm dev` in a packag
 
 |                          | Production                                              | Beta                                                              |
 | ------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------- |
-| Website                  | `witnesswork.app` (Worker `ww-marketing`, assets only)  | `beta.witnesswork.app` (Worker `ww-marketing-beta`), `noindex`    |
+| Website                  | `witnesswork.app` (Worker `ww-marketing`)               | `beta.witnesswork.app` (Worker `ww-marketing-beta`), `noindex`    |
 | Help search              | `help-search.witnesswork.app` (Worker `ww-help-search`) | `help-search-beta.witnesswork.app` (Worker `ww-help-search-beta`) |
 | Web app that links to it | `https://app.witnesswork.app`                           | `https://beta.app.witnesswork.app`                                |
 | GitHub environment       | `services-production`                                   | `services-beta`                                                   |

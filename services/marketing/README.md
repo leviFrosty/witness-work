@@ -1,6 +1,6 @@
 # The WitnessWork website
 
-`witnesswork.app`: the landing page in every app language, privacy, terms, support, `/get` (the download QR code's target), and the Help Center at `/help`, whose JSON bundles the app downloads. It's [TanStack Start](https://tanstack.com/start) prerendered to static files and served by Workers Static Assets, with no server code. The contract the app and the search Worker rely on is [`docs/help-center.md`](../../docs/help-center.md).
+`witnesswork.app`: the landing page in every app language, privacy, terms, support, `/get` (the download QR code's target), and the Help Center at `/help`, whose JSON bundles the app downloads. [TanStack Start](https://tanstack.com/start) prerenders the pages and Workers Static Assets serves them. The contract the app and the search Worker rely on is [`docs/help-center.md`](../../docs/help-center.md).
 
 ## Writing Help Center answers
 
@@ -136,6 +136,7 @@ Merging to `main` deploys the site from CI to both deployed environments: Produc
 
 ## How the site is built
 
+- **Android downloads.** On both hosts, `/get/android?lang=de-DE` runs `src/worker.ts` before static assets. WitnessWork is unavailable on Google Play in the United States, so US visitors and those without a known country get the Android web app installation guide. Other visitors go to Google Play. The Worker reads only Cloudflare's country code (`request.cf.country`), which can differ from the Play account's country when someone travels or uses a VPN. The link's language controls the destination language only. Missing or unsupported locales default to English. Redirects are uncached. Local Vite has no country data and shows the guide.
 - **Routes** are in `src/routes`; the pages' components in `src/components/landing` and `src/components/help-center`; the Help Center's content pipeline (load, Markdown → `RichTextDoc`, bundles, search) in `src/lib/help-center`.
 - **Static, no hydration.** `pnpm build` prerenders every page (`src/vite/pages.ts`) to `dist/<env>/client/<path>.html`, then `scripts/postbuild.mjs` drops the router's state script and unused chunks, so pages carry no framework JavaScript and no inline scripts. Motion is `public/landing.js`. The Help Center's search box, device filter and Copy Link are small React islands (`src/islands`), hydrated by `/islands.js`.
 - **Environments.** `WW_SITE_ENV` picks production (the default) or `beta` (`src/lib/site.ts`): the origin in every absolute URL, the search Worker, and whether search engines may index it. `pnpm build:beta` builds the Beta site, `noindex` everywhere. Local development (`pnpm dev`) uses the production settings and deploys nothing.

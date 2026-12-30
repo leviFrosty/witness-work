@@ -11,16 +11,14 @@ import {
 } from './i18n'
 import { Cta, Faq, Languages, Pricing } from './sections/closing'
 import { DevicesSection } from './sections/devices-section'
-import { Features } from './sections/features'
+import { Features, Scribe } from './sections/features'
 import { LandingFooter } from './sections/footer'
 import { Hero } from './sections/hero'
-import { Journey } from './sections/journey'
+import { Visits } from './sections/visits'
 import { LandingNav } from './sections/nav'
 import { Privacy } from './sections/privacy'
 import { Proof } from './sections/proof'
-import { Statement } from './sections/statement'
 import { Sync } from './sections/sync'
-import { Unfold } from './sections/unfold'
 import { storeLinks } from './store'
 
 const FAQ_IDS = [
@@ -60,7 +58,7 @@ export default function Landing({ locale }: { locale: LandingLocale }) {
     installUrl: WEB_APP,
     inLanguage: locale,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    downloadUrl: [stores.appStore, stores.googlePlay],
+    downloadUrl: [stores.appStore, absoluteUrl(stores.android)],
     author: {
       '@type': 'Person',
       name: 'Levi Wilkerson',
@@ -114,14 +112,13 @@ export default function Landing({ locale }: { locale: LandingLocale }) {
       <LandingNav locale={locale} t={t} />
       <main id='main'>
         <Hero locale={locale} t={t} />
-        <Proof t={t} />
-        <Statement locale={locale} t={t} />
-        <Journey t={t} />
+        <Visits t={t} />
+        <Scribe t={t} />
+        <Privacy t={t} />
         <Features t={t} />
-        <Unfold t={t} />
         <DevicesSection t={t} />
         <Sync t={t} />
-        <Privacy t={t} />
+        <Proof t={t} />
         <Languages locale={locale} t={t} />
         <Pricing t={t} />
         <Faq locale={locale} t={t} entries={faq} />

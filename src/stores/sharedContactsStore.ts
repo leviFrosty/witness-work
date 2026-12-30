@@ -234,8 +234,7 @@ export const useSharedContactsStore = create<SharedContactsState>()(
                     ...existing,
                     ...invite,
                     status:
-                      existing.status === 'joined' ||
-                      existing.status === 'declined'
+                      existing.status !== 'pending'
                         ? existing.status
                         : invite.status,
                     read: existing.read,
@@ -297,8 +296,7 @@ export const useSharedContactsStore = create<SharedContactsState>()(
                     ...existing,
                     ...transfer,
                     status:
-                      existing.status === 'accepted' ||
-                      existing.status === 'declined'
+                      existing.status !== 'pending'
                         ? existing.status
                         : transfer.status,
                     read: existing.read,

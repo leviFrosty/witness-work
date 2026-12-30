@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   getOpenFollowUp,
+  getShareFollowUp,
   getUpNext,
 } from '@/features/contacts/lib/visitTimeline'
 import { Visit } from '@/types/visit'
@@ -19,6 +20,39 @@ const visit = (
   date: at(days),
   isBibleStudy: false,
   ...extra,
+})
+
+describe('getShareFollowUp', () => {
+  const next = visit('next', -2, { followUp: { date: at(1), notifyMe: false } })
+  const later = visit('later', -3, {
+    followUp: { date: at(4), notifyMe: false, topic: '  Lesson 3  ' },
+  })
+
+  it('selects the conversation that opened Invite even if another visit is due sooner', () => {
+    expect(getShareFollowUp([next, later], 'later', NOW)).toEqual({
+      visit: later,
+      date: at(4),
+      topic: 'Lesson 3',
+    })
+    expect(getShareFollowUp([next, later], undefined, NOW)?.visit.id).toBe(
+      'next'
+    )
+  })
+
+  it('never substitutes a different visit when the chosen follow-up is no longer open', () => {
+    expect(getShareFollowUp([next], 'later', NOW)).toBeNull()
+    const dismissed = visit('later', -3, {
+      followUp: { date: at(4), notifyMe: false, dismissed: true },
+    })
+    expect(getShareFollowUp([next, dismissed], 'later', NOW)).toBeNull()
+    const missed = visit('past', -6, {
+      followUp: { date: at(-1), notifyMe: false },
+    })
+    expect(getShareFollowUp([next, missed], 'past', NOW)?.visit.id).toBe('past')
+    expect(
+      getShareFollowUp([next, missed, visit('answer', 0)], 'past', NOW)
+    ).toBeNull()
+  })
 })
 
 describe('getUpNext', () => {

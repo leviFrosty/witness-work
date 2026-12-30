@@ -33,7 +33,7 @@ import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
 import { usePreferences } from '@/stores/preferences'
 import useSharedContactsStore from '@/stores/sharedContactsStore'
-import type { ContactShareScope } from '@/types/contact'
+import type { ContactAccessSettings, ContactShareScope } from '@/types/contact'
 import type { RootStackParamList } from '@/types/rootStack'
 import ContactAccessTreeSection from '@/features/contacts/components/sharing/ContactAccessTreeSection'
 import ContactShareScopePicker from '@/features/contacts/components/sharing/ContactShareScopePicker'
@@ -44,8 +44,7 @@ import SharedSectionTitle from '@/features/contacts/components/sharing/SharedSec
 import useShareContact from '@/features/contacts/hooks/useShareContact'
 import { sharedContactOwnerName } from '@/features/contacts/lib/sharedContactLabels'
 import {
-  getOpenFollowUp,
-  getUpNext,
+  getShareFollowUp,
   sortVisitsNewestFirst,
 } from '@/features/contacts/lib/visitTimeline'
 
@@ -121,7 +120,12 @@ function SharedPersonRow({
 export default function ShareContactScreen({ route, navigation }: Props) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { contactId, initialScope, memberId: initialMemberId } = route.params
+  const {
+    contactId,
+    initialScope,
+    visitId,
+    memberId: initialMemberId,
+  } = route.params
   const contact = useContacts((s) => s.contacts.find((c) => c.id === contactId))
   const conversations = useConversations((s) => s.conversations)
   const followUpChildSpaces = useSharedContactsStore(
@@ -143,8 +147,7 @@ export default function ShareContactScreen({ route, navigation }: Props) {
   const contactVisits = sortVisitsNewestFirst(
     conversations.filter((visit) => visit.contact.id === contactId)
   )
-  const upNext = getUpNext(contactVisits)
-  const openFollowUp = upNext ?? getOpenFollowUp(contactVisits)
+  const openFollowUp = getShareFollowUp(contactVisits, visitId)
 
   const [scope, setScope] = useState<ContactShareScope>(
     initialScope === 'followUp' && openFollowUp ? 'followUp' : 'contact'
@@ -153,6 +156,9 @@ export default function ShareContactScreen({ route, navigation }: Props) {
     initialMemberId ?? null
   )
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [initialAccess, setInitialAccess] = useState<
+    Partial<ContactAccessSettings>
+  >({})
   const [sending, setSending] = useState(false)
   const [cancelingTransfer, setCancelingTransfer] = useState(false)
 
@@ -169,15 +175,13 @@ export default function ShareContactScreen({ route, navigation }: Props) {
 
   const childFollowUpMeta =
     effectiveScope === 'followUp'
-      ? ((shared?.childFollowUpSpaceId
-          ? followUpChildSpaces[shared.childFollowUpSpaceId]
-          : undefined) ??
-        Object.values(followUpChildSpaces).find(
+      ? Object.values(followUpChildSpaces).find(
           (meta) =>
             meta.contactId === contactId &&
+            meta.visitId === openFollowUp?.visit.id &&
             meta.completionState !== 'done' &&
             meta.completionState !== 'canceled'
-        ))
+        )
       : undefined
 
   const activeMembers =
@@ -255,6 +259,8 @@ export default function ShareContactScreen({ route, navigation }: Props) {
         pickedBuddies.map((b) => b.inboxId),
         {
           scope: effectiveScope,
+          initialAccess:
+            effectiveScope === 'contact' && !shared ? initialAccess : undefined,
           visitId:
             effectiveScope === 'followUp' ? openFollowUp?.visit.id : undefined,
         }
@@ -279,6 +285,7 @@ export default function ShareContactScreen({ route, navigation }: Props) {
         void stopSharingWith(contactId, {
           memberId,
           scope: effectiveScope,
+          visitId: openFollowUp?.visit.id,
         })
       },
     })
@@ -296,6 +303,7 @@ export default function ShareContactScreen({ route, navigation }: Props) {
         void stopSharingWith(contactId, {
           inboxId,
           scope: 'followUp',
+          visitId: openFollowUp?.visit.id,
         })
       },
     })
@@ -394,6 +402,7 @@ export default function ShareContactScreen({ route, navigation }: Props) {
         void stopSharingWith(contactId, {
           inviteId,
           scope: effectiveScope,
+          visitId: openFollowUp?.visit.id,
         })
       },
     })
@@ -426,12 +435,26 @@ export default function ShareContactScreen({ route, navigation }: Props) {
   const hasPendingTransfer =
     isOwner && effectiveScope === 'contact' && Boolean(shared?.pendingTransfer)
 
+  const header = (
+    <Header
+      buttonType='back'
+      title={i18n.t('sharedContacts.shareTitle', { name: contact.name })}
+    />
+  )
+  if (visitId !== undefined && !openFollowUp)
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+        {header}
+        <ContentColumn style={{ padding: inputLayout.horizontalPadding }}>
+          <Card>
+            <Text>{i18n.t('contactDetails.noFollowUp')}</Text>
+          </Card>
+        </ContentColumn>
+      </View>
+    )
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <Header
-        buttonType='back'
-        title={i18n.t('sharedContacts.shareTitle', { name: contact.name })}
-      />
+      {header}
       <ScrollView>
         <ContentColumn
           style={{
@@ -474,6 +497,11 @@ export default function ShareContactScreen({ route, navigation }: Props) {
                   scope={effectiveScope}
                   onChange={handleScopeChange}
                   followUpSubtitle={followUpSubtitle}
+                  followUpLabel={
+                    visitId
+                      ? i18n.t('sharedContacts.sharedFollowUpBadge')
+                      : undefined
+                  }
                 />
               ) : null}
 
@@ -650,6 +678,10 @@ export default function ShareContactScreen({ route, navigation }: Props) {
 
               {showPermissionsTree ? (
                 <ContactAccessTreeSection
+                  initialAccess={initialAccess}
+                  onInitialAccessChange={(patch) =>
+                    setInitialAccess((current) => ({ ...current, ...patch }))
+                  }
                   contact={contact}
                   focusedMemberId={focusedMemberId}
                   onFocusMemberChange={setFocusedMemberId}

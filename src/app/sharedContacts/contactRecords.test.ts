@@ -863,3 +863,117 @@ describe('contactRecords', () => {
     ).toBe('Sam +4')
   })
 })
+
+describe('live contact refresh', () => {
+  const note = {
+    id: 'same-entry',
+    visitId: 'visit-1',
+    authorMemberId: 'm1',
+    authorName: 'Sam',
+    ...richTextFromDoc({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Bring a brochure' }],
+        },
+      ],
+    }),
+    createdAt: 10,
+    updatedAt: 10,
+  }
+  const base = {
+    spaceId: SPACE_ID,
+    myMemberId: 'm2',
+    ownerId: 'm1',
+    spaceMembers: [],
+    spaceInvites: [],
+    core: serializeContactCore(makeContact()),
+    memberRecords: new Map(),
+  }
+
+  it('clears removed fields when a refresh patches an existing visit', () => {
+    const local = makeVisit({
+      noteEntries: [note],
+      noteDoc: note.noteDoc,
+      notAtHome: true,
+    })
+    const data = serializeVisitRecord(
+      makeVisit({
+        note: undefined,
+        followUp: undefined,
+        customFields: undefined,
+        notAtHome: undefined,
+      })
+    )
+    const { visits } = projectSharedContact({
+      ...base,
+      existingVisits: [local],
+      visitRecords: [{ visitId: local.id, deleted: false, stamp: 5, data }],
+    })
+    const patched = { ...local, ...visits[0] }
+    expect(patched.noteEntries).toBeUndefined()
+    expect(patched.note).toBeUndefined()
+    expect(patched.noteDoc).toBeUndefined()
+    expect(patched.followUp).toBeUndefined()
+    expect(patched.notAtHome).toBeUndefined()
+    expect(patched.customFields).toBeUndefined()
+  })
+
+  it('does not resurrect a deleted follow-up from its summary', () => {
+    const core = serializeContactCore(makeContact(), undefined, {
+      scope: 'followUp',
+      anchorVisitId: 'visit-1',
+      plannedDate: new Date(),
+    })
+    const { visits } = projectSharedContact({
+      ...base,
+      core,
+      visitRecords: [{ visitId: 'visit-1', deleted: true, stamp: 5 }],
+    })
+    expect(visits).toEqual([])
+  })
+
+  it('counts a note carried to the completed visit once, without merging different notes with the same text', () => {
+    const result = buildContactNoteItems({
+      contact: makeContact(),
+      visits: [
+        makeVisit({ noteEntries: [note] }),
+        makeVisit({
+          id: 'visit-2',
+          noteEntries: [{ ...note, visitId: 'visit-2' }],
+        }),
+      ],
+      privateNotes: [{ ...note, contactId: 'contact-1', id: 'other-id' }],
+      followUpChildSpaces: {},
+      myInboxId: null,
+      myName: 'You',
+    })
+    expect(result.totalCount).toBe(2)
+    expect(result.sharedCount).toBe(1)
+  })
+
+  it('clears a removed access override instead of inheriting the previous permission', () => {
+    const existingContact = makeContact({
+      shared: {
+        spaceId: SPACE_ID,
+        myMemberId: 'm2',
+        ownerMemberId: 'm1',
+        role: 'guest',
+        members: [],
+        pendingInvites: [],
+        accessOverrides: { m2: { contactChannels: true } },
+      },
+    })
+    const { contact } = projectSharedContact({
+      ...base,
+      existingContact,
+      visitRecords: [],
+      policy: {
+        defaults: { ...DEFAULT_CONTACT_ACCESS, contactChannels: false },
+      },
+    })
+    expect(contact?.phone).toBeUndefined()
+    expect(contact?.shared?.accessOverrides).toBeUndefined()
+  })
+})

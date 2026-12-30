@@ -13,6 +13,7 @@ import { ownRecordVouches, verifyCandidate } from '@/lib/sharedSpaces/keyTrust'
 import { keysRecordData, keysRecordId } from '@/lib/sharedSpaces/records'
 import useContacts from '@/stores/contactsStore'
 import useConversations from '@/stores/conversationStore'
+import { toast } from '@/stores/toasts'
 import { useProfile } from '@/stores/profile'
 import { useSharedContactsStore } from '@/stores/sharedContactsStore'
 import { useBuddiesSession } from '@/features/buddies/stores/buddiesSession'
@@ -22,6 +23,7 @@ import {
   buildMemberRecordData,
   inviteRecordId,
   memberRecordId,
+  noteEntryRecordId,
   openContactRecord,
   sealContactRecord,
 } from '@/app/sharedContacts/contactRecords'
@@ -31,9 +33,11 @@ import type { Visit } from '@/types/visit'
 const ROOT_SEED = new Uint8Array(32).fill(42)
 
 const spacesMock = vi.hoisted(() => ({
+  create: vi.fn(),
   put: vi.fn(),
   syncFrom: vi.fn(),
   leave: vi.fn(),
+  deleteSpace: vi.fn(),
   openLive: vi.fn(),
   createInvite: vi.fn(),
   deleteInvite: vi.fn(),
@@ -610,6 +614,30 @@ describe('sharedContactsService', () => {
   })
 
   describe('shareContact', () => {
+    it('uses the selected permissions for a new contact without changing other contacts', async () => {
+      const defaults = useSharedContactsStore.getState().contactAccessDefaults
+      useContacts.setState({ contacts: [makeContact()] })
+      useBuddiesSession.setState({ running: true })
+      useBuddies.setState({
+        buddies: [{ inboxId: 'sam', name: 'Sam', status: 'active' } as never],
+      })
+      spacesMock.create.mockResolvedValue({ seq: 1, joinedAt: Date.now() })
+      spacesMock.createInvite.mockResolvedValue({ ok: true })
+      spacesMock.put.mockResolvedValue({ seq: 2 })
+      expect(
+        await sharedContactsEngine.shareContact('contact-1', ['sam'], {
+          scope: 'contact',
+          initialAccess: { historyNotes: !defaults.historyNotes },
+        })
+      ).toBe(true)
+      expect(useContacts.getState().contacts[0].shared?.accessDefaults).toEqual(
+        { ...defaults, historyNotes: !defaults.historyNotes }
+      )
+      expect(useSharedContactsStore.getState().contactAccessDefaults).toEqual(
+        defaults
+      )
+    })
+
     it('creates invites, seals invite records, and sends contact.invite for both contact and followUp scopes', async () => {
       const contactSpaceId = 'SPACE_SHARE_CONTACT001'
       const childSpaceId = 'SPACE_SHARE_FOLLOWUP01'
@@ -983,5 +1011,396 @@ describe('sharedContactsService', () => {
 
       deviceSpaceKeyring.forget(spaceId)
     })
+  })
+})
+
+describe('live contact notes', () => {
+  const target = { contactId: 'contact-1', visitId: 'visit-1' }
+  const text = {
+    ...target,
+    note: 'Testing',
+    noteDoc: richTextFromPlainText('Testing'),
+  }
+  const photo = {
+    ...target,
+    note: '',
+    noteDoc: {
+      ...richTextFromPlainText(''),
+      doc: {
+        type: 'doc' as const,
+        content: [
+          {
+            type: 'image' as const,
+            attrs: { id: 'photo-1234', width: 80, height: 90 },
+          },
+        ],
+      },
+    },
+  }
+  const privateNotes = () =>
+    useSharedContactsStore.getState().privateNotes[target.contactId] ?? []
+  const entries = () =>
+    useConversations.getState().conversations[0].noteEntries ?? []
+  const child = (spaceId: string, visitId = target.visitId) => {
+    deviceSpaceKeyring.trust(spaceId, 1, random(32))
+    useSharedContactsStore.getState().upsertFollowUpChildSpace({
+      spaceId,
+      contactId: target.contactId,
+      visitId,
+      createdAt: 1,
+      members: [],
+      pendingInvites: [],
+      completionState: 'open',
+    })
+    spacesMock.put.mockResolvedValue({ seq: 1 })
+  }
+  beforeEach(() => {
+    useContacts.setState({ contacts: [makeContact()] })
+    useConversations.setState({ conversations: [makeVisit()] })
+  })
+
+  it('keeps a photo without a caption on add and edit, and never publishes a photo', async () => {
+    child('SPACE_NOTE_PRIVATE_100')
+    const entryId = sharedContactsEngine.addPrivateNote(photo)!
+    expect(privateNotes()).toMatchObject([
+      { id: entryId, noteDoc: photo.noteDoc },
+    ])
+    sharedContactsEngine.editPrivateNote({ ...text, entryId })
+    sharedContactsEngine.editPrivateNote({ ...photo, entryId })
+    expect(privateNotes()).toMatchObject([
+      { id: entryId, noteDoc: photo.noteDoc },
+    ])
+    expect(
+      await sharedContactsEngine.setNoteVisibility({
+        ...target,
+        entryId,
+        visibility: 'shared',
+      })
+    ).toBe(false)
+    expect(spacesMock.put).not.toHaveBeenCalled()
+    expect(privateNotes()).toHaveLength(1)
+  })
+
+  it('never sends a note to a different follow-up or another contact', async () => {
+    child('SPACE_NOTE_OTHER_12300', 'visit-2')
+    expect(await sharedContactsEngine.addSharedVisitNote(text)).toBe(false)
+    child('SPACE_NOTE_OTHER_23400')
+    useConversations.setState({
+      conversations: [makeVisit({ contact: { id: 'contact-2' } })],
+    })
+    expect(await sharedContactsEngine.addSharedVisitNote(text)).toBe(false)
+    expect(spacesMock.put).not.toHaveBeenCalled()
+    expect(entries()).toEqual([])
+  })
+
+  it('does not duplicate a private note when publishing fails or the user tries again', async () => {
+    child('SPACE_NOTE_RETRY_12300')
+    const entryId = sharedContactsEngine.addPrivateNote(text)!
+    const publish = () =>
+      sharedContactsEngine.setNoteVisibility({
+        ...target,
+        entryId,
+        visibility: 'shared',
+      })
+    spacesMock.put.mockRejectedValueOnce(new Error('offline'))
+    expect(await publish()).toBe(false)
+    expect(privateNotes()).toHaveLength(1)
+    expect(entries()).toEqual([])
+    await Promise.all([publish(), publish()])
+    expect(privateNotes()).toEqual([])
+    expect(entries()).toHaveLength(1)
+    expect(spacesMock.put).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a note shared when removal fails and makes it private only after confirmation', async () => {
+    child('SPACE_NOTE_DELETE_1230')
+    expect(await sharedContactsEngine.addSharedVisitNote(text)).toBe(true)
+    const entryId = entries()[0].id
+    const unpublish = () =>
+      sharedContactsEngine.setNoteVisibility({
+        ...target,
+        entryId,
+        visibility: 'private',
+      })
+    spacesMock.put.mockRejectedValueOnce(new Error('offline'))
+    expect(await unpublish()).toBe(false)
+    expect(privateNotes()).toEqual([])
+    expect(entries()).toHaveLength(1)
+    expect(await unpublish()).toBe(true)
+    expect(privateNotes()).toMatchObject([{ id: entryId, note: 'Testing' }])
+    expect(entries()).toEqual([])
+  })
+
+  it('keeps both audiences’ notes through refresh, but honors a deletion from the follow-up', async () => {
+    const spaceId = 'SPACE_NOTE_MIXED_12300'
+    child(spaceId)
+    expect(await sharedContactsEngine.addSharedVisitNote(text)).toBe(true)
+    const followUp = entries()[0]
+    const contactOnly = {
+      ...followUp,
+      id: 'other',
+      authorMemberId: 'other-author',
+    }
+    useConversations.getState().updateConversation({
+      id: target.visitId,
+      noteEntries: [followUp, contactOnly],
+    })
+    const page: SpaceSyncPage = {
+      mode: null,
+      scoped: null,
+      epoch: 1,
+      seq: 2,
+      cursor: 2,
+      more: false,
+      ownerId: followUp.authorMemberId,
+      members: [],
+      invites: [],
+      records: [],
+      wrap: '',
+      rekeyNeeded: false,
+    }
+    spacesMock.syncFrom.mockResolvedValueOnce(page)
+    expect(await sharedContactsEngine.syncSpace(spaceId)).toBe(true)
+    expect(entries()).toEqual([followUp, contactOnly])
+    const address = {
+      spaceId,
+      epoch: 1,
+      stamp: Date.now(),
+      deleted: true,
+      recordId: noteEntryRecordId(followUp.authorMemberId, followUp.id),
+    }
+    const blob = sealContactRecord(
+      deviceSpaceKeyring.key(spaceId, 1)!,
+      address,
+      { kind: 'note' },
+      random(24)
+    )
+    spacesMock.syncFrom.mockImplementationOnce(
+      async (_auth, _since, onPage) => {
+        const next = {
+          ...page,
+          seq: 3,
+          cursor: 3,
+          records: [{ ...address, seq: 3, blob }],
+        }
+        onPage(next)
+        return next
+      }
+    )
+    expect(await sharedContactsEngine.syncSpace(spaceId)).toBe(true)
+    expect(entries()).toEqual([contactOnly])
+  })
+
+  function shareWithBothAudiences() {
+    child('SPACE_NOTE_REMOVE_1234')
+    const spaceId = 'SPACE_NOTE_SECOND_1234'
+    const { memberId } = deriveSpaceMember(ROOT_SEED, spaceId)
+    deviceSpaceKeyring.trust(spaceId, 1, random(32))
+    useContacts.setState({
+      contacts: [
+        makeContact({
+          shared: {
+            spaceId,
+            myMemberId: memberId,
+            ownerMemberId: memberId,
+            role: 'owner',
+            members: [],
+            pendingInvites: [],
+          },
+        }),
+      ],
+    })
+  }
+
+  it('warns about partial delivery without creating a second note', async () => {
+    shareWithBothAudiences()
+    spacesMock.put.mockRejectedValueOnce(new Error('offline'))
+    expect(await sharedContactsEngine.addSharedVisitNote(text)).toBe(true)
+    expect(toast.error).toHaveBeenCalledOnce()
+    expect(entries()).toHaveLength(1)
+    expect(privateNotes()).toEqual([])
+  })
+
+  it('does not mark a note private after only one of two shares removes it', async () => {
+    shareWithBothAudiences()
+    expect(await sharedContactsEngine.addSharedVisitNote(text)).toBe(true)
+    expect(spacesMock.put).toHaveBeenCalledTimes(2)
+    spacesMock.put
+      .mockResolvedValueOnce({ seq: 3 })
+      .mockRejectedValueOnce(new Error('offline'))
+    expect(
+      await sharedContactsEngine.setNoteVisibility({
+        ...target,
+        entryId: entries()[0].id,
+        visibility: 'private',
+      })
+    ).toBe(false)
+    expect(privateNotes()).toEqual([])
+    expect(entries()).toHaveLength(1)
+  })
+
+  it('does not replace the last saved shared text with a failed edit', async () => {
+    child('SPACE_NOTE_EDIT_123400')
+    expect(await sharedContactsEngine.addSharedVisitNote(text)).toBe(true)
+    spacesMock.put.mockRejectedValueOnce(new Error('offline'))
+    expect(
+      await sharedContactsEngine.editSharedVisitNote({
+        ...target,
+        entryId: entries()[0].id,
+        note: 'New',
+        noteDoc: richTextFromPlainText('New'),
+      })
+    ).toBe(false)
+    expect(entries()[0].note).toBe('Testing')
+  })
+})
+
+it('keeps canceled invitations and transfers closed on replay', () => {
+  const common = {
+    fromInboxId: 'sam',
+    fromName: 'Sam',
+    spaceId: 'replay',
+    visitCount: 1,
+    contactName: 'Taylor',
+    hasUpcomingFollowUp: true,
+    isBibleStudy: false,
+    expiresAt: 100,
+    receivedAt: 1,
+    status: 'pending' as const,
+  }
+  const invite = {
+    ...common,
+    key: 'invite',
+    inviteId: 'invite',
+    joinSecret: '',
+    epoch: 1,
+    keyB64: '',
+    people: 1,
+  }
+  const transfer = {
+    ...common,
+    key: 'transfer',
+    transferId: 'transfer',
+    guestNames: [],
+  }
+  const store = useSharedContactsStore.getState()
+  store.upsertInvite(invite)
+  store.upsertTransfer(transfer)
+  store.setInviteStatus(invite.key, 'cancelled')
+  store.setTransferStatus(transfer.key, 'cancelled')
+  store.upsertInvite(invite)
+  store.upsertTransfer(transfer)
+  expect(useSharedContactsStore.getState().incomingInvites.invite.status).toBe(
+    'cancelled'
+  )
+  expect(
+    useSharedContactsStore.getState().incomingTransfers.transfer.status
+  ).toBe('cancelled')
+})
+
+describe('managing live contact sharing', () => {
+  const spaceId = 'SPACE_DELETE_OWNER_001'
+  const childId = 'SPACE_DELETE_CHILD_001'
+  const contactId = 'contact-1'
+
+  beforeEach(() => {
+    const { memberId } = deriveSpaceMember(ROOT_SEED, spaceId)
+    useContacts.setState({
+      contacts: [
+        makeContact({
+          shared: {
+            spaceId,
+            myMemberId: memberId,
+            ownerMemberId: memberId,
+            role: 'owner',
+            members: [],
+            pendingInvites: [],
+          },
+        }),
+      ],
+    })
+    useSharedContactsStore.getState().upsertFollowUpChildSpace({
+      contactId,
+      spaceId: childId,
+      visitId: 'visit-1',
+      createdAt: 1,
+      completionState: 'open',
+    })
+    spacesMock.deleteSpace.mockResolvedValue(undefined)
+  })
+
+  it('keeps confirmed access after a failed update and combines rapid changes', async () => {
+    deviceSpaceKeyring.trust(spaceId, 1, random(32))
+    const defaults = () =>
+      useContacts.getState().contacts[0].shared?.accessDefaults
+    const change = (patch: { logVisits?: boolean; historyNotes?: boolean }) =>
+      sharedContactsEngine.updateContactAccess({ contactId, patch })
+    spacesMock.put
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ seq: 2 })
+    expect(await change({ logVisits: false })).toBe(false)
+    expect(defaults()).toBeUndefined()
+    expect(
+      await Promise.all([
+        change({ logVisits: false }),
+        change({ historyNotes: false }),
+      ])
+    ).toEqual([true, true])
+    expect(defaults()).toMatchObject({ logVisits: false, historyNotes: false })
+  })
+
+  it('does not change global defaults when access is edited after a share ends', async () => {
+    const defaults = useSharedContactsStore.getState().contactAccessDefaults
+    useContacts.setState({ contacts: [makeContact()] })
+    expect(
+      await sharedContactsEngine.updateContactAccess({
+        contactId,
+        patch: { logVisits: !defaults.logVisits },
+      })
+    ).toBe(false)
+    expect(useSharedContactsStore.getState().contactAccessDefaults).toEqual(
+      defaults
+    )
+  })
+
+  it('keeps the contact available for retry when stopping the share fails', async () => {
+    spacesMock.deleteSpace.mockRejectedValueOnce(new Error('offline'))
+    expect(await sharedContactsEngine.endContactSharing(contactId)).toBe(false)
+    expect(useContacts.getState().contacts[0].shared?.spaceId).toBe(spaceId)
+    expect(
+      useSharedContactsStore.getState().followUpChildSpaces[childId]
+    ).toBeDefined()
+    expect(await sharedContactsEngine.endContactSharing(contactId)).toBe(true)
+    expect(spacesMock.deleteSpace).toHaveBeenCalledWith(
+      expect.objectContaining({ spaceId: childId })
+    )
+    expect(spacesMock.deleteSpace).toHaveBeenCalledWith(
+      expect.objectContaining({ spaceId })
+    )
+    expect(useContacts.getState().contacts[0].shared).toBeUndefined()
+    expect(
+      useSharedContactsStore.getState().followUpChildSpaces[childId]
+    ).toBeUndefined()
+  })
+
+  it('removes a buddy only from the selected follow-up', async () => {
+    useConversations.setState({
+      conversations: ['visit-1', 'visit-2'].map((id) =>
+        makeVisit({
+          id,
+          followUp: { date: new Date(), notifyMe: false, buddies: ['buddy'] },
+        })
+      ),
+    })
+    expect(
+      await sharedContactsEngine.stopSharingWith(contactId, {
+        scope: 'followUp',
+        visitId: 'visit-2',
+        inboxId: 'buddy',
+      })
+    ).toBe(true)
+    expect(
+      useConversations.getState().conversations.map((v) => v.followUp?.buddies)
+    ).toEqual([['buddy'], undefined])
   })
 })

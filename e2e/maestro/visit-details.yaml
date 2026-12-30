@@ -23,7 +23,8 @@ name: Open a conversation's details from Contact Details, then edit it
     id: visit-card-verify-visit-2-0
 - assertVisible: Conversation
 - assertVisible: Continue lesson 3
-- assertVisible: Edit Follow-Up
+- assertVisible:
+    id: visit-details-edit-follow-up
 - assertVisible: 'Bible Study ·'
 - tapOn:
     id: details-header-edit

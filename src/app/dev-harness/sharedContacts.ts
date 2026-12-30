@@ -96,6 +96,7 @@ export const sharedContactsHarness = {
       inviteId?: string
       inboxId?: string
       scope?: ContactShareScope
+      visitId?: string
     }
   ) => tracked(() => sharedContactsEngine.stopSharingWith(contactId, target)),
 

@@ -1,35 +1,9 @@
+import { formatSharedNames } from '@/lib/formatSharedNames'
 import i18n from '@/lib/locales'
-import type { ProfileAvatar } from '@/types/avatar'
 import type { Contact, SharedContactMeta } from '@/types/contact'
 import type { Visit } from '@/types/visit'
 
-export function formatSharedNames(names: string[]): string {
-  const clean = names.map((n) => n.trim()).filter(Boolean)
-  if (clean.length === 0) return ''
-  if (clean.length === 1) return clean[0]
-  if (clean.length === 2) return `${clean[0]} & ${clean[1]}`
-  return `${clean.slice(0, -1).join(', ')} & ${clean[clean.length - 1]}`
-}
-
-export function resolvePersonAvatar(
-  avatar?: string,
-  emoji?: string
-): ProfileAvatar {
-  if (emoji && emoji.trim().length > 0) {
-    return { type: 'emoji', value: emoji.trim() }
-  }
-  if (avatar && avatar.trim().length > 0) {
-    const trimmed = avatar.trim()
-    if (
-      /^(https?:|data:|file:|blob:|webphoto:|\/)/i.test(trimmed) ||
-      trimmed.includes('.')
-    ) {
-      return { type: 'image', value: trimmed }
-    }
-    return { type: 'emoji', value: trimmed }
-  }
-  return { type: 'none', value: '' }
-}
+export { formatSharedNames }
 
 export function sharedHeroPillLabel(shared: SharedContactMeta): string {
   if (shared.scope === 'followUp') {

@@ -1,11 +1,16 @@
 import { useSharedContacts } from '@/contexts/sharedContacts'
 import { formatNoteAccessWho } from '@/hooks/useContactNotes'
 import { useOpenNoteEditor } from '@/hooks/useOpenNoteEditor'
+import { canonicalJson } from '@/lib/canonicalJson'
 import confirmDestructive from '@/lib/confirmDestructive'
 import i18n from '@/lib/locales'
+import { isRichTextEmpty, richTextImages } from '@/lib/richText/inspect'
 import { richTextFromDoc } from '@/lib/richText/notes'
+import { deleteUnreferencedNoteImages } from '@/stores/noteImages'
+import { usePreferences } from '@/stores/preferences'
+import { toast } from '@/stores/toasts'
 import type { RichTextDoc } from '@/types/richText'
-import type { ContactNoteItem } from '@/types/visit'
+import type { ContactNoteItem, NoteVisibility } from '@/types/visit'
 
 const EMPTY_DOC: RichTextDoc = { type: 'doc', content: [{ type: 'paragraph' }] }
 
@@ -32,68 +37,65 @@ export function useContactNoteActions({
   } = useSharedContacts()
 
   const who = formatNoteAccessWho(sharedAccessNames)
+  const dataProtectionMode = usePreferences((s) => s.dataProtectionMode)
 
-  const openAddShared = () => {
-    if (!targetVisitId || !canAddShared) return
+  const openNote = (visibility: NoteVisibility, entry?: ContactNoteItem) => {
+    const isPrivate = visibility === 'private'
+    const visitId = entry?.visitId ?? targetVisitId
+    if (!isPrivate && (!visitId || (!entry && !canAddShared))) return
+
+    const initial = entry?.noteDoc.doc ?? EMPTY_DOC
+    const images = new Set(richTextImages(initial).map((image) => image.id))
+    let draft = initial
+
     openEditor({
       surface: 'visit',
-      doc: EMPTY_DOC,
-      title: who
-        ? i18n.t('sharedContacts.addSharedNoteWithNames', { who })
-        : i18n.t('sharedContacts.addVisitNoteTitle'),
-      placeholder: i18n.t('sharedContacts.addVisitNotePlaceholder'),
-      allowImages: false,
+      doc: initial,
+      title: isPrivate
+        ? i18n.t('sharedContacts.addPrivateNoteTitle')
+        : entry
+          ? i18n.t('sharedContacts.editVisitNoteTitle')
+          : who
+            ? i18n.t('sharedContacts.addSharedNoteWithNames', { who })
+            : i18n.t('sharedContacts.addVisitNoteTitle'),
+      placeholder: isPrivate
+        ? i18n.t('sharedContacts.addPrivateNotePlaceholder')
+        : i18n.t('sharedContacts.addVisitNotePlaceholder'),
+      allowImages: isPrivate && !dataProtectionMode,
       onChange: (doc) => {
-        const { note, noteDoc } = richTextFromDoc(doc)
-        if (!note) return
-        void addSharedVisitNote({
-          contactId,
-          visitId: targetVisitId,
-          note,
-          noteDoc,
-        })
+        draft = doc
+        for (const image of richTextImages(doc)) images.add(image.id)
+      },
+      onClose: () => {
+        if (canonicalJson(initial) !== canonicalJson(draft)) {
+          const { note, noteDoc } = richTextFromDoc(draft)
+          if (entry) {
+            if (!isPrivate && !note) confirmDelete(entry)
+            else updateInlineNoteDoc(entry, note, noteDoc)
+          } else if (isPrivate && !isRichTextEmpty(draft)) {
+            addPrivateNote({ contactId, visitId, note, noteDoc })
+          } else if (!isPrivate && note && visitId) {
+            const input = { contactId, visitId, note, noteDoc }
+            void addSharedVisitNote(input)
+              .catch(() => false)
+              .then((saved) => {
+                if (!saved && addPrivateNote(input)) {
+                  toast.error(i18n.t('sharedContacts.noteSavedPrivately'))
+                }
+              })
+          }
+        }
+        if (images.size) void deleteUnreferencedNoteImages(images)
       },
     })
   }
 
-  const openAddPrivate = () => {
-    openEditor({
-      surface: 'visit',
-      doc: EMPTY_DOC,
-      title: i18n.t('sharedContacts.addPrivateNoteTitle'),
-      placeholder: i18n.t('sharedContacts.addPrivateNotePlaceholder'),
-      allowImages: false,
-      onChange: (doc) => {
-        const { note, noteDoc } = richTextFromDoc(doc)
-        if (!note) return
-        addPrivateNote({
-          contactId,
-          visitId: targetVisitId,
-          note,
-          noteDoc,
-        })
-      },
-    })
-  }
+  const openAddShared = () => openNote('shared')
+  const openAddPrivate = () => openNote('private')
+  const openEdit = (entry: ContactNoteItem) => openNote(entry.visibility, entry)
 
-  const openEdit = (entry: ContactNoteItem) => {
-    openEditor({
-      surface: 'visit',
-      doc: entry.noteDoc.doc,
-      title:
-        entry.visibility === 'private'
-          ? i18n.t('sharedContacts.addPrivateNoteTitle')
-          : i18n.t('sharedContacts.editVisitNoteTitle'),
-      placeholder:
-        entry.visibility === 'private'
-          ? i18n.t('sharedContacts.addPrivateNotePlaceholder')
-          : i18n.t('sharedContacts.addVisitNotePlaceholder'),
-      allowImages: false,
-      onChange: (doc) => {
-        const { note, noteDoc } = richTextFromDoc(doc)
-        updateInlineNoteDoc(entry, note, noteDoc)
-      },
-    })
+  const reportFailure = (saved: boolean) => {
+    if (!saved) toast.error(i18n.t('sharedContacts.noteChangeFailed'))
   }
 
   const toggleVisibility = (entry: ContactNoteItem) => {
@@ -104,6 +106,8 @@ export function useContactNoteActions({
       entryId: entry.id,
       visibility: next,
     })
+      .catch(() => false)
+      .then(reportFailure)
   }
 
   const confirmDelete = (entry: ContactNoteItem) => {
@@ -116,6 +120,9 @@ export function useContactNoteActions({
             contactId,
             entryId: entry.id,
           })
+          void deleteUnreferencedNoteImages(
+            new Set(richTextImages(entry.noteDoc.doc).map((image) => image.id))
+          )
         },
       })
       return
@@ -133,6 +140,8 @@ export function useContactNoteActions({
           visitId,
           entryId: entry.id,
         })
+          .catch(() => false)
+          .then(reportFailure)
       },
     })
   }
@@ -159,6 +168,8 @@ export function useContactNoteActions({
       note,
       noteDoc,
     })
+      .catch(() => false)
+      .then(reportFailure)
   }
 
   return {

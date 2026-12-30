@@ -233,6 +233,7 @@ export default function ContactNotesPreviewCard({
           note={latest}
           numberOfLines={PREVIEW_MAX_LINES}
           preview
+          thumbnails
           linkCards={false}
           interactive={false}
           onTextLayout={(e) => {

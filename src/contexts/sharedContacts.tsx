@@ -17,7 +17,11 @@ export type SharedContactsActions = {
   shareContact: (
     contactId: string,
     buddyInboxIds: string[],
-    options?: { scope?: ContactShareScope; visitId?: string }
+    options?: {
+      scope?: ContactShareScope
+      visitId?: string
+      initialAccess?: Partial<ContactAccessSettings>
+    }
   ) => Promise<boolean>
   joinContactInvite: (inviteKey: string) => Promise<string | null>
   declineContactInvite: (inviteKey: string) => Promise<boolean>
@@ -38,8 +42,10 @@ export type SharedContactsActions = {
       inviteId?: string
       inboxId?: string
       scope?: ContactShareScope
+      visitId?: string
     }
   ) => Promise<boolean>
+  endContactSharing: (contactId: string) => Promise<boolean>
   leaveSharedContact: (contactId: string) => Promise<boolean>
   dismissSharedFollowUp: (contactId: string) => Promise<boolean>
   completeSharedFollowUp: (
@@ -158,6 +164,7 @@ const defaultValue: SharedContactsContextValue = {
   declineTransfer: noopFalse,
   resolveTransferDisposition: noopFalse,
   stopSharingWith: noopFalse,
+  endContactSharing: noopFalse,
   leaveSharedContact: noopFalse,
   dismissSharedFollowUp: noopFalse,
   completeSharedFollowUp: noopFalse,

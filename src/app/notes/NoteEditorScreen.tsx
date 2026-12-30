@@ -2,8 +2,10 @@ import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Platform, View } from 'react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import RichTextEditor, {
+  type EditorHistoryState,
   type RichTextEditorRef,
 } from '@/components/richText/editor/RichTextEditor'
+import { RichTextHistoryButtons } from '@/components/richText/editor/RichTextToolbar'
 import Button from '@/components/ui/Button'
 import Header from '@/components/ui/layout/Header'
 import Text from '@/components/ui/MyText'
@@ -37,6 +39,10 @@ const NoteEditorScreen = ({ route, navigation }: Props) => {
   const { sessionId } = route.params
 
   const [session] = useState(() => getNoteEditorSession(sessionId))
+  const [history, setHistory] = useState<EditorHistoryState>({
+    canUndo: false,
+    canRedo: false,
+  })
   const editor = useRef<RichTextEditorRef>(null)
   const closing = useRef(false)
 
@@ -84,6 +90,17 @@ const NoteEditorScreen = ({ route, navigation }: Props) => {
       <Header
         title={session.title}
         buttonType='none'
+        leftElement={
+          <View style={{ marginStart: -10 }}>
+            <RichTextHistoryButtons
+              canUndo={history.canUndo}
+              canRedo={history.canRedo}
+              onUndo={() => editor.current?.undo()}
+              onRedo={() => editor.current?.redo()}
+              tooltip='bottom'
+            />
+          </View>
+        }
         rightElement={
           <Button
             noTransform
@@ -119,6 +136,7 @@ const NoteEditorScreen = ({ route, navigation }: Props) => {
         characterLimit={session.characterLimit}
         allowImages={session.allowImages}
         onChange={session.onChange}
+        onHistoryChange={setHistory}
         onSubmit={close}
         onLoad={() => markNoteEditorLoaded(sessionId)}
         onPhotoAdded={(count, source) =>

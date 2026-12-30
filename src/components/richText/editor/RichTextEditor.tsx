@@ -52,9 +52,16 @@ import { parseRichTextDoc } from '@/lib/richText/parse'
 import { usePreferences } from '@/stores/preferences'
 import type { RichTextDoc } from '@/types/richText'
 
+export type EditorHistoryState = {
+  canUndo: boolean
+  canRedo: boolean
+}
+
 export type RichTextEditorRef = {
   flush: (done: () => void) => void
   focus: () => void
+  undo: () => void
+  redo: () => void
 }
 
 const FLUSH_TIMEOUT_MS = 500
@@ -78,6 +85,7 @@ const RichTextEditor = (props: {
 
   embedded?: boolean
   onFocusChange?: (focused: boolean) => void
+  onHistoryChange?: (history: EditorHistoryState) => void
   testID?: string
 }) => {
   const theme = useTheme()
@@ -96,6 +104,10 @@ const RichTextEditor = (props: {
   const closeLinkSheet = () =>
     setLinkSheet((sheet) => ({ ...sheet, open: false }))
   const pendingFlush = useRef<(() => void) | null>(null)
+  const lastHistory = useRef<EditorHistoryState>({
+    canUndo: false,
+    canRedo: false,
+  })
   const imageCount = useRef(0)
   const addingImages = useRef(0)
   const imageBatches = useRef<Promise<void>>(Promise.resolve())
@@ -162,6 +174,8 @@ const RichTextEditor = (props: {
       run({ type: 'flush' })
     },
     focus: () => run({ type: 'focus' }),
+    undo: () => run({ type: 'undo' }),
+    redo: () => run({ type: 'redo' }),
   }))
 
   const getSetup = async (): Promise<EditorSetup> => {
@@ -392,6 +406,16 @@ const RichTextEditor = (props: {
         if (state.focused && !format.focused) requestKeyboard()
         if (state.focused !== format.focused)
           props.onFocusChange?.(state.focused)
+        if (
+          state.canUndo !== lastHistory.current.canUndo ||
+          state.canRedo !== lastHistory.current.canRedo
+        ) {
+          lastHistory.current = {
+            canUndo: state.canUndo,
+            canRedo: state.canRedo,
+          }
+          props.onHistoryChange?.(lastHistory.current)
+        }
         if (!addingImages.current) imageCount.current = state.images
         setFormat(state)
       }}
@@ -402,6 +426,7 @@ const RichTextEditor = (props: {
       format={format}
       run={run}
       embedded={props.embedded}
+      showHistory={!props.onHistoryChange}
       keyboardVisible={keyboardVisible || webKeyboardInset > 0}
       onDismissKeyboard={() => run({ type: 'blur' })}
       onLink={() =>

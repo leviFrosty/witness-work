@@ -39,6 +39,10 @@ const HG = rgbPalette({
   sandLight: '#f6dc92',
 })
 
+export function hourglassEmission(color: Rgb) {
+  return color === HG.sandLight ? 1 : color === HG.sand ? 0.36 : 0
+}
+
 export function hourglassCategory(color: Rgb) {
   return color === HG.wood || color === HG.woodLight || color === HG.woodDark
     ? OPTIC.hard
@@ -257,6 +261,7 @@ function onDark(buf: PixelBuffer, x: number, y: number): boolean {
 function drawNote(
   buf: PixelBuffer,
   subject: PixelMask,
+  m: RoomMoment,
   px: number,
   py: number,
   pair: boolean,
@@ -269,7 +274,7 @@ function drawNote(
   const rows = pair ? PAIR : SINGLE
   const ink = gold
     ? NOTE.gold
-    : onDark(buf, x0 + 1, y0 + 2)
+    : isDarkTime(m.time) || onDark(buf, x0 + 1, y0 + 2)
       ? NOTE.pale
       : NOTE.ink
   for (let pass = gold ? 0 : 1; pass < 2; pass++) {
@@ -284,6 +289,14 @@ function drawNote(
         if (x < 0 || y < 0 || x >= buf.width || y >= WALL_FLOOR_Y) continue
         if (subject.data[y * buf.width + x]) continue
         blend(buf, x, y, c, pass === 0 ? a * 0.8 : a)
+        if (m.optics && pass === 1 && ink !== NOTE.ink)
+          writeOptics(
+            m.optics,
+            y * buf.width + x,
+            OPTIC.background,
+            ink,
+            a * (gold ? 0.78 : 0.5)
+          )
       }
     }
   }
@@ -308,7 +321,7 @@ function driftNotes(buf: PixelBuffer, m: RoomMoment, subject: PixelMask) {
       Math.sin(p * 7 + i * 2.1 + round) * 2.2 -
       p * 2
     const a = Math.min(1, p * 8) * Math.min(1, (1 - p) * 2.6)
-    drawNote(buf, subject, x, y, mod(round + i, 3) === 0, false, a)
+    drawNote(buf, subject, m, x, y, mod(round + i, 3) === 0, false, a)
   }
 }
 
@@ -317,6 +330,7 @@ const BURST_GAP_MS = 130
 
 function burstNotes(
   buf: PixelBuffer,
+  m: RoomMoment,
   subject: PixelMask,
   since: number,
   count: number,
@@ -338,7 +352,7 @@ function burstNotes(
       (gold ? -2 : 0) +
       Math.sin(p * 6 + i * 1.9) * 1.6
     const a = Math.min(1, p * 10) * Math.min(1, (1 - p) * 2.2)
-    drawNote(buf, subject, x, y, i % 3 === 1, gold, a)
+    drawNote(buf, subject, m, x, y, i % 3 === 1, gold, a)
   }
 }
 
@@ -368,9 +382,9 @@ function gramophoneFx(
   subject: PixelMask
 ): void {
   driftNotes(buf, m, subject)
-  burstNotes(buf, subject, sincePat(m), 7, false)
+  burstNotes(buf, m, subject, sincePat(m), 7, false)
   const coins = sinceCoins(m)
-  burstNotes(buf, subject, coins, 6, true)
+  burstNotes(buf, m, subject, coins, 6, true)
   if (!within(coins, HORN_SHINE_MS)) return
   const p = coins / HORN_SHINE_MS
   const env = Math.min(1, p * 8) * (1 - p)

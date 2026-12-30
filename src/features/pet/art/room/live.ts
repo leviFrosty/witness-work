@@ -3,6 +3,7 @@ import type { Season, TimeOfDay, WallColor } from '@/types/pet'
 
 export interface RoomMoment {
   readonly optics?: PixelBuffer
+  readonly relief?: PixelMask
   readonly bed?: PixelMask
   readonly tMs: number
   readonly time: TimeOfDay
@@ -22,7 +23,7 @@ export interface LiveLayer {
     | 'bunny'
     | 'bed'
     | 'bedFront'
-    | 'overlay'
+    | 'bedAccent'
   readonly paint: (layer: PixelBuffer, moment: RoomMoment) => void
 }
 

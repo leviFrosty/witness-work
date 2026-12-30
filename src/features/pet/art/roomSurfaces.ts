@@ -7,10 +7,11 @@ import {
   type PixelMask,
   type Rgb,
 } from '@/lib/pixelArt'
-import { hatEmission } from './hatsLive'
+import { hatEmission } from './hatLights'
 import { PET_Y, SCENE_H, SCENE_W, SPRITE_SIZE, VISITOR_SPOTS } from './layout'
 import { OPTIC, writeOptics, type Category, type Emission } from './optics'
 import {
+  BED_EMISSION,
   BED_SEATS,
   bedCategory,
   bedFrontLayer,
@@ -22,8 +23,10 @@ import {
   paintRoomFurniture,
   roomBaseKey,
   visitWaterPixels,
+  SHELF_EMISSION,
   SIGN_BOUNDS,
   STUDY_COLORS,
+  STUDY_EMISSION,
   STUDY_FLOOR_Y,
   STUDY_SHIFT_X,
   WALL_BOTTOM,
@@ -35,9 +38,14 @@ import {
   type SignData,
   type StudyId,
 } from './room'
+import { bedAccentEmission } from './room/bedLive'
 import { FORT_BASELINE, fortCategory } from './room/fort'
 import type { LiveLayer } from './room/live'
-import { hourglassCategory, volcanoEmission } from './room/shelfLive'
+import {
+  hourglassCategory,
+  hourglassEmission,
+  volcanoEmission,
+} from './room/shelfLive'
 
 const WALL = 0
 const FLOOR = 16
@@ -287,7 +295,6 @@ function furnitureSurfaces(
     bedCategory(room.bed, color, col, row)
   const shelf = { material: wallSolid(6), relief: shelfHeight }
   return {
-    overlay,
     window: {
       category: (_, col, row) =>
         isWindowPane(col, row) ? OPTIC.glass : OPTIC.hard,
@@ -302,6 +309,7 @@ function furnitureSurfaces(
     },
     shelf: {
       ...shelf,
+      emission: SHELF_EMISSION[room.shelf],
       category: (_, col, row) => {
         if (row >= 32) return OPTIC.hard
         if (room.shelf === 'fishbowl' && row < 31) return OPTIC.glass
@@ -315,7 +323,11 @@ function furnitureSurfaces(
         return OPTIC.hard
       },
     },
-    hourglass: { ...shelf, category: hourglassCategory },
+    hourglass: {
+      ...shelf,
+      category: hourglassCategory,
+      emission: hourglassEmission,
+    },
     volcano: { ...shelf, category: OPTIC.hard, emission: volcanoEmission },
     sign: {
       category: (_, col, row) =>
@@ -348,6 +360,7 @@ function furnitureSurfaces(
       },
     },
     study: {
+      emission: STUDY_EMISSION[study],
       category: (color) =>
         study === 'fort'
           ? fortCategory(color)
@@ -357,12 +370,15 @@ function furnitureSurfaces(
       material: floorSolid(studyBaseline(study)),
       relief: (col, row) => studyHeight(study, col, row),
     },
+    bedAccent: { ...overlay, emission: bedAccentEmission },
     bed: {
+      emission: BED_EMISSION[room.bed],
       category: bed,
       material: bedMaterial(false),
       relief: (_, row) => bedHeight(room.bed, row, false),
     },
     bedFront: {
+      emission: BED_EMISSION[room.bed],
       category: bed,
       material: bedMaterial(true),
       relief: (_, row) => bedHeight(room.bed, row, true),

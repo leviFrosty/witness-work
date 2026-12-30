@@ -17,7 +17,7 @@ import {
 import { BED_IDS, type BedId } from '@/types/pet'
 
 import { SCENE_H, SCENE_W } from '../layout'
-import { OPTIC, type Category } from '../optics'
+import { emissionFor, OPTIC, type Category, type Emission } from '../optics'
 
 export { BED_IDS }
 export type { BedId }
@@ -342,6 +342,7 @@ const BOAT = rgbPalette({
   oar: '#e2b676',
   oarShade: '#b08248',
   oarTip: '#c9483a',
+  lantern: '#ffce67',
 })
 
 const boatU = (x: number) => (x + 0.5 - 68) / 31
@@ -792,6 +793,7 @@ const HAMMOCK = rgbPalette({
   postDark: '#6a4424',
   rope: '#d8c49a',
   ropeShade: '#a8936a',
+  lantern: '#fff0aa',
 })
 
 const HM_X0 = 42
@@ -852,6 +854,9 @@ function hammockStand(buf: PixelBuffer, x: number, side: -1 | 1): void {
   fillRect(buf, x - 4, 92, x + 6, 94, HAMMOCK.postDark)
   fillRect(buf, x - 4, 92, x + 6, 93, HAMMOCK.post)
   fillRect(buf, x - 1, 63, x + 3, 65, HAMMOCK.postDark)
+  fillRect(buf, x, 60, x + 2, 63, HAMMOCK.lantern)
+  fillRect(buf, x - 1, 59, x + 3, 60, HAMMOCK.postDark)
+  fillRect(buf, x, 58, x + 2, 59, HAMMOCK.post)
   line(buf, x + 1 - side * 4, 91, x + 1 - side * 1, 85, HAMMOCK.postDark)
 }
 
@@ -1803,6 +1808,10 @@ const BACK: Readonly<
       },
       () => BOAT.outline
     )
+    fillRect(buf, 39, 73, 43, 75, BOAT.gunwale)
+    fillRect(buf, 40, 70, 42, 73, BOAT.lantern)
+    fillRect(buf, 39, 69, 43, 70, BOAT.outline)
+    fillRect(buf, 40, 68, 42, 69, BOAT.gunwale)
   },
   donut(buf, shadows) {
     floorShadow(shadows, 68, 92.5, 27, 2.6)
@@ -2046,6 +2055,24 @@ const hardGarden = new Set([
   GARDEN.soilDark,
 ])
 
+export const BED_EMISSION: Partial<Record<BedId, Emission>> = {
+  pool: emissionFor(0.55, POOL.waterLight),
+  hotspring: (color) =>
+    color === SPRING.waterLight ? 0.75 : color === SPRING.water ? 0.1 : 0,
+  flowerbed: (color) =>
+    color === GARDEN.yolk
+      ? 0.92
+      : color === GARDEN.pinkLight ||
+          color === GARDEN.blueLight ||
+          color === GARDEN.sun
+        ? 0.36
+        : 0,
+  clam: emissionFor(0.8, CLAM.pearlGlint, CLAM.pearl),
+  rowboat: emissionFor(1, BOAT.lantern),
+  hammock: emissionFor(0.94, HAMMOCK.lantern),
+  bathtub: emissionFor(0.83, TUB.foamGlint),
+}
+
 export function bedCategory(
   bed: BedId,
   color: Rgb,
@@ -2060,7 +2087,8 @@ export function bedCategory(
     case 'basket':
       return color === C.basketCloth ? OPTIC.soft : OPTIC.hard
     case 'hammock':
-      return color === HAMMOCK.post ||
+      return color === HAMMOCK.lantern ||
+        color === HAMMOCK.post ||
         color === HAMMOCK.postLight ||
         color === HAMMOCK.postDark
         ? OPTIC.hard

@@ -8,6 +8,7 @@ import {
 import type { BedId } from '@/types/pet'
 
 import { blend, glow } from '../fx'
+import { OPTIC, writeOptics } from '../optics'
 import { GARDEN_BUDS, isBedWater, leafPileTop, type WaterBed } from './bed'
 import {
   sinceCoins,
@@ -18,6 +19,8 @@ import {
 } from './live'
 
 const C = rgbPalette({
+  firefly: '#fff27a',
+  fireflyDim: '#ffbe40',
   leafA: '#eeb03c',
   leafAShade: '#c9602a',
   leafB: '#c94a2c',
@@ -51,6 +54,29 @@ const C = rgbPalette({
   wingOrangeEdge: '#3a2a20',
 })
 
+export function bedAccentEmission(color: Rgb): number {
+  switch (color) {
+    case C.firefly:
+      return 1
+    case C.fireflyDim:
+      return 0.46
+    case C.poolLight:
+    case C.springLight:
+      return 0.5
+    case C.poolMid:
+    case C.springMid:
+      return 0.22
+    case C.wingYellow:
+    case C.wingOrange:
+    case C.wingBlue:
+    case C.petalWhite:
+    case C.petalLight:
+      return 0.4
+    default:
+      return 0
+  }
+}
+
 const wrap = (t: number, period: number): number =>
   ((t % period) + period) % period
 
@@ -82,7 +108,7 @@ const FALLING: readonly FallingLeaf[] = [
   },
 ]
 
-function drawFallingLeaves(layer: PixelBuffer, m: RoomMoment): void {
+function drawLeafPile(layer: PixelBuffer, m: RoomMoment): void {
   for (const leaf of FALLING) {
     const t = m.tMs + leaf.offset
     const round = Math.floor(t / leaf.period)
@@ -106,6 +132,15 @@ function drawFallingLeaves(layer: PixelBuffer, m: RoomMoment): void {
       plot(layer, x, y + 1, leaf.tone)
     }
   }
+  for (let i = 0; i < 4; i++) {
+    const phase = m.tMs * 0.0016 + i * 2.65
+    const home = i < 2 ? 41 + i * 9 : 86 + (i - 2) * 9
+    const x = Math.round(home + 3 * Math.sin(phase))
+    const y = Math.round(leafPileTop(x) - 2 + 4 * Math.cos(phase * 1.6))
+    const bright = Math.sin(phase * 2) > 0
+    plot(layer, x, y, bright ? C.firefly : C.fireflyDim)
+    if (bright) plot(layer, x + 1, y, C.fireflyDim)
+  }
 }
 
 interface Rings {
@@ -123,7 +158,8 @@ function drawRing(
   rings: Rings,
   p: number,
   front: boolean,
-  seed: number
+  seed: number,
+  optics?: PixelBuffer
 ): void {
   if (p < 0 || p >= 0.92) return
   const rx = 9 + p * (rings.reach - 9)
@@ -136,7 +172,16 @@ function drawRing(
     for (const side of [-1, 1]) {
       const y = Math.round(rings.cy + side * s - 0.5)
       if (y >= rings.cut !== front) continue
-      if (isBedWater(rings.bed, x, y)) plot(target, x, y, tone)
+      if (!isBedWater(rings.bed, x, y)) continue
+      plot(target, x, y, tone)
+      if (optics)
+        writeOptics(
+          optics,
+          y * target.width + x,
+          OPTIC.background,
+          tone,
+          bedAccentEmission(tone)
+        )
     }
   }
 }
@@ -149,7 +194,14 @@ function drawRings(
 ): void {
   for (let k = 0; k < 2; k++) {
     const age = wrap(m.tMs + (k * rings.period) / 2, rings.period)
-    drawRing(target, rings, age / rings.period, front, k)
+    drawRing(
+      target,
+      rings,
+      age / rings.period,
+      front,
+      k,
+      front ? undefined : m.optics
+    )
   }
 }
 
@@ -610,7 +662,7 @@ function drawPollen(buf: PixelBuffer, m: RoomMoment): void {
 
 export const BED_LIVE: RoomLiveSet<BedId> = {
   leafpile: {
-    front: [{ part: 'overlay', paint: drawFallingLeaves }],
+    front: [{ part: 'bedAccent', paint: drawLeafPile }],
   },
   pool: {
     solid: {
@@ -623,7 +675,7 @@ export const BED_LIVE: RoomLiveSet<BedId> = {
     },
     front: [
       {
-        part: 'overlay',
+        part: 'bedAccent',
         paint: (layer, moment) => drawRings(layer, moment, POOL_RINGS, true),
       },
     ],
@@ -634,7 +686,7 @@ export const BED_LIVE: RoomLiveSet<BedId> = {
     },
     front: [
       {
-        part: 'overlay',
+        part: 'bedAccent',
         paint(layer, moment) {
           drawRings(layer, moment, SPRING_RINGS, true)
           const since = sincePat(moment)
@@ -660,7 +712,7 @@ export const BED_LIVE: RoomLiveSet<BedId> = {
         paint: (layer, moment) => drawBlooms(layer, moment, true),
       },
       {
-        part: 'overlay',
+        part: 'bedAccent',
         paint(layer, moment) {
           drawButterflies(layer, moment)
           drawFlutters(layer, moment)

@@ -1,6 +1,7 @@
 import type { FeaturePixel, ShapeSpec } from '@/lib/pixelArt'
 import type { Season } from '@/types/pet'
 
+import { LIT } from './hatLights'
 import {
   box,
   domeOf,
@@ -83,6 +84,10 @@ BLADES.forEach(([rx, swapped], i) => {
   specs[`propeller/${i}`] = {
     shapes: [...beanieBase, ...blade(rx, swapped)],
     paints: beaniePaint,
+    feats: [
+      feat(-rx, 12, swapped ? LIT.mint : LIT.ruby),
+      feat(rx - 1, 12, swapped ? LIT.ruby : LIT.mint),
+    ],
   }
 })
 
@@ -706,7 +711,7 @@ function figShapes(stage: number, look: FigLook) {
     ...lump(3.6, 24.6, 4.2, 2.6),
   ]
 }
-const FIG_SPOTS: Readonly<
+export const FIG_SPOTS: Readonly<
   Record<number, readonly (readonly [number, number])[]>
 > = {
   3: [

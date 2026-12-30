@@ -188,7 +188,7 @@ describe('room optics', () => {
         ...room,
         wallPattern: 'aurora',
         time: 'night',
-        shelf: 'hourglass',
+        shelf: 'books',
       },
     } as const
     const art = composeScene(input, 0, undefined, undefined, maps)

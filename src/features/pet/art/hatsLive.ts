@@ -22,6 +22,7 @@ import {
   bigHatPoint,
 } from './hatCanvas'
 import {
+  FIG_SPOTS,
   FIG_STAGES,
   HAT_FRAME_SPECS,
   NEST_CHICK_U,
@@ -30,7 +31,7 @@ import {
   type ChickFace,
 } from './hatFrames'
 import { PLAIN_HAT_SPECS, type PlainHatId } from './hatsPlain'
-import type { Emission } from './optics'
+import { BULB_TINTS, LIT } from './hatLights'
 import type { TimeOfDay } from './room/window'
 import { idlePose, petSprite } from './sprite'
 import type { PetFace, PetSpeciesId } from './types'
@@ -94,10 +95,7 @@ function flippedFrameOf(key: string): PixelBuffer {
 const INK = rgbPalette({
   dark: '#26221e',
   wing: '#d7e2ff',
-  bubble: '#ffffff',
-  fishA: '#f47a24',
   fishB: '#cf5a12',
-  fishC: '#fff2d8',
   fishD: '#e0464f',
   bee: '#f1b92e',
   hand: '#2d2a32',
@@ -110,8 +108,6 @@ const INK = rgbPalette({
   tubeDark: '#3a4359',
   lens: '#d7ecff',
   glass: '#8fc4f2',
-  lensLit: '#fff7d6',
-  glassLit: '#ffd45c',
 })
 
 const put = (buf: PixelBuffer, d: number, u: number, c: number) => {
@@ -119,24 +115,27 @@ const put = (buf: PixelBuffer, d: number, u: number, c: number) => {
   setPixel(buf, x, y, c)
 }
 
-const CAR_COLOR: Readonly<Record<string, number>> = rgbPalette({
-  r: '#d8453c',
-  R: '#a8322e',
-  c: '#ffe9a6',
-  g: '#f6d55c',
-  s: '#f1b92e',
-  k: '#26221e',
-  o: '#3a332c',
-  y: '#f6d55c',
-  Y: '#c98a16',
-})
+const CAR_COLOR: Readonly<Record<string, number>> = {
+  c: LIT.window,
+  l: LIT.headlamp,
+  ...rgbPalette({
+    r: '#d8453c',
+    R: '#a8322e',
+    g: '#f6d55c',
+    s: '#f1b92e',
+    k: '#26221e',
+    o: '#3a332c',
+    y: '#f6d55c',
+    Y: '#c98a16',
+  }),
+}
 
 const CARS = {
   loco: [
     '.......kk..',
     'kkkkk..kk..',
     'rccr.g.kk..',
-    'rccrrrrrrk.',
+    'rccrrrrrrl.',
     'rrrrRRRRRk.',
     'sssssssssss',
     '.oo..oo.oo.',
@@ -172,7 +171,7 @@ const CARS = {
     '.oo.oo.',
     '.oo.oo.',
   ],
-  locoEnd: ['.kk.', 'kkkk', 'rccr', 'rkkr', 'rkkr', 'ssss', 'o..o', 'o..o'],
+  locoEnd: ['.kk.', 'kkkk', 'rccr', 'rllr', 'rkkr', 'ssss', 'o..o', 'o..o'],
   coalEnd: ['....', '....', '.kk.', 'rrrr', 'RRRR', 'ssss', 'o..o', 'o..o'],
   wagonEnd: ['....', '....', '....', 'rrrr', 'RRRR', 'ssss', 'o..o', 'o..o'],
   heapedEnd: ['....', '.yy.', 'yYyy', 'rrrr', 'RRRR', 'ssss', 'o..o', 'o..o'],
@@ -295,7 +294,7 @@ function drawBowl(buf: PixelBuffer, m: HatMoment) {
       -3 + p * 7,
       15 + Math.sin(p * Math.PI) * 14,
       false,
-      INK.fishA,
+      LIT.fishA,
       INK.fishB
     )
   } else
@@ -304,7 +303,7 @@ function drawBowl(buf: PixelBuffer, m: HatMoment) {
       6 * Math.sin(t * speed) - 1,
       9.5 + Math.sin(t * 0.0023) * 2,
       Math.cos(t * speed) < 0,
-      INK.fishA,
+      LIT.fishA,
       INK.fishB
     )
   drawFish(
@@ -312,12 +311,12 @@ function drawBowl(buf: PixelBuffer, m: HatMoment) {
     5 * Math.sin(t * speed * 0.72 + 2) - 1,
     6.5 + Math.sin(t * 0.0017 + 1) * 1.5,
     Math.cos(t * speed * 0.72 + 2) < 0,
-    INK.fishC,
+    LIT.fishC,
     INK.fishD
   )
   for (let i = 0; i < 3; i++) {
     const rise = (t * 0.0006 + i * 0.37) % 1
-    put(buf, -4 + i * 4 + Math.sin(t * 0.004 + i), 4 + rise * 10.5, INK.bubble)
+    put(buf, -4 + i * 4 + Math.sin(t * 0.004 + i), 4 + rise * 10.5, LIT.bubble)
   }
 }
 
@@ -411,15 +410,20 @@ export function frogShot(m: HatMoment): FrogShot {
   return { fly: { d, u, caught: false }, tongue: null }
 }
 
-function drawFly(buf: PixelBuffer, d: number, u: number, t: number) {
-  put(buf, d, u, INK.dark)
+function drawFly(
+  buf: PixelBuffer,
+  { d, u, caught }: NonNullable<FrogShot['fly']>,
+  m: HatMoment
+) {
+  const t = caught ? 0 : m.tMs
+  put(buf, d, u, isDarkTime(m.time) ? LIT.firefly : INK.dark)
   if (Math.floor(t / 100) % 2) put(buf, d, u + 1, INK.wing)
 }
 
 function drawFrog(buf: PixelBuffer, m: HatMoment) {
   const t = m.tMs
   const { fly, tongue } = frogShot(m)
-  if (fly && !tongue) drawFly(buf, fly.d, fly.u, t)
+  if (fly && !tongue) drawFly(buf, fly, m)
   const key = tongue
     ? 'tongue'
     : t % 3100 < 160 && t > 0
@@ -438,7 +442,7 @@ function drawFrog(buf: PixelBuffer, m: HatMoment) {
     const k = steps ? i / steps : 1
     put(buf, lerp(md, tongue.d, k), lerp(mu, tongue.u, k), TONGUE)
   }
-  if (fly) drawFly(buf, fly.d, fly.u, fly.caught ? 0 : t)
+  if (fly) drawFly(buf, fly, m)
 }
 
 const SNAIL_CROSSING_MS = 60_000
@@ -454,7 +458,20 @@ function drawSnail(buf: PixelBuffer, m: HatMoment) {
   const sincePat = m.tMs - m.patMs
   const key = sincePat >= 0 && sincePat < 1200 ? 'snail/in' : 'snail/out'
   const sprite = forward ? frameOf(key) : flippedFrameOf(key)
-  blit(buf, sprite, Math.round(d), Math.abs(d) > 4 ? 1 : 0)
+  const offset = Math.round(d)
+  const drop = Math.abs(d) > 4 ? 1 : 0
+  blit(buf, sprite, offset, drop)
+  if (isDarkTime(m.time)) {
+    for (const [x, y] of [
+      [-4, 8],
+      [-1, 8],
+      [0, 6],
+      [-2, 4],
+      [-4, 5],
+      [-3, 6],
+    ])
+      put(buf, offset + (forward ? x : -1 - x), y - drop, LIT.pearl)
+  }
 }
 
 const NEST_FIRST_VISIT_MS = 8000
@@ -756,6 +773,10 @@ function drawNest(buf: PixelBuffer, m: HatMoment) {
       -c.lift
     )
   blit(buf, frameOf('nest/bowl'), 0, 0)
+  if (isDarkTime(m.time)) {
+    for (const d of [-8, -4, 0, 4, 8])
+      put(buf, d, 2 + Math.round((d * d) / 30), LIT.pollen)
+  }
   for (const c of chicks) {
     if (c.wings === 'none') continue
     const u = NEST_CHICK_U - 2 + c.lift
@@ -789,6 +810,12 @@ function drawHive(buf: PixelBuffer, m: HatMoment) {
   }
   bees.filter((bee) => !bee.front).forEach(drawBee)
   blit(buf, frameOf('hive'), 0, 0)
+  if (isDarkTime(m.time)) {
+    for (const d of [-1, 0]) {
+      put(buf, d, 4, LIT.amber)
+      put(buf, d, 3, LIT.pollen)
+    }
+  }
   bees.filter((bee) => bee.front).forEach(drawBee)
 }
 
@@ -801,6 +828,15 @@ function drawCuckoo(buf: PixelBuffer, m: HatMoment) {
   const calling =
     (sincePat >= 0 && sincePat < 1500) || (clock && minute === 0 && second < 6)
   blit(buf, frameOf(calling ? 'cuckoo/out' : 'cuckoo/shut'), 0, 0)
+  if (isDarkTime(m.time)) {
+    for (const [d, u] of [
+      [0, 10],
+      [0, 2],
+      [4, 6],
+      [-4, 6],
+    ])
+      put(buf, d, u, LIT.mint)
+  }
   const hand = (turn: number, length: number) => {
     const a = turn * 2 * Math.PI
     for (let r = 0; r <= length; r++)
@@ -930,6 +966,11 @@ function drawBalloon(buf: PixelBuffer, m: HatMoment) {
       INK.string
     )
   blit(buf, frameOf('balloon'), sway, -lift)
+  const height = 2 + Math.round(Math.sin(t * 0.011)) + (jolt > 0 ? 1 : 0)
+  for (let i = 0; i < height; i++) {
+    put(buf, sway - 1, lift + 4 + i, LIT.burner)
+    put(buf, sway, lift + 4 + i, i === 0 ? LIT.flame : LIT.burner)
+  }
 }
 
 export function birdPerch(m: HatMoment): readonly [number, number] {
@@ -939,8 +980,37 @@ export function birdPerch(m: HatMoment): readonly [number, number] {
 
 export const BIRD_AWAY_MS = 3200
 
+const FIG_LIGHT = {
+  spring: LIT.blossom,
+  summer: LIT.fig,
+  autumn: LIT.amber,
+  winter: LIT.ice,
+}
+
+const FIG_LIGHT_SPOTS: typeof FIG_SPOTS = {
+  0: [[0, 9]],
+  1: [
+    [-3, 12],
+    [3, 13],
+  ],
+  2: [
+    [-4, 14],
+    [4, 15],
+    [0, 16],
+  ],
+  ...FIG_SPOTS,
+}
+
 function drawFig(buf: PixelBuffer, m: HatMoment) {
   blit(buf, frameOf(`fig/${m.season}${m.growth}`), 0, 0)
+  if (isDarkTime(m.time)) {
+    const spots = FIG_LIGHT_SPOTS[m.growth] ?? []
+    for (let i = 0; i < spots.length; i++) {
+      const [d, u] = spots[i]
+      if (i === 0 || Math.sin(m.tMs * 0.002 + i * 2.4) > -0.5)
+        put(buf, d, u, FIG_LIGHT[m.season])
+    }
+  }
   const sincePat = m.tMs - m.patMs
   if (
     m.growth >= 4 &&
@@ -1087,22 +1157,6 @@ const STRIPES = [
 ]
   .flatMap((color) => [CREAM, color])
   .map(([c, dark]) => [rgb(c), rgb(dark)] as const)
-
-const BULB_TINTS = ['#fff2b8', '#ffd3e0', '#c6f3ec', '#ffe08a'].map(rgb)
-
-const domeLight = rgb('#ffe9a6')
-const litHats: Partial<Record<BigHatId, Emission>> = {
-  cottage: (color) => (color === INK.glassLit ? 0.85 : 0),
-  dome: (color) =>
-    color === INK.glassLit || color === INK.lensLit || color === domeLight
-      ? 0.72
-      : 0,
-  carousel: (color) => (BULB_TINTS.includes(color) ? 1 : 0),
-}
-
-export function hatEmission(hat: string): Emission | undefined {
-  return litHats[hat as BigHatId]
-}
 
 export const ROOF = { rim: 16, apex: 25, rx: 14.4 } as const
 
@@ -1372,13 +1426,13 @@ function drawTelescope(buf: PixelBuffer, m: HatMoment, lit: boolean) {
       buf,
       d,
       u,
-      lens ? (lit ? INK.lensLit : INK.lens) : i === 0 ? INK.dark : INK.tube
+      lens ? (lit ? LIT.lens : INK.lens) : i === 0 ? INK.dark : INK.tube
     )
     put(
       buf,
       steep ? d + 1 : d,
       steep ? u : u - 1,
-      lens ? (lit ? INK.glassLit : INK.glass) : INK.tubeDark
+      lens ? (lit ? LIT.glass : INK.glass) : INK.tubeDark
     )
   }
 }
@@ -1416,6 +1470,10 @@ function drawInto(buf: PixelBuffer, hat: BigHatId, m: HatMoment) {
               ? 'up'
               : 'down'
       blit(buf, frameOf(`mailbox/${key}`), 0, 0)
+      if (key !== 'down') {
+        put(buf, 7, 17, LIT.ruby)
+        put(buf, 8, 17, LIT.ruby)
+      }
       break
     }
     case 'nest':
@@ -1435,27 +1493,43 @@ function drawInto(buf: PixelBuffer, hat: BigHatId, m: HatMoment) {
         0
       )
       break
-    case 'cloud':
+    case 'cloud': {
+      const x = Math.round(Math.sin(t * 0.0007))
+      const y = Math.round(Math.sin(t * 0.0011))
       blit(
         buf,
         frameOf(
           sincePat >= 0 && sincePat < 1600 ? 'cloud/heavy' : 'cloud/light'
         ),
-        Math.round(Math.sin(t * 0.0007)),
-        Math.round(Math.sin(t * 0.0011))
+        x,
+        y
       )
+      if (isDarkTime(m.time)) {
+        for (const d of [-7, -4, 0, 4, 7])
+          if (Math.cos(t * 0.002 + d) > -0.36) put(buf, d + x, 9 - y, LIT.ice)
+      }
       break
+    }
     case 'cuckoo':
       drawCuckoo(buf, m)
       break
-    case 'mini':
+    case 'mini': {
+      const hop = hatHop(sincePat)
       blit(
         buf,
         miniOf(m.species, m.coat, { bob: Math.floor(t / 560 + 1) % 2 }),
         0,
-        -hatHop(sincePat)
+        -hop
       )
+      if (isDarkTime(m.time)) {
+        const rise = hop + (Math.floor(t / 700) % 2)
+        put(buf, 7, 15 + rise, LIT.heart)
+        put(buf, 9, 15 + rise, LIT.heart)
+        for (const d of [7, 8, 9]) put(buf, d, 14 + rise, LIT.heart)
+        put(buf, 8, 13 + rise, LIT.heart)
+      }
       break
+    }
     case 'balloon':
       drawBalloon(buf, m)
       break

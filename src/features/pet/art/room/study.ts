@@ -9,6 +9,7 @@ import {
 } from '@/lib/pixelArt'
 import { STUDY_IDS, type StudyId } from '@/types/pet'
 
+import { emissionFor, type Emission } from '../optics'
 import { fortShadow, paintFort } from './fort'
 
 export { STUDY_IDS }
@@ -57,6 +58,7 @@ const C = rgbPalette({
   enamelDark: '#2f4a45',
   basket: '#22302d',
   key: '#efe6cf',
+  struck: '#8affdd',
   steel: '#b9bcc4',
   platen: '#3a3a42',
   platenLight: '#5c5c68',
@@ -65,6 +67,12 @@ const C = rgbPalette({
   shadeDark: '#1f5a41',
   bulb: '#ffe7a0',
 })
+
+export const STUDY_EMISSION: Partial<Record<StudyId, Emission>> = {
+  rocker: emissionFor(1, C.bulb),
+  typewriter: (color) =>
+    color === C.struck ? 0.95 : color === C.key ? 0.14 : 0,
+}
 
 export const STUDY_SHIFT_X = 4
 
@@ -474,6 +482,12 @@ export function paintRocker(buf: PixelBuffer, tilt: number): void {
   }
   for (const x of [33, 34, 38]) book(x, 60, C.ink)
   book(36, 62, C.ribbon)
+  book(40, 61, C.brass)
+  book(41, 60, C.brass)
+  book(41, 59, C.brass)
+  book(41, 58, C.brass)
+  for (let x = 38; x <= 41; x++) book(x, 57, C.enamelDark)
+  for (let x = 38; x <= 40; x++) book(x, 58, C.bulb)
 }
 
 const TYPED = ['## ### ', '### # #', '# ## ##', '## # ##'] as const
@@ -485,6 +499,13 @@ export function paintTypewriterCarriage(
   lines: number,
   typed: number
 ): void {
+  if (typed > 0) {
+    const row = (typed + lines) % 2
+    const key = (typed * 3 + lines * 5) % 8
+    dot(buf, 27 + 2 * key + row, 58 + row, C.struck)
+  } else {
+    rect(buf, [33, 60, 38, 61], C.struck)
+  }
   if (paper > 0) {
     const x0 = 32 + shift
     rect(buf, [x0, 53 - paper, x0 + 9, 53], C.paper)

@@ -3,6 +3,7 @@ import {
   type FeaturePixel,
   type Paint,
   type PixelBuffer,
+  type Rgb,
   type Shape,
 } from '@/lib/pixelArt'
 
@@ -79,10 +80,10 @@ export const box = (
     opts
   )
 
-export const feat = (d: number, u: number, c: string): FeaturePixel => [
+export const feat = (d: number, u: number, c: string | Rgb): FeaturePixel => [
   BIG_HAT_CX + d,
   BASE - u,
-  color(c),
+  typeof c === 'string' ? color(c) : c,
 ]
 
 export function pixelMap(

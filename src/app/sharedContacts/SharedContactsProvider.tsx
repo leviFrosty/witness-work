@@ -38,6 +38,8 @@ const actions: SharedContactsActions = {
     sharedContactsEngine.resolveTransferDisposition(contactId, choice),
   stopSharingWith: (contactId, target) =>
     sharedContactsEngine.stopSharingWith(contactId, target),
+  endContactSharing: (contactId) =>
+    sharedContactsEngine.endContactSharing(contactId),
   leaveSharedContact: (contactId) =>
     sharedContactsEngine.leaveSharedContact(contactId),
   dismissSharedFollowUp: (contactId) =>

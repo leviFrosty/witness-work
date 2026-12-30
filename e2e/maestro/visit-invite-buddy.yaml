@@ -1,0 +1,23 @@
+# seed: pioneer
+# setup: __WW_DEV__.stores.labs.getState().set('sharedContacts', false)
+# setup: __WW_DEV__.stores.buddies.setState({ buddies: [{ name: 'Anna', inboxId: 'verify-anna', status: 'active' }, { name: 'Sam', inboxId: 'verify-sam', status: 'active' }] })
+# setup: __WW_DEV__.stores.contacts.getState().updateContact({ id: 'verify-contact-2', shared: { spaceId: 'verify-space', role: 'owner', ownerMemberId: 'me', myMemberId: 'me', members: [{ memberId: 'anna', inboxId: 'verify-anna', role: 'guest', name: 'Anna', joinedAt: 1 }, { memberId: 'me', role: 'owner', name: 'Me', joinedAt: 1 }], pendingInvites: [] } })
+# setup: __WW_DEV__.navigate('Visit Details', { visitId: 'verify-visit-2-0' })
+# assert: __WW_DEV__.stores.conversations.getState().conversations.find(v => v.id === 'verify-visit-2-0').followUp.buddies?.join(',') === 'verify-anna'
+appId: com.leviwilkerson.jwtimedev
+name: Invite a buddy from the conversation’s follow-up with no existing attendees
+---
+- extendedWaitUntil:
+    visible:
+      id: visit-details-invite-buddy
+    timeout: 15000
+- assertNotVisible:
+    id: visit-details-manage-buddies
+- tapOn:
+    id: visit-details-invite-buddy
+- assertVisible: Anna
+- tapOn: Anna
+- assertVisible:
+    id: visit-details-manage-buddies
+- assertVisible:
+    id: visit-details-invite-buddy

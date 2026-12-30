@@ -49,11 +49,15 @@ function memberToSubject(member: SharedContactMember): ScopedSubject {
 
 export default function ContactAccessTreeSection({
   contact,
+  initialAccess,
+  onInitialAccessChange,
   focusedMemberId,
   onFocusMemberChange,
   onStopMember,
 }: {
   contact: Contact
+  initialAccess: Partial<ContactAccessSettings>
+  onInitialAccessChange: (patch: Partial<ContactAccessSettings>) => void
   focusedMemberId?: string | null
   onFocusMemberChange?: (memberId: string | null) => void
   onStopMember?: (memberId: string, memberName: string) => void
@@ -92,6 +96,7 @@ export default function ContactAccessTreeSection({
   const defaults: ContactAccessSettings = {
     ...DEFAULT_CONTACT_ACCESS,
     ...(shared?.accessDefaults ?? storeDefaults),
+    ...(!shared ? initialAccess : {}),
   }
   const overridesMap = shared?.accessOverrides ?? {}
 
@@ -117,6 +122,7 @@ export default function ContactAccessTreeSection({
         }),
         set: (next) => {
           if (next === val) return
+          if (!shared) return onInitialAccessChange({ [key]: next })
           void updateContactAccess({
             contactId: contact.id,
             memberId: null,

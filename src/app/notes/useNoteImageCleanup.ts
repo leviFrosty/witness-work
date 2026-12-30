@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { addForegroundListener } from '@/lib/appLifecycle'
 import { logger } from '@/lib/logger'
 import { deleteNoteImages, listNoteImageFiles } from '@/lib/richText/noteImages'
-import { referencedNoteImageIds } from '@/stores/noteImages'
+import { locallyReferencedNoteImageIds } from '@/stores/noteImages'
 
 export const NOTE_IMAGE_GRACE_MS = 24 * 60 * 60_000
 const SWEEP_INTERVAL_MS = 6 * 60 * 60_000
@@ -10,7 +10,7 @@ const SWEEP_INTERVAL_MS = 6 * 60 * 60_000
 export async function sweepNoteImages(now = Date.now()): Promise<number> {
   const files = await listNoteImageFiles()
   if (!files.length) return 0
-  const referenced = referencedNoteImageIds()
+  const referenced = locallyReferencedNoteImageIds()
   const deletable = files
     .filter(
       (file) =>

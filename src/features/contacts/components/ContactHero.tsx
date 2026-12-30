@@ -1,22 +1,17 @@
-import {
-  BookOpen as BookOpenIcon,
-  UserPlus as UserPlusIcon,
-} from 'lucide-react-native'
+import { BookOpen as BookOpenIcon } from 'lucide-react-native'
 import moment from 'moment'
 import { useState } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import GenderIcon from '@/components/GenderIcon'
 import PhotoNotSyncedBadge from '@/components/PhotoNotSyncedBadge'
 import Avatar, { isRenderableImageValue } from '@/components/ui/Avatar'
 import AvatarGroup from '@/components/ui/AvatarGroup'
 import ContextMenu from '@/components/ui/ContextMenu'
 import Copyeable from '@/components/ui/Copyeable'
-import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
+import SharingPill from '@/components/SharingPill'
 import InfoPopover from '@/components/ui/InfoPopover'
 import LucideIcon from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
-import PointerHover from '@/components/ui/PointerHover'
-import { MIN_TOUCH_TARGET } from '@/components/ui/touchTarget'
 import useTheme from '@/contexts/theme'
 import { mix, relativeLuminance, withAlpha } from '@/lib/color'
 import { formatMonthDayCompact } from '@/lib/dates'
@@ -265,111 +260,32 @@ const ContactHero = ({
             />
           </View>
         )}
-        {pillState ? (
-          <PointerHover effect='highlight'>
-            <Pressable
-              testID='contact-hero-shared-pill'
-              accessibilityRole='button'
-              accessibilityLabel={pillState.label}
-              onPress={onPressShared}
-              style={({ pressed }) => ({
-                minHeight: MIN_TOUCH_TARGET,
-                justifyContent: 'center',
-                alignSelf: 'flex-start',
-                marginVertical: -8,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
-                  minHeight: 28,
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
-                  borderRadius: 999,
-                  backgroundColor: 'rgba(0,0,0,0.26)',
-                }}
-              >
-                {pillState.people.length > 0 ? (
-                  <AvatarGroup size={18} ringColor='rgba(0,0,0,0.26)'>
-                    {pillState.people.map((person) => (
-                      <SharedPersonAvatar
-                        key={person.id}
-                        name={person.name}
-                        avatar={person.avatar}
-                        color={person.color}
-                        size={18}
-                      />
-                    ))}
-                  </AvatarGroup>
-                ) : null}
-                <Text
-                  numberOfLines={1}
-                  style={{
-                    fontSize: theme.fontSize('xs') + 1,
-                    fontFamily: theme.fonts.semiBold,
-                    color: '#FFFFFF',
-                    flexShrink: 1,
-                  }}
-                >
-                  {pillState.label}
-                </Text>
-                <LucideIcon
-                  icon={ChevronForwardIcon}
-                  size={12}
-                  color='rgba(255,255,255,0.85)'
-                />
-              </View>
-            </Pressable>
-          </PointerHover>
-        ) : onPressShared ? (
-          <PointerHover effect='highlight'>
-            <Pressable
-              testID='contact-hero-share-button'
-              accessibilityRole='button'
-              accessibilityLabel={i18n.t('sharedContacts.shareAction')}
-              onPress={onPressShared}
-              style={({ pressed }) => ({
-                minHeight: MIN_TOUCH_TARGET,
-                justifyContent: 'center',
-                alignSelf: 'flex-start',
-                marginVertical: -8,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
-                  minHeight: 28,
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
-                  borderRadius: 999,
-                  backgroundColor: 'rgba(0,0,0,0.20)',
-                }}
-              >
-                <LucideIcon icon={UserPlusIcon} size={13} color='#FFFFFF' />
-                <Text
-                  numberOfLines={1}
-                  style={{
-                    fontSize: theme.fontSize('xs') + 1,
-                    fontFamily: theme.fonts.semiBold,
-                    color: '#FFFFFF',
-                  }}
-                >
-                  {i18n.t('sharedContacts.shareAction')}
-                </Text>
-                <LucideIcon
-                  icon={ChevronForwardIcon}
-                  size={12}
-                  color='rgba(255,255,255,0.85)'
-                />
-              </View>
-            </Pressable>
-          </PointerHover>
+        {onPressShared ? (
+          <SharingPill
+            onHero
+            testID={
+              pillState
+                ? 'contact-hero-shared-pill'
+                : 'contact-hero-share-button'
+            }
+            label={pillState?.label ?? i18n.t('sharedContacts.shareAction')}
+            onPress={onPressShared}
+            leading={
+              pillState && pillState.people.length > 0 ? (
+                <AvatarGroup size={18} ringColor='rgba(0,0,0,0.26)'>
+                  {pillState.people.map((person) => (
+                    <SharedPersonAvatar
+                      key={person.id}
+                      name={person.name}
+                      avatar={person.avatar}
+                      color={person.color}
+                      size={18}
+                    />
+                  ))}
+                </AvatarGroup>
+              ) : undefined
+            }
+          />
         ) : null}
         <PhotoNotSyncedBadge
           filename={contactPhotoFilename(contact.id, avatar)}

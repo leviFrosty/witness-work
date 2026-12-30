@@ -330,3 +330,42 @@ describe('contact consent updates', () => {
     )
   })
 })
+
+describe('private contact photos', () => {
+  it('keeps local photos out of sync and removes them on permanent deletion', async () => {
+    reset(false)
+    const { useSharedContactsStore } = await import(
+      '@/stores/sharedContactsStore'
+    )
+    const { richTextFromDoc } = await import('@/lib/richText/notes')
+    const { referencedNoteImageIds, deleteUnreferencedNoteImages } =
+      await import('@/stores/noteImages')
+    const image = 'private-photo-123'
+    useSharedContactsStore.getState().upsertPrivateNote({
+      id: 'note',
+      contactId: 'a',
+      createdAt: 1,
+      updatedAt: 1,
+      ...richTextFromDoc({
+        type: 'doc',
+        content: [
+          { type: 'image', attrs: { id: image, width: 100, height: 100 } },
+        ],
+      }),
+    })
+    const path = 'file:///test/Documents/note-images/private-photo-123.jpg'
+    expect(referencedNoteImageIds().has(image)).toBe(false)
+    await deleteUnreferencedNoteImages(new Set([image]))
+    expect(FileSystem.deleteAsync).not.toHaveBeenCalledWith(
+      path,
+      expect.anything()
+    )
+    deleteHouseholderContact('a')
+    expect(useSharedContactsStore.getState().privateNotes.a).toHaveLength(1)
+    permanentlyDeleteHouseholderContacts(['a'])
+    expect(useSharedContactsStore.getState().privateNotes.a).toBeUndefined()
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith(path, {
+      idempotent: true,
+    })
+  })
+})

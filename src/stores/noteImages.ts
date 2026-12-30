@@ -1,6 +1,7 @@
 import useConversations from '@/stores/conversationStore'
 import useMileage from '@/stores/mileage'
 import useRoutine from '@/stores/routine'
+import useSharedContactsStore from '@/stores/sharedContactsStore'
 import useSharedCars from '@/stores/sharedCars'
 import useServiceReport from '@/stores/serviceReport'
 import { richTextImages } from '@/lib/richText/inspect'
@@ -54,6 +55,16 @@ export function referencedNoteImageIds(): Set<string> {
   return ids
 }
 
+export function locallyReferencedNoteImageIds(): Set<string> {
+  const ids = referencedNoteImageIds()
+  for (const notes of Object.values(
+    useSharedContactsStore.getState().privateNotes
+  )) {
+    for (const note of notes) addImages(ids, note)
+  }
+  return ids
+}
+
 export function noteImageIdsOf(
   records: (NoteFields | undefined)[]
 ): Set<string> {
@@ -66,6 +77,6 @@ export async function deleteUnreferencedNoteImages(
   ids: Set<string>
 ): Promise<void> {
   if (!ids.size) return
-  const referenced = referencedNoteImageIds()
+  const referenced = locallyReferencedNoteImageIds()
   await deleteNoteImages([...ids].filter((id) => !referenced.has(id)))
 }

@@ -42,6 +42,7 @@ export type ContactNoteItem = {
   authorColor?: string
   isMine: boolean
   canModerate: boolean
+  canShare?: boolean
   note: string
   noteDoc: RichText
   createdAt: number

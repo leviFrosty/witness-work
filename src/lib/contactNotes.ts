@@ -157,6 +157,13 @@ export function buildContactNoteItems({
       authorName: youLabel,
       isMine: true,
       canModerate: true,
+      canShare:
+        canAddShared &&
+        Boolean(
+          contact.shared ||
+            !priv.visitId ||
+            matchingChildren.some((child) => child.visitId === priv.visitId)
+        ),
       note: priv.note,
       noteDoc: ensureNoteDocHash(priv.note, priv.noteDoc),
       createdAt: priv.createdAt,
@@ -165,9 +172,12 @@ export function buildContactNoteItems({
     })
   }
 
+  const seenShared = new Set<string>()
   for (const visit of scopedVisits) {
     const visitAccess = accessNamesForVisit(visit.id)
     for (const entry of visit.noteEntries ?? []) {
+      if (seenShared.has(entry.id)) continue
+      seenShared.add(entry.id)
       const isMine =
         Boolean(myMemberId && entry.authorMemberId === myMemberId) ||
         Boolean(myInboxId && entry.authorInboxId === myInboxId)

@@ -749,15 +749,6 @@ const ContactDetailsContent = ({
                 onDismiss={() => plan && dismissFollowUp(plan.visit)}
                 onLogVisit={logVisit}
                 onPlan={planVisit}
-                onInviteBuddy={
-                  canOpenShare && isContactOwner && plan
-                    ? () =>
-                        navigation.navigate('ShareContact', {
-                          contactId: contact.id,
-                          initialScope: 'followUp',
-                        })
-                    : undefined
-                }
                 onManageBuddies={
                   canOpenShare && plan
                     ? () =>

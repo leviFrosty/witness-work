@@ -1,14 +1,10 @@
-import ShareReplyBadge from '@/components/ShareReplyBadge'
-import {
-  attendanceText,
-  attendanceDescription,
-} from '@/lib/buddyAttendanceText'
+import FollowUpAttendees from '@/components/FollowUpAttendees'
+import UpcomingFollowUp from '@/components/UpcomingFollowUp'
 import type { FollowUpPerson } from '@/lib/followUpPeople'
 import {
   ArrowLeftRight as ArrowLeftRightIcon,
   Bell as BellIcon,
   CalendarClock as CalendarClockIcon,
-  CalendarDays as CalendarDaysIcon,
   CalendarPlus as CalendarPlusIcon,
   Check as CheckIcon,
   CircleCheck as CircleCheckIcon,
@@ -16,7 +12,6 @@ import {
   Plus as PlusIcon,
   RefreshCw as RefreshCwIcon,
   TriangleAlert as TriangleAlertIcon,
-  UserPlus as UserPlusIcon,
   X as XIcon,
 } from 'lucide-react-native'
 import moment from 'moment'
@@ -26,7 +21,6 @@ import {
   ActionChipIcon,
   CHIP_HEIGHT,
 } from '@/components/ui/ActionChip'
-import AvatarGroup, { AvatarGroupCount } from '@/components/ui/AvatarGroup'
 import Button from '@/components/ui/Button'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import LucideIcon from '@/components/ui/LucideIcon'
@@ -46,7 +40,6 @@ import { usePreferences } from '@/stores/preferences'
 import type { Contact, SharedContactMeta } from '@/types/contact'
 import type { FollowUpProposal } from '@/types/visit'
 import FollowUpProposalCallout from '@/features/contacts/components/sharing/FollowUpProposalCallout'
-import SharedPersonAvatar from '@/features/contacts/components/sharing/SharedPersonAvatar'
 import { UpNext } from '@/features/contacts/lib/visitTimeline'
 
 const EDGE = 16
@@ -68,7 +61,6 @@ type Props = {
   onDismiss: () => void
   onLogVisit: () => void
   onPlan?: () => void
-  onInviteBuddy?: () => void
   onManageBuddies?: () => void
   onSuggestFollowUpChange?: () => void
   onDismissSharedFollowUp?: () => void
@@ -96,7 +88,6 @@ const ContactVisitCard = ({
   onDismiss,
   onLogVisit,
   onPlan,
-  onInviteBuddy,
   onManageBuddies,
   onSuggestFollowUpChange,
   onDismissSharedFollowUp,
@@ -163,10 +154,6 @@ const ContactVisitCard = ({
     sharedMeta.role === 'owner' ||
     sharedMeta.myEffectiveAccess?.logVisits !== false
 
-  const hasBuddiesRow = Boolean(
-    plan && ((followUpBuddies && followUpBuddies.length > 0) || leadName)
-  )
-
   const upcoming = plan?.status === 'upcoming'
   const header = (() => {
     if (followUpShareDone) {
@@ -179,75 +166,48 @@ const ContactVisitCard = ({
       )
     }
     if (plan) {
-      const missed = !upcoming && !isFollowUpShareGuest
+      if (upcoming) return null
       const warn = plan.status === 'missed' && !isFollowUpShareGuest
       const tone = warn ? theme.colors.warnText : theme.colors.textAlt
-      const dayIsRelative =
-        relativeDayLabel(plan.date) !== visitDayLabel(plan.date)
       const caption = isFollowUpShareGuest
         ? i18n.t('sharedContacts.sharedFollowUpBadge')
-        : missed
-          ? i18n.t('contactDetails.missed', {
-              countdown: formatRelative(plan.date),
-            })
-          : dayIsRelative
-            ? i18n.t('contactDetails.upNextSoon')
-            : i18n.t('contactDetails.upNext', {
-                countdown: formatRelative(plan.date),
-              })
-      const inlineInviteChip =
-        !hasBuddiesRow && onInviteBuddy ? (
-          <ActionChip
-            icon={UserPlusIcon}
-            label={i18n.t('sharedContacts.inviteToVisitShort')}
-            onPress={onInviteBuddy}
-            testID='contact-visit-invite-buddy'
-          />
-        ) : null
+        : i18n.t('contactDetails.missed', {
+            countdown: formatRelative(plan.date),
+          })
       return (
         <>
           <StatusCaption
             text={caption}
             icon={warn ? TriangleAlertIcon : undefined}
             color={tone}
-            numberOfLines={largeText || !upcoming ? undefined : 1}
           />
           {canEditFollowUpDirectly ? (
-            upcoming ? (
+            <View
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+            >
               <ActionChip
-                icon={CalendarDaysIcon}
-                label={i18n.t('editFollowUp_title')}
+                icon={CalendarClockIcon}
+                label={i18n.t('reschedule')}
                 onPress={onEdit}
                 testID='contact-visit-edit-follow-up'
               />
-            ) : (
-              <View
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-              >
-                <ActionChip
-                  icon={CalendarClockIcon}
-                  label={i18n.t('reschedule')}
-                  onPress={onEdit}
-                  testID='contact-visit-edit-follow-up'
-                />
-                <ActionChipIcon
-                  icon={XIcon}
-                  accessibilityLabel={i18n.t('dismissFollowUpAction')}
-                  onPress={onDismiss}
-                  testID='contact-visit-dismiss-follow-up'
-                />
-              </View>
-            )
-          ) : canSuggestFollowUp && onSuggestFollowUpChange ? (
+              <ActionChipIcon
+                icon={XIcon}
+                accessibilityLabel={i18n.t('dismissFollowUpAction')}
+                onPress={onDismiss}
+                testID='contact-visit-dismiss-follow-up'
+              />
+            </View>
+          ) : canSuggestFollowUp &&
+            !isFollowUpShareGuest &&
+            onSuggestFollowUpChange ? (
             <ActionChip
               icon={CalendarClockIcon}
               label={i18n.t('sharedContacts.suggestTimeShort')}
               onPress={onSuggestFollowUpChange}
               testID='contact-visit-suggest-time'
             />
-          ) : (
-            inlineInviteChip
-          )}
+          ) : null}
         </>
       )
     }
@@ -280,25 +240,6 @@ const ContactVisitCard = ({
       sharedMeta?.pendingTransfer &&
       sharedMeta.role === 'owner'
   )
-
-  const maxVisibleAvatars = 3
-  const totalFollowUpBuddies = followUpBuddies?.length ?? 0
-  const visibleFollowUpBuddies =
-    followUpBuddies && totalFollowUpBuddies > maxVisibleAvatars
-      ? followUpBuddies.slice(0, maxVisibleAvatars)
-      : (followUpBuddies ?? [])
-  const extraFollowUpBuddies = Math.max(
-    0,
-    totalFollowUpBuddies - visibleFollowUpBuddies.length
-  )
-
-  const buddiesSummary = followUpBuddies?.length
-    ? attendanceText(followUpBuddies)
-    : leadName
-      ? i18n.t('sharedContacts.leadLabel', { name: leadName })
-      : ''
-
-  const manageBuddiesTarget = onManageBuddies ?? onInviteBuddy
 
   return (
     <View
@@ -446,25 +387,27 @@ const ContactVisitCard = ({
         </View>
       ) : null}
 
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: wrap,
-          columnGap: 10,
-          rowGap: 6,
-          minHeight: CHIP_HEIGHT,
-          paddingStart: EDGE + 2,
-          paddingEnd: EDGE,
-        }}
-      >
-        {header}
-      </View>
+      {header ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: wrap,
+            columnGap: 10,
+            rowGap: 6,
+            minHeight: CHIP_HEIGHT,
+            paddingStart: EDGE + 2,
+            paddingEnd: EDGE,
+          }}
+        >
+          {header}
+        </View>
+      ) : null}
       {(plan || lastNote || followUpShareDone) && (
         <View
           style={{
-            paddingTop: plan || followUpShareDone ? 8 : 4,
+            paddingTop: !header ? 2 : plan || followUpShareDone ? 8 : 4,
             paddingHorizontal: EDGE + 2,
             gap: 6,
           }}
@@ -484,11 +427,32 @@ const ContactVisitCard = ({
                   '',
               })}
             </Text>
+          ) : plan && upcoming ? (
+            <UpcomingFollowUp
+              date={plan.date}
+              topic={plan.topic}
+              caption={
+                isFollowUpShareGuest
+                  ? i18n.t('sharedContacts.sharedFollowUpBadge')
+                  : undefined
+              }
+              onEdit={canEditFollowUpDirectly ? onEdit : undefined}
+              onSuggest={
+                canSuggestFollowUp && !isFollowUpShareGuest
+                  ? onSuggestFollowUpChange
+                  : undefined
+              }
+              testID={
+                canSuggestFollowUp
+                  ? 'contact-visit-suggest-time'
+                  : 'contact-visit-edit-follow-up'
+              }
+            />
           ) : plan ? (
             <Text
               accessibilityRole='header'
               style={
-                upcoming || isFollowUpShareGuest
+                isFollowUpShareGuest
                   ? {
                       fontSize: theme.fontSize('xl'),
                       fontFamily: theme.fonts.bold,
@@ -499,7 +463,7 @@ const ContactVisitCard = ({
                     }
               }
             >
-              {upcoming || isFollowUpShareGuest
+              {isFollowUpShareGuest
                 ? i18n.t('contactDetails.upNextWhen', {
                     day: relativeDayLabel(plan.date),
                     time: formatTime(plan.date),
@@ -510,7 +474,7 @@ const ContactVisitCard = ({
                   })}
             </Text>
           ) : null}
-          {plan?.topic && (
+          {(!upcoming || followUpShareDone) && plan?.topic && (
             <Text
               numberOfLines={2}
               style={{ fontSize: theme.fontSize('sm') + 1, lineHeight: 19 }}
@@ -605,87 +569,13 @@ const ContactVisitCard = ({
               </Text>
             </View>
           )}
-          {hasBuddiesRow ? (
-            <View
-              testID='contact-visit-buddies-row'
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                paddingTop: 2,
-              }}
-            >
-              <Button
-                testID='contact-visit-manage-buddies'
-                accessibilityLabel={
-                  followUpBuddies?.length
-                    ? attendanceDescription(followUpBuddies)
-                    : buddiesSummary
-                }
-                onPress={manageBuddiesTarget}
-                disabled={!manageBuddiesTarget}
-                hitSlop={0}
-                style={{
-                  flex: 1,
-                  flexShrink: 1,
-                  minHeight: MIN_TOUCH_TARGET,
-                  marginVertical: -5,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 7,
-                }}
-              >
-                {visibleFollowUpBuddies.length > 0 ? (
-                  <AvatarGroup size={24} ringColor={theme.colors.card}>
-                    {visibleFollowUpBuddies.map((buddy) => (
-                      <SharedPersonAvatar
-                        key={buddy.id}
-                        name={buddy.name}
-                        avatar={buddy.avatar}
-                        color={buddy.color}
-                        size={24}
-                      >
-                        <ShareReplyBadge
-                          status={buddy.status}
-                          ringColor={theme.colors.card}
-                        />
-                      </SharedPersonAvatar>
-                    ))}
-                    {extraFollowUpBuddies > 0 ? (
-                      <AvatarGroupCount count={extraFollowUpBuddies} />
-                    ) : null}
-                  </AvatarGroup>
-                ) : null}
-                {buddiesSummary ? (
-                  <Text
-                    style={{
-                      flexShrink: 1,
-                      fontSize: theme.fontSize('sm'),
-                      fontFamily: theme.fonts.medium,
-                      color: theme.colors.textAlt,
-                    }}
-                  >
-                    {buddiesSummary}
-                  </Text>
-                ) : null}
-                {manageBuddiesTarget ? (
-                  <LucideIcon
-                    icon={ChevronForwardIcon}
-                    size={15}
-                    color={theme.colors.textAlt}
-                  />
-                ) : null}
-              </Button>
-              {onInviteBuddy ? (
-                <ActionChip
-                  testID='contact-visit-invite-buddy'
-                  icon={UserPlusIcon}
-                  label={i18n.t('sharedContacts.inviteToVisitShort')}
-                  onPress={onInviteBuddy}
-                />
-              ) : null}
-            </View>
+          {plan && !dataProtectionMode ? (
+            <FollowUpAttendees
+              testID='contact-visit-manage-buddies'
+              people={followUpBuddies}
+              leadName={leadName}
+              onManage={onManageBuddies}
+            />
           ) : null}
           {plan && pendingProposals && pendingProposals.length > 0
             ? pendingProposals.map((proposal) => (
@@ -776,7 +666,7 @@ const ContactVisitCard = ({
             </Button>
           ) : (
             <>
-              {onSuggestFollowUpChange ? (
+              {canSuggestFollowUp && onSuggestFollowUpChange ? (
                 <Button
                   testID='contact-visit-propose-followup'
                   onPress={onSuggestFollowUpChange}

@@ -434,7 +434,7 @@ export function parseNoteEntryRecord(
   const createdAt = isFiniteNumber(data.createdAt) ? data.createdAt : 0
   const updatedAt = isFiniteNumber(data.updatedAt) ? data.updatedAt : createdAt
   return {
-    id: isString(data.id) ? data.id : fallbackNoteId,
+    id: fallbackNoteId,
     visitId: data.visitId,
     authorMemberId: fallbackAuthorMemberId,
     ...(isString(data.authorInboxId)
@@ -751,7 +751,7 @@ export function parseVisitRecord(
   fallbackId: string,
   data: Record<string, unknown>
 ): VisitRecordData | null {
-  const id = isString(data.id) ? data.id : fallbackId
+  const id = fallbackId
   if (!isString(data.contactId) || !isString(data.date)) return null
   if (!parseIsoDate(data.date)) return null
   const noteDoc =
@@ -1036,7 +1036,8 @@ export function resolveNoteEntries(
   for (const rec of noteRecords) {
     if (rec.deleted || !rec.data || deletedIds.has(rec.noteId)) continue
     const d = rec.data
-    const modEdit = moderation?.noteEdits?.[rec.noteId]
+    const edit = moderation?.noteEdits?.[rec.noteId]
+    const modEdit = edit && edit.updatedAt >= d.updatedAt ? edit : undefined
     const hydratedColor =
       (d.authorInboxId
         ? buddyColorsByInboxId?.get(d.authorInboxId)
@@ -1224,8 +1225,9 @@ export function projectSharedContact(
     policy?.defaults ??
     existingContact?.shared?.accessDefaults ??
     DEFAULT_CONTACT_ACCESS
-  const accessOverrides =
-    policy?.overrides ?? existingContact?.shared?.accessOverrides
+  const accessOverrides = policy
+    ? policy.overrides
+    : existingContact?.shared?.accessOverrides
   const myEffectiveAccess: ContactAccessSettings = isOwner
     ? OWNER_FULL_ACCESS
     : scope === 'followUp'
@@ -1511,23 +1513,19 @@ export function projectSharedContact(
       ...(local?.receivedAt !== undefined
         ? { receivedAt: local.receivedAt }
         : {}),
-      ...(hideHistoricalNote
-        ? { note: '' }
-        : data.note !== undefined
-          ? { note: data.note }
-          : {}),
-      ...(!hideHistoricalNote && data.noteDoc ? { noteDoc: data.noteDoc } : {}),
-      ...(followUp ? { followUp } : {}),
+      note: hideHistoricalNote ? '' : data.note,
+      noteDoc: hideHistoricalNote ? undefined : data.noteDoc,
+      followUp,
       isBibleStudy: data.isBibleStudy,
-      ...(data.notAtHome !== undefined ? { notAtHome: data.notAtHome } : {}),
-      ...(data.customFields ? { customFields: data.customFields } : {}),
-      ...(data.authorMemberId ? { authorMemberId: data.authorMemberId } : {}),
-      ...(data.authorInboxId ? { authorInboxId: data.authorInboxId } : {}),
-      ...(data.authorName ? { authorName: data.authorName } : {}),
-      ...(hydratedAuthorColor ? { authorColor: hydratedAuthorColor } : {}),
-      ...(hydratedCoVisitors ? { coVisitors: hydratedCoVisitors } : {}),
-      ...(noteEntries && noteEntries.length > 0 ? { noteEntries } : {}),
-      ...(data.editedByName ? { editedByName: data.editedByName } : {}),
+      notAtHome: data.notAtHome,
+      customFields: data.customFields,
+      authorMemberId: data.authorMemberId,
+      authorInboxId: data.authorInboxId,
+      authorName: data.authorName,
+      authorColor: hydratedAuthorColor,
+      coVisitors: hydratedCoVisitors,
+      noteEntries,
+      editedByName: data.editedByName,
       ownCredit,
     })
   }
@@ -1536,6 +1534,7 @@ export function projectSharedContact(
     scope === 'followUp' &&
     visits.length === 0 &&
     core?.anchorVisitId &&
+    !deletedVisitIds.includes(core.anchorVisitId) &&
     core.plannedDate
   ) {
     const plannedDate = parseIsoDate(core.plannedDate)
@@ -1555,9 +1554,7 @@ export function projectSharedContact(
             ? { dismissed: true }
             : {}),
         },
-        ...(anchorEntries && anchorEntries.length > 0
-          ? { noteEntries: anchorEntries }
-          : {}),
+        noteEntries: anchorEntries,
         ownCredit: false,
       })
     }

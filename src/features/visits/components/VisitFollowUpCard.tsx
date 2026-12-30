@@ -1,10 +1,10 @@
+import UpcomingFollowUp from '@/components/UpcomingFollowUp'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import {
   Bell as BellIcon,
   BellOff as BellOffIcon,
   CalendarClock as CalendarClockIcon,
-  CalendarDays as CalendarDaysIcon,
   CalendarPlus as CalendarPlusIcon,
   Check as CheckIcon,
   DoorClosed as DoorClosedIcon,
@@ -33,7 +33,7 @@ import { isAutoReschedulePaused } from '@/lib/autoRescheduleFollowUps'
 import i18n from '@/lib/locales'
 import { offsetToMinutes } from '@/lib/notificationOffset'
 import { savedReminderOffsetMinutes } from '@/lib/reminderSchedule'
-import { relativeDayLabel, visitDayLabel } from '@/lib/visitDates'
+import { visitDayLabel } from '@/lib/visitDates'
 import useConversations from '@/stores/conversationStore'
 import {
   DEFAULT_RETURN_VISIT_NOTIFICATION_OFFSET,
@@ -61,7 +61,11 @@ type Props = {
   now: number
 
   actionColor: string
-  renderBuddies?: (surface: string) => ReactNode
+  invite?: ReactNode
+  attendees?: ReactNode
+  canEdit: boolean
+  canLogVisits: boolean
+  onSuggest?: () => void
   onEdit: () => void
   onReschedule?: () => void
   onDismiss: () => void
@@ -78,7 +82,11 @@ export default function VisitFollowUpCard({
   later,
   now,
   actionColor,
-  renderBuddies,
+  invite,
+  attendees,
+  canEdit,
+  canLogVisits,
+  onSuggest,
   onEdit,
   onReschedule,
   onDismiss,
@@ -130,7 +138,13 @@ export default function VisitFollowUpCard({
     </View>
   )
   const body = (children: ReactNode) => (
-    <View style={{ paddingTop: 8, paddingHorizontal: EDGE + 2, gap: 6 }}>
+    <View
+      style={{
+        paddingTop: status === 'upcoming' ? 2 : 8,
+        paddingHorizontal: EDGE + 2,
+        gap: 6,
+      }}
+    >
       {children}
     </View>
   )
@@ -206,12 +220,14 @@ export default function VisitFollowUpCard({
             <Text style={{ flexShrink: 1, color: theme.colors.textAlt }}>
               {i18n.t('contactDetails.noFollowUp')}
             </Text>
-            <ActionChip
-              icon={CalendarPlusIcon}
-              label={i18n.t('contactDetails.planFollowUp')}
-              onPress={onEdit}
-              testID='visit-details-plan-follow-up'
-            />
+            {canEdit ? (
+              <ActionChip
+                icon={CalendarPlusIcon}
+                label={i18n.t('contactDetails.planFollowUp')}
+                onPress={onEdit}
+                testID='visit-details-plan-follow-up'
+              />
+            ) : null}
           </>
         )}
       </DetailsCard>
@@ -243,48 +259,36 @@ export default function VisitFollowUpCard({
         numberOfLines={largeText ? undefined : 1}
         text={i18n.t('visitDetails_missed')}
       />
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {canEdit ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <ActionChip
+            icon={CalendarClockIcon}
+            label={i18n.t('reschedule')}
+            onPress={onEdit}
+            testID='visit-details-edit-follow-up'
+          />
+          <ActionChipIcon
+            icon={XIcon}
+            accessibilityLabel={i18n.t('dismissFollowUpAction')}
+            onPress={onDismiss}
+            testID='visit-details-dismiss-follow-up'
+          />
+        </View>
+      ) : onSuggest ? (
         <ActionChip
           icon={CalendarClockIcon}
-          label={i18n.t('reschedule')}
-          onPress={onEdit}
-          testID='visit-details-edit-follow-up'
+          label={i18n.t('sharedContacts.suggestTimeShort')}
+          onPress={onSuggest}
+          testID='visit-details-suggest-time'
         />
-        <ActionChipIcon
-          icon={XIcon}
-          accessibilityLabel={i18n.t('dismissFollowUpAction')}
-          onPress={onDismiss}
-          testID='visit-details-dismiss-follow-up'
-        />
-      </View>
+      ) : null}
     </>
   )
 
   const header = (() => {
     switch (status) {
-      case 'upcoming': {
-        const dayIsRelative = relativeDayLabel(date) !== visitDayLabel(date)
-        return (
-          <>
-            <StatusCaption
-              numberOfLines={largeText ? undefined : 1}
-              text={
-                dayIsRelative
-                  ? i18n.t('contactDetails.upNextSoon')
-                  : i18n.t('contactDetails.upNext', {
-                      countdown: formatRelative(date),
-                    })
-              }
-            />
-            <ActionChip
-              icon={CalendarDaysIcon}
-              label={i18n.t('editFollowUp_title')}
-              onPress={onEdit}
-              testID='visit-details-edit-follow-up'
-            />
-          </>
-        )
-      }
+      case 'upcoming':
+        return null
       case 'overdue':
         return missedHeader(true)
       case 'kept':
@@ -303,7 +307,7 @@ export default function VisitFollowUpCard({
               icon={BellOffIcon}
               text={i18n.t('contactDetails.followUpDismissed')}
             />
-            {onReschedule ? (
+            {canEdit && onReschedule ? (
               <ActionChip
                 icon={CalendarPlusIcon}
                 label={i18n.t('visitDetails_planAgain')}
@@ -319,18 +323,18 @@ export default function VisitFollowUpCard({
   const title = (() => {
     if (status === 'upcoming')
       return (
-        <Text
-          accessibilityRole='header'
-          style={{
-            fontSize: theme.fontSize('xl'),
-            fontFamily: theme.fonts.bold,
-          }}
-        >
-          {i18n.t('contactDetails.upNextWhen', {
-            day: relativeDayLabel(date),
-            time: formatTime(date),
-          })}
-        </Text>
+        <UpcomingFollowUp
+          action={invite}
+          date={date}
+          topic={topic}
+          onEdit={canEdit ? onEdit : undefined}
+          onSuggest={onSuggest}
+          testID={
+            onSuggest
+              ? 'visit-details-suggest-time'
+              : 'visit-details-edit-follow-up'
+          }
+        />
       )
     if (status === 'kept' && answer && !answer.notAtHome)
       return (
@@ -369,12 +373,29 @@ export default function VisitFollowUpCard({
 
   return (
     <DetailsCard testID='visit-details-follow-up'>
-      {headerRow(header, status === 'kept' && !triedAnswer)}
+      {header ? headerRow(header, status === 'kept' && !triedAnswer) : null}
       {body(
         <>
-          {title}
-          {topic ? <Text style={textStyle}>{topic}</Text> : null}
-          {pending ? renderBuddies?.(theme.colors.card) : null}
+          {status === 'overdue' && invite ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              {title}
+              {invite}
+            </View>
+          ) : (
+            title
+          )}
+          {status !== 'upcoming' && topic ? (
+            <Text style={textStyle}>{topic}</Text>
+          ) : null}
+          {pending ? attendees : null}
           {triedAnswer &&
             answer &&
             detailLine(
@@ -446,7 +467,7 @@ export default function VisitFollowUpCard({
             detailLine(BellIcon, reminderSentence(followUp, reminderMinutes))}
         </>
       )}
-      {open ? (
+      {open && canLogVisits ? (
         <View
           style={{
             flexDirection: 'row',

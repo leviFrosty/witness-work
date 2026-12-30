@@ -39,6 +39,7 @@ function ScopeOptionRow({
         testID={testID}
         onPress={onPress}
         accessibilityRole='radio'
+        aria-checked={picked}
         accessibilityState={{ checked: picked }}
         accessibilityLabel={`${label}, ${sublabel}`}
         style={{
@@ -77,10 +78,12 @@ export default function ContactShareScopePicker({
   scope,
   onChange,
   followUpSubtitle,
+  followUpLabel = i18n.t('sharedContacts.scopeNextFollowUp'),
 }: {
   scope: ContactShareScope
   onChange: (next: ContactShareScope) => void
   followUpSubtitle?: string
+  followUpLabel?: string
 }) {
   return (
     <View style={{ gap: 8 }}>
@@ -91,7 +94,7 @@ export default function ContactShareScopePicker({
         <ScopeOptionRow
           testID='share-scope-followup'
           icon={CalendarClockIcon}
-          label={i18n.t('sharedContacts.scopeNextFollowUp')}
+          label={followUpLabel}
           sublabel={
             followUpSubtitle || i18n.t('sharedContacts.scopeNextFollowUpSub')
           }

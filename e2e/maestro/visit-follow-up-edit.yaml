@@ -1,0 +1,13 @@
+# seed: pioneer
+# setup: __WW_DEV__.navigate('Visit Details', { visitId: 'verify-visit-2-0' })
+# assert: __WW_DEV__.state().route.name === 'Visit Form' && __WW_DEV__.state().route.params.planFollowUp === true && __WW_DEV__.state().route.params.visitToEditId === 'verify-visit-2-0'
+appId: com.leviwilkerson.jwtimedev
+name: Tap the upcoming date to edit this conversation's follow-up
+---
+- extendedWaitUntil:
+    visible:
+      id: visit-details-edit-follow-up
+    timeout: 15000
+- tapOn:
+    id: visit-details-edit-follow-up
+- assertVisible: Edit Follow-Up

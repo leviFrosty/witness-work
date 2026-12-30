@@ -19,6 +19,7 @@ export default function useBuddyCalendarMarkers(): Record<
     protectedMode ? undefined : state.conversations
   )
   const unsentShares = useBuddies((state) => state.unsentShares)
+  const outgoingShares = useBuddies((state) => state.outgoingShares)
   const shareReplies = useBuddies((state) => state.shareReplies)
   const incomingShares = useBuddies((state) => state.incomingShares)
   const registeredInboxId = useBuddies((state) => state.registeredInboxId)
@@ -29,6 +30,7 @@ export default function useBuddyCalendarMarkers(): Record<
     buddies,
     sharing,
     cards,
+    outgoingShares,
     shareReplies,
     incomingShares,
     registeredInboxId,

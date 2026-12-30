@@ -419,6 +419,35 @@ export type Buddy = {
   badges?: SharedBadge[]
 
   pet?: BuddyPet
+
+  local?: true
+}
+
+export const isLocalBuddy = (
+  buddy: Pick<Buddy, 'local'> | undefined
+): boolean => buddy?.local === true
+
+export const hasLocalBuddies = (
+  state: Pick<BuddiesState, 'buddies'>
+): boolean => state.buddies.some(isLocalBuddy)
+
+export const hasBuddiesActivity = (
+  state: Pick<BuddiesState, 'registeredInboxId' | 'buddies'>
+): boolean => state.registeredInboxId !== null || hasLocalBuddies(state)
+
+export function shareRepliesForKey(
+  state: Pick<
+    BuddiesState,
+    'registeredInboxId' | 'outgoingShares' | 'shareReplies'
+  >,
+  key: string,
+  shareIdForKey: (key: string) => string
+): Record<string, ReceivedReply> | undefined {
+  const storedId = state.outgoingShares[key]?.shareId
+  if (storedId && state.shareReplies[storedId])
+    return state.shareReplies[storedId]
+  if (state.registeredInboxId === null) return undefined
+  return state.shareReplies[shareIdForKey(key)]
 }
 
 export type OutgoingInvite = {

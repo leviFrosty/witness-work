@@ -162,6 +162,10 @@ vi.mock('@/app/dev-harness/backupFile', () => ({ backupFileHarness: {} }))
 vi.mock('@/app/dev-harness/buddiesKeyChange', () => ({
   buddiesKeyChangeHarness: {},
 }))
+vi.mock('@/app/dev-harness/buddies', () => ({
+  generateMockBuddies: vi.fn(),
+  removeMockBuddies: vi.fn(),
+}))
 vi.mock('@/lib/locales', () => ({ default: { t: vi.fn() }, _i18n: {} }))
 vi.mock('@/lib/rtl', () => ({
   isDevForceRtl: vi.fn(),

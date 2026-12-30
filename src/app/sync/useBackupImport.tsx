@@ -4,7 +4,8 @@ import * as DocumentPicker from 'expo-document-picker'
 import i18n, { type TranslationKey } from '@/lib/locales'
 import { analytics } from '@/lib/analytics'
 import { errorTracking } from '@/lib/errorTracking'
-import { isBackupFile, type BackupFile } from '@/lib/backupFile'
+import { backupFromImport } from '@/app/account/portableDataFormat'
+import type { BackupFile } from '@/lib/backupFile'
 import { readPickedText } from '@/lib/files/readPicked'
 import { recordImport } from '@/stores/importSession'
 import {
@@ -181,12 +182,12 @@ export function useBackupImport({ source, entryPoint }: Options) {
       const contents = await readPickedText(assets[0])
 
       stage = 'validate_file'
-      let data: unknown = JSON.parse(contents)
+      let input: unknown = JSON.parse(contents)
       let protection: BackupFileLock | 'none' = 'none'
       let wrongPasswords = 0
-      if (isLockedBackupFile(data)) {
+      if (isLockedBackupFile(input)) {
         stage = 'unlock'
-        const unlocked = await unlock(data)
+        const unlocked = await unlock(input)
         if ('cancelled' in unlocked) {
           analytics.capture('import_cancelled', {
             ...properties,
@@ -213,10 +214,11 @@ export function useBackupImport({ source, entryPoint }: Options) {
           Alert.alert(i18n.t(title), i18n.t(body))
           return false
         }
-        ;({ backup: data, protection, wrongPasswords } = unlocked)
+        ;({ backup: input, protection, wrongPasswords } = unlocked)
         stage = 'validate_file'
       }
-      if (!isBackupFile(data)) return rejectInvalidFile()
+      const data = backupFromImport(input)
+      if (!data) return rejectInvalidFile()
 
       stage = 'migrate'
       if (

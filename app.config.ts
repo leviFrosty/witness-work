@@ -256,6 +256,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ],
       './plugins/with-android-build-memory',
       './plugins/with-force-load-local-modules',
+      './plugins/with-ios-size-optimizations',
       [
         './plugins/with-icloud-container',
         {
@@ -293,7 +294,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ],
       'expo-sqlite',
       'expo-font',
-      'expo-image',
+      ['expo-image', { disableLibdav1d: true }],
       [
         'expo-audio',
         {

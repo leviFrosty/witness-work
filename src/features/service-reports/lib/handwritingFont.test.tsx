@@ -1,12 +1,30 @@
+import Module from 'node:module'
 import React from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const runtime = vi.hoisted(() => ({
-  loaded: new Set<string>(),
-  loadAsync: vi.fn<(map: Record<string, unknown>) => Promise<void>>(),
-  loadFonts: vi.fn<(map: Record<string, number>) => Promise<void>>(),
-}))
+const runtime = vi.hoisted(() => {
+  const Mod = require('node:module') as typeof Module & {
+    _load: (
+      request: string,
+      parent: NodeModule | null,
+      isMain: boolean
+    ) => unknown
+  }
+  const originalLoad = Mod._load
+  Mod._load = (request, parent, isMain) => {
+    if (request === '@expo-google-fonts/kalam/400Regular/Kalam_400Regular.ttf')
+      return 3
+    if (request === '@expo-google-fonts/kalam/700Bold/Kalam_700Bold.ttf')
+      return 4
+    return originalLoad(request, parent, isMain)
+  }
+  return {
+    loaded: new Set<string>(),
+    loadAsync: vi.fn<(map: Record<string, unknown>) => Promise<void>>(),
+    loadFonts: vi.fn<(map: Record<string, number>) => Promise<void>>(),
+  }
+})
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
@@ -20,11 +38,6 @@ vi.mock('expo-font', () => ({
 vi.mock('@expo-google-fonts/aref-ruqaa', () => ({
   ArefRuqaa_400Regular: 1,
   ArefRuqaa_700Bold: 2,
-}))
-
-vi.mock('@expo-google-fonts/kalam', () => ({
-  Kalam_400Regular: 3,
-  Kalam_700Bold: 4,
 }))
 
 vi.mock('@/constants/links', () => ({

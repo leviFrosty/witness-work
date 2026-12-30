@@ -4,7 +4,25 @@ import { translationLoaders } from '@/lib/translationLoaders'
 import { getLocales } from 'expo-localization'
 import { applyFormatRegion, type DateOrder, type TimeFormat } from '@/lib/dates'
 import { readBootPreferences } from '@/stores/bootPreferences'
-import * as cardinals from 'make-plural/cardinals'
+import {
+  ar,
+  bem,
+  de,
+  en,
+  es,
+  fr,
+  it,
+  ja,
+  ko,
+  nl,
+  pt,
+  pt_PT,
+  ru,
+  sw,
+  uk,
+  vi,
+  zh,
+} from 'make-plural/cardinals'
 import { createPluralizer, type CardinalRule } from '@/lib/plurals'
 import { digitSystemFor, localizeNumeral } from '@/lib/digits'
 import { formatCount, isGroupedCount } from '@/lib/numbers'
@@ -38,26 +56,26 @@ export const translationsLabels: { [K in TranslatedLocale]: string } = {
 } as const
 
 const pluralRules: { [K in TranslatedLocale]: CardinalRule } = {
-  'en-us': cardinals.en,
-  'de-de': cardinals.de,
-  'es-es': cardinals.es,
-  'fr-fr': cardinals.fr,
-  'it-it': cardinals.it,
-  'ja-jp': cardinals.ja,
-  'ko-kr': cardinals.ko,
-  'nl-nl': cardinals.nl,
-  'pt-br': cardinals.pt,
-  'pt-pt': cardinals.pt_PT,
-  'ru-ru': cardinals.ru,
-  'vi-vn': cardinals.vi,
-  'zh-hant-tw': cardinals.zh,
-  'zh-hans-cn': cardinals.zh,
-  'sw-ke': cardinals.sw,
-  'uk-ua': cardinals.uk,
-  'bem-zm': cardinals.bem,
+  'en-us': en,
+  'de-de': de,
+  'es-es': es,
+  'fr-fr': fr,
+  'it-it': it,
+  'ja-jp': ja,
+  'ko-kr': ko,
+  'nl-nl': nl,
+  'pt-br': pt,
+  'pt-pt': pt_PT,
+  'ru-ru': ru,
+  'vi-vn': vi,
+  'zh-hant-tw': zh,
+  'zh-hans-cn': zh,
+  'sw-ke': sw,
+  'uk-ua': uk,
+  'bem-zm': bem,
 
-  'rw-rw': cardinals.en,
-  ar: cardinals.ar,
+  'rw-rw': en,
+  ar,
 }
 
 export const DEFAULT_LOCALE = 'en-us'

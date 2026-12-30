@@ -107,7 +107,6 @@
     "@tiptap/starter-kit": "3.31.4",
     "awesome-phonenumber": "7.8.0",
     "babel-plugin-react-compiler": "19.0.0-beta-af1b7da-20250417",
-    "dotenv": "16.6.1",
     "expo": "58.0.16",
     "expo-alternate-app-icons": "8.0.0",
     "expo-application": "58.1.2",
@@ -144,7 +143,6 @@
     "expo-sqlite": "58.0.13",
     "expo-status-bar": "58.0.3",
     "expo-store-review": "58.0.2",
-    "expo-system-ui": "58.0.6",
     "expo-task-manager": "58.0.12",
     "fflate": "0.8.3",
     "fuse.js": "7.5.0",
@@ -153,7 +151,6 @@
     "lottie-react-native": "7.5.0",
     "lottie-web": "5.13.0",
     "lucide-react-native": "1.23.0",
-    "madge": "8.0.0",
     "make-plural": "7.5.0",
     "moment": "2.31.0",
     "posthog-js": "1.441.2",
@@ -204,6 +201,7 @@
     "@types/sql.js": "1.4.11",
     "baseline-browser-mapping": "2.11.28",
     "concurrently": "10.0.3",
+    "dotenv": "16.6.1",
     "esbuild": "0.28.2",
     "eslint": "10.6.0",
     "eslint-import-resolver-typescript": "4.4.5",
@@ -254,6 +252,14 @@
       }
     },
     "autolinking": {
+      "ios": {
+        "buildFromSource": [
+          "expo-image"
+        ],
+        "exclude": [
+          "@expo/dom-webview"
+        ]
+      },
       "android": {
         "buildFromSource": [
           "expo-dom-webview",

@@ -5,9 +5,9 @@ import type { DefaultNavigationMapProvider } from '@/stores/preferences'
 type MapApp = Exclude<DefaultNavigationMapProvider, null>
 
 const MAP_APP_ICONS: Record<MapApp, number> = {
-  apple: require('@/assets/map-apps/apple-maps.png'),
-  google: require('@/assets/map-apps/google-maps.png'),
-  waze: require('@/assets/map-apps/waze.png'),
+  apple: require('@/assets/map-apps/apple-maps.webp'),
+  google: require('@/assets/map-apps/google-maps.webp'),
+  waze: require('@/assets/map-apps/waze.webp'),
 }
 
 export const mapAppIconSource = (app: MapApp) => MAP_APP_ICONS[app]

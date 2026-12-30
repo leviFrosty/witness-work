@@ -5,11 +5,13 @@ import {
   ArefRuqaa_400Regular,
   ArefRuqaa_700Bold,
 } from '@expo-google-fonts/aref-ruqaa'
-import { Kalam_400Regular, Kalam_700Bold } from '@expo-google-fonts/kalam'
 import links from '@/constants/links'
 import { fonts } from '@/constants/theme'
 import { HOSTED_HANDWRITING_FONTS } from '@/features/service-reports/lib/hostedHandwritingFonts'
 import { loadFonts } from '@/lib/fonts/loadFonts'
+
+const Kalam_400Regular: number = require('@expo-google-fonts/kalam/400Regular/Kalam_400Regular.ttf')
+const Kalam_700Bold: number = require('@expo-google-fonts/kalam/700Bold/Kalam_700Bold.ttf')
 
 const FALLBACK = 'Kalam_400Regular'
 const FALLBACK_BOLD = 'Kalam_700Bold'

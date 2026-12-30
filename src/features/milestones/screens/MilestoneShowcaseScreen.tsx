@@ -964,7 +964,7 @@ const ClosingThanks = ({ onClose }: { onClose: () => void }) => {
       </Text>
       <View style={styles.closingSignature}>
         <ExpoImage
-          source={require('@/assets/signature.png')}
+          source={require('@/assets/signature.webp')}
           style={styles.closingSignatureImage}
           contentFit='contain'
           cachePolicy='memory-disk'

@@ -47,6 +47,12 @@ function sessionRecord() {
   }
 }
 
+let reloadReporter: (() => void) | null = null
+
+export function registerStaleChunkReloadReporter(reporter: () => void): void {
+  reloadReporter = reporter
+}
+
 export async function onChunkLoadFailed(url: string): Promise<void> {
   const storage = sessionRecord()
   if (!storage || typeof window === 'undefined') return
@@ -66,8 +72,7 @@ export async function onChunkLoadFailed(url: string): Promise<void> {
       isOffline: () => navigator.onLine === false,
       reload: () => void reloadIntoNewestVersion(),
 
-      onReload: () =>
-        require('@/lib/analytics').analytics.capture('web_stale_chunk_reload'),
+      onReload: () => reloadReporter?.(),
       guard: {
         ...storage,
         now: Date.now,

@@ -101,6 +101,23 @@ describe('bundleRedirect', () => {
     expect(bundleRedirect('./fetchThenEval', app, 'web')).toBeNull()
   })
 
+  it('uses a DOM-only root renderer for Expo DOM components', () => {
+    const domEntry = path.join(root, 'node_modules/expo/build/dom/dom-entry.js')
+    expect(existsSync(domEntry)).toBe(true)
+    expect(readFileSync(domEntry, 'utf8')).toContain(
+      "from '../launch/registerRootComponent'"
+    )
+    expect(
+      bundleRedirect('../launch/registerRootComponent', domEntry, 'web')?.stub
+    ).toBe(path.join(root, 'src/vendor/web/domRegisterRootComponent.ts'))
+    expect(
+      bundleRedirect('../launch/registerRootComponent', app, 'web')
+    ).toBeNull()
+    expect(
+      bundleRedirect('../launch/registerRootComponent', domEntry, 'ios')
+    ).toBeNull()
+  })
+
   it('swaps packages the web can’t load for web stand-ins, on the web only', () => {
     for (const { request } of webStubs) {
       expect(bundleRedirect(request, app, 'web')?.stub).toMatch(

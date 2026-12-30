@@ -110,7 +110,7 @@ export const FounderLetter = ({ spacious = false }: { spacious?: boolean }) => {
           }}
         >
           <Image
-            source={require('@/assets/levi-portrait.png')}
+            source={require('@/assets/levi-portrait.webp')}
             style={{ width: 80, height: 80, borderRadius: 40 }}
             contentFit='cover'
             cachePolicy='memory-disk'
@@ -131,7 +131,7 @@ export const FounderLetter = ({ spacious = false }: { spacious?: boolean }) => {
       <View style={{ marginTop: 12, alignItems: 'flex-start', gap: 2 }}>
         {}
         <Image
-          source={require('@/assets/signature.png')}
+          source={require('@/assets/signature.webp')}
           style={{ width: 140, height: 48 }}
           contentFit='contain'
           cachePolicy='memory-disk'

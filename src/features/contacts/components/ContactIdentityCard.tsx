@@ -1,5 +1,10 @@
 import { CircleQuestionMark, Mars, Venus } from 'lucide-react-native'
-import { type Dispatch, type RefObject, type SetStateAction } from 'react'
+import {
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+} from 'react'
 import {
   Pressable,
   StyleSheet,
@@ -28,6 +33,7 @@ import { Contact } from '@/types/contact'
 import { tracking } from '@/lib/tracking'
 
 interface Props {
+  headingAction?: ReactNode
   contact: Contact
   setContact: Dispatch<SetStateAction<Contact>>
   editMode?: boolean
@@ -129,6 +135,7 @@ const BackgroundEditButton = ({
 }
 
 const ContactIdentityCard = ({
+  headingAction,
   contact,
   setContact,
   editMode,
@@ -145,18 +152,31 @@ const ContactIdentityCard = ({
 
   return (
     <View style={{ gap: 8 }}>
-      <Text
+      <View
         style={{
-          fontSize: 11,
-          color: theme.colors.textAlt,
-          letterSpacing: tracking(1.4),
-          fontFamily: theme.fonts.semiBold,
-          textTransform: 'uppercase',
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'center',
           marginHorizontal: 12,
+          marginVertical: -12,
+          gap: 12,
         }}
       >
-        {i18n.t(editMode ? 'editContact' : 'addContact')}
-      </Text>
+        <Text
+          style={{
+            fontSize: 11,
+            color: theme.colors.textAlt,
+            letterSpacing: tracking(1.4),
+            fontFamily: theme.fonts.semiBold,
+            textTransform: 'uppercase',
+            paddingVertical: 12,
+            flexShrink: 1,
+          }}
+        >
+          {i18n.t(editMode ? 'editContact' : 'addContact')}
+        </Text>
+        {headingAction}
+      </View>
       <Card style={{ paddingVertical: 18, paddingHorizontal: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <AvatarPickerPopover

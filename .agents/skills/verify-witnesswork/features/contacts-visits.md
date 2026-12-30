@@ -44,6 +44,7 @@ Steps:
 
   The list shows "Maestro Verify".
 
+- **Phone contacts.** With the phoneContacts lab on and EU / GDPR mode off, tap Choose from Contacts (`choose-from-contacts`) on the empty Add Contact form. Use only fictional simulator contacts. The system picker must work without Contacts access. Cancel once, then choose a person, check the details, change the name (`phone-contact-name`) and save (`phone-contact-save`). On Android devices that share only the name, use Phone, Email and Address to choose individual values from that person before saving. Cancel one of those pickers and check that the draft stays intact. The store should contain only the edited contact. Choose the same person again to check the duplicate warning. With the lab off, or in EU / GDPR mode, only manual entry should be available.
 - **Read back.** Run `wwv eval '__WW_DEV__.stores.contacts.getState().contacts.map(c => c.name)'`. It includes "Maestro Verify".
 - **Details by deep link.** Run `wwv link 'witnesswork://contact/verify-contact-0'`. The route is `Contact Details` and "Ada Reyes" is visible, with Visit History showing 2.
 - **Log a visit.** On Contact Details, press "Log Visit" under the name. Fill the visit, then save. Read back with `wwv eval '__WW_DEV__.stores.conversations.getState().conversations.filter(v => v.contact.id === "verify-contact-0").length'`, which returns 3.

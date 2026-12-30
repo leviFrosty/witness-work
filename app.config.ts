@@ -141,6 +141,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     }),
     android: {
       blockedPermissions: [
+        'android.permission.READ_CONTACTS',
+        'android.permission.WRITE_CONTACTS',
         'android.permission.READ_MEDIA_IMAGES',
         'android.permission.READ_MEDIA_VIDEO',
         'android.permission.READ_MEDIA_AUDIO',

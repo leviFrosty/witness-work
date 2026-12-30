@@ -59,6 +59,7 @@ async function createContact(page: Page, name: string, finish: 'Add' | 'Skip') {
     .click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByPlaceholder("What's their name?").fill(name)
+  await expect(page.getByText('Choose from Contacts')).toHaveCount(0)
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page).toHaveURL(/Visit(%20| )Form/)
   await page.getByRole('button', { name: finish, exact: true }).click()

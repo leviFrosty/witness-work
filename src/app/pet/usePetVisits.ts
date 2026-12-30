@@ -6,7 +6,7 @@ import type { PetVisit } from '@/types/pet'
 import { petVisitorsFor } from '@/app/pet/petVisitor'
 import useBuddiesEnabled from '@/features/buddies/hooks/useBuddiesEnabled'
 import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
-import { buddySettings } from '@/features/buddies/lib/state'
+import { buddySettings, shareRepliesForKey } from '@/features/buddies/lib/state'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 
 const NONE: PetVisit[] = []
@@ -16,6 +16,7 @@ export default function usePetVisits(): PetVisit[] {
   const buddies = useBuddies((state) => state.buddies)
   const sharing = useBuddies((state) => state.sharing)
   const unsentShares = useBuddies((state) => state.unsentShares)
+  const outgoingShares = useBuddies((state) => state.outgoingShares)
   const shareReplies = useBuddies((state) => state.shareReplies)
   const incomingShares = useBuddies((state) => state.incomingShares)
   const registeredInboxId = useBuddies((state) => state.registeredInboxId)
@@ -34,9 +35,11 @@ export default function usePetVisits(): PetVisit[] {
     now: Date.now(),
 
     repliesFor: (shareKey) =>
-      registeredInboxId !== null
-        ? shareReplies[buddiesEngine.shareIdForKey(shareKey)]
-        : undefined,
+      shareRepliesForKey(
+        { registeredInboxId, outgoingShares, shareReplies },
+        shareKey,
+        buddiesEngine.shareIdForKey
+      ),
     showsPet: (buddy) => buddySettings(sharing, buddy).settings.petVisits,
   })
 }

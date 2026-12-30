@@ -106,6 +106,7 @@ import BadgesTools from '@/app/navigation/tools/BadgesTools'
 import LayoutDirectionTools from '@/app/navigation/tools/LayoutDirectionTools'
 import PetTools from '@/app/navigation/tools/PetTools'
 import TerritoryTools from '@/app/navigation/tools/TerritoryTools'
+import { generateMockBuddies } from '@/app/dev-harness/buddies'
 import { generateTerritories } from '@/app/dev-harness/territories'
 import WalletTools from '@/app/navigation/tools/WalletTools'
 import CoinsTools from '@/app/navigation/tools/CoinsTools'
@@ -862,6 +863,7 @@ export default function ToolsSections() {
     generateMileage()
     generateTerritories()
     applyBadgeHistoryFixture()
+    generateMockBuddies()
     generatedWithBadges()
   })
 
@@ -962,7 +964,7 @@ export default function ToolsSections() {
         <QuickTile
           icon={FlaskConicalIcon}
           label='Generate all mock data'
-          caption={`${mockContactCount} contacts, reports, plans, mileage, badges`}
+          caption={`${mockContactCount} contacts, reports, plans, buddies, mileage, badges`}
           onPress={generateAllMockData}
         />
         <QuickTile
@@ -1098,6 +1100,15 @@ export default function ToolsSections() {
               onPress={withMockData(() => {
                 applyBadgeHistoryFixture()
                 generatedWithBadges()
+              })}
+            />
+            <ToolRow
+              label='Buddies'
+              info='Five local sample buddies with 8-week calendars (exact times, time of day, and days only), pending and accepted plan and follow-up invites, a join request, pets, badges, and notifications. Local-only — never synced to the relay.'
+              onPress={withMockData(() => {
+                const { buddies } = generateMockBuddies()
+                generatedWithBadges()
+                showDone(`Generated ${buddies.length} buddies`)
               })}
             />
             <ToolRow

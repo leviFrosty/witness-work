@@ -42,6 +42,7 @@ import {
 } from '@/features/buddies/lib/shares'
 import {
   awaitsAnswer,
+  hasBuddiesActivity,
   incomingShareKey,
   type BuddyNotification,
   isCarNotification,
@@ -134,7 +135,7 @@ export function openBadgeReactionPush(
 export default function useBuddyNotifications(): NotificationItem[] {
   const navigation = useNavigation<RootStackNavigation>()
   const enabled = useBuddiesEnabled()
-  const started = useBuddies((state) => state.registeredInboxId !== null)
+  const active = useBuddies(hasBuddiesActivity)
   const suggestionsEnabled = useLab('buddyPlanning')
   const suggestions = useBuddies((state) => state.planSuggestions)
   const queue = useBuddies((state) => state.notifications)
@@ -149,7 +150,7 @@ export default function useBuddyNotifications(): NotificationItem[] {
   const visits = useConversations((state) => state.conversations)
   const contacts = useContacts((state) => state.contacts)
   const { now } = useNow()
-  if (!enabled || !started) return []
+  if (!enabled || !active) return []
 
   const occurrences = recurringInvitations(recurringPlans, now, 30)
   const replySubject = (shareId: string) => {

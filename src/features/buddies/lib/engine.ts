@@ -1102,33 +1102,54 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     slotsAddedDuringSync.add(keys.slotId)
   }
 
+  const isLocalInbox = (inboxId: string) =>
+    store.getState().buddies.some((b) => b.inboxId === inboxId && b.local)
+
   function rosterContent(state: BuddiesState): Omit<Roster, 'v' | 'version'> {
     const now = deps.now()
+    const localInboxes = new Set(
+      state.buddies.filter((b) => b.local).map((b) => b.inboxId)
+    )
     const marks = mergeNotificationMarks(
       state.notificationMarks,
       { read: {}, dismissed: {} },
       now
     )
+    const isRemoteMarkId = (id: string) => !id.startsWith('dev-')
+    const remoteAnswers = Object.fromEntries(
+      Object.entries(state.answerMarks).filter(
+        ([key]) => !localInboxes.has(key.split('|')[0])
+      )
+    )
     const content = {
-      buddies: state.buddies.map(
-        ({ streak, pet, overrides, reconnect, ...buddy }) =>
+      buddies: state.buddies
+        .filter((b) => !b.local)
+        .map(({ streak, pet, overrides, reconnect, local: _local, ...buddy }) =>
           compactProfile({
             ...buddy,
             showOnCalendar: buddySettings(state.sharing, { overrides }).settings
               .showOnCalendar,
             overrides: overrides ?? {},
           })
-      ),
+        ),
       outgoingInvites: state.outgoingInvites.map(
         ({ label, ...invite }) => invite
       ),
       incomingClaims: state.incomingClaims.map(compactProfile),
       closedInviteIds: state.closedInviteIds,
-      removedBuddies: state.removedBuddies,
+      removedBuddies: Object.fromEntries(
+        Object.entries(state.removedBuddies).filter(
+          ([inboxId]) => !localInboxes.has(inboxId)
+        )
+      ),
       sharing: state.sharing,
-      answers: mergeAnswerMarks(state.answerMarks, {}, now),
-      read: marks.read,
-      dismissed: marks.dismissed,
+      answers: mergeAnswerMarks(remoteAnswers, {}, now),
+      read: Object.fromEntries(
+        Object.entries(marks.read).filter(([id]) => isRemoteMarkId(id))
+      ),
+      dismissed: Object.fromEntries(
+        Object.entries(marks.dismissed).filter(([id]) => isRemoteMarkId(id))
+      ),
 
       reconnects: Object.fromEntries(
         Object.entries(state.reconnectInvites).map(
@@ -1203,14 +1224,16 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
   function forgetBuddy(
     inboxId: string,
     removedAt?: number,
-    { quiet = false } = {}
+    { quiet = false, local = false } = {}
   ) {
     const unsentTo = noteUnsentTo(inboxId)
     if (unsentTo && !quiet)
       deps.onSharesNotSent?.({ reason: 'gone', names: [unsentTo] })
     store.setState((state) => ({
       buddies: state.buddies.filter((b) => b.inboxId !== inboxId),
-      removedBuddies: endedPairing(state, inboxId, removedAt),
+      removedBuddies: local
+        ? state.removedBuddies
+        : endedPairing(state, inboxId, removedAt),
       cards: omitKey(state.cards, inboxId),
       publishedCardHashes: omitKey(state.publishedCardHashes, inboxId),
       guestAvatars: omitKey(state.guestAvatars, inboxId),
@@ -2163,6 +2186,10 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
   async function removeBuddy(inboxId: string) {
     const buddy = store.getState().buddies.find((b) => b.inboxId === inboxId)
     if (!buddy) return
+    if (buddy.local) {
+      forgetBuddy(inboxId, undefined, { quiet: true, local: true })
+      return
+    }
     const me = await ensureInbox()
     if (buddy.status === 'active') {
       queueCarCancelsTo(me, inboxId)
@@ -2229,7 +2256,8 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     change: (overrides: Buddy['overrides']) => Buddy['overrides'] | undefined
   ) {
     setBuddyPrefs(inboxId, (buddy) => ({ overrides: change(buddy.overrides) }))
-    if (store.getState().registeredInboxId === null) return
+    if (isLocalInbox(inboxId) || store.getState().registeredInboxId === null)
+      return
     addCardEdits(new Set([inboxId]))
     const me = await ensureInbox()
     await saveRoster(me)
@@ -2262,12 +2290,14 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
 
   async function setColor(inboxId: string, color: string | null) {
     setBuddyPrefs(inboxId, { color: color ?? undefined })
+    if (isLocalInbox(inboxId)) return
     await saveRoster(await ensureInbox())
   }
 
   async function setNickname(inboxId: string, nickname: string) {
     const trimmed = nickname.trim().slice(0, 60) || undefined
     setBuddyPrefs(inboxId, { nickname: trimmed })
+    if (isLocalInbox(inboxId)) return
     await saveRoster(await ensureInbox())
   }
 
@@ -2331,7 +2361,9 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     const name = displayName()
     const edits = cardEdits
     cardEdits = new Set()
-    const active = store.getState().buddies.filter((b) => b.status === 'active')
+    const active = store
+      .getState()
+      .buddies.filter((b) => b.status === 'active' && !b.local)
     if (active.length === 0 || !name) return
 
     const photoUnavailable =
@@ -3044,6 +3076,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
   function deliverSuggestions() {
     return outbox('suggestions', () =>
       suggestions.sendPending(async (buddy, body) => {
+        if (buddy.local) return true
         if (!hasShareBudget(buddy.inboxId)) return false
         const me = await ensureInbox()
         try {
@@ -3189,6 +3222,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     ): Promise<'sent' | 'retry' | 'dropped'> => {
       const buddy = activeBuddy(inboxId)
       if (!buddy) return 'dropped'
+      if (buddy.local) return 'sent'
       if (!hasShareBudget(inboxId)) return 'retry'
       const eventId = eventIdFor(
         'share',
@@ -3802,7 +3836,6 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         (share.replySendAt === undefined || share.replySendAt <= now)
     )
     if (unsent.length === 0) return
-    const me = await ensureInbox()
     const markSent = (key: string, rev: number) =>
       store.setState((state) => {
         const current = state.incomingShares[key]
@@ -3819,8 +3852,16 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
           },
         }
       })
+    const remoteUnsent: typeof unsent = []
+    for (const entry of unsent) {
+      const [key, share] = entry
+      if (isLocalInbox(share.from)) markSent(key, share.unsentReplyRev!)
+      else remoteUnsent.push(entry)
+    }
+    if (remoteUnsent.length === 0) return
+    const me = await ensureInbox()
     let failure: unknown = null
-    for (const [key, share] of unsent) {
+    for (const [key, share] of remoteUnsent) {
       const rev = share.unsentReplyRev!
       const buddy = store
         .getState()
@@ -3868,16 +3909,17 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
   }
 
   function joinRequestIdFor(
-    me: BuddyIdentity,
+    inboxId: string,
     to: string,
     d: string,
     plan: BuddyCardDay['p'][number]
   ): string {
     const s = plan.s ?? `${plan.t ?? 'day'}-${plan.m}`
     return toB64u(
-      sha256(
-        utf8(`ww-buddies/v1/join|${me.inboxId}|${to}|${d}|${s ?? ''}`)
-      ).slice(0, 16)
+      sha256(utf8(`ww-buddies/v1/join|${inboxId}|${to}|${d}|${s ?? ''}`)).slice(
+        0,
+        16
+      )
     )
   }
 
@@ -3888,8 +3930,11 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     expiresAt: number
   ) {
     if (expiresAt - deps.now() < JOIN_REQUEST_LEAD_MS) return
-    const me = await ensureInbox()
-    const id = joinRequestIdFor(me, to, d, plan)
+    const local = isLocalInbox(to)
+    const senderInboxId = local
+      ? (knownInboxId() ?? 'local')
+      : (await ensureInbox()).inboxId
+    const id = joinRequestIdFor(senderInboxId, to, d, plan)
     store.setState((state) => {
       const existing = state.askedToJoin[id]
       if (existing && !existing.withdrawn) return state
@@ -3902,7 +3947,14 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         askedToJoin: {
           ...state.askedToJoin,
           [id]: existing
-            ? { ...existing, withdrawn: undefined, rev }
+            ? {
+                ...existing,
+                withdrawn: undefined,
+                rev,
+                ...(local
+                  ? { sentRev: rev, attempted: true, pushed: true }
+                  : {}),
+              }
             : {
                 to,
                 id,
@@ -3913,12 +3965,14 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
                 expiresAt,
                 askedAt: rev,
                 rev,
-                attempted: false,
-                pushed: false,
+                ...(local ? { sentRev: rev } : {}),
+                attempted: local,
+                pushed: local,
               },
         },
       }
     })
+    if (local) return
     await deliverJoinRequests().catch(() => {})
   }
 
@@ -3972,7 +4026,6 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
       (request) => request.sentRev !== request.rev
     )
     if (waiting.length === 0) return
-    const me = await ensureInbox()
     const update = (
       id: string,
       change: (current: OutgoingJoinRequest) => Partial<OutgoingJoinRequest>
@@ -3990,8 +4043,15 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
 
     const markSent = (id: string, rev: number) =>
       update(id, (current) => (current.rev === rev ? { sentRev: rev } : {}))
+    const remoteWaiting: OutgoingJoinRequest[] = []
+    for (const request of waiting) {
+      if (isLocalInbox(request.to)) markSent(request.id, request.rev)
+      else remoteWaiting.push(request)
+    }
+    if (remoteWaiting.length === 0) return
+    const me = await ensureInbox()
     let failure: unknown = null
-    for (const waitingRequest of waiting) {
+    for (const waitingRequest of remoteWaiting) {
       let request = waitingRequest
       const buddy = store
         .getState()
@@ -4175,7 +4235,9 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     const { buddies } = store.getState()
     const alerting = buddies.filter(
       (buddy) =>
-        buddy.status === 'active' && alertsFor(buddy.inboxId).joinRequests
+        buddy.status === 'active' &&
+        !buddy.local &&
+        alertsFor(buddy.inboxId).joinRequests
     )
     if (alerting.length === 0) return []
     const me = await identity()
@@ -4213,7 +4275,10 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
 
     if (state.registeredInboxId === null) return
     const recipients = state.buddies
-      .filter((buddy) => buddy.status === 'active' && badgesGoTo(buddy))
+      .filter(
+        (buddy) =>
+          buddy.status === 'active' && !buddy.local && badgesGoTo(buddy)
+      )
       .map((buddy) => buddy.inboxId)
     if (recipients.length === 0) return
     const badges = sortedForAnnouncement([...best.values()])
@@ -4450,24 +4515,30 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     badge: SharedBadge,
     emoji: BadgeReactionEmoji
   ) {
-    if (!(deps.isEnabled?.() ?? true) || !(deps.showBadges?.() ?? true)) return
+    if (!(deps.showBadges?.() ?? true)) return
     if (!isBadgeReactionEmoji(emoji)) return
     const [known] = knownBadges([badge])
     const state = store.getState()
-    if (!known || state.registeredInboxId === null) return
     const buddy = state.buddies.find(
       (b) => b.inboxId === inboxId && b.status === 'active'
     )
-    if (!buddy || !holdsBadge(buddy.badges, known)) return
+    if (!known || !buddy || !holdsBadge(buddy.badges, known)) return
+    if (
+      !buddy.local &&
+      (!(deps.isEnabled?.() ?? true) || state.registeredInboxId === null)
+    )
+      return
     const key = sharedBadgeKey(known)
     const existing = state.sentBadgeReactions[inboxId]?.[key]
     if (existing?.e !== emoji) {
       const now = deps.now()
+      const rev = Math.max(now, (existing?.rev ?? 0) + 1)
       const reaction: SentBadgeReaction = {
         ...existing,
         e: emoji,
 
-        rev: Math.max(now, (existing?.rev ?? 0) + 1),
+        rev,
+        ...(buddy.local ? { sentRev: rev } : {}),
         at: now,
       }
       store.setState((current) => ({
@@ -4480,6 +4551,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
         },
       }))
     }
+    if (buddy.local) return
     await deliverBadgeReactions().catch(() => {})
   }
 
@@ -4503,8 +4575,6 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
     )
     if (waiting.length === 0) return
 
-    if (!(deps.isEnabled?.() ?? true)) return
-    const me = await ensureInbox()
     const update = (
       inboxId: string,
       key: string,
@@ -4523,8 +4593,20 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
           },
         }
       })
+    const remoteWaiting: typeof waiting = []
+    for (const item of waiting) {
+      const reaction =
+        store.getState().sentBadgeReactions[item.inboxId]?.[item.key]
+      if (reaction && isLocalInbox(item.inboxId))
+        update(item.inboxId, item.key, () => ({ sentRev: reaction.rev }))
+      else remoteWaiting.push(item)
+    }
+    if (remoteWaiting.length === 0) return
+
+    if (!(deps.isEnabled?.() ?? true)) return
+    const me = await ensureInbox()
     let failure: unknown = null
-    for (const { inboxId, key } of waiting) {
+    for (const { inboxId, key } of remoteWaiting) {
       const reaction = store.getState().sentBadgeReactions[inboxId]?.[key]
       const parsed = parseBadgeKey(key)
       if (!reaction || !parsed || reaction.sentRev === reaction.rev) continue
@@ -4652,7 +4734,9 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
   const activeBuddy = (inboxId: string) =>
     store
       .getState()
-      .buddies.find((b) => b.inboxId === inboxId && b.status === 'active')
+      .buddies.find(
+        (b) => b.inboxId === inboxId && b.status === 'active' && !b.local
+      )
 
   const spaceDeps = (family: SpaceFamily): BuddiesSpaceDeps | undefined =>
     family === 'territory' ? deps.territories : deps.cars
@@ -5445,7 +5529,8 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
 
   function shareIdForKey(key: string): string {
     const inboxId = knownInboxId()
-    return inboxId ? shareIdFor(inboxId, key) : ''
+    if (inboxId) return shareIdFor(inboxId, key)
+    return store.getState().outgoingShares[key]?.shareId ?? ''
   }
 
   function readRoster(me: BuddyIdentity, blob: string): Roster | null {
@@ -5912,6 +5997,7 @@ export function createBuddiesEngine(deps: BuddiesEngineDeps) {
 
     const liveSlots = new Set(response.slots.map((slot) => slot.slotId))
     for (const buddy of store.getState().buddies) {
+      if (buddy.local) continue
       const { slotId } = pairKeys(me, buddy).incoming
       if (!liveSlots.has(slotId) && !slotsAddedDuringSync.has(slotId)) {
         forgetBuddy(buddy.inboxId)

@@ -53,7 +53,11 @@ import {
   sharedKeys,
 } from '@/features/buddies/lib/shares'
 import { hasSharedEventEnded } from '@/features/buddies/lib/shareTiming'
-import { Buddy, incomingShareKey } from '@/features/buddies/lib/state'
+import {
+  Buddy,
+  hasLocalBuddies,
+  incomingShareKey,
+} from '@/features/buddies/lib/state'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import {
   recordLiveEvent,
@@ -181,8 +185,41 @@ const currentRecipients = () =>
 export default function BuddiesRuntime() {
   const enabled = useBuddiesEnabled()
   const started = useBuddies((state) => state.registeredInboxId !== null)
+  const hasLocal = useBuddies(hasLocalBuddies)
   const running = enabled && started
+  const localActive = enabled && !started && hasLocal
   useBuddiesAlertContext()
+
+  useEffect(() => {
+    if (!localActive) return
+    syncLinkedPlans()
+    const plans = useServiceReport.subscribe((state, previous) => {
+      if (state.dayPlans === previous.dayPlans) return
+      if (!isApplyingRemoteData())
+        declineDeletedLinkedPlans(previous.dayPlans, state.dayPlans)
+    })
+    const buddies = useBuddies.subscribe((state, previous) => {
+      if (state.buddies !== previous.buddies)
+        forgetRemovedBuddies(previous.buddies, state.buddies)
+      if (state.notifications !== previous.notifications) {
+        const wasRead = new Map(
+          previous.notifications.map((n) => [n.id, n.read])
+        )
+        const quiet = state.notifications
+          .filter((n) => n.read && !wasRead.get(n.id))
+          .map((n) => n.id)
+        if (quiet.length > 0) markSeen(quiet)
+      }
+      if (state.incomingShares !== previous.incomingShares)
+        syncLinkedPlans(
+          sharesJustAccepted(previous.incomingShares, state.incomingShares)
+        )
+    })
+    return () => {
+      plans()
+      buddies()
+    }
+  }, [localActive])
 
   useEffect(() => {
     if (!enabled || started) return

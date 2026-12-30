@@ -19,18 +19,16 @@ const zhCN: LandingMessages = {
   },
   store: {
     appStore: '在 App Store 下载',
-    googlePlay: '在 Google Play 获取',
+    getFor: '下载应用',
   },
   web: {
     open: '在浏览器中打开',
     openShort: '在浏览器中打开',
-    or: '或下载应用',
     computer: '在用电脑？在浏览器中打开 WitnessWork。',
-    android: '在美国使用 Android？请安装网页版应用。',
   },
   hero: {
     title: '为传道而设计。',
-    body: '时数、计划和续访，安心收在一处。保护隐私，也用贴心提醒帮你稳步前进。',
+    body: '月底还在加总时数吗？每次传道后就记下时间。WitnessWork 会帮你准备好报告，也会提醒你答应过续访谁。',
     note: '永久免费 · 没有广告',
     rating: '4.9',
     ratingLabel: '来自 700 多个 App Store 评分',
@@ -40,74 +38,10 @@ const zhCN: LandingMessages = {
   proof: {
     title: '深受传道员喜爱',
     stats: [
-      {
-        value: '4.9',
-        label: 'App Store 评分',
-      },
-      {
-        value: '1万+',
-        label: '每月使用的传道员',
-      },
-      {
-        value: '100+',
-        label: '个国家',
-      },
-      {
-        value: '19',
-        label: '种语言',
-      },
+      { value: '4.9', label: 'App Store 评分' },
+      { value: '100+', label: '个国家' },
+      { value: '19', label: '种语言' },
     ],
-  },
-  statement: {
-    eyebrow: '为什么选择 WitnessWork',
-    title: '少算一点，多传道。',
-    body: 'WitnessWork帮你统计时数，跟进计划、续访和圣经研读，让你随时清楚自己的进度，把心思放在你帮助的人身上。',
-  },
-  journey: {
-    eyebrow: '传道的一天',
-    title: '一天时间，所有设备。',
-    body: '从第一次拜访到最后一次，WitnessWork 都与你同行。',
-    steps: [
-      {
-        time: '上午8:48',
-        title: '看看接下来的安排',
-        body: '手腕上的“接下来”会显示下一次续访：访问谁、在哪里、谈什么。',
-        alt: 'Apple Watch 上的“接下来”：上午10:30拜访 Maria Santos 的续访。',
-      },
-      {
-        time: '上午9:30',
-        title: '开启早晨',
-        body: '今天的计划、今天的续访和本月进度，全都在主页上。',
-        alt: 'WitnessWork 的主页，显示今天的续访。',
-      },
-      {
-        time: '上午10:30',
-        title: '记住每一次交谈',
-        body: '几秒钟就能记录这次拜访并安排下一次。笔记、圣经研读和跟进都集中在一起。',
-        alt: '联系人页面，显示下一次拜访、笔记和交谈记录。',
-      },
-      {
-        time: '下午4:00',
-        title: '展开，看得更多',
-        body: '展开 iPhone Duo，联系人和他们的往来记录就并排显示。',
-        alt: 'iPhone Duo 展开后，WitnessWork 把联系人和详情并排显示。',
-      },
-      {
-        time: '下午7:30',
-        title: '回顾这一天',
-        body: '在 iPad 上查看本月和服务年度的情况，再规划接下来的几周。',
-        alt: '横向显示的iPad上的WitnessWork，侧边栏旁显示本月进度。',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: '进度',
-    title: '随时清楚自己的进度。',
-    body: '时数、圣经研读和目标一目了然。WitnessWork会算出**每天需要多少时间**才能顺利完成目标，正确计入可抵算的时数和LDC活动时数，还能一键发送报告。',
-    month: '本月',
-    year: '本传道工作年度',
-    alt: '本月进度：50 小时中已完成 45.8 小时，每天 1.5 小时即可达成目标，圣经研读 4 个。',
-    yearAlt: '服务年度进度：领先 4.4 小时，图表显示已记录和已计划的时数。',
   },
   plan: {
     eyebrow: '计划',
@@ -120,6 +54,10 @@ const zhCN: LandingMessages = {
     eyebrow: '续访',
     title: '不再漏掉任何一次续访。',
     body: '每位住户、每条笔记和每次跟进都在同一个地方，**可看列表，也可看地图**。WitnessWork 会提醒你该去看谁，不会有人被遗忘。',
+    conversation: '上次谈了什么？',
+    followUp: '约好什么时候再来？',
+    nearby: '附近还有谁？',
+    contactAlt: '联系人页面，显示下一次拜访、笔记和交谈记录。',
     note: {
       when: '今天 10:30',
       text: '第3课进行得很顺利。她正提前阅读后面的内容，还问上帝的王国会成就什么。下次：但以理书2:44。',
@@ -133,6 +71,7 @@ const zhCN: LandingMessages = {
     title: '说一句就够了。',
     body: '说出来、打出来或扫描你的笔记，Scribe AI 就会把它们整理成时数、计划、联系人和跟进。**你点“添加”之前，什么都不会加入。**',
     demo: {
+      report: { label: '传道报告', before: '45.8 小时', after: '47.3 小时' },
       listening: '正在聆听…',
       transcript: '我今天上午传道了一个半小时。明天9点和 Anna 安排两小时。',
       reply: '我会添加以下内容：',
@@ -223,10 +162,8 @@ const zhCN: LandingMessages = {
     eyebrow: '所有设备',
     title: '一个应用，所有屏幕。',
     body: '每一块屏幕，WitnessWork都自在融入。',
-    poses: {
-      closed: '合上',
-      half: '半开',
-    },
+    nextVisitAlt:
+      'Apple Watch 上的“接下来”：上午10:30拜访 Maria Santos 的续访。',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -237,11 +174,6 @@ const zhCN: LandingMessages = {
         name: 'iPad',
         title: '有空间好好规划。',
         body: '侧边栏、并排视图、键盘快捷键和指针支持，让规划成为乐事。',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: '展开你的传道工作。',
-        body: '合上时是口袋里的好帮手；展开后，联系人、计划和进度会铺成贴合折痕的两栏。',
       },
       watch: {
         name: 'Apple Watch',
@@ -260,8 +192,6 @@ const zhCN: LandingMessages = {
       },
     },
     ipadAlt: 'iPad 上的 WitnessWork，显示侧边栏和计划。',
-    duoClosedAlt: 'WitnessWork 显示在 iPhone Duo 的外屏上。',
-    duoOpenAlt: 'iPhone Duo 展开后，WitnessWork 以两栏显示。',
     watchAlt: 'Apple Watch 上的 WitnessWork。',
     androidAlt: 'Android 手机上的 WitnessWork。',
     webAlt: '浏览器中的 WitnessWork，显示侧边栏、传道报告和今日谈话。',

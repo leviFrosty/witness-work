@@ -19,18 +19,16 @@ const frFR: LandingMessages = {
   },
   store: {
     appStore: 'Télécharger dans l’App Store',
-    googlePlay: 'Disponible sur Google Play',
+    getFor: 'Obtenir pour',
   },
   web: {
     open: 'Ouvrir dans le navigateur',
     openShort: 'Version web',
-    or: 'Ou téléchargez l’app',
     computer: 'Sur un ordinateur ? Ouvrez WitnessWork dans votre navigateur.',
-    android: 'Android aux États-Unis ? Installez la version web.',
   },
   hero: {
     title: 'Pensée pour la prédication.',
-    body: 'Votre temps, vos plans et vos nouvelles visites dans un espace serein et privé, avec des rappels discrets pour garder le cap.',
+    body: 'Vous additionnez encore vos heures à la fin du mois ? Notez-les au fur et à mesure. WitnessWork prépare votre rapport et vous rappelle à qui vous avez promis de revenir.',
     note: 'Gratuit pour toujours · Sans publicité',
     rating: '4,9',
     ratingLabel: 'sur plus de 700 avis dans l’App Store',
@@ -40,75 +38,10 @@ const frFR: LandingMessages = {
   proof: {
     title: 'Apprécié dans le ministère',
     stats: [
-      {
-        value: '4,9',
-        label: 'note sur l’App Store',
-      },
-      {
-        value: '10 000+',
-        label: 'proclamateurs chaque mois',
-      },
-      {
-        value: '100+',
-        label: 'pays',
-      },
-      {
-        value: '19',
-        label: 'langues',
-      },
+      { value: '4,9', label: 'note sur l’App Store' },
+      { value: '100+', label: 'pays' },
+      { value: '19', label: 'langues' },
     ],
-  },
-  statement: {
-    eyebrow: 'Pourquoi WitnessWork',
-    title: 'Moins de calculs. Plus de ministère.',
-    body: 'WitnessWork suit vos heures, vos plans, vos nouvelles visites et vos études bibliques. Vous savez toujours où vous en êtes et pouvez vous consacrer aux personnes que vous aidez.',
-  },
-  journey: {
-    eyebrow: 'Une journée de prédication',
-    title: 'Une journée. Tous vos appareils.',
-    body: 'De la première porte à la dernière, WitnessWork vous accompagne.',
-    steps: [
-      {
-        time: '08:48',
-        title: 'Voyez la suite',
-        body: 'À suivre, à votre poignet, affiche votre prochaine nouvelle visite : qui, où et de quoi vous parlerez.',
-        alt: 'À suivre sur Apple Watch : une nouvelle visite chez Maria Santos à 10:30.',
-      },
-      {
-        time: '09:30',
-        title: 'Démarrez la matinée',
-        body: 'Le plan du jour, les nouvelles visites du jour et les progrès du mois, tout est sur Accueil.',
-        alt: 'L’écran Accueil de WitnessWork avec les nouvelles visites du jour.',
-      },
-      {
-        time: '10:30',
-        title: 'Souvenez-vous de chaque conversation',
-        body: 'Notez la visite et programmez la suivante en quelques secondes. Notes, études et suivis restent réunis.',
-        alt: 'La fiche d’un contact avec la prochaine visite, des notes et l’historique des conversations.',
-      },
-      {
-        time: '16:00',
-        title: 'Dépliez pour voir plus',
-        body: 'Ouvrez l’iPhone Duo : vos contacts et leur historique s’affichent côte à côte.',
-        alt: 'WitnessWork ouvert sur iPhone Duo, avec les contacts à côté des détails d’un contact.',
-      },
-      {
-        time: '19:30',
-        title: 'Faites le bilan de la journée',
-        body: 'Sur iPad, passez en revue votre mois et votre année de service, puis planifiez les semaines à venir.',
-        alt: 'WitnessWork sur iPad en mode paysage, avec les progrès du mois à côté de la barre latérale.',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: 'Progrès',
-    title: 'Sachez toujours où vous en êtes.',
-    body: 'Vos heures, vos études et votre objectif en un coup d’œil. WitnessWork calcule **ce qu’il faut chaque jour** pour bien terminer, compte correctement les heures de crédit et les LDC, et envoie votre rapport en un geste.',
-    month: 'Ce mois-ci',
-    year: 'Cette année de service',
-    alt: 'Progrès du mois : 45,8 heures sur 50, 1,5 heure par jour pour atteindre l’objectif et 4 études bibliques.',
-    yearAlt:
-      'Rythme de l’année de service : 4,4 heures d’avance, avec un graphique des heures notées et prévues.',
   },
   plan: {
     eyebrow: 'Calendrier',
@@ -122,6 +55,11 @@ const frFR: LandingMessages = {
     eyebrow: 'Nouvelles visites',
     title: 'N’oubliez plus aucune nouvelle visite.',
     body: 'Chaque personne rencontrée, chaque note et chaque suivi se trouvent au même endroit, **en liste ou sur une carte**. WitnessWork vous rappelle qui attend votre passage, pour que personne ne soit oublié.',
+    conversation: 'De quoi avons-nous parlé ?',
+    followUp: 'Quand ai-je promis de revenir ?',
+    nearby: 'Qui d’autre habite à proximité ?',
+    contactAlt:
+      'La fiche d’un contact avec la prochaine visite, des notes et l’historique des conversations.',
     note: {
       when: 'Aujourd’hui, 10 h 30',
       text: 'La leçon 3 s’est bien passée. Elle lit déjà la suite et a demandé ce que fera le royaume de Dieu. La prochaine fois : Daniel 2:44.',
@@ -136,6 +74,11 @@ const frFR: LandingMessages = {
     title: 'Dites-le, tout simplement.',
     body: 'Parlez, écrivez ou scannez vos notes. Scribe AI les transforme en temps, plans, contacts et suivis. **Rien n’est ajouté tant que vous n’avez pas touché Ajouter.**',
     demo: {
+      report: {
+        label: 'Rapport de service',
+        before: '45,8 Heures',
+        after: '47,3 Heures',
+      },
       listening: 'J’écoute…',
       transcript:
         'J’ai fait une heure et demie ce matin. Prévois deux heures demain à 9 h avec Anna.',
@@ -229,10 +172,8 @@ const frFR: LandingMessages = {
     eyebrow: 'Tous vos appareils',
     title: 'Une app. Tous les écrans.',
     body: 'WitnessWork trouve naturellement sa place sur chacun de vos écrans.',
-    poses: {
-      closed: 'Fermé',
-      half: 'Mi-ouvert',
-    },
+    nextVisitAlt:
+      'À suivre sur Apple Watch : une nouvelle visite chez Maria Santos à 10:30.',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -243,11 +184,6 @@ const frFR: LandingMessages = {
         name: 'iPad',
         title: 'De la place pour planifier.',
         body: 'Barre latérale, vues côte à côte, raccourcis clavier et prise en charge du pointeur : planifier devient un plaisir.',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: 'Dépliez votre ministère.',
-        body: 'Fermé, c’est votre compagnon de poche. Ouvert, Contacts, Calendrier et Progrès se répartissent sur deux colonnes qui se rejoignent au pli.',
       },
       watch: {
         name: 'Apple Watch',
@@ -266,8 +202,6 @@ const frFR: LandingMessages = {
       },
     },
     ipadAlt: 'WitnessWork sur iPad avec la barre latérale et le calendrier.',
-    duoClosedAlt: 'WitnessWork sur l’écran extérieur de l’iPhone Duo.',
-    duoOpenAlt: 'WitnessWork ouvert sur iPhone Duo, sur deux colonnes.',
     watchAlt: 'WitnessWork sur Apple Watch.',
     androidAlt: 'WitnessWork sur un téléphone Android.',
     webAlt:

@@ -65,26 +65,19 @@
   function progressOf(el) {
     var rect = el.getBoundingClientRect()
     var vh = window.innerHeight || 1
-    if (el.getAttribute('data-ww-progress') === 'sticky') {
-      var run = rect.height - vh
-      return run > 0 ? clamp(-rect.top / run) : rect.top <= 0 ? 1 : 0
-    }
     return clamp((vh - rect.top) / (vh + rect.height))
   }
 
-  var wordLists = new WeakMap()
-
-  function words(el, p) {
-    var list = wordLists.get(el)
-    if (!list) {
-      list = el.querySelectorAll('.ww-word')
-      wordLists.set(el, list)
-    }
-    var lit = Math.round(clamp((p - 0.18) / 0.4) * list.length)
-    list.forEach(function (word, i) {
-      if (i < lit) word.setAttribute('data-on', '')
-      else word.removeAttribute('data-on')
-    })
+  // Sample the same curve that draws the connector, in its 100 × 100 viewBox.
+  // The icon stays round even when the page stretches the line across columns.
+  function moveAppointment(el, progress) {
+    var path = el.querySelector('path')
+    if (!path) return
+    var t = clamp((progress - 0.14) / 0.48)
+    var point = path.getPointAtLength(t * path.getTotalLength())
+    el.style.setProperty('--travel', t.toFixed(4))
+    el.style.setProperty('--x', point.x + '%')
+    el.style.setProperty('--y', point.y + '%')
   }
 
   var frame = 0
@@ -99,8 +92,8 @@
         return
       }
       var p = reduce.matches ? 1 : progressOf(el)
-      el.style.setProperty('--p', p.toFixed(4))
-      if (el.hasAttribute('data-ww-words')) words(el, p)
+      if (el.classList.contains('ww-trail')) moveAppointment(el, p)
+      else el.style.setProperty('--p', p.toFixed(4))
     })
     var nav = document.querySelector('[data-ww-nav]')
     if (nav) {
@@ -110,34 +103,6 @@
   }
   window.addEventListener('scroll', schedule, { passive: true })
   window.addEventListener('resize', schedule, { passive: true })
-
-  function armJourney(journey) {
-    var io = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return
-          var index = entry.target.getAttribute('data-ww-step') || '0'
-          journey.setAttribute('data-active', index)
-          journey
-            .querySelectorAll('[data-ww-step],[data-ww-stage-item]')
-            .forEach(function (item) {
-              var own =
-                item.getAttribute('data-ww-step') ||
-                item.getAttribute('data-ww-stage-item')
-              if (own === index) item.setAttribute('data-active', '')
-              else item.removeAttribute('data-active')
-            })
-        })
-      },
-      { rootMargin: '-48% 0px -48% 0px' }
-    )
-    journey.querySelectorAll('[data-ww-step]').forEach(function (step) {
-      io.observe(step)
-    })
-    return function () {
-      io.disconnect()
-    }
-  }
 
   function whileVisible(el, start, stop) {
     var running = false
@@ -193,46 +158,31 @@
     var type = function (text) {
       if (typed) typed.textContent = text
     }
-    function run() {
-      timers.clear()
-      el.removeAttribute('data-tap')
-      if (reduce.matches) {
-        type(full)
-        step(4)
-        return
-      }
-      step(0)
-      type('')
-      var perChar = Math.max(18, Math.min(42, 2600 / Math.max(chars.length, 1)))
-      timers.later(700, function () {
-        step(1)
-        chars.forEach(function (_, i) {
-          timers.later(i * perChar, function () {
-            type(chars.slice(0, i + 1).join(''))
-          })
-        })
-        timers.later(chars.length * perChar + 500, function () {
-          step(2)
-          timers.later(1100, function () {
-            step(3)
-
-            timers.later(1900, function () {
-              el.setAttribute('data-tap', '')
-              timers.later(420, function () {
-                el.removeAttribute('data-tap')
-                step(4)
-                timers.later(4200, run)
-              })
-            })
-          })
-        })
-      })
-    }
-    return whileVisible(el, run, function () {
+    function finish() {
       timers.clear()
       type(full)
-      step(4)
-    })
+      step(3)
+    }
+    function run() {
+      // Play the example once, leaving the two proposed changes for the reader.
+      if (reduce.matches || el.getAttribute('data-step') === '3') {
+        finish()
+        return
+      }
+      type('')
+      step(1)
+      var perChar = Math.min(28, 1600 / Math.max(chars.length, 1))
+      chars.forEach(function (_, i) {
+        timers.later(i * perChar, function () {
+          type(chars.slice(0, i + 1).join(''))
+        })
+      })
+      timers.later(chars.length * perChar + 180, function () {
+        step(2)
+        timers.later(420, finish)
+      })
+    }
+    return whileVisible(el, run, finish)
   }
 
   function armSync(el) {
@@ -555,7 +505,6 @@
       })
       timers.later(at + 450, function () {
         card.setAttribute('data-done', '')
-        timers.later(6000, run)
       })
     }
     return whileVisible(card, run, function () {
@@ -614,7 +563,6 @@
     var kinds = [
       ['.ww-reveal', 'reveal', reveal],
       ['[data-ww-progress]', 'progress', progress],
-      ['[data-ww-journey]', 'journey', armJourney],
       ['[data-ww-scribe]', 'scribe', armScribe],
       ['[data-ww-sync]', 'sync', armSync],
       ['[data-ww-count]', 'count', armCount],

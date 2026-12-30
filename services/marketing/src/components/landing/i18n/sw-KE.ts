@@ -20,18 +20,16 @@ const swKE: LandingMessages = {
   },
   store: {
     appStore: 'Pakua kwenye App Store',
-    googlePlay: 'Ipate kwenye Google Play',
+    getFor: 'Pakua kwa',
   },
   web: {
     open: 'Fungua kwenye kivinjari',
     openShort: 'Toleo la wavuti',
-    or: 'Au pakua programu',
     computer: 'Uko kwenye kompyuta? Fungua WitnessWork kwenye kivinjari.',
-    android: 'Unatumia Android nchini Marekani? Sakinisha toleo la wavuti.',
   },
   hero: {
     title: 'Imeundwa kwa ajili ya huduma.',
-    body: 'Muda wako, mipango na ziara za kurudia mahali pamoja penye utulivu na faragha, pamoja na vikumbusho vya upole vinavyokusaidia kuendelea vizuri.',
+    body: 'Bado unajumlisha saa mwishoni mwa mwezi? Andika muda wako kila unapotoka katika huduma. WitnessWork huandaa ripoti yako na kukukumbusha ulioahidi kuwarudia.',
     note: 'Bure daima · Bila matangazo',
     rating: '4.9',
     ratingLabel: 'kutoka kwa ukadiriaji zaidi ya 700 wa App Store',
@@ -41,75 +39,10 @@ const swKE: LandingMessages = {
   proof: {
     title: 'Inapendwa katika huduma',
     stats: [
-      {
-        value: '4.9',
-        label: 'ukadiriaji wa App Store',
-      },
-      {
-        value: '10,000+',
-        label: 'wahubiri kila mwezi',
-      },
-      {
-        value: '100+',
-        label: 'nchi',
-      },
-      {
-        value: '19',
-        label: 'lugha',
-      },
+      { value: '4.9', label: 'ukadiriaji wa App Store' },
+      { value: '100+', label: 'nchi' },
+      { value: '19', label: 'lugha' },
     ],
-  },
-  statement: {
-    eyebrow: 'Kwa nini WitnessWork',
-    title: 'Hesabu chache. Huduma zaidi.',
-    body: 'WitnessWork hufuatilia saa zako, mipango, ziara za kurudia na mafunzo ya Biblia, ili ujue kila wakati ulipofikia na uwape umakini watu unaowasaidia.',
-  },
-  journey: {
-    eyebrow: 'Siku moja katika huduma',
-    title: 'Siku moja. Kila kifaa.',
-    body: 'Kuanzia mlango wako wa kwanza hadi wa mwisho, WitnessWork inakuandama.',
-    steps: [
-      {
-        time: '8:48 asubuhi',
-        title: 'Ona kinachofuata',
-        body: 'Inayofuata kwenye mkono wako inaonyesha ziara yako ya kurudia ijayo: nani, wapi, na mtazungumza nini.',
-        alt: 'Inayofuata kwenye Apple Watch: ziara ya kurudia kwa Maria Santos saa 10:30 asubuhi.',
-      },
-      {
-        time: '9:30 asubuhi',
-        title: 'Anza asubuhi yako',
-        body: 'Mpango wa leo, ziara za kurudia za leo, na maendeleo ya mwezi huu, vyote kwenye Nyumbani.',
-        alt: 'Skrini ya Nyumbani ya WitnessWork yenye ziara za kurudia za leo.',
-      },
-      {
-        time: '10:30 asubuhi',
-        title: 'Kumbuka kila mazungumzo',
-        body: 'Rekodi ziara na uweke inayofuata kwa sekunde. Madokezo, masomo, na ufuatiliaji hukaa pamoja.',
-        alt: 'Ukurasa wa anwani wenye ziara inayofuata, madokezo, na historia ya mazungumzo.',
-      },
-      {
-        time: '4:00 alasiri',
-        title: 'Fungua upate zaidi',
-        body: 'Fungua iPhone Duo na anwani zako na historia yake zitakaa kando kwa kando.',
-        alt: 'WitnessWork ikiwa wazi kwenye iPhone Duo na anwani kando ya maelezo ya anwani.',
-      },
-      {
-        time: '7:30 jioni',
-        title: 'Tazama nyuma siku yako',
-        body: 'Kwenye iPad, pitia mwezi wako na mwaka wa huduma, kisha upange wiki zijazo.',
-        alt: 'WitnessWork kwenye iPad iliyowekwa mlalo, ikionyesha maendeleo ya mwezi huu kando ya utepe wa pembeni.',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: 'Maendeleo',
-    title: 'Jua kila wakati ulipofikia.',
-    body: 'Ona saa zako, mafunzo na lengo lako kwa mtazamo mmoja. WitnessWork hukokotoa **kinachohitajika kila siku** ili ukamilishe vizuri, huhesabu kwa usahihi saa zinazokubaliwa kuongezwa kwenye ripoti na saa za LDC, na hutuma ripoti yako kwa mguso mmoja.',
-    month: 'Mwezi huu',
-    year: 'Mwaka huu wa utumishi',
-    alt: 'Maendeleo ya mwezi: saa 45.8 kati ya 50, saa 1.5 kwa siku kufikia lengo, na masomo 4 ya Biblia.',
-    yearAlt:
-      'Mwendo wa mwaka wa huduma: saa 4.4 mbele, pamoja na chati ya saa zilizorekodiwa na zilizopangwa.',
   },
   plan: {
     eyebrow: 'Ratiba',
@@ -123,6 +56,11 @@ const swKE: LandingMessages = {
     eyebrow: 'Ziara za kurudia',
     title: 'Usipoteze kamwe ziara ya kurudia.',
     body: 'Kila mwenye nyumba, dokezo, na ufuatiliaji viko mahali pamoja, **kwenye orodha au kwenye ramani**. WitnessWork hukukumbusha ni nani anayestahili kutembelewa, ili asisahaulike mtu.',
+    conversation: 'Tulizungumzia nini?',
+    followUp: 'Nilisema nitarudi lini?',
+    nearby: 'Ni nani mwingine aliye karibu?',
+    contactAlt:
+      'Ukurasa wa anwani wenye ziara inayofuata, madokezo, na historia ya mazungumzo.',
     note: {
       when: 'Leo, saa 4:30 asubuhi',
       text: 'Somo la 3 lilienda vizuri. Anasoma masomo yanayofuata mapema na aliuliza Ufalme wa Mungu utafanya nini. Wakati ujao: Danieli 2:44.',
@@ -137,6 +75,11 @@ const swKE: LandingMessages = {
     title: 'Sema tu.',
     body: 'Ongea, andika, au changanua madokezo yako. Scribe AI huyageuza kuwa muda, mipango, anwani, na ufuatiliaji. **Hakuna kinachoongezwa hadi ubonyeze Ongeza.**',
     demo: {
+      report: {
+        label: 'Ripoti ya Huduma',
+        before: 'Saa 45.8',
+        after: 'Saa 47.3',
+      },
       listening: 'Ninasikiliza…',
       transcript:
         'Nilifanya saa moja na nusu asubuhi hii. Panga saa mbili kesho saa 9:00 asubuhi na Anna.',
@@ -229,10 +172,8 @@ const swKE: LandingMessages = {
     eyebrow: 'Kila kifaa',
     title: 'Programu moja. Kila skrini.',
     body: 'WitnessWork inafaa vizuri kwenye kila skrini unayotumia.',
-    poses: {
-      closed: 'Imefungwa',
-      half: 'Nusu wazi',
-    },
+    nextVisitAlt:
+      'Inayofuata kwenye Apple Watch: ziara ya kurudia kwa Maria Santos saa 10:30 asubuhi.',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -243,11 +184,6 @@ const swKE: LandingMessages = {
         name: 'iPad',
         title: 'Nafasi ya kupanga.',
         body: 'Utepe wa kando, mionekano ya kando kwa kando, njia za mkato za kibodi, na usaidizi wa kielekezi hufanya kupanga kuwe raha.',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: 'Fungua huduma yako.',
-        body: 'Ukiwa umefungwa, ni mwenzi wako wa mfukoni. Ukiufungua, Anwani, Ratiba, na Maendeleo husambaa katika safu mbili zinazokutana kwenye mkunjo.',
       },
       watch: {
         name: 'Apple Watch',
@@ -266,8 +202,6 @@ const swKE: LandingMessages = {
       },
     },
     ipadAlt: 'WitnessWork kwenye iPad yenye utepe wa kando na ratiba.',
-    duoClosedAlt: 'WitnessWork kwenye skrini ya nje ya iPhone Duo.',
-    duoOpenAlt: 'WitnessWork ikiwa wazi kwenye iPhone Duo, katika safu mbili.',
     watchAlt: 'WitnessWork kwenye Apple Watch.',
     androidAlt: 'WitnessWork kwenye simu ya Android.',
     webAlt:

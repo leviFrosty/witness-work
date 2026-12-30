@@ -23,6 +23,11 @@ for (const locale of HELP_LOCALES) {
     )
     await expect(page).toHaveTitle(/WitnessWork/)
     await expect(page.locator('#main h1').first()).toBeVisible()
+    await expect(page.locator('#reviews dt')).toHaveCount(3)
+    await expect(page.locator('a[href*="play.google.com"]')).toHaveCount(0)
+    await expect(
+      page.locator(`a[href="/get/android?lang=${locale}"]`)
+    ).toHaveCount(2)
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
       locale === DEFAULT_LOCALE ? `${ORIGIN}/` : `${ORIGIN}${path}`
@@ -119,7 +124,7 @@ test('a landing page opened at #support moves on to the support page', async ({
   expect(path()).toBe('/privacy#support')
 })
 
-test('the hero opens the web app first and still offers both stores', async ({
+test('the hero offers the web app, App Store, and regional Android download', async ({
   page,
 }) => {
   await page.goto('/')
@@ -128,10 +133,64 @@ test('the hero opens the web app first and still offers both stores', async ({
   await expect(links.first()).toHaveAttribute('href', WEB_APP)
   await expect(links.first()).toHaveText(enUS.web.open)
   await expect(hero.locator('a[href*="apps.apple.com"]')).toBeVisible()
-  await expect(hero.locator('a[href*="play.google.com"]')).toBeVisible()
+  await expect(
+    hero.getByRole('link', { name: 'Get it for Android' })
+  ).toHaveAttribute('href', '/get/android?lang=en-US')
   await expect(
     page.locator('#download a[href="' + WEB_APP + '"]')
   ).toBeVisible()
+})
+
+test('the return visit example switches from a note to a follow-up and a map', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.locator('.ww-next').click()
+  await expect(page).toHaveURL(/#features$/)
+  await expect(page.locator('#ww-conversation')).toBeVisible()
+  await expect(page.locator('#ww-conversation')).toContainText(
+    enUS.visits.note.text
+  )
+  await page.getByText(enUS.visits.followUp).click()
+  await expect(page.locator('#ww-followUp')).toBeVisible()
+  await expect(page.locator('#ww-followUp')).toContainText(
+    enUS.visits.note.next
+  )
+  await expect(page.locator('#ww-conversation')).toBeHidden()
+  await page.getByText(enUS.visits.nearby).click()
+  await expect(page.getByAltText(enUS.visits.mapAlt)).toBeVisible()
+  await expect(page.locator('#ww-followUp')).toBeHidden()
+  await expect(page.locator('#main > section').first()).toHaveClass(/ww-hero/)
+  await expect(page.locator('#features + #scribe + #privacy')).toHaveCount(1)
+})
+
+test('the return visit example and Android link work without scripts @desktop', async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, baseURL })
+  await page.goto('/')
+  await page.getByText(enUS.visits.nearby).click()
+  await expect(page.getByAltText(enUS.visits.mapAlt)).toBeVisible()
+  await expect(page.locator('.ww-hero .ww-android-link')).toBeVisible()
+  await page.close()
+})
+
+test('the Scribe example waits for the visitor to confirm both entries', async ({
+  page,
+}) => {
+  await page.goto('/#scribe')
+  const demo = page.locator('#scribe')
+  const add = demo.getByRole('checkbox', { name: enUS.scribe.demo.add })
+  await expect(demo.locator('.ww-proposal')).toHaveCount(2)
+  const report = demo.locator('.ww-report')
+  await expect(report.getByText(enUS.scribe.demo.report.before)).toBeVisible()
+  await expect(add).not.toBeChecked()
+  await demo.locator('label').click()
+  await expect(add).toBeChecked()
+  await expect(report.getByText(enUS.scribe.demo.report.after)).toBeVisible()
+  await expect(report.getByText(enUS.scribe.demo.report.before)).toBeHidden()
+  await expect(demo.locator('.ww-scribe-added')).toHaveCSS('opacity', '1')
 })
 
 test('devices and sync sections include the web app', async ({ page }) => {
@@ -162,7 +221,7 @@ test('support page in Arabic, right to left', async ({ page }) => {
   await expect(page.locator('main a[href="/help/ar"]')).toBeVisible()
 })
 
-test("/get shows the web app and both stores on a computer and isn't indexed @desktop", async ({
+test("/get shows the web app, App Store, and Android download on a computer and isn't indexed @desktop", async ({
   page,
 }) => {
   await page.goto('/get')
@@ -172,17 +231,40 @@ test("/get shows the web app and both stores on a computer and isn't indexed @de
   )
   await expect(page.locator(`a[href="${WEB_APP}"]`)).toBeVisible()
   await expect(page.locator('a[href*="apps.apple.com"]')).toBeVisible()
-  await expect(page.locator('a[href*="play.google.com"]')).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Get it for Android' })
+  ).toHaveAttribute('href', '/get/android?lang=en-US')
 })
 
-test('/get forwards an Android phone to Google Play @android', async ({
+test('/get uses the same regional redirect for Android QR scans @android', async ({
   page,
 }) => {
   await page.route('https://play.google.com/**', (route) =>
     route.fulfill({ body: 'Google Play' })
   )
+  const redirect = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/get/android'
+  )
   await page.goto('/get')
-  await expect(page).toHaveURL(/^https:\/\/play\.google\.com\/store\/apps/)
+  const response = await redirect
+  expect(response.status()).toBe(302)
+  expect(response.headers()['cache-control']).toContain('no-store')
+  const target = new URL(response.headers().location!, response.url())
+  expect(target.pathname).toMatch(
+    /^\/(help\/general\/android-web-app|store\/apps\/details)$/
+  )
+  await expect(page).toHaveURL(target.href)
+})
+
+test('the install guide links straight to the web app @desktop', async ({
+  page,
+}) => {
+  await page.goto('/help/general/android-web-app')
+  await expect(
+    page
+      .locator('main')
+      .getByRole('link', { name: 'app.witnesswork.app', exact: true })
+  ).toHaveAttribute('href', 'https://app.witnesswork.app/')
 })
 
 test('/get forwards an iPhone to the App Store @ios', async ({ page }) => {

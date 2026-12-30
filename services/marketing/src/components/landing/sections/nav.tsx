@@ -119,8 +119,8 @@ export function LandingNav({
     onLanding ? hash : `${landingPath(locale)}${hash}`
   const links = [
     { href: at('#features'), label: t.nav.features },
-    { href: at('#devices'), label: t.nav.devices },
     { href: at('#privacy'), label: t.nav.privacy },
+    { href: at('#devices'), label: t.nav.devices },
     { href: helpPageUrl(locale), label: t.nav.help },
   ]
   return (

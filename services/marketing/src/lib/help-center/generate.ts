@@ -61,7 +61,7 @@ const overview = () => `# WitnessWork
 
 > WitnessWork is a free field service assistant for Jehovah's Witnesses on iPhone, iPad, and Android. It helps publishers schedule service time toward their goals, track contacts and return visits, and see their progress without mental math.
 
-- Platforms: iOS and iPadOS (App Store), Android (Google Play). Companion apps for Apple Watch and Wear OS. Some features, such as iCloud Sync, widgets, Live Activities, and Siri, are iOS-only; Android syncs with Google Drive instead of iCloud.
+- Platforms: iOS and iPadOS (App Store), Android (web app in the United States, Google Play elsewhere) and the web. Companion apps for Apple Watch and Wear OS. Some features, such as iCloud Sync, widgets, Live Activities, and Siri, are iOS-only. The native Android app syncs with Google Drive.
 - Price: free, with no ads. An optional Supporter subscription funds development and adds extras such as Device Sync and custom accent colors; every core feature stays free.
 - Privacy: records stay on the device by default. Cloud Sync is end-to-end encrypted; iCloud and Google Drive sync use the person's own storage. Some features use a pseudonymous account with no name, email, or phone number. Details: ${SITE_URL}${PRIVACY_PATH}
 - Languages: 19 (Arabic, Bemba, Chinese Simplified and Traditional, Dutch, English, French, German, Italian, Japanese, Kinyarwanda, Korean, Portuguese Brazil and Portugal, Russian, Spanish, Swahili, Ukrainian, Vietnamese).
@@ -73,7 +73,7 @@ const overview = () => `# WitnessWork
 - [Help Center](${SITE_URL}${HELP_BASE}): answers to common questions, in 19 languages
 - [All Help Center answers in one file](${SITE_URL}/llms-full.txt)
 - [App Store](https://apps.apple.com/us/app/witnesswork/id6469723047)
-- [Google Play](https://play.google.com/store/apps/details?id=com.leviwilkerson.jwtime)
+- [Get WitnessWork on Android](${SITE_URL}/get/android)
 - [Support](${SITE_URL}${supportPath('en-US')})
 - [Privacy Policy](${SITE_URL}${PRIVACY_PATH})
 - [Terms of Service](${SITE_URL}${TERMS_PATH})

@@ -20,19 +20,16 @@ const rwRW: LandingMessages = {
   },
   store: {
     appStore: 'Yikure muri App Store',
-    googlePlay: 'Iboneke kuri Google Play',
+    getFor: 'Yikuremo kuri',
   },
   web: {
     open: 'Fungura muri mushakisha',
     openShort: 'Kuri murandasi',
-    or: 'Cyangwa wikurire porogaramu',
     computer: 'Uri kuri mudasobwa? Fungura WitnessWork muri mushakisha.',
-    android:
-      'Ukoresha Android muri Leta Zunze Ubumwe za Amerika? Shyiraho porogaramu yo kuri murandasi.',
   },
   hero: {
     title: 'Yagenewe umurimo wawe.',
-    body: 'Igihe cyawe, gahunda n’ibyo gusubira gusura ahantu hamwe hatuje kandi harinda ibanga ryawe, hamwe n’inyibutsa zoroheje zigufasha gukomeza neza.',
+    body: 'Ese uracyateranya amasaha ukwezi kurangiye? Andika igihe umara mu murimo buri gihe. WitnessWork igutegurira raporo kandi ikakwibutsa abo wasezeranyije gusubira gusura.',
     note: 'Ubuntu iteka · Nta matangazo',
     rating: '4,9',
     ratingLabel: 'ku bipimo birenga 700 byo muri App Store',
@@ -42,75 +39,10 @@ const rwRW: LandingMessages = {
   proof: {
     title: 'Ikundwa mu murimo',
     stats: [
-      {
-        value: '4,9',
-        label: 'igipimo cyo muri App Store',
-      },
-      {
-        value: '10 000+',
-        label: 'ababwiriza buri kwezi',
-      },
-      {
-        value: '100+',
-        label: 'ibihugu',
-      },
-      {
-        value: '19',
-        label: 'indimi',
-      },
+      { value: '4,9', label: 'igipimo cyo muri App Store' },
+      { value: '100+', label: 'ibihugu' },
+      { value: '19', label: 'indimi' },
     ],
-  },
-  statement: {
-    eyebrow: 'Impamvu WitnessWork',
-    title: 'Kubara kwa make. Umurimo mwinshi.',
-    body: 'WitnessWork ibara amasaha yawe, igakurikirana gahunda, ibyo gusubira gusura n’ibyigisho bya Bibiliya, kugira ngo ujye umenya aho ugeze kandi wite ku bantu ufasha.',
-  },
-  journey: {
-    eyebrow: 'Umunsi mu murimo',
-    title: 'Umunsi umwe. Buri gikoresho.',
-    body: 'Kuva ku rugi rwa mbere kugeza ku rwa nyuma, WitnessWork iba iri kumwe nawe.',
-    steps: [
-      {
-        time: '08:48',
-        title: 'Reba ikiri imbere',
-        body: "Ibikurikira biri ku kuboko kwawe bikwereka gusubira gusura gukurikira: uwo ugiye gusura, aho ari n'ibyo muzaganira.",
-        alt: 'Ibikurikira kuri Apple Watch: gusubira gusura Maria Santos saa 10:30.',
-      },
-      {
-        time: '09:30',
-        title: 'Tangira igitondo',
-        body: "Gahunda y'uyu munsi, gusubira gusura kw'uyu munsi n'iterambere ry'uku kwezi, byose Ahabanza.",
-        alt: "Ahabanza ha WitnessWork hari gusubira gusura kw'uyu munsi.",
-      },
-      {
-        time: '10:30',
-        title: 'Wibuke buri kiganiro',
-        body: "Andika uruzinduko hanyuma ushyireho urukurikira mu masegonda make. Inyandiko, ibyigisho n'ibyo gukurikirana biguma hamwe.",
-        alt: "Urupapuro rw'aderesi rufite uruzinduko rukurikira, inyandiko n'amateka y'ibiganiro.",
-      },
-      {
-        time: '16:00',
-        title: 'Fungura urebe byinshi',
-        body: "Fungura iPhone Duo, aderesi zawe n'amateka yazo bibe iruhande rw'ibindi.",
-        alt: "WitnessWork ifunguye kuri iPhone Duo, aderesi ziri iruhande rw'amakuru y'imwe muri zo.",
-      },
-      {
-        time: '19:30',
-        title: 'Subiza amaso inyuma ku munsi',
-        body: "Kuri iPad, reba ukwezi kwawe n'umwaka w'umurimo, hanyuma utegure ibyumweru bikurikira.",
-        alt: 'WitnessWork kuri iPad itambitse, yerekana iterambere ry’uku kwezi iruhande rw’akabari ko ku ruhande.',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: 'Iterambere',
-    title: 'Menya aho ugeze buri gihe.',
-    body: 'Reba amasaha yawe, ibyigisho n’intego yawe icyarimwe. WitnessWork ibara **ibikenewe buri munsi** kugira ngo urangize neza, ikabara neza amasaha yemererwa kubarwa n’aya LDC, kandi ikohereza raporo yawe ukozeho rimwe.',
-    month: 'Uku kwezi',
-    year: 'Uyu mwaka w’umurimo',
-    alt: "Iterambere ry'ukwezi: amasaha 45,8 kuri 50, amasaha 1,5 ku munsi kugira ngo ugere ku ntego, n'ibyigisho 4 bya Bibiliya.",
-    yearAlt:
-      "Umuvuduko mu mwaka w'umurimo: amasaha 4,4 imbere, hamwe n'igishushanyo cy'amasaha yanditswe n'ategenyijwe.",
   },
   plan: {
     eyebrow: 'Gahunda',
@@ -124,6 +56,11 @@ const rwRW: LandingMessages = {
     eyebrow: 'Gusubira gusura',
     title: 'Ntuzigere wibagirwa gusubira gusura.',
     body: "Buri nyir'inzu, buri nyandiko na buri gukurikirana biri hamwe, **ku rutonde cyangwa ku ikarita**. WitnessWork ikwibutsa uwo ugomba gusura, kugira ngo hatagira uwibagirana.",
+    conversation: 'Twaganiriye ku ki?',
+    followUp: 'Navuze ko nzagaruka ryari?',
+    nearby: 'Ni nde wundi utuye hafi aha?',
+    contactAlt:
+      "Urupapuro rw'aderesi rufite uruzinduko rukurikira, inyandiko n'amateka y'ibiganiro.",
     note: {
       when: 'Uyu munsi, 10:30',
       text: 'Isomo rya 3 ryagenze neza. Arimo gusoma amasomo akurikiraho kandi yabajije icyo Ubwami bw’Imana buzakora. Ubutaha: Daniyeli 2:44.',
@@ -138,6 +75,11 @@ const rwRW: LandingMessages = {
     title: 'Vuga gusa.',
     body: "Vuga, andika cyangwa usikane inyandiko zawe. Scribe AI ibihindura igihe, gahunda, aderesi n'ibyo gukurikirana. **Nta kintu cyongerwamo utarakanda Ongeraho.**",
     demo: {
+      report: {
+        label: "Raporo y'umurimo",
+        before: 'Amasaha 45,8',
+        after: 'Amasaha 47,3',
+      },
       listening: 'Ndumva…',
       transcript:
         "Nakoze isaha n'igice muri iki gitondo. Teganya amasaha abiri ejo saa 9:00 hamwe na Anna.",
@@ -231,10 +173,8 @@ const rwRW: LandingMessages = {
     eyebrow: 'Buri gikoresho',
     title: 'Porogaramu imwe. Buri ekara.',
     body: 'WitnessWork ikora neza kuri buri ekara ukoresha.',
-    poses: {
-      closed: 'Ifunze',
-      half: 'Ifunguye igice',
-    },
+    nextVisitAlt:
+      'Ibikurikira kuri Apple Watch: gusubira gusura Maria Santos saa 10:30.',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -245,11 +185,6 @@ const rwRW: LandingMessages = {
         name: 'iPad',
         title: 'Umwanya wo gutegura.',
         body: "Akabari ko ku ruhande, ibiboneka iruhande rw'ibindi, shortcuts za clavier no gukoresha indanga bituma gutegura biba umunezero.",
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: 'Fungura umurimo wawe.',
-        body: "Ifunze, ni inshuti yawe yo mu mufuka. Uyifunguye, Aderesi, Gahunda n'Iterambere bikwirakwira mu nkingi ebyiri zihurira aho ikubiye.",
       },
       watch: {
         name: 'Apple Watch',
@@ -268,8 +203,6 @@ const rwRW: LandingMessages = {
       },
     },
     ipadAlt: 'WitnessWork kuri iPad hari akabari ko ku ruhande na gahunda.',
-    duoClosedAlt: 'WitnessWork ku ekara yo hanze ya iPhone Duo.',
-    duoOpenAlt: 'WitnessWork ifunguye kuri iPhone Duo, mu nkingi ebyiri.',
     watchAlt: 'WitnessWork kuri Apple Watch.',
     androidAlt: 'WitnessWork kuri telefoni ya Android.',
     webAlt:

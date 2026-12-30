@@ -12,7 +12,6 @@ import {
   NotebookPen,
   Palette,
   Plus,
-  RotateCw,
 } from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -41,7 +40,7 @@ function Chapter({
   return (
     <section
       id={id}
-      className='ww-chapter relative mx-auto grid max-w-[1200px] items-center gap-12 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-2 lg:gap-20'
+      className='ww-chapter relative mx-auto grid max-w-[1200px] items-center gap-12 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-2 lg:gap-20'
       style={{ '--accent': accent } as CSSProperties}
       aria-label={eyebrow}
     >
@@ -109,39 +108,13 @@ function PhonePair({
   )
 }
 
-function SinglePhone({
-  screen,
-  alt,
-  children,
-}: {
-  screen: ScreenName
-  alt: string
-  children?: ReactNode
-}) {
-  return (
-    <div
-      className='ww-single mx-auto'
-      data-ww-progress=''
-      suppressHydrationWarning
-    >
-      <div className='ww-pair-glow' aria-hidden />
-      <Reveal variant='scale' className='relative'>
-        <Phone
-          screen={screen}
-          alt={alt}
-          sizes='(min-width: 1024px) 300px, 62vw'
-        />
-      </Reveal>
-      {children}
-    </div>
-  )
-}
-
 function ScribeDemo({ t }: { t: LandingMessages }) {
   const demo = t.scribe.demo
   return (
     <div
       className='ww-scribe'
+      role='group'
+      aria-label={t.scribe.alt}
       data-ww-scribe=''
       data-step='0'
       suppressHydrationWarning
@@ -166,7 +139,12 @@ function ScribeDemo({ t }: { t: LandingMessages }) {
         </div>
         <div className='mt-6 flex flex-col gap-3'>
           <p className='ww-bubble' data-show='1'>
-            <span data-ww-type={demo.transcript} suppressHydrationWarning>
+            <span className='ww-transcript'>{demo.transcript}</span>
+            <span
+              aria-hidden
+              data-ww-type={demo.transcript}
+              suppressHydrationWarning
+            >
               {demo.transcript}
             </span>
           </p>
@@ -190,124 +168,38 @@ function ScribeDemo({ t }: { t: LandingMessages }) {
                   <span className='text-[11px] font-medium tracking-wide text-[var(--ww-mint)] uppercase'>
                     {card.kind}
                   </span>
-                  <span className='truncate text-[15px] font-semibold'>
+                  <span className='text-[15px] font-semibold'>
                     {card.title}
                   </span>
-                  <span className='truncate text-[13px] text-[var(--ww-muted)]'>
+                  <span className='text-[13px] text-[var(--ww-muted)]'>
                     {card.detail}
                   </span>
                 </span>
               </li>
             ))}
           </ul>
-          <div className='ww-scribe-add' data-show='3'>
+          <p
+            className='ww-report flex flex-wrap items-center justify-between gap-2 px-1 pt-2 text-sm'
+            data-show='3'
+            aria-live='polite'
+          >
+            <span className='text-[var(--ww-muted)]'>{demo.report.label}</span>
+            <strong className='tabular-nums'>
+              <span>{demo.report.before}</span>
+              <span>{demo.report.after}</span>
+            </strong>
+          </p>
+          <label className='ww-scribe-add' data-show='3'>
+            <input type='checkbox' className='ww-radio' aria-label={demo.add} />
             <span className='ww-scribe-add-label'>{demo.add}</span>
-            <span className='ww-scribe-added'>
+            <span className='ww-scribe-added' aria-hidden>
               <Check className='size-4' strokeWidth={3} aria-hidden />
               {demo.added}
             </span>
-          </div>
+          </label>
         </div>
       </div>
     </div>
-  )
-}
-
-function ProgressScene({ t }: { t: LandingMessages }) {
-  const p = t.progress
-  return (
-    <section
-      className='ww-scene'
-      data-ww-progress='sticky'
-      suppressHydrationWarning
-      aria-label={p.eyebrow}
-      style={{ '--accent': 'var(--ww-green)' } as CSSProperties}
-    >
-      <div className='ww-scene-sticky'>
-        <div className='ww-chapter mx-auto grid w-full max-w-[1200px] items-center gap-12 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-2 lg:gap-20'>
-          <div className='flex flex-col items-center gap-5 text-center lg:items-start lg:text-start'>
-            <Reveal
-              as='p'
-              className='ww-eyebrow'
-              style={{ color: 'var(--accent)' }}
-            >
-              {p.eyebrow}
-            </Reveal>
-            <Reveal as='h2' className='ww-h2' delay={60}>
-              {p.title}
-            </Reveal>
-            <Reveal as='p' className='ww-lead max-w-xl' delay={120}>
-              <Rich text={p.body} />
-            </Reveal>
-          </div>
-          <div className='relative'>
-            <div className='ww-scene-pair'>
-              <PhonePair
-                front='iphone-progress'
-                back='iphone-year'
-                frontAlt={p.alt}
-                backAlt={p.yearAlt}
-              />
-            </div>
-            <div className='ww-scene-media' aria-hidden>
-              <div className='ww-pair-glow' />
-              <Phone
-                screen='iphone-progress'
-                alt=''
-                sizes='320px'
-                className='ww-scene-phone'
-              >
-                <Screen
-                  screen='iphone-year'
-                  alt=''
-                  sizes='320px'
-                  className='ww-scene-next'
-                />
-              </Phone>
-              <p className='ww-scene-caption'>
-                <span data-step='a'>{p.month}</span>
-                <span data-step='b'>{p.year}</span>
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function NoteCard({ t }: { t: LandingMessages }) {
-  const note = t.visits.note
-  return (
-    <figure
-      className='ww-note-card'
-      data-ww-typing=''
-      suppressHydrationWarning
-      aria-label={`Maria Santos, ${note.when}: ${note.text} ${note.next}`}
-    >
-      <figcaption className='flex items-center gap-3' aria-hidden>
-        <span className='ww-note-avatar'>M</span>
-        <span className='flex min-w-0 flex-col'>
-          <span className='text-[15px] font-semibold'>Maria Santos</span>
-          <span className='text-[12.5px] text-[var(--ww-muted)]'>
-            {note.when}
-          </span>
-        </span>
-      </figcaption>
-      <p className='ww-note-text' aria-hidden>
-        <span className='ww-note-ghost'>{note.text}</span>
-        <span>
-          <span data-ww-typed={note.text} suppressHydrationWarning>
-            {note.text}
-          </span>
-          <span className='ww-caret' />
-        </span>
-      </p>
-      <p className='ww-note-next' aria-hidden>
-        <RotateCw className='size-3.5' aria-hidden />
-        {note.next}
-      </p>
-    </figure>
   )
 }
 
@@ -326,16 +218,27 @@ const MORE_ICONS = [
   Accessibility,
 ]
 
+export function Scribe({ t }: { t: LandingMessages }) {
+  return (
+    <Chapter
+      id='scribe'
+      eyebrow={t.scribe.eyebrow}
+      title={t.scribe.title}
+      body={t.scribe.body}
+      accent='var(--ww-mint)'
+      reverse
+      visual={<ScribeDemo t={t} />}
+    />
+  )
+}
+
 export function Features({ t }: { t: LandingMessages }) {
   return (
-    <div id='features' className='relative'>
-      <ProgressScene t={t} />
-
+    <>
       <Chapter
         eyebrow={t.plan.eyebrow}
         title={t.plan.title}
         body={t.plan.body}
-        reverse
         accent='var(--ww-teal)'
         visual={
           <PhonePair
@@ -343,60 +246,11 @@ export function Features({ t }: { t: LandingMessages }) {
             back='iphone-plan'
             frontAlt={t.plan.alt}
             backAlt={t.plan.detailAlt}
-            flip
           />
         }
       />
 
-      <Chapter
-        eyebrow={t.visits.eyebrow}
-        title={t.visits.title}
-        body={t.visits.body}
-        accent='var(--ww-gold)'
-        visual={
-          <div className='ww-visits'>
-            <PhonePair
-              front='iphone-map'
-              back='iphone-contacts'
-              frontAlt={t.visits.mapAlt}
-              backAlt={t.visits.listAlt}
-            />
-            <Reveal className='ww-note-wrap' delay={240} variant='scale'>
-              <NoteCard t={t} />
-            </Reveal>
-          </div>
-        }
-      />
-
-      <section
-        className='ww-chapter relative mx-auto max-w-[1200px] px-5 py-20 sm:px-8 sm:py-28'
-        aria-label={t.scribe.eyebrow}
-        style={{ '--accent': 'var(--ww-mint)' } as CSSProperties}
-      >
-        <div className='flex flex-col items-center gap-5 text-center'>
-          <Reveal as='p' className='ww-eyebrow'>
-            {t.scribe.eyebrow}
-          </Reveal>
-          <Reveal
-            as='h2'
-            className='ww-h2 text-[clamp(3rem,11vw,7rem)]'
-            delay={60}
-          >
-            {t.scribe.title}
-          </Reveal>
-          <Reveal as='p' className='ww-lead max-w-2xl' delay={120}>
-            <Rich text={t.scribe.body} />
-          </Reveal>
-        </div>
-        <div className='mt-14 grid items-center gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16'>
-          <Reveal variant='scale'>
-            <ScribeDemo t={t} />
-          </Reveal>
-          <SinglePhone screen='iphone-scribe' alt={t.scribe.alt} />
-        </div>
-      </section>
-
-      <div className='mx-auto grid max-w-[1200px] gap-5 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-2'>
+      <div className='mx-auto grid max-w-[1200px] gap-5 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-2'>
         <BentoCard
           eyebrow={t.buddies.eyebrow}
           title={t.buddies.title}
@@ -435,7 +289,7 @@ export function Features({ t }: { t: LandingMessages }) {
       />
 
       <section
-        className='mx-auto max-w-[1200px] px-5 py-20 sm:px-8 sm:py-28'
+        className='mx-auto max-w-[1200px] px-5 py-14 sm:px-8 sm:py-20'
         aria-labelledby='ww-more-title'
       >
         <Reveal as='h2' id='ww-more-title' className='ww-h2 text-center'>
@@ -477,7 +331,7 @@ export function Features({ t }: { t: LandingMessages }) {
           </ul>
         </div>
       </section>
-    </div>
+    </>
   )
 }
 

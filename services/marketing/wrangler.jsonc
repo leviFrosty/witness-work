@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // The website (README.md): static files on Workers Static Assets, no Worker
-  // code. Build first: `pnpm build` (production) or `pnpm build:beta`
+  // Workers Static Assets serves the site. Only the Android download link
+  // needs a country lookup. Build first: `pnpm build` or `pnpm build:beta`
   // (Beta). Local development is `pnpm dev` and deploys nothing.
   //
   // ww-api serves a few exact paths on the same hosts through its own Workers
@@ -9,12 +9,17 @@
   // /accounts/handoff, /contacts, /buddies/invite); the site has no pages
   // there (scripts/postbuild.mjs checks).
   "name": "ww-marketing",
+  "main": "./src/worker.ts",
+  // As in vite.config.ts, inline the environment for shared URL helpers.
+  "define": { "process.env.WW_SITE_ENV": "\"production\"" },
   "compatibility_date": "2026-10-01",
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "witnesswork.app", "custom_domain": true }],
   "assets": {
     "directory": "./dist/production/client",
+    "binding": "ASSETS",
+    "run_worker_first": ["/get/android", "/get/android/"],
     // Pages are <path>.html; /help/time and /help/time/ both serve help/time.html,
     // and links and canonicals never end in a slash.
     "html_handling": "drop-trailing-slash",
@@ -25,9 +30,12 @@
     // its search box uses the Beta help-search Worker.
     "beta": {
       "name": "ww-marketing-beta",
+      "define": { "process.env.WW_SITE_ENV": "\"beta\"" },
       "routes": [{ "pattern": "beta.witnesswork.app", "custom_domain": true }],
       "assets": {
         "directory": "./dist/beta/client",
+        "binding": "ASSETS",
+        "run_worker_first": ["/get/android", "/get/android/"],
         "html_handling": "drop-trailing-slash",
         "not_found_handling": "404-page",
       },

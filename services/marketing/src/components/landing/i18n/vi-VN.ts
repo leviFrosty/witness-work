@@ -19,18 +19,16 @@ const viVN: LandingMessages = {
   },
   store: {
     appStore: 'Tải xuống từ App Store',
-    googlePlay: 'Tải trên Google Play',
+    getFor: 'Tải cho',
   },
   web: {
     open: 'Mở trong trình duyệt',
     openShort: 'Bản web',
-    or: 'Hoặc tải ứng dụng',
     computer: 'Dùng máy tính? Mở WitnessWork trong trình duyệt.',
-    android: 'Dùng Android ở Hoa Kỳ? Hãy cài bản web.',
   },
   hero: {
     title: 'Dành riêng cho thánh chức.',
-    body: 'Giờ, kế hoạch và các lần thăm lại của bạn ở cùng một nơi gọn gàng, riêng tư, với lời nhắc nhẹ nhàng giúp bạn đi đúng hướng.',
+    body: 'Bạn vẫn phải cộng giờ vào cuối tháng? Hãy ghi lại thời gian sau mỗi lần đi thánh chức. WitnessWork chuẩn bị báo cáo và nhắc bạn nhớ những người bạn đã hứa sẽ thăm lại.',
     note: 'Miễn phí mãi mãi · Không quảng cáo',
     rating: '4,9',
     ratingLabel: 'từ hơn 700 lượt đánh giá trên App Store',
@@ -40,75 +38,10 @@ const viVN: LandingMessages = {
   proof: {
     title: 'Được yêu thích trong thánh chức',
     stats: [
-      {
-        value: '4,9',
-        label: 'điểm đánh giá trên App Store',
-      },
-      {
-        value: '10.000+',
-        label: 'người công bố mỗi tháng',
-      },
-      {
-        value: '100+',
-        label: 'quốc gia',
-      },
-      {
-        value: '19',
-        label: 'ngôn ngữ',
-      },
+      { value: '4,9', label: 'điểm đánh giá trên App Store' },
+      { value: '100+', label: 'quốc gia' },
+      { value: '19', label: 'ngôn ngữ' },
     ],
-  },
-  statement: {
-    eyebrow: 'Vì sao chọn WitnessWork',
-    title: 'Bớt tính nhẩm. Thêm thánh chức.',
-    body: 'WitnessWork theo dõi số giờ, kế hoạch, các lần thăm lại và cuộc học hỏi Kinh Thánh, để bạn luôn biết mình đã tiến đến đâu và dành tâm trí cho những người mình đang giúp.',
-  },
-  journey: {
-    eyebrow: 'Một ngày rao giảng',
-    title: 'Một ngày. Mọi thiết bị.',
-    body: 'Từ lần ghé thăm đầu tiên đến lần cuối, WitnessWork luôn đồng hành cùng bạn.',
-    steps: [
-      {
-        time: '08:48',
-        title: 'Xem việc tiếp theo',
-        body: 'Mục Sắp tới trên cổ tay cho bạn biết lần thăm lại kế tiếp: thăm ai, ở đâu và nói về điều gì.',
-        alt: 'Mục Sắp tới trên Apple Watch: lần thăm lại chị Maria Santos lúc 10:30.',
-      },
-      {
-        time: '09:30',
-        title: 'Bắt đầu buổi sáng',
-        body: 'Kế hoạch hôm nay, các lần thăm lại hôm nay và tiến độ tháng này, tất cả trên Trang chủ.',
-        alt: 'Màn hình Trang chủ của WitnessWork với các lần thăm lại hôm nay.',
-      },
-      {
-        time: '10:30',
-        title: 'Nhớ mọi cuộc trò chuyện',
-        body: 'Ghi lại lần thăm và hẹn lần kế tiếp chỉ trong vài giây. Ghi chú, các buổi học hỏi và lần thăm lại được giữ cùng một chỗ.',
-        alt: 'Trang của một người liên hệ với lần thăm kế tiếp, ghi chú và lịch sử trò chuyện.',
-      },
-      {
-        time: '16:00',
-        title: 'Mở ra để xem nhiều hơn',
-        body: 'Mở iPhone Duo và danh sách liên hệ cùng lịch sử của họ nằm cạnh nhau.',
-        alt: 'WitnessWork mở trên iPhone Duo với danh sách liên hệ bên cạnh chi tiết của một người.',
-      },
-      {
-        time: '19:30',
-        title: 'Nhìn lại một ngày',
-        body: 'Trên iPad, xem lại tháng và năm công tác của bạn rồi lên kế hoạch cho những tuần tới.',
-        alt: 'WitnessWork trên iPad ở chế độ ngang, với tiến độ tháng này bên cạnh thanh bên.',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: 'Tiến độ',
-    title: 'Luôn biết mình đang ở đâu.',
-    body: 'Xem giờ, số cuộc học hỏi và mục tiêu chỉ trong một cái nhìn. WitnessWork tính ra **mỗi ngày cần bao nhiêu giờ** để hoàn thành tốt mục tiêu, tính đúng số giờ được ghi nhận thêm và giờ LDC, rồi gửi báo cáo chỉ bằng một lần chạm.',
-    month: 'Tháng này',
-    year: 'Năm công tác này',
-    alt: 'Tiến độ của tháng: 45,8 trên 50 giờ, cần 1,5 giờ mỗi ngày để đạt mục tiêu và 4 buổi học hỏi Kinh Thánh.',
-    yearAlt:
-      'Tiến độ năm công tác: vượt 4,4 giờ, kèm biểu đồ giờ đã ghi và giờ đã lên kế hoạch.',
   },
   plan: {
     eyebrow: 'Lịch trình',
@@ -122,6 +55,11 @@ const viVN: LandingMessages = {
     eyebrow: 'Thăm lại',
     title: 'Không bao giờ bỏ sót một lần thăm lại.',
     body: 'Mọi chủ nhà, ghi chú và lần thăm lại đều nằm cùng một nơi, **xem dạng danh sách hoặc trên bản đồ**. WitnessWork nhắc bạn ai đến lúc cần thăm, để không ai bị quên.',
+    conversation: 'Chúng tôi đã nói về điều gì?',
+    followUp: 'Mình hẹn quay lại khi nào?',
+    nearby: 'Còn ai ở gần đây?',
+    contactAlt:
+      'Trang của một người liên hệ với lần thăm kế tiếp, ghi chú và lịch sử trò chuyện.',
     note: {
       when: 'Hôm nay, 10:30',
       text: 'Bài 3 diễn ra tốt đẹp. Chị ấy đang đọc trước các bài tiếp theo và hỏi Nước Đức Chúa Trời sẽ làm gì. Lần tới: Đa-ni-ên 2:44.',
@@ -136,6 +74,11 @@ const viVN: LandingMessages = {
     title: 'Chỉ cần nói.',
     body: 'Nói, gõ hoặc quét ghi chú của bạn. Scribe AI biến chúng thành giờ, kế hoạch, liên hệ và lần thăm lại. **Sẽ không có gì được thêm vào cho đến khi bạn nhấn Thêm.**',
     demo: {
+      report: {
+        label: 'Báo cáo rao giảng',
+        before: '45,8 Giờ',
+        after: '47,3 Giờ',
+      },
       listening: 'Đang nghe…',
       transcript:
         'Sáng nay tôi rao giảng một tiếng rưỡi. Lên kế hoạch hai tiếng vào 9 giờ ngày mai với Anna.',
@@ -229,10 +172,8 @@ const viVN: LandingMessages = {
     eyebrow: 'Mọi thiết bị',
     title: 'Một ứng dụng. Mọi màn hình.',
     body: 'WitnessWork luôn vừa vặn, thân thuộc trên mọi màn hình bạn dùng.',
-    poses: {
-      closed: 'Đã gập',
-      half: 'Mở một nửa',
-    },
+    nextVisitAlt:
+      'Mục Sắp tới trên Apple Watch: lần thăm lại chị Maria Santos lúc 10:30.',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -243,11 +184,6 @@ const viVN: LandingMessages = {
         name: 'iPad',
         title: 'Rộng chỗ để lên kế hoạch.',
         body: 'Thanh bên, chế độ xem cạnh nhau, phím tắt bàn phím và hỗ trợ con trỏ giúp việc lên kế hoạch trở nên dễ chịu.',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: 'Mở rộng thánh chức của bạn.',
-        body: 'Khi gập, đó là người bạn bỏ túi. Khi mở, Liên hệ, Lịch trình và Tiến độ trải ra hai cột gặp nhau ở nếp gập.',
       },
       watch: {
         name: 'Apple Watch',
@@ -266,8 +202,6 @@ const viVN: LandingMessages = {
       },
     },
     ipadAlt: 'WitnessWork trên iPad với thanh bên và lịch trình.',
-    duoClosedAlt: 'WitnessWork trên màn hình ngoài của iPhone Duo.',
-    duoOpenAlt: 'WitnessWork mở trên iPhone Duo, chia thành hai cột.',
     watchAlt: 'WitnessWork trên Apple Watch.',
     androidAlt: 'WitnessWork trên điện thoại Android.',
     webAlt:

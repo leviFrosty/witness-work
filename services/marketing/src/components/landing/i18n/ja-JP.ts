@@ -19,19 +19,16 @@ const jaJP: LandingMessages = {
   },
   store: {
     appStore: 'App Storeでダウンロード',
-    googlePlay: 'Google Playで手に入れよう',
+    getFor: 'アプリを入手',
   },
   web: {
     open: 'ブラウザで開く',
     openShort: 'ブラウザで開く',
-    or: 'またはアプリをダウンロード',
     computer: 'パソコンなら、ブラウザでWitnessWorkを開けます。',
-    android:
-      '米国でAndroidをお使いですか？Webアプリをインストールしてください。',
   },
   hero: {
     title: '宣教のために。',
-    body: '時間も、計画も、再訪問も。落ち着いて使える、プライバシーに配慮したひとつの場所に。さりげないリマインダーが、着実な歩みをサポートします。',
+    body: '月末に時間を合計していませんか。奉仕のたびに時間を記録しましょう。WitnessWorkが報告をまとめ、再訪問を約束した人も確認できます。',
     note: 'ずっと無料 · 広告なし',
     rating: '4.9',
     ratingLabel: 'App Storeの700件以上の評価',
@@ -41,75 +38,10 @@ const jaJP: LandingMessages = {
   proof: {
     title: '宣教の現場で愛されています',
     stats: [
-      {
-        value: '4.9',
-        label: 'App Storeの評価',
-      },
-      {
-        value: '1万+',
-        label: '毎月の伝道者',
-      },
-      {
-        value: '100+',
-        label: 'か国',
-      },
-      {
-        value: '19',
-        label: '言語',
-      },
+      { value: '4.9', label: 'App Storeの評価' },
+      { value: '100+', label: 'か国' },
+      { value: '19', label: '言語' },
     ],
-  },
-  statement: {
-    eyebrow: 'WitnessWorkとは',
-    title: '計算は少なく、宣教に専念。',
-    body: 'WitnessWorkが時間、計画、再訪問、聖書研究を把握。今どこまでできているかがいつも分かるので、助けている人たちに心を向けられます。',
-  },
-  journey: {
-    eyebrow: '奉仕の一日',
-    title: '一日中、どのデバイスでも。',
-    body: '最初の訪問から最後の訪問まで、WitnessWorkがそばにいます。',
-    steps: [
-      {
-        time: '午前8:48',
-        title: '次の予定を確認',
-        body: '手首の「次の予定」に、次の再訪問が表示されます。誰を、どこで、何を話すのか。',
-        alt: 'Apple Watchの「次の予定」。午前10:30のMaria Santosさんへの再訪問。',
-      },
-      {
-        time: '午前9:30',
-        title: '朝のスタート',
-        body: '今日の計画、今日の再訪問、今月の進捗が、ホームにそろっています。',
-        alt: '今日の再訪問が表示されたWitnessWorkのホーム画面。',
-      },
-      {
-        time: '午前10:30',
-        title: '会話を忘れない',
-        body: '訪問の記録も次の訪問の設定も数秒で。メモ、聖書研究、フォローアップがひとまとめになります。',
-        alt: '次の訪問、メモ、会話の履歴が表示された連絡先のページ。',
-      },
-      {
-        time: '午後4:00',
-        title: '開いて、もっと広く',
-        body: 'iPhone Duoを開くと、連絡先とその履歴が並んで表示されます。',
-        alt: 'iPhone Duoを開いて、連絡先と詳細を並べて表示したWitnessWork。',
-      },
-      {
-        time: '午後7:30',
-        title: '一日を振り返る',
-        body: 'iPadで今月と奉仕年度を見直して、これからの数週間を計画します。',
-        alt: 'iPadを横向きにして表示したWitnessWork。サイドバーの隣に今月の進捗が表示されています。',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: '進捗状況',
-    title: '今の状況が、いつも分かる。',
-    body: '時間、聖書研究、目標がひと目で分かります。WitnessWorkが、目標を達成するために**毎日必要な時間**を計算。奉仕時間として認められる時間やLDCの活動時間も正しく数え、タップひとつで報告を送れます。',
-    month: '今月',
-    year: '今奉仕年度',
-    alt: '今月の進捗状況。50時間のうち45.8時間、目標まで1日1.5時間、聖書研究4件。',
-    yearAlt:
-      '奉仕年度のペース。4.4時間先行。記録した時間と計画した時間のグラフ。',
   },
   plan: {
     eyebrow: 'スケジュール',
@@ -122,6 +54,10 @@ const jaJP: LandingMessages = {
     eyebrow: '再訪問',
     title: '再訪問を、忘れない。',
     body: '家の人、メモ、フォローアップをすべてひとつに。**リストでも地図でも**見られます。訪問の時期が来た人をお知らせするので、誰も忘れません。',
+    conversation: 'どんな話をした？',
+    followUp: '次に訪問する約束はいつ？',
+    nearby: '近くにほかに誰がいる？',
+    contactAlt: '次の訪問、メモ、会話の履歴が表示された連絡先のページ。',
     note: {
       when: '今日 10:30',
       text: 'レッスン3はよく進んだ。先の部分も読んでいて、神の王国は何をするのかと質問してくれた。次回：ダニエル 2:44。',
@@ -135,6 +71,7 @@ const jaJP: LandingMessages = {
     title: '話すだけ。',
     body: '話す、入力する、メモをスキャンする。Scribe AIが時間、計画、連絡先、フォローアップにまとめます。**「追加」をタップするまで、何も追加されません。**',
     demo: {
+      report: { label: '奉仕報告', before: '45.8 時間', after: '47.3 時間' },
       listening: '聞いています…',
       transcript:
         '今朝は1時間半しました。明日の9時に、Annaと2時間の計画を入れて。',
@@ -227,10 +164,8 @@ const jaJP: LandingMessages = {
     eyebrow: 'すべてのデバイス',
     title: 'ひとつのアプリ。すべての画面。',
     body: 'どの画面でも、WitnessWorkはしっくりなじみます。',
-    poses: {
-      closed: '閉じた状態',
-      half: '半開き',
-    },
+    nextVisitAlt:
+      'Apple Watchの「次の予定」。午前10:30のMaria Santosさんへの再訪問。',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -241,11 +176,6 @@ const jaJP: LandingMessages = {
         name: 'iPad',
         title: 'ゆったり計画できる広さ。',
         body: 'サイドバー、並べて表示、キーボードショートカット、ポインタ操作で、計画がはかどります。',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: '宣教を、開いて広げる。',
-        body: '閉じればポケットの相棒。開くと、連絡先、スケジュール、進捗状況が、折り目に合わせた2列に広がります。',
       },
       watch: {
         name: 'Apple Watch',
@@ -264,8 +194,6 @@ const jaJP: LandingMessages = {
       },
     },
     ipadAlt: 'サイドバーとスケジュールを表示したiPadのWitnessWork。',
-    duoClosedAlt: 'iPhone Duoの外側のディスプレイに表示したWitnessWork。',
-    duoOpenAlt: 'iPhone Duoを開いて2列で表示したWitnessWork。',
     watchAlt: 'Apple WatchのWitnessWork。',
     androidAlt: 'AndroidスマートフォンのWitnessWork。',
     webAlt:

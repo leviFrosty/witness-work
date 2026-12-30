@@ -215,20 +215,39 @@
   background: rgb(255 255 255 / 0.1);
 }
 
+.ww-badges {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
 .ww-store {
-  display: inline-flex;
-  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  border-radius: 9px;
   transition: transform 200ms var(--ww-ease);
 }
 .ww-store:hover {
   transform: translateY(-2px);
 }
 .ww-store img {
-  height: 2.75rem;
+  height: 3rem;
   width: auto;
 }
-.ww-store[data-size='lg'] img {
-  height: 3.15rem;
+.ww-android-link {
+  min-height: 3rem;
+  min-width: 8.5rem;
+  gap: 0.6rem;
+  justify-content: center;
+  padding: 0.35rem 0.8rem;
+  color: white;
+  line-height: 1.07;
+  background: #000;
+  border: 1px solid #a6a6a6;
+  border-radius: 7px;
+  text-align: start;
 }
 
 /* --- Reveal (scroll entry) ---------------------------------------------- */
@@ -267,8 +286,7 @@
    The outer .wwd is a size container, so bezels and radii scale with it. */
 
 .wwd,
-.wwd-watch,
-.wwd-fold {
+.wwd-watch {
   container-type: inline-size;
   position: relative;
   flex: none;
@@ -372,12 +390,6 @@
 .wwd-browser .wwd-img {
   border-radius: 0;
 }
-.wwd-fold-closed {
-  --rim: 1.1cqw;
-  --bezel: 2.6cqw;
-  --r: 11cqw;
-}
-
 /* Watch: a rounded case on a soft band. */
 .wwd-watch {
   padding: 34% 0;
@@ -422,111 +434,6 @@
 .wwd-band-bottom {
   bottom: 0;
   border-radius: 6cqw 6cqw 14cqw 14cqw;
-}
-
-/* Foldable, open: two halves around a hinge. --fold: 0 flat, 1 shut. */
-@property --fold {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
-}
-.wwd-fold {
-  --fold: 0;
-  transition: --fold 1100ms var(--ww-ease);
-  --rim: 0.55cqw;
-  --bezel: 1.3cqw;
-  --r: 5.6cqw;
-  /* The halves are drawn as physical left and right, on Arabic pages too. */
-  direction: ltr;
-  display: flex;
-  perspective: 2400px;
-  transform-style: preserve-3d;
-}
-.wwd-fold-half {
-  width: 50%;
-  container-type: normal;
-  transform-style: preserve-3d;
-}
-.wwd-fold-left {
-  transform-origin: right center;
-  transform: rotateY(calc(var(--fold) * 78deg));
-}
-.wwd-fold-right {
-  transform-origin: left center;
-  transform: rotateY(calc(var(--fold) * -78deg));
-}
-.wwd-fold-half .wwd-rim {
-  height: 100%;
-}
-.wwd-fold-left .wwd-rim {
-  border-radius: var(--r) 0 0 var(--r);
-  padding-right: 0;
-}
-.wwd-fold-right .wwd-rim {
-  border-radius: 0 var(--r) var(--r) 0;
-  padding-left: 0;
-}
-.wwd-fold-left .wwd-glass {
-  border-radius: calc(var(--r) - var(--rim)) 0 0 calc(var(--r) - var(--rim));
-  padding-right: 0;
-}
-.wwd-fold-right .wwd-glass {
-  border-radius: 0 calc(var(--r) - var(--rim)) calc(var(--r) - var(--rim)) 0;
-  padding-left: 0;
-}
-.wwd-fold-half .wwd-img {
-  width: 200%;
-  max-width: none;
-}
-.wwd-fold-left .wwd-img {
-  border-radius: calc(var(--r) - var(--rim) - var(--bezel)) 0 0
-    calc(var(--r) - var(--rim) - var(--bezel));
-}
-.wwd-fold-right .wwd-img {
-  margin-left: -100%;
-  border-radius: 0 calc(var(--r) - var(--rim) - var(--bezel))
-    calc(var(--r) - var(--rim) - var(--bezel)) 0;
-}
-.wwd-fold-half .wwd-glass::before {
-  /* light falls off toward the hinge as it folds */
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  opacity: var(--fold);
-}
-.wwd-fold-left .wwd-glass::before {
-  background: linear-gradient(
-    to left,
-    rgb(0 0 0 / 0.55),
-    rgb(0 0 0 / 0.05) 70%
-  );
-}
-.wwd-fold-right .wwd-glass::before {
-  background: linear-gradient(
-    to right,
-    rgb(0 0 0 / 0.35),
-    rgb(255 255 255 / 0.03) 70%
-  );
-}
-.wwd-hinge {
-  position: absolute;
-  top: 0.4cqw;
-  bottom: 0.4cqw;
-  left: 50%;
-  width: 0.9cqw;
-  translate: -50% 0;
-  background: linear-gradient(
-    90deg,
-    rgb(0 0 0 / 0.2),
-    rgb(255 255 255 / 0.12) 45%,
-    rgb(0 0 0 / 0.5) 55%,
-    rgb(0 0 0 / 0.1)
-  );
-  opacity: calc(0.35 + var(--fold) * 0.65);
-  pointer-events: none;
-  z-index: 4;
 }
 
 /* A slow bob, for things that hover in place. */
@@ -574,16 +481,6 @@
   to {
     transform: translate3d(-100%, 0, 0);
   }
-}
-
-/* --- Statement: words light up as you scroll ------------------------------ */
-
-.ww-words .ww-word {
-  opacity: 0.18;
-  transition: opacity 400ms ease;
-}
-.ww-words .ww-word[data-on] {
-  opacity: 1;
 }
 
 /* --- Scribe AI demo -------------------------------------------------------- */
@@ -689,8 +586,7 @@
 .ww-scribe[data-step='2'] [data-show='2'],
 .ww-scribe[data-step='3'] [data-show='1'],
 .ww-scribe[data-step='3'] [data-show='2'],
-.ww-scribe[data-step='3'] [data-show='3'],
-.ww-scribe[data-step='4'] [data-show] {
+.ww-scribe[data-step='3'] [data-show='3'] {
   opacity: 1;
   transform: none;
   filter: none;
@@ -709,9 +605,6 @@
     opacity: 1;
     transform: none;
     filter: none;
-  }
-  .ww-words .ww-word {
-    opacity: 1;
   }
   .ww-scribe [data-show] {
     opacity: 1;

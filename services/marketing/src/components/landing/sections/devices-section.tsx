@@ -47,7 +47,7 @@ export function DevicesSection({ t }: { t: LandingMessages }) {
             <Panel id='iphone' t={t}>
               <div className='ww-fan'>
                 <Phone
-                  screen='iphone-progress'
+                  screen='iphone-schedule'
                   alt=''
                   sizes='(min-width: 1024px) 230px, 34vw'
                   className='ww-fan-side ww-fan-start'
@@ -83,7 +83,7 @@ export function DevicesSection({ t }: { t: LandingMessages }) {
                 />
                 <Watch
                   screen='watch-upnext'
-                  alt={t.journey.steps[0]!.alt}
+                  alt={d.nextVisitAlt}
                   sizes='(min-width: 1024px) 220px, 40vw'
                   className='ww-watch-second'
                 />

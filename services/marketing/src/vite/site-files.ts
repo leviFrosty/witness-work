@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Plugin } from 'vite'
+import { androidRedirect } from '../worker.ts'
 import { generateHelpCenterAssets } from '../lib/help-center/generate.ts'
 import { HELP_CONTENT_DIR } from '../lib/help-center/load.ts'
 import {
@@ -36,6 +37,14 @@ export function siteFiles(): Plugin {
       }
     },
     configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!req.url?.startsWith('/get/android')) return next()
+        const redirect = androidRedirect(new URL(req.url, 'http://localhost'))
+        if (!redirect) return next()
+        res.writeHead(redirect.status, Object.fromEntries(redirect.headers))
+        res.end()
+      })
+
       const contentDir = path.resolve(HELP_CONTENT_DIR)
       server.watcher.add(contentDir)
       let timer: ReturnType<typeof setTimeout> | undefined

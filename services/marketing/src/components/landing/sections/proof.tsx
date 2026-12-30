@@ -68,12 +68,13 @@ export function Proof({ t }: { t: LandingMessages }) {
   return (
     <section
       className='relative py-16 sm:py-24'
+      id='reviews'
       aria-labelledby='ww-proof-title'
     >
       <h2 id='ww-proof-title' className='sr-only'>
         {t.proof.title}
       </h2>
-      <dl className='mx-auto grid max-w-[1100px] grid-cols-2 gap-y-10 px-5 sm:px-8 lg:grid-cols-4'>
+      <dl className='mx-auto grid max-w-[1100px] grid-cols-3 gap-2 px-4 sm:px-8'>
         {t.proof.stats.map((stat, i) => {
           const parts = countParts(stat.value)
           return (

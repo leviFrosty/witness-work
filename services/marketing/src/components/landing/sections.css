@@ -13,7 +13,6 @@
 html:not([data-ww-engine]) [data-page='ww'] .ww-reveal {
   animation: ww-show 700ms ease 1.4s forwards;
 }
-html:not([data-ww-engine]) .ww-words .ww-word,
 html:not([data-ww-engine]) .ww-scribe [data-show] {
   opacity: 1;
   transform: none;
@@ -158,112 +157,154 @@ details[open] > .ww-icon-btn {
 
 /* --- Hero ------------------------------------------------------------------- */
 
-.ww-hero {
-  padding-top: calc(var(--ww-nav-h) + 1.75rem);
-  padding-bottom: 2rem;
-  /* 0 → 1 as the hero scrolls away (it starts about a third through). */
-  --hp: clamp(0, calc((var(--p, 0.36) - 0.36) * 2.4), 1);
-}
-@media (min-width: 1024px) {
-  .ww-hero {
-    padding-top: calc(var(--ww-nav-h) + 3.25rem);
-  }
-}
-.ww-hero-top {
+.ww-hero-layout {
   position: relative;
-  z-index: 7;
+  max-width: 75rem;
+  margin: auto;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 2.5rem;
+  padding: calc(var(--ww-nav-h) + 2.75rem) 1.25rem 3rem;
 }
 .ww-hero-head {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  max-width: 1200px;
-  margin-inline: auto;
-  padding-inline: 1.25rem;
+  max-width: 39rem;
   text-align: center;
-  /* The words lift and soften a little as the iPhone rises past them. */
-  translate: 0 calc(var(--hp) * -2.5rem);
-  opacity: calc(1 - var(--hp) * 0.5);
+  min-width: 0;
 }
-@media (min-width: 640px) {
-  .ww-hero-head {
-    padding-inline: 2rem;
-  }
-}
-.ww-hero-eyebrow {
-  font-size: clamp(1.1rem, 2.4vw, 1.45rem);
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--ww-ink);
+.ww-hero-head .ww-eyebrow {
+  font-size: 1rem;
 }
 .ww-hero-title {
-  /* Two lines on every screen, so the tiles have room around it. */
-  max-width: 6.6em;
-  font-size: clamp(3rem, 13.6vw, 7.4rem);
-  color: var(--ww-ink);
+  margin-block: 1rem 1.4rem;
+  font-size: clamp(3.25rem, 13.9vw, 5.8rem);
+  overflow-wrap: anywhere;
 }
-@media (max-width: 639px) {
-  .ww-hero-lead {
-    font-size: 1.04rem;
-  }
+.ww-hero-lead {
+  color: #bfcec5;
 }
-/* What it costs, and what people think of it. One line from lg up. */
-.ww-hero-meta {
+.ww-hero-actions {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0.85rem;
-  margin-top: 1.25rem;
-  font-size: 0.875rem;
-  color: var(--ww-muted);
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block: 1.8rem 0.75rem;
 }
-@media (min-width: 1024px) {
-  .ww-hero-meta {
-    flex-direction: row;
-    gap: 1.1rem;
-  }
-  .ww-hero-meta > * + *::before {
-    content: '';
-    width: 1px;
-    height: 1rem;
-    margin-inline-end: 0.5rem;
-    background: var(--ww-line-strong);
-  }
+.ww-hero-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+  color: #becdc3;
+  min-height: 3rem;
+}
+.ww-hero-rating:hover {
+  color: white;
 }
 .ww-note {
   font-size: 0.875rem;
   color: var(--ww-muted);
   letter-spacing: 0.01em;
 }
-
-/* One big iPhone, rising out of the field as the page scrolls. */
 .ww-hero-device {
   position: relative;
-  z-index: 6;
-  width: min(76vw, 21rem);
-  margin: 3.25rem auto 0;
-  translate: 0 calc((1 - var(--hp)) * 2.5rem);
+  width: min(68vw, 19.25rem);
 }
-@media (min-width: 1024px) {
-  .ww-hero-device {
-    width: 23.5rem;
-    margin-top: 3rem;
+.ww-hero .ww-field {
+  opacity: 0.68;
+}
+.ww-callout {
+  --tone: var(--ww-mint);
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.9rem 1rem;
+  position: absolute;
+  z-index: 3;
+  border-radius: 1.25rem;
+  background:
+    linear-gradient(
+      120deg,
+      color-mix(in srgb, var(--tone) 10%, transparent),
+      transparent 70%
+    ),
+    rgb(8 17 13 / 0.94);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.17),
+    0 1.25rem 2.5rem -1rem #000a;
+  width: max-content;
+  max-width: min(86vw, 20rem);
+  text-wrap: balance;
+  font-size: clamp(0.84rem, 1.25vw, 1rem);
+  font-weight: 600;
+  line-height: 1.3;
+  transition: transform 250ms var(--ww-ease);
+}
+.ww-callout:hover {
+  transform: translateY(-4px);
+}
+.ww-callout small {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--tone);
+  font-weight: 500;
+}
+.ww-callout svg:first-child {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0.55rem;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  border-radius: 0.85rem;
+}
+.ww-callout svg:last-child {
+  flex: none;
+  width: 1rem;
+  opacity: 0.68;
+}
+.ww-time {
+  inset-inline-end: -14%;
+  top: 31%;
+  translate: 0 calc((var(--p, 0.5) - 0.5) * -4rem);
+}
+.ww-next {
+  --tone: var(--ww-gold);
+  inset-inline-start: -14%;
+  bottom: 10%;
+  translate: 0 calc((var(--p, 0.5) - 0.5) * -7rem);
+}
+@media (min-width: 640px) {
+  .ww-time {
+    inset-inline-end: -30%;
+  }
+  .ww-next {
+    inset-inline-start: -34%;
   }
 }
-.ww-hero-phone {
-  /* Rises on load like a product reveal; scrolling then lifts it the rest
-     of the way (--hp on .ww-hero-device). */
-  animation: ww-rise 1500ms var(--ww-ease) 250ms both;
-}
-.ww-hero-phone .wwd-phone {
-  width: 100%;
-}
-@keyframes ww-rise {
-  from {
-    opacity: 0;
-    translate: 0 110px;
-    scale: 0.97;
+@media (min-width: 1024px) {
+  .ww-hero-layout {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    padding: calc(var(--ww-nav-h) + 3.5rem) 2rem 4rem;
+  }
+  .ww-hero-head {
+    text-align: start;
+    justify-self: start;
+  }
+  .ww-hero-title {
+    font-size: clamp(4rem, 7.5vw, 6.2rem);
+  }
+  .ww-hero-actions,
+  .ww-hero-actions .ww-badges {
+    justify-content: start;
+  }
+  .ww-hero-device {
+    width: clamp(16rem, min(24vw, 36svh), 19.25rem);
+  }
+  .ww-hero-lead {
+    max-width: 34rem;
   }
 }
 .ww-hero-halo {
@@ -312,89 +353,6 @@ details[open] > .ww-icon-btn {
   opacity: 1;
 }
 
-/* --- Floating feature tiles (T3 Code's agent icons) ------------------------- */
-.ww-tiles {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.ww-tile-pos {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  /* --hp drifts them up on scroll. */
-  translate: 0 calc(var(--hp, 0) * var(--d) * -4px);
-}
-.ww-tile {
-  display: grid;
-  place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: 1.05rem;
-  color: var(--c);
-  background: linear-gradient(180deg, #131c16, #0a0f0c);
-  box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.09),
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 0 0 1px rgb(0 0 0 / 0.45),
-    0 22px 44px -18px rgb(0 0 0 / 0.95);
-  rotate: var(--r);
-  animation:
-    ww-tile-in 1000ms var(--ww-spring) both,
-    ww-bob 7s ease-in-out infinite alternate;
-  animation-delay: calc(450ms + var(--i) * 85ms), calc(var(--i) * -1.4s);
-}
-.ww-tile-icon {
-  width: 46%;
-  height: 46%;
-}
-@keyframes ww-tile-in {
-  from {
-    opacity: 0;
-    scale: 0.55;
-  }
-}
-@keyframes ww-bob {
-  from {
-    translate: 0 -5px;
-  }
-  to {
-    translate: 0 5px;
-  }
-}
-/* Phones: four in a row above the name, two hanging beside the iPhone. */
-@media (max-width: 1023px) {
-  .ww-hero-top > .ww-tiles {
-    position: relative;
-    inset: auto;
-    display: flex;
-    justify-content: center;
-    gap: clamp(1rem, 7vw, 2.25rem);
-    margin-bottom: 1.75rem;
-  }
-  .ww-hero-top > .ww-tiles .ww-tile-pos {
-    position: relative;
-    left: auto;
-    top: auto;
-  }
-  .ww-hero-top > .ww-tiles .ww-tile-pos:not([data-top]) {
-    display: none;
-  }
-  .ww-tile {
-    width: 2.9rem;
-    height: 2.9rem;
-    border-radius: 0.9rem;
-  }
-  .ww-tiles-side .ww-tile-pos {
-    translate: -50% calc(var(--hp, 0) * var(--d) * -3px);
-  }
-}
-@media (min-width: 1024px) {
-  .ww-tiles-side {
-    display: none;
-  }
-}
-
 @keyframes ww-toast-in {
   from {
     opacity: 0;
@@ -432,7 +390,7 @@ details[open] > .ww-icon-btn {
 /* --- Proof -------------------------------------------------------------------- */
 
 .ww-stat {
-  font-size: clamp(2.7rem, 9vw, 4.2rem);
+  font-size: clamp(2rem, 8vw, 4.2rem);
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.045em;
@@ -498,169 +456,6 @@ details[open] > .ww-icon-btn {
 @media (prefers-reduced-motion: reduce) {
   .ww-pause {
     display: none;
-  }
-}
-
-/* --- Journey ------------------------------------------------------------------ */
-
-.ww-j-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 7rem;
-}
-.ww-j-copy {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-.ww-j-copy .ww-body {
-  margin-inline: auto;
-}
-.ww-j-time {
-  font-size: clamp(1rem, 1.8vw, 1.2rem);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ww-mint);
-  font-variant-numeric: tabular-nums;
-}
-.ww-j-inline .ww-j-phone {
-  width: min(64vw, 300px);
-}
-.ww-j-inline .ww-j-watch {
-  width: min(48vw, 230px);
-}
-.ww-j-inline .ww-j-fold {
-  width: min(92vw, 560px);
-}
-.ww-j-inline .ww-j-tablet {
-  width: min(90vw, 560px);
-}
-/* The foldable opens as it arrives. */
-.ww-j-inline .wwd-fold,
-.ww-j-item .wwd-fold {
-  --fold: 0.8;
-  transition: --fold 1300ms var(--ww-ease) 200ms;
-}
-.ww-j-inline[data-in='true'] .wwd-fold,
-.ww-j-item[data-active] .wwd-fold {
-  --fold: 0;
-}
-
-@media (min-width: 1024px) {
-  .ww-j-steps {
-    gap: 0;
-    padding-inline-start: 2.25rem;
-  }
-  .ww-j-steps::before,
-  .ww-j-steps::after {
-    content: '';
-    position: absolute;
-    inset-inline-start: 0;
-    top: 0;
-    width: 1px;
-  }
-  .ww-j-steps::before {
-    bottom: 0;
-    background: var(--ww-line);
-  }
-  .ww-j-steps::after {
-    height: calc(var(--p, 0) * 100%);
-    background: linear-gradient(var(--ww-green), var(--ww-teal));
-    box-shadow: 0 0 12px rgb(27 209 93 / 0.6);
-  }
-  .ww-j-step {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-height: 78vh;
-    opacity: 0.3;
-    transition: opacity 500ms ease;
-  }
-  .ww-j-step[data-active] {
-    opacity: 1;
-  }
-  .ww-j-step::before {
-    content: '';
-    position: absolute;
-    inset-inline-start: calc(-2.25rem - 5px);
-    top: 50%;
-    width: 11px;
-    height: 11px;
-    border-radius: 999px;
-    background: var(--ww-bg);
-    box-shadow: 0 0 0 1.5px var(--ww-line-strong);
-    transition:
-      background-color 400ms ease,
-      box-shadow 400ms ease;
-  }
-  .ww-j-step[data-active]::before {
-    background: var(--ww-green);
-    box-shadow:
-      0 0 0 1.5px var(--ww-green),
-      0 0 16px 2px rgb(27 209 93 / 0.6);
-  }
-  .ww-j-copy {
-    align-items: flex-start;
-    text-align: start;
-  }
-  .ww-j-copy .ww-body {
-    margin-inline: 0;
-  }
-  .ww-j-stage-wrap {
-    position: relative;
-  }
-  .ww-j-stage {
-    position: sticky;
-    top: 13vh;
-    height: 74vh;
-    display: grid;
-    place-items: center;
-  }
-  .ww-j-halo {
-    position: absolute;
-    width: 80%;
-    aspect-ratio: 1;
-    border-radius: 999px;
-    background: radial-gradient(
-      closest-side,
-      rgb(27 209 93 / 0.2),
-      rgb(94 234 212 / 0.05) 60%,
-      transparent
-    );
-    filter: blur(10px);
-  }
-  .ww-j-item {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    opacity: 0;
-    transform: translate3d(0, 30px, 0) scale(0.95);
-    filter: blur(8px);
-    transition:
-      opacity 600ms ease,
-      transform 900ms var(--ww-ease),
-      filter 600ms ease;
-    pointer-events: none;
-  }
-  .ww-j-item[data-active] {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
-  .ww-j-item .ww-j-phone {
-    width: min(300px, 31vh);
-  }
-  .ww-j-item .ww-j-watch {
-    width: min(250px, 27vh);
-  }
-  .ww-j-item .ww-j-fold {
-    width: min(100%, 580px);
-  }
-  .ww-j-item .ww-j-tablet {
-    width: min(100%, 80vh, 600px);
   }
 }
 
@@ -733,10 +528,6 @@ details[open] > .ww-icon-btn {
 .ww-pair-back .wwd {
   opacity: 0.92;
 }
-.ww-single {
-  position: relative;
-  width: min(64vw, 300px);
-}
 /* Scribe AI demo */
 .ww-scribe {
   position: relative;
@@ -781,7 +572,7 @@ details[open] > .ww-icon-btn {
 .ww-scribe .ww-wave {
   transition: opacity 300ms ease;
 }
-.ww-scribe:is([data-step='3'], [data-step='4']) .ww-wave {
+.ww-scribe[data-step='3'] .ww-wave {
   opacity: 0;
 }
 /* "Listening…" only while it listens. */
@@ -791,11 +582,12 @@ details[open] > .ww-icon-btn {
 .ww-scribe:not([data-step='0'], [data-step='1']) .ww-scribe-status {
   opacity: 0;
 }
-.ww-scribe:is([data-step='3'], [data-step='4']) .ww-orb-sm::before,
-.ww-scribe:is([data-step='3'], [data-step='4']) .ww-orb-sm::after {
+.ww-scribe[data-step='3'] .ww-orb-sm::before,
+.ww-scribe[data-step='3'] .ww-orb-sm::after {
   animation: none;
 }
 .ww-bubble {
+  display: grid;
   align-self: flex-end;
   max-width: 90%;
   min-height: 3rem;
@@ -833,7 +625,7 @@ details[open] > .ww-icon-btn {
   box-shadow: inset 0 0 0 1px var(--ww-line);
   transition: box-shadow 400ms ease;
 }
-.ww-scribe[data-step='4'] .ww-proposal {
+.ww-scribe:has(:checked) .ww-proposal {
   box-shadow:
     inset 0 0 0 1px rgb(27 209 93 / 0.45),
     0 0 24px -8px rgb(27 209 93 / 0.6);
@@ -859,6 +651,7 @@ details[open] > .ww-icon-btn {
   background: rgb(27 209 93 / 0.12);
 }
 .ww-scribe-add {
+  cursor: pointer;
   position: relative;
   display: grid;
   place-items: center;
@@ -887,42 +680,35 @@ details[open] > .ww-icon-btn {
     opacity 350ms ease,
     transform 500ms var(--ww-spring);
 }
-.ww-scribe[data-step='4'] .ww-scribe-added {
+.ww-scribe:has(:checked) .ww-scribe-added {
   opacity: 1;
   transform: none;
 }
-/* A finger taps Add before anything is added. */
-.ww-scribe-add {
-  transition: transform 180ms var(--ww-ease);
+.ww-scribe-add:has(:focus-visible) {
+  outline: 2px solid var(--ww-mint);
+  outline-offset: 3px;
 }
-.ww-scribe[data-tap] .ww-scribe-add {
-  transform: scale(0.96);
+html[data-ww-engine] .ww-scribe:not([data-step='3']) .ww-scribe-add {
+  visibility: hidden;
 }
-@keyframes ww-touch {
-  from {
-    opacity: 0.85;
-    transform: scale(0.4);
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.6);
-  }
+.ww-bubble > * {
+  grid-area: 1 / 1;
 }
-.ww-scribe-add::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 2.6rem;
-  height: 2.6rem;
-  margin: -1.3rem 0 0 -1.3rem;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.75);
+/* Reserve the full transcript and read it once to assistive technology. */
+.ww-transcript {
   opacity: 0;
-  pointer-events: none;
 }
-.ww-scribe[data-tap] .ww-scribe-add::after {
-  animation: ww-touch 520ms ease-out;
+.ww-report strong span + span,
+.ww-scribe:has(:checked) .ww-report strong span:first-child {
+  display: none;
+}
+.ww-scribe:has(:checked) .ww-report strong span + span {
+  display: inline-block;
+  color: var(--ww-mint);
+  animation: ww-panel-in 400ms var(--ww-ease);
+}
+html:not([data-ww-engine]) .ww-scribe-status {
+  visibility: hidden;
 }
 
 /* Buddies and route, side by side */
@@ -970,86 +756,217 @@ details[open] > .ww-icon-btn {
   border-radius: 0 !important;
 }
 
-/* --- Progress, pinned (wide screens) ------------------------------------------
-   The iPhone holds still while its screen turns from this month to the
-   service year (--sp). Phones, reduced motion, and pages without the engine
-   show the two screens side by side instead. */
-.ww-scene-media {
-  display: none;
+/* The appointment leaves Home and arrives above the return visit.
+   The line spans the gap between the two sections without extending the scroll. */
+.ww-trail {
+  position: absolute;
+  inset-inline-start: 50%;
+  width: 1px;
+  height: 6rem;
+  top: -3rem;
+  color: var(--ww-gold);
+  pointer-events: none;
 }
-@media (min-width: 1024px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .ww-scene {
-    --sp: clamp(0, calc((var(--p, 0) - 0.42) * 5), 1);
-    height: 240vh;
+.ww-trail-line {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ww-trail-line path {
+  opacity: 0.55;
+}
+.ww-trail span {
+  position: absolute;
+  left: var(--x, 0%);
+  top: var(--y, 100%);
+  translate: -50% -50%;
+  rotate: calc((var(--travel, 1) - 1) * 20deg);
+  border: 1px solid #f4c23a66;
+  border-radius: 1rem;
+  padding: 0.8rem;
+  background: #211e0f;
+  box-shadow: 0 0 2rem #f4c23a28;
+}
+[dir='rtl'] .ww-trail {
+  transform: scaleX(-1);
+}
+@media (min-width: 1024px) {
+  .ww-trail {
+    inset-inline-start: 3.625rem;
+    width: calc(77% - 3.625rem);
+    top: -4rem;
+    height: 7.5rem;
   }
-  .ww-scene-sticky {
-    position: sticky;
-    top: 0;
-    display: flex;
+}
+.ww-visits-copy .ww-eyebrow {
+  color: var(--ww-gold);
+}
+
+.ww-visits {
+  position: relative;
+  --accent: var(--ww-gold);
+  max-width: 75rem;
+  margin-inline: auto;
+  display: grid;
+  padding: 6rem 1.25rem 3.5rem;
+  gap: 2rem;
+  justify-items: center;
+}
+.ww-visits-copy {
+  max-width: 36rem;
+  text-align: center;
+}
+.ww-questions {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 31rem);
+  position: relative;
+}
+.ww-questions::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 2.5rem;
+  inset-block: 2rem;
+  width: 2px;
+  background: linear-gradient(var(--ww-gold), var(--ww-teal), var(--ww-rose));
+  box-shadow: 0 0 1rem #95ffbe60;
+  transform-origin: top;
+  transform: scaleY(clamp(0, (var(--p, 1) - 0.03) * 5, 1));
+}
+.ww-question {
+  --tone: var(--ww-gold);
+  --start: 0.01;
+  min-height: 4.75rem;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 1.35rem;
+  cursor: pointer;
+  color: #bcc8bf;
+  font-weight: 550;
+  font-size: clamp(1rem, 1.6vw, 1.15rem);
+  transition:
+    background 200ms ease,
+    color 200ms ease;
+}
+.ww-question:nth-child(2) {
+  --tone: var(--ww-teal);
+  --start: 0.055;
+}
+.ww-question:nth-child(3) {
+  --tone: var(--ww-rose);
+  --start: 0.1;
+}
+.ww-stop {
+  --arrival: clamp(0, (var(--p, 1) - var(--start)) * 7.5, 1);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 1rem;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 10%, #09100a);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tone) 30%, transparent),
+    0 6px 12px #0005;
+  transform: translateY(calc((var(--arrival) - 1) * 0.85rem))
+    rotate(calc((1 - var(--arrival)) * -20deg));
+}
+.ww-question:hover,
+.ww-question:has(:checked) {
+  color: var(--ww-ink);
+  background: color-mix(in srgb, var(--tone) 7%, transparent);
+}
+.ww-question:has(:checked) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 35%, transparent);
+}
+.ww-question:has(:checked) > svg {
+  color: var(--tone);
+}
+.ww-question:has(:focus-visible) {
+  outline: 2px solid var(--ww-mint);
+  outline-offset: 3px;
+}
+.ww-examples {
+  width: 100%;
+  position: relative;
+}
+.ww-example {
+  position: relative;
+  display: none;
+  animation: ww-panel-in 450ms var(--ww-ease);
+}
+.ww-visits:has([value='conversation']:checked) #ww-conversation,
+.ww-visits:has([value='followUp']:checked) #ww-followUp,
+.ww-visits:has([value='nearby']:checked) #ww-nearby {
+  display: block;
+}
+.ww-example .wwd-phone {
+  width: min(65vw, 18rem);
+  margin-inline: auto;
+}
+.ww-note-wrap {
+  position: absolute;
+  z-index: 3;
+  inset-inline-start: 0;
+  bottom: 6%;
+  width: min(100%, 20rem);
+}
+@media (min-width: 1024px) {
+  .ww-visits {
+    padding: 6.75rem 2rem 4rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 5rem;
     align-items: center;
-    height: 100vh;
+    align-content: center;
+    justify-items: start;
   }
-  .ww-scene .ww-chapter {
-    padding-block: 0;
+  .ww-visits-copy {
+    text-align: start;
+    align-self: end;
   }
-  .ww-scene-pair {
-    display: none;
+  .ww-questions {
+    align-self: start;
   }
-  .ww-scene-media {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+  .ww-examples {
+    grid-area: 1 / 2 / 3;
   }
-  .ww-scene-phone {
-    width: min(19.5rem, 34vh);
-    scale: calc(0.96 + var(--sp) * 0.04);
+}
+@media (max-width: 1023px) {
+  .ww-examples {
+    max-width: 30rem;
   }
-  .ww-scene-next {
-    position: absolute;
-    inset: var(--bezel);
-    width: calc(100% - 2 * var(--bezel));
-    opacity: var(--sp);
+  .ww-note-wrap {
+    inset-inline: 0;
+    margin: auto;
+    top: 24%;
+    bottom: auto;
   }
-  .ww-scene-caption {
-    display: grid;
-    margin-top: 1.6rem;
-    font-size: 1.1rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    color: var(--ww-mint);
+}
+@media (max-width: 639px) {
+  .ww-hero-layout {
+    padding-top: calc(var(--ww-nav-h) + 2rem);
+    gap: 1.5rem;
   }
-  .ww-scene-caption span {
-    grid-area: 1 / 1;
-    text-align: center;
+  .ww-hero-lead {
+    font-size: 1.025rem;
   }
-  .ww-scene-caption [data-step='a'] {
-    opacity: calc(1 - var(--sp));
+  .ww-hero-actions {
+    margin-block: 1.35rem 0.5rem;
   }
-  .ww-scene-caption [data-step='b'] {
-    opacity: var(--sp);
+  .ww-question {
+    gap: 0.7rem;
+    padding-block: 0.35rem;
+    min-height: 4rem;
+  }
+  .ww-questions {
+    gap: 0.4rem;
   }
 }
 
-/* --- A visit note that types itself ------------------------------------------- */
-.ww-visits {
-  position: relative;
-}
-.ww-note-wrap {
-  position: relative;
-  z-index: 3;
-  width: min(21rem, 90%);
-  margin: -5rem auto 0;
-}
-@media (min-width: 1024px) {
-  .ww-note-wrap {
-    position: absolute;
-    inset-inline-start: -7%;
-    bottom: 6%;
-    width: 19.5rem;
-    margin: 0;
-  }
-}
 .ww-note-card {
   padding: 1rem 1.1rem 0.85rem;
   border-radius: 22px;
@@ -1121,97 +1038,6 @@ details[open] > .ww-icon-btn {
 html:not([data-ww-engine]) .ww-note-next {
   opacity: 1;
   translate: none;
-}
-
-/* --- iPhone Duo, unfolding as the page scrolls ----------------------------------
-   --u runs 0 → 1 across the pinned stretch: the outer display hands off to
-   the open device nearly shut (--fold ≈ 0.86, about as wide), which then
-   opens flat. Without the engine --p is unset, so it shows open. */
-.ww-unfold {
-  --u: var(--p, 1);
-  position: relative;
-  height: 300vh;
-}
-.ww-unfold-sticky {
-  position: sticky;
-  top: 0;
-  display: flex;
-  align-items: center;
-  height: 100vh;
-  height: 100svh;
-  padding-top: var(--ww-nav-h);
-  overflow: hidden;
-}
-.ww-unfold-stage {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: min(92vw, 44rem, calc((100svh - 25rem) * 1.42));
-  aspect-ratio: 2853 / 2007;
-  margin-top: 2.25rem;
-}
-.ww-unfold-stage > * {
-  grid-area: 1 / 1;
-}
-.ww-unfold-closed {
-  width: 39%;
-  opacity: clamp(0, calc((0.27 - var(--u)) * 14), 1);
-  rotate: y calc((0.24 - var(--u)) * 60deg);
-}
-/* On a phone the open device is only as wide as the screen, so the outer
-   display starts larger and settles to its true size as it hands off. */
-@media (max-width: 639px) {
-  .ww-unfold-closed {
-    scale: calc(1 + clamp(0, calc((0.45 - var(--u)) * 0.8), 0.35));
-  }
-}
-.ww-unfold-open {
-  width: 100%;
-  opacity: clamp(0, calc((var(--u) - 0.2) * 14), 1);
-}
-.ww-unfold .ww-unfold-open.wwd-fold {
-  --fold: clamp(0, calc((0.8 - var(--u)) * 1.6), 0.86);
-  transition: none;
-}
-.ww-unfold-caption {
-  display: grid;
-  justify-items: center;
-  align-items: start;
-  margin-top: 1.75rem;
-}
-.ww-unfold-caption > * {
-  grid-area: 1 / 1;
-}
-.ww-unfold-caption [data-step='closed'],
-.ww-unfold-caption [data-step='half'] {
-  font-size: 1.05rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ww-mint);
-}
-.ww-unfold-caption [data-step='closed'] {
-  opacity: clamp(0, calc((0.3 - var(--u)) * 20), 1);
-}
-.ww-unfold-caption [data-step='half'] {
-  opacity: min(
-    clamp(0, calc((var(--u) - 0.3) * 20), 1),
-    clamp(0, calc((0.66 - var(--u)) * 20), 1)
-  );
-}
-.ww-unfold-caption [data-step='open'] {
-  opacity: clamp(0, calc((var(--u) - 0.68) * 10), 1);
-  translate: 0 calc(clamp(0, calc((0.78 - var(--u)) * 10), 1) * 0.75rem);
-}
-@media (prefers-reduced-motion: reduce), (scripting: none) {
-  .ww-unfold {
-    --u: 1;
-    height: auto;
-  }
-  .ww-unfold-sticky {
-    position: static;
-    height: auto;
-    padding-block: 6rem;
-  }
 }
 
 /* --- Devices ------------------------------------------------------------------ */
@@ -2726,23 +2552,14 @@ html:not([data-ww-engine]) .ww-note-next {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ww-callout,
   .ww-pair-back,
-  .ww-pair-front,
-  .ww-tile-pos,
-  .ww-hero-head,
-  .ww-hero-device {
+  .ww-pair-front {
     translate: none !important;
   }
-  .ww-hero-head {
-    opacity: 1;
-  }
-  .ww-tile,
-  .ww-hero-phone {
-    animation: none;
-  }
-  .ww-j-inline .wwd-fold,
-  .ww-j-item .wwd-fold {
-    --fold: 0;
+  .ww-stop,
+  .ww-questions::before {
+    transform: none;
   }
   .ww-cipher-plain {
     animation: none;

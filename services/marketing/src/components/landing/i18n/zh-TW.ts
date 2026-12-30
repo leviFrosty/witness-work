@@ -19,18 +19,16 @@ const zhTW: LandingMessages = {
   },
   store: {
     appStore: '在 App Store 下載',
-    googlePlay: '在 Google Play 取得',
+    getFor: '下載 App',
   },
   web: {
     open: '在瀏覽器中開啟',
     openShort: '在瀏覽器中開啟',
-    or: '或下載 App',
     computer: '用電腦嗎？在瀏覽器中開啟 WitnessWork。',
-    android: '在美國使用 Android 嗎？請安裝網頁版 App。',
   },
   hero: {
     title: '為傳道而設計。',
-    body: '時數、計畫和續訪，安心收在一處。保護隱私，也用貼心提醒幫你穩步前進。',
+    body: '月底還在加總時數嗎？每次傳道後就記下時間。WitnessWork 會幫你準備好報告，也會提醒你答應過要續訪誰。',
     note: '永久免費 · 沒有廣告',
     rating: '4.9',
     ratingLabel: '來自 700 多個 App Store 評分',
@@ -40,74 +38,10 @@ const zhTW: LandingMessages = {
   proof: {
     title: '深受傳道員喜愛',
     stats: [
-      {
-        value: '4.9',
-        label: 'App Store 評分',
-      },
-      {
-        value: '1萬+',
-        label: '每月使用的傳道員',
-      },
-      {
-        value: '100+',
-        label: '個國家',
-      },
-      {
-        value: '19',
-        label: '種語言',
-      },
+      { value: '4.9', label: 'App Store 評分' },
+      { value: '100+', label: '個國家' },
+      { value: '19', label: '種語言' },
     ],
-  },
-  statement: {
-    eyebrow: '為什麼選擇 WitnessWork',
-    title: '少算一點，多傳道。',
-    body: 'WitnessWork幫你統計時數，跟進計畫、續訪和聖經研讀，讓你隨時清楚自己的進度，把心思放在你幫助的人身上。',
-  },
-  journey: {
-    eyebrow: '傳道的一天',
-    title: '一天的時間，所有裝置。',
-    body: '從第一次拜訪到最後一次，WitnessWork 都與你同行。',
-    steps: [
-      {
-        time: '上午8:48',
-        title: '看看接下來的安排',
-        body: '手腕上的「接下來」會顯示下一次續訪：拜訪誰、在哪裡、談什麼。',
-        alt: 'Apple Watch 上的「接下來」：上午10:30拜訪 Maria Santos 的續訪。',
-      },
-      {
-        time: '上午9:30',
-        title: '開啟早晨',
-        body: '今天的計畫、今天的續訪和本月進度，全都在首頁上。',
-        alt: 'WitnessWork 的首頁，顯示今天的續訪。',
-      },
-      {
-        time: '上午10:30',
-        title: '記住每一次交談',
-        body: '幾秒鐘就能記錄這次拜訪並安排下一次。筆記、聖經研讀和後續探訪都集中在一起。',
-        alt: '聯絡人頁面，顯示下一次拜訪、筆記和交談紀錄。',
-      },
-      {
-        time: '下午4:00',
-        title: '展開，看得更多',
-        body: '展開 iPhone Duo，聯絡人和他們的往來紀錄就並排顯示。',
-        alt: 'iPhone Duo 展開後，WitnessWork 把聯絡人和詳細資料並排顯示。',
-      },
-      {
-        time: '下午7:30',
-        title: '回顧這一天',
-        body: '在 iPad 上查看本月和服務年度的情況，再規劃接下來的幾週。',
-        alt: '橫向顯示的iPad上的WitnessWork，側邊欄旁顯示本月進度。',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: '進度',
-    title: '隨時清楚自己的進度。',
-    body: '時數、聖經研讀和目標一目了然。WitnessWork會算出**每天需要多少時間**才能順利完成目標，正確計入可抵算的時數和LDC活動時數，還能一鍵傳送報告。',
-    month: '本月',
-    year: '本傳道工作年度',
-    alt: '本月進度：50 小時中已完成 45.8 小時，每天 1.5 小時即可達成目標，聖經研讀 4 個。',
-    yearAlt: '服務年度進度：領先 4.4 小時，圖表顯示已記錄和已計畫的時數。',
   },
   plan: {
     eyebrow: '時間表',
@@ -120,6 +54,10 @@ const zhTW: LandingMessages = {
     eyebrow: '續訪',
     title: '不再漏掉任何一次續訪。',
     body: '每位住戶、每則筆記和每次後續探訪都在同一個地方，**可看清單，也可看地圖**。WitnessWork 會提醒你該去看誰，不會有人被遺忘。',
+    conversation: '上次談了什麼？',
+    followUp: '約好什麼時候再來？',
+    nearby: '附近還有誰？',
+    contactAlt: '聯絡人頁面，顯示下一次拜訪、筆記和交談紀錄。',
     note: {
       when: '今天 10:30',
       text: '第3課進行得很順利。她正提前閱讀後面的內容，還問上帝的王國會成就甚麼。下次：但以理書2:44。',
@@ -133,6 +71,7 @@ const zhTW: LandingMessages = {
     title: '說一句就夠了。',
     body: '說出來、打出來或掃描你的筆記，Scribe AI 就會把它們整理成時數、計畫、聯絡人和後續探訪。**你點「新增」之前，什麼都不會加入。**',
     demo: {
+      report: { label: '傳道報告', before: '45.8 小時', after: '47.3 小時' },
       listening: '聆聽中…',
       transcript: '我今天上午傳道了一個半小時。明天9點和 Anna 安排兩小時。',
       reply: '我會新增以下內容：',
@@ -223,10 +162,8 @@ const zhTW: LandingMessages = {
     eyebrow: '所有裝置',
     title: '一個 App，所有螢幕。',
     body: '每一個螢幕，WitnessWork都自在融入。',
-    poses: {
-      closed: '闔上',
-      half: '半開',
-    },
+    nextVisitAlt:
+      'Apple Watch 上的「接下來」：上午10:30拜訪 Maria Santos 的續訪。',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -237,11 +174,6 @@ const zhTW: LandingMessages = {
         name: 'iPad',
         title: '有空間好好規劃。',
         body: '側邊欄、並排檢視、鍵盤快速鍵和指標支援，讓規劃成為樂事。',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: '展開你的傳道工作。',
-        body: '闔上時是口袋裡的好幫手；展開後，聯絡人、時間表和進度會鋪成貼合摺痕的兩欄。',
       },
       watch: {
         name: 'Apple Watch',
@@ -260,8 +192,6 @@ const zhTW: LandingMessages = {
       },
     },
     ipadAlt: 'iPad 上的 WitnessWork，顯示側邊欄和時間表。',
-    duoClosedAlt: 'WitnessWork 顯示在 iPhone Duo 的外螢幕上。',
-    duoOpenAlt: 'iPhone Duo 展開後，WitnessWork 以兩欄顯示。',
     watchAlt: 'Apple Watch 上的 WitnessWork。',
     androidAlt: 'Android 手機上的 WitnessWork。',
     webAlt: '瀏覽器中的 WitnessWork，顯示側邊欄、傳道報告和今日交談。',

@@ -19,18 +19,16 @@ const esES: LandingMessages = {
   },
   store: {
     appStore: 'Descárgala en el App Store',
-    googlePlay: 'Disponible en Google Play',
+    getFor: 'Descargar para',
   },
   web: {
     open: 'Abrir en el navegador',
     openShort: 'Versión web',
-    or: 'O descarga la app',
     computer: '¿En un ordenador? Abre WitnessWork en tu navegador.',
-    android: '¿Android en Estados Unidos? Instala la versión web.',
   },
   hero: {
     title: 'Hecha para predicar.',
-    body: 'Tu tiempo, tus planes y tus revisitas en un lugar tranquilo y privado, con recordatorios discretos que te ayudan a seguir tu ritmo.',
+    body: '¿Sigues sumando horas a fin de mes? Anota tu tiempo al salir a predicar. WitnessWork prepara tu informe y te recuerda a quién prometiste volver a visitar.',
     note: 'Gratis para siempre · Sin anuncios',
     rating: '4,9',
     ratingLabel: 'en más de 700 valoraciones del App Store',
@@ -40,75 +38,10 @@ const esES: LandingMessages = {
   proof: {
     title: 'Querida en la predicación',
     stats: [
-      {
-        value: '4,9',
-        label: 'valoración en el App Store',
-      },
-      {
-        value: '10.000+',
-        label: 'publicadores cada mes',
-      },
-      {
-        value: '100+',
-        label: 'países',
-      },
-      {
-        value: '19',
-        label: 'idiomas',
-      },
+      { value: '4,9', label: 'valoración en el App Store' },
+      { value: '100+', label: 'países' },
+      { value: '19', label: 'idiomas' },
     ],
-  },
-  statement: {
-    eyebrow: 'Por qué WitnessWork',
-    title: 'Menos cuentas. Más ministerio.',
-    body: 'WitnessWork lleva la cuenta de tus horas, planes, revisitas y cursos bíblicos, para que siempre sepas cómo vas y puedas centrarte en las personas a las que ayudas.',
-  },
-  journey: {
-    eyebrow: 'Un día de predicación',
-    title: 'Un día. Todos tus dispositivos.',
-    body: 'Desde la primera visita hasta la última, WitnessWork va contigo.',
-    steps: [
-      {
-        time: '08:48',
-        title: 'Mira lo que viene',
-        body: 'Próximamente, en tu muñeca, te muestra tu siguiente revisita: quién, dónde y de qué hablarás.',
-        alt: 'Próximamente en el Apple Watch: una revisita a María Santos a las 10:30.',
-      },
-      {
-        time: '09:30',
-        title: 'Empieza la mañana',
-        body: 'El plan de hoy, las revisitas de hoy y el progreso del mes, todo en Inicio.',
-        alt: 'La pantalla Inicio de WitnessWork con las revisitas de hoy.',
-      },
-      {
-        time: '10:30',
-        title: 'Recuerda cada conversación',
-        body: 'Anota la visita y programa la siguiente en segundos. Notas, cursos y seguimientos, todo junto.',
-        alt: 'La ficha de un contacto con la próxima visita, notas e historial de conversaciones.',
-      },
-      {
-        time: '16:00',
-        title: 'Ábrelo y ve más',
-        body: 'Abre el iPhone Duo y tus contactos y su historial aparecen lado a lado.',
-        alt: 'WitnessWork abierto en un iPhone Duo con los contactos junto a los detalles de un contacto.',
-      },
-      {
-        time: '19:30',
-        title: 'Repasa el día',
-        body: 'En el iPad, revisa tu mes y tu año de servicio, y planifica las próximas semanas.',
-        alt: 'WitnessWork en iPad en horizontal, con el progreso de este mes junto a la barra lateral.',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: 'Progreso',
-    title: 'Siempre sabrás cómo vas.',
-    body: 'Consulta de un vistazo tus horas, cursos y meta. WitnessWork calcula **lo que necesitas cada día** para terminar bien, cuenta correctamente las horas de crédito y las LDC, y envía tu informe con un toque.',
-    month: 'Este mes',
-    year: 'Este año de servicio',
-    alt: 'Progreso del mes: 45,8 de 50 horas, 1,5 horas al día para llegar a la meta y 4 cursos bíblicos.',
-    yearAlt:
-      'Ritmo del año de servicio: 4,4 horas por delante, con una gráfica de las horas registradas y planificadas.',
   },
   plan: {
     eyebrow: 'Cronograma',
@@ -122,6 +55,11 @@ const esES: LandingMessages = {
     eyebrow: 'Revisitas',
     title: 'Que no se te escape ninguna revisita.',
     body: 'Cada persona, nota y seguimiento vive en un solo lugar, **en una lista o en un mapa**. WitnessWork te recuerda a quién le toca, para que nadie quede olvidado.',
+    conversation: '¿De qué hablamos?',
+    followUp: '¿Cuándo quedé en volver?',
+    nearby: '¿Quién más vive cerca?',
+    contactAlt:
+      'La ficha de un contacto con la próxima visita, notas e historial de conversaciones.',
     note: {
       when: 'Hoy, 10:30',
       text: 'La lección 3 fue bien. Está leyendo por adelantado y preguntó qué hará el Reino de Dios. La próxima vez: Daniel 2:44.',
@@ -136,6 +74,11 @@ const esES: LandingMessages = {
     title: 'Solo cuéntalo.',
     body: 'Habla, escribe o escanea tus notas. Scribe AI las convierte en tiempo, planes, contactos y seguimientos. **No se agrega nada hasta que toques Agregar.**',
     demo: {
+      report: {
+        label: 'Informe de servicio',
+        before: '45,8 Horas',
+        after: '47,3 Horas',
+      },
       listening: 'Escuchando…',
       transcript:
         'Hice hora y media esta mañana. Planifica dos horas para mañana a las 9 con Anna.',
@@ -229,10 +172,8 @@ const esES: LandingMessages = {
     eyebrow: 'Todos los dispositivos',
     title: 'Una app. Todas las pantallas.',
     body: 'WitnessWork se siente como en casa en cada pantalla que usas.',
-    poses: {
-      closed: 'Cerrado',
-      half: 'Semiabierto',
-    },
+    nextVisitAlt:
+      'Próximamente en el Apple Watch: una revisita a María Santos a las 10:30.',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -243,11 +184,6 @@ const esES: LandingMessages = {
         name: 'iPad',
         title: 'Espacio para planificar.',
         body: 'Barra lateral, vistas en paralelo, atajos de teclado y compatibilidad con el puntero hacen que planificar sea un placer.',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: 'Despliega tu ministerio.',
-        body: 'Cerrado, es tu compañero de bolsillo. Ábrelo y Contactos, Cronograma y Progreso se reparten en dos columnas que se encuentran en el pliegue.',
       },
       watch: {
         name: 'Apple Watch',
@@ -266,8 +202,6 @@ const esES: LandingMessages = {
       },
     },
     ipadAlt: 'WitnessWork en el iPad con la barra lateral y el cronograma.',
-    duoClosedAlt: 'WitnessWork en la pantalla exterior del iPhone Duo.',
-    duoOpenAlt: 'WitnessWork abierto en un iPhone Duo, en dos columnas.',
     watchAlt: 'WitnessWork en el Apple Watch.',
     androidAlt: 'WitnessWork en un teléfono Android.',
     webAlt:

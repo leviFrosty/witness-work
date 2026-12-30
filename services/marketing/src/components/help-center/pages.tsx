@@ -271,7 +271,7 @@ const topicIcons: Record<string, LucideIcon> = {
 
 function TopQuestions({ ctx }: { ctx: Ctx }) {
   const { center, locale } = ctx
-  // Lead with installation and navigation, then follow the content order.
+
   const pinned = center.questions.filter((q) => q.pinned)
   const topics = [
     'general',

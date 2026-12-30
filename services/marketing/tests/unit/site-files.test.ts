@@ -50,13 +50,25 @@ describe('_headers', () => {
       'Strict-Transport-Security: max-age=31536000; includeSubDomains'
     )
     const csp = all.find((h) => h.startsWith('Content-Security-Policy:'))!
-    expect(csp).toContain("script-src 'self';")
     expect(csp).toContain(
       "connect-src 'self' https://help-search.witnesswork.app;"
     )
     expect(all.some((h) => h.startsWith('X-Robots-Tag'))).toBe(false)
     expect(headersFile()).not.toMatch(/Set-Cookie/i)
   })
+
+  test.each(['production', 'beta'])(
+    '%s allows only local scripts and the standard and versioned Cloudflare beacon',
+    async (env) => {
+      const { headersFile } = await siteFiles(env)
+      const csp = rule(headersFile(), '/*').find((h) =>
+        h.startsWith('Content-Security-Policy:')
+      )
+      expect(csp).toContain(
+        "script-src 'self' https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/;"
+      )
+    }
+  )
 
   test('Beta is noindex on every response', async () => {
     const { headersFile } = await siteFiles('beta')

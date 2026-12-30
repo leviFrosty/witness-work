@@ -73,7 +73,6 @@ export default function HelpSearch({
     const { signal } = controller
     let timer: ReturnType<typeof setTimeout>
 
-    // Search the downloaded bundle immediately. Only send settled queries to the Worker.
     async function search() {
       let bundle: HelpBundle
       try {

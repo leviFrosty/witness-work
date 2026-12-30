@@ -6,7 +6,7 @@ export type PlatformChoice = HelpPlatform | 'all'
 
 const STORAGE_KEY = 'ww-help-platform'
 
-export function currentPlatform(): PlatformChoice {
+function currentPlatform(): PlatformChoice {
   if (typeof document === 'undefined') return 'all'
   const value = document.documentElement.getAttribute('data-ww-platform')
   return value === 'ios' || value === 'android' || value === 'web'
@@ -14,20 +14,28 @@ export function currentPlatform(): PlatformChoice {
     : 'all'
 }
 
+export type DeviceLabels = {
+  label: string
+  allLabel: string
+  webLabel: string
+}
+
 export default function PlatformFilter({
   label,
   allLabel,
   webLabel,
-}: {
-  label: string
-  allLabel: string
-  webLabel: string
-}) {
+  onChange,
+}: DeviceLabels & { onChange?: (platform: PlatformChoice) => void }) {
   const [platform, setPlatform] = useState<PlatformChoice | null>(null)
-  useEffect(() => setPlatform(currentPlatform()), [])
+  useEffect(() => {
+    const choice = currentPlatform()
+    setPlatform(choice)
+    onChange?.(choice)
+  }, [onChange])
 
   const choose = (choice: PlatformChoice) => {
     setPlatform(choice)
+    onChange?.(choice)
     document.documentElement.setAttribute('data-ww-platform', choice)
     try {
       localStorage.setItem(STORAGE_KEY, choice)
@@ -42,20 +50,27 @@ export default function PlatformFilter({
   ]
 
   return (
-    <div className='flex items-center gap-3'>
-      <span className='text-sm text-[var(--ww-muted)]'>{label}</span>
-      <div role='radiogroup' aria-label={label} className='ww-segmented'>
+    <div className='flex max-w-full items-center justify-center gap-3'>
+      <span className='hidden text-sm text-[var(--ww-muted)] sm:block'>
+        {label}
+      </span>
+      <div
+        role='radiogroup'
+        aria-label={label}
+        className='ww-segmented ww-platform'
+      >
         {options.map((option) => (
-          <button
-            key={option.value}
-            type='button'
-            role='radio'
-            aria-checked={platform === option.value}
-            data-platform-option={option.value}
-            onClick={() => choose(option.value)}
-          >
+          <label key={option.value} data-platform-option={option.value}>
+            <input
+              className='sr-only'
+              type='radio'
+              name='platform'
+              value={option.value}
+              checked={platform === option.value}
+              onChange={() => choose(option.value)}
+            />
             {option.label}
-          </button>
+          </label>
         ))}
       </div>
     </div>

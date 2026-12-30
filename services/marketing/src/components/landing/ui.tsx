@@ -1,10 +1,10 @@
 import { ArrowRight, Pause, Play } from 'lucide-react'
 import type { CSSProperties, ElementType, ReactNode } from 'react'
-import { helpPageUrl } from '@/lib/help-center/paths'
 import { WEB_APP } from '@/lib/links'
 import { cn } from '@/lib/utils'
-import type { LandingLocale } from './i18n'
-import { storeBadges, storeLinks } from './store'
+import type { LandingLocale, LandingMessages } from './i18n'
+import { AndroidIcon } from './brand-icons'
+import { appStoreBadge, storeLinks } from './store'
 
 export function Rich({ text }: { text: string }) {
   return (
@@ -128,68 +128,31 @@ export function WebAppLink({
   )
 }
 
-export function DownloadAlso({
-  locale,
-  labels,
-  or,
-  android,
-  className,
-}: {
-  locale: LandingLocale
-  labels: { appStore: string; googlePlay: string }
-  or: string
-  android: string
-  className?: string
-}) {
-  return (
-    <div className={cn('flex flex-col items-center gap-3', className)}>
-      <p className='ww-note'>{or}</p>
-      <StoreBadges locale={locale} labels={labels} />
-      <a
-        href={helpPageUrl(locale, 'general', 'android-web-app')}
-        className='ww-note underline decoration-from-font underline-offset-4 hover:text-[var(--ww-mint)]'
-      >
-        {android}
-      </a>
-    </div>
-  )
-}
-
 export function StoreBadges({
   locale,
   labels,
-  className,
-  size = 'md',
 }: {
   locale: LandingLocale
-  labels: { appStore: string; googlePlay: string }
-  className?: string
-  size?: 'md' | 'lg'
+  labels: LandingMessages['store']
 }) {
-  const badges = storeBadges(locale)
   const links = storeLinks(locale)
   return (
-    <div
-      className={cn(
-        'flex flex-wrap items-center justify-center gap-3',
-        className
-      )}
-    >
+    <div className='ww-badges'>
       <a
         href={links.appStore}
         className='ww-store'
-        data-size={size}
         aria-label={labels.appStore}
       >
-        <img src={badges.appStore} alt='' width={120} height={40} />
+        <img src={appStoreBadge(locale)} alt='' width={120} height={40} />
       </a>
-      <a
-        href={links.googlePlay}
-        className='ww-store'
-        data-size={size}
-        aria-label={labels.googlePlay}
-      >
-        <img src={badges.googlePlay} alt='' width={135} height={40} />
+      <a href={links.android} className='ww-store ww-android-link'>
+        <AndroidIcon className='w-7 shrink-0 text-[#3ddc84]' />
+        <span>
+          <span className='block text-[11px] font-medium'>{labels.getFor}</span>
+          <span className='block text-[19px] font-semibold tracking-tight'>
+            Android
+          </span>
+        </span>
       </a>
     </div>
   )

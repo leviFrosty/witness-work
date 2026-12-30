@@ -19,102 +19,35 @@ const deDE: LandingMessages = {
   },
   store: {
     appStore: 'Laden im App Store',
-    googlePlay: 'Jetzt bei Google Play',
+    getFor: 'Laden für',
   },
   web: {
     open: 'Im Browser öffnen',
     openShort: 'Web-App öffnen',
-    or: 'Oder die App laden',
     computer: 'Am Computer? Öffnen Sie WitnessWork im Browser.',
-    android: 'Android in den USA? Installieren Sie die Web-App.',
   },
   hero: {
     title: 'Für Ihren Predigtdienst gemacht.',
-    body: 'Ihre Zeit, Pläne und Rückbesuche an einem ruhigen, privaten Ort. Sanfte Erinnerungen helfen Ihnen, auf Kurs zu bleiben.',
+    body: 'Am Monatsende noch Stunden zusammenzählen? Erfassen Sie Ihre Zeit gleich nach dem Dienst. WitnessWork bereitet Ihren Bericht vor und zeigt, wem Sie einen Rückbesuch versprochen haben.',
     note: 'Für immer kostenlos · Ohne Werbung',
     rating: '4,9',
     ratingLabel: 'aus über 700 Bewertungen im App Store',
     screenAlt:
-      'Die Startseite von WitnessWork: Schnellaktionen mit Scribe AI, der Predigtdienstbericht dieses Monats und die heutigen Rückbesuche.',
+      'Die Startseite von WitnessWork zeigt den Predigtdienstbericht für diesen Monat und die heutigen Rückbesuche.',
   },
   proof: {
     title: 'Beliebt im Dienst',
     stats: [
-      {
-        value: '4,9',
-        label: 'Bewertung im App Store',
-      },
-      {
-        value: '10.000+',
-        label: 'Verkündiger pro Monat',
-      },
-      {
-        value: '100+',
-        label: 'Länder',
-      },
-      {
-        value: '19',
-        label: 'Sprachen',
-      },
+      { value: '4,9', label: 'Bewertung im App Store' },
+      { value: '100+', label: 'Länder' },
+      { value: '19', label: 'Sprachen' },
     ],
-  },
-  statement: {
-    eyebrow: 'Warum WitnessWork',
-    title: 'Weniger Rechnerei. Mehr Predigtdienst.',
-    body: 'WitnessWork zählt Ihre Stunden, Pläne, Rückbesuche und Bibelkurse mit. So wissen Sie immer, wo Sie stehen, und können sich ganz auf die Menschen konzentrieren, denen Sie helfen.',
-  },
-  journey: {
-    eyebrow: 'Ein Tag im Dienst',
-    title: 'Ein Tag. Jedes Gerät.',
-    body: 'Vom ersten bis zum letzten Besuch begleitet Sie WitnessWork.',
-    steps: [
-      {
-        time: '08:48',
-        title: 'Sehen, was als Nächstes kommt',
-        body: '„Als Nächstes“ am Handgelenk zeigt Ihren nächsten Rückbesuch: wer, wo und worüber Sie sprechen.',
-        alt: '„Als Nächstes“ auf der Apple Watch: ein Rückbesuch bei Maria Santos um 10:30 Uhr.',
-      },
-      {
-        time: '09:30',
-        title: 'Den Morgen beginnen',
-        body: 'Der Plan für heute, die heutigen Rückbesuche und der Fortschritt dieses Monats – alles auf der Startseite.',
-        alt: 'Die Startseite von WitnessWork mit den heutigen Rückbesuchen.',
-      },
-      {
-        time: '10:30',
-        title: 'Kein Gespräch vergessen',
-        body: 'Besuch erfassen und den nächsten in Sekunden planen. Notizen, Bibelkurse und Folgebesuche bleiben beisammen.',
-        alt: 'Die Seite eines Kontakts mit dem nächsten Besuch, Notizen und Gesprächsverlauf.',
-      },
-      {
-        time: '16:00',
-        title: 'Aufklappen für mehr',
-        body: 'Klappen Sie das iPhone Duo auf, und Ihre Kontakte und deren Verlauf stehen nebeneinander.',
-        alt: 'WitnessWork auf dem aufgeklappten iPhone Duo: Kontakte neben den Details eines Kontakts.',
-      },
-      {
-        time: '19:30',
-        title: 'Auf den Tag zurückblicken',
-        body: 'Auf dem iPad sehen Sie Monat und Dienstjahr im Überblick und planen die kommenden Wochen.',
-        alt: 'WitnessWork auf dem iPad im Querformat, mit dem Fortschritt dieses Monats neben der Seitenleiste.',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: 'Fortschritt',
-    title: 'Immer wissen, wo Sie stehen.',
-    body: 'Stunden, Bibelkurse und Ziel auf einen Blick. WitnessWork rechnet aus, **was jeden Tag nötig ist**, um gut ins Ziel zu kommen, zählt Gutschriftstunden und LDC richtig mit und sendet Ihren Bericht mit einem Tipp.',
-    month: 'Dieser Monat',
-    year: 'Dieses Dienstjahr',
-    alt: 'Fortschritt im Monat: 45,8 von 50 Stunden, 1,5 Stunden pro Tag bis zum Ziel und 4 Bibelkurse.',
-    yearAlt:
-      'Tempo im Dienstjahr: 4,4 Stunden voraus, mit einem Diagramm der erfassten und geplanten Stunden.',
   },
   plan: {
     eyebrow: 'Zeitplan',
     title: 'Den Monat mit einem Tipp planen.',
     body: 'Wählen Sie die Tage, an denen Sie in den Dienst gehen, und der Assistent **verteilt Ihr Ziel darauf**. Wiederkehrende Pläne, Erinnerungen und die Diensttage Ihrer Buddies halten die Wochen auf Kurs.',
-    alt: 'Der Zeitplan-Kalender für Oktober: abgeschlossene Tage in Grün, Buddies an kommenden Tagen.',
+    alt: 'Monatskalender mit den erfassten Stunden in Grün und den nächsten Terminen.',
     detailAlt:
       'Ein geplanter Samstagvormittag am Literaturwagen mit zwei eingeladenen Buddies.',
   },
@@ -122,6 +55,11 @@ const deDE: LandingMessages = {
     eyebrow: 'Rückbesuche',
     title: 'Kein Rückbesuch geht verloren.',
     body: 'Jeder Wohnungsinhaber, jede Notiz und jeder Folgebesuch an einem Ort, **als Liste oder auf der Karte**. WitnessWork erinnert Sie, wer an der Reihe ist, damit niemand vergessen wird.',
+    conversation: 'Worüber haben wir gesprochen?',
+    followUp: 'Wann wollte ich wiederkommen?',
+    nearby: 'Wer wohnt noch in der Nähe?',
+    contactAlt:
+      'Die Seite eines Kontakts mit dem nächsten Besuch, Notizen und Gesprächsverlauf.',
     note: {
       when: 'Heute, 10:30 Uhr',
       text: 'Lektion 3 lief gut. Sie liest schon weiter und fragte, was Gottes Königreich tun wird. Nächstes Mal: Daniel 2:44.',
@@ -136,6 +74,7 @@ const deDE: LandingMessages = {
     title: 'Einfach sagen.',
     body: 'Sprechen, tippen oder Notizen scannen. Scribe AI macht daraus Zeit, Pläne, Kontakte und Folgebesuche. **Nichts wird hinzugefügt, bevor Sie auf Hinzufügen tippen.**',
     demo: {
+      report: { label: 'Bericht', before: '45,8 Std.', after: '47,3 Std.' },
       listening: 'Ich höre zu …',
       transcript:
         'Ich war heute Morgen anderthalb Stunden im Dienst. Plane morgen um 9 Uhr zwei Stunden mit Anna ein.',
@@ -229,10 +168,8 @@ const deDE: LandingMessages = {
     eyebrow: 'Jedes Gerät',
     title: 'Eine App. Jeder Bildschirm.',
     body: 'WitnessWork fühlt sich auf jedem Ihrer Bildschirme zu Hause.',
-    poses: {
-      closed: 'Zugeklappt',
-      half: 'Halb offen',
-    },
+    nextVisitAlt:
+      '„Als Nächstes“ auf der Apple Watch: ein Rückbesuch bei Maria Santos um 10:30 Uhr.',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -243,11 +180,6 @@ const deDE: LandingMessages = {
         name: 'iPad',
         title: 'Platz zum Planen.',
         body: 'Seitenleiste, Ansichten nebeneinander, Tastaturkurzbefehle und Zeigerunterstützung machen das Planen zum Vergnügen.',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: 'Den Dienst aufklappen.',
-        body: 'Zugeklappt ist es Ihr Begleiter für unterwegs. Aufgeklappt verteilen sich Kontakte, Zeitplan und Fortschritt auf zwei Spalten, die sich an der Falz treffen.',
       },
       watch: {
         name: 'Apple Watch',
@@ -266,9 +198,6 @@ const deDE: LandingMessages = {
       },
     },
     ipadAlt: 'WitnessWork auf dem iPad mit Seitenleiste und dem Zeitplan.',
-    duoClosedAlt: 'WitnessWork auf dem äußeren Display des iPhone Duo.',
-    duoOpenAlt:
-      'WitnessWork auf dem aufgeklappten iPhone Duo, in zwei Spalten.',
     watchAlt: 'WitnessWork auf der Apple Watch.',
     androidAlt: 'WitnessWork auf einem Android-Handy.',
     webAlt:
@@ -282,7 +211,7 @@ const deDE: LandingMessages = {
       added: '+2 Std. hinzugefügt',
       on: 'auf der Apple Watch',
       encrypted: 'Verschlüsselt',
-      month: 'Oktober',
+      month: 'Dezember',
       before: '45,8',
       after: '47,8',
       alt: 'Zwei auf der Apple Watch hinzugefügte Stunden reisen verschlüsselt zu iPhone, iPhone Duo, iPad, einem Android-Handy und dem Web, und jedes springt von 45,8 auf 47,8 Stunden.',

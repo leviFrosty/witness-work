@@ -19,102 +19,35 @@ const nlNL: LandingMessages = {
   },
   store: {
     appStore: 'Download in de App Store',
-    googlePlay: 'Ontdek het op Google Play',
+    getFor: 'Downloaden voor',
   },
   web: {
     open: 'Open in je browser',
     openShort: 'Open in browser',
-    or: 'Of download de app',
     computer: 'Op een computer? Open WitnessWork in je browser.',
-    android: 'Android in de Verenigde Staten? Installeer de web-app.',
   },
   hero: {
     title: 'Gemaakt voor de velddienst.',
-    body: 'Je tijd, plannen en terugbezoeken op één rustige, veilige plek, met subtiele herinneringen die je op koers houden.',
+    body: 'Tel je aan het eind van de maand nog steeds je uren op? Noteer je tijd na elke velddienstdag. WitnessWork zet je bericht klaar en laat zien bij wie je zou teruggaan.',
     note: 'Voor altijd gratis · Geen advertenties',
     rating: '4,9',
     ratingLabel: 'uit meer dan 700 beoordelingen in de App Store',
     screenAlt:
-      'Het Thuis-scherm van WitnessWork: Snelle acties met Scribe AI, het velddienstverslag van deze maand en de terugbezoeken van vandaag.',
+      'Het beginscherm van WitnessWork toont het velddienstbericht van deze maand en de nabezoeken van vandaag.',
   },
   proof: {
     title: 'Geliefd in de bediening',
     stats: [
-      {
-        value: '4,9',
-        label: 'App Store-beoordeling',
-      },
-      {
-        value: '10.000+',
-        label: 'verkondigers per maand',
-      },
-      {
-        value: '100+',
-        label: 'landen',
-      },
-      {
-        value: '19',
-        label: 'talen',
-      },
+      { value: '4,9', label: 'App Store-beoordeling' },
+      { value: '100+', label: 'landen' },
+      { value: '19', label: 'talen' },
     ],
-  },
-  statement: {
-    eyebrow: 'Waarom WitnessWork',
-    title: 'Minder hoofdrekenen. Meer bediening.',
-    body: 'WitnessWork houdt je uren, plannen, terugbezoeken en Bijbelstudies bij. Zo weet je altijd waar je staat en kun je je aandacht geven aan de mensen die je helpt.',
-  },
-  journey: {
-    eyebrow: 'Een dag in de velddienst',
-    title: 'Eén dag. Elk apparaat.',
-    body: 'Van je eerste bezoek tot je laatste gaat WitnessWork met je mee.',
-    steps: [
-      {
-        time: '08:48',
-        title: 'Zie wat er komt',
-        body: 'Hierna op je pols toont je volgende terugbezoek: wie, waar en waarover je het gaat hebben.',
-        alt: 'Hierna op Apple Watch: een terugbezoek bij Maria Santos om 10:30.',
-      },
-      {
-        time: '09:30',
-        title: 'Begin de ochtend',
-        body: 'Het plan van vandaag, de terugbezoeken van vandaag en de voortgang van deze maand, alles op Thuis.',
-        alt: 'Het Thuis-scherm van WitnessWork met de terugbezoeken van vandaag.',
-      },
-      {
-        time: '10:30',
-        title: 'Onthoud elk gesprek',
-        body: 'Leg het bezoek vast en plan het volgende in een paar seconden. Notities, studies en vervolgacties blijven bij elkaar.',
-        alt: 'De pagina van een contact met het volgende bezoek, notities en gespreksgeschiedenis.',
-      },
-      {
-        time: '16:00',
-        title: 'Vouw open voor meer',
-        body: 'Open je iPhone Duo en je contacten en hun geschiedenis staan naast elkaar.',
-        alt: 'WitnessWork geopend op iPhone Duo met contacten naast de gegevens van een contact.',
-      },
-      {
-        time: '19:30',
-        title: 'Blik terug op de dag',
-        body: 'Bekijk op iPad je maand en dienstjaar en plan de komende weken.',
-        alt: 'WitnessWork op iPad in liggende stand, met de voortgang van deze maand naast de zijbalk.',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: 'Voortgang',
-    title: 'Weet altijd waar je staat.',
-    body: 'Zie je uren, studies en doel in één oogopslag. WitnessWork rekent uit **wat je elke dag nodig hebt** om goed te eindigen, telt kredieturen en PBA op de juiste manier mee en verstuurt je verslag met één tik.',
-    month: 'Deze maand',
-    year: 'Dit dienstjaar',
-    alt: 'Voortgang van de maand: 45,8 van 50 uur, 1,5 uur per dag om het doel te halen en 4 Bijbelstudies.',
-    yearAlt:
-      'Tempo van het dienstjaar: 4,4 uur voor op schema, met een grafiek van geregistreerde en geplande uren.',
   },
   plan: {
     eyebrow: 'Schema',
     title: 'Plan je maand met één tik.',
     body: 'Kies de dagen waarop je eropuit gaat en de Assistent **verdeelt je doel over die dagen**. Terugkerende plannen, herinneringen en de velddienstdagen van je buddies houden je weken op koers.',
-    alt: 'De schemakalender van oktober, met voltooide dagen in het groen en buddies op de komende dagen.',
+    alt: 'Maandkalender met de genoteerde uren in het groen en de komende plannen.',
     detailAlt:
       'Een geplande ochtend getuigen met een kar op zaterdag, met twee uitgenodigde buddies.',
   },
@@ -122,6 +55,11 @@ const nlNL: LandingMessages = {
     eyebrow: 'Terugbezoeken',
     title: 'Verlies nooit een terugbezoek.',
     body: 'Elke huisbewoner, notitie en vervolgactie staat op één plek, **in een lijst of op een kaart**. WitnessWork herinnert je eraan wie aan de beurt is, zodat niemand wordt vergeten.',
+    conversation: 'Waar hadden we het over?',
+    followUp: 'Wanneer zou ik terugkomen?',
+    nearby: 'Wie woont er nog meer in de buurt?',
+    contactAlt:
+      'De pagina van een contact met het volgende bezoek, notities en gespreksgeschiedenis.',
     note: {
       when: 'Vandaag, 10:30',
       text: 'Les 3 ging goed. Ze leest alvast verder en vroeg wat Gods Koninkrijk zal doen. Volgende keer: Daniël 2:44.',
@@ -136,6 +74,11 @@ const nlNL: LandingMessages = {
     title: 'Zeg het gewoon.',
     body: 'Spreek, typ of scan je notities. Scribe AI zet ze om in tijd, plannen, contacten en vervolgacties. **Er wordt niets toegevoegd tot jij op Voeg toe tikt.**',
     demo: {
+      report: {
+        label: 'Velddienstbericht',
+        before: '45,8 Uren',
+        after: '47,3 Uren',
+      },
       listening: 'Aan het luisteren…',
       transcript:
         'Ik heb vanochtend anderhalf uur gedaan. Plan morgen twee uur om 9 uur met Anna.',
@@ -229,10 +172,8 @@ const nlNL: LandingMessages = {
     eyebrow: 'Elk apparaat',
     title: 'Eén app. Elk scherm.',
     body: 'WitnessWork voelt zich thuis op elk scherm dat je gebruikt.',
-    poses: {
-      closed: 'Dicht',
-      half: 'Half open',
-    },
+    nextVisitAlt:
+      'Hierna op Apple Watch: een terugbezoek bij Maria Santos om 10:30.',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -243,11 +184,6 @@ const nlNL: LandingMessages = {
         name: 'iPad',
         title: 'Ruimte om te plannen.',
         body: 'Een zijbalk, weergaven naast elkaar, sneltoetsen en ondersteuning voor de aanwijzer maken plannen een plezier.',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: 'Vouw je bediening open.',
-        body: 'Dicht is het je zakmaatje. Open verspreiden Contacten, Schema en Voortgang zich over twee kolommen die samenkomen bij de vouw.',
       },
       watch: {
         name: 'Apple Watch',
@@ -266,8 +202,6 @@ const nlNL: LandingMessages = {
       },
     },
     ipadAlt: 'WitnessWork op iPad met de zijbalk en het schema.',
-    duoClosedAlt: 'WitnessWork op het buitenscherm van iPhone Duo.',
-    duoOpenAlt: 'WitnessWork geopend op iPhone Duo, in twee kolommen.',
     watchAlt: 'WitnessWork op Apple Watch.',
     androidAlt: 'WitnessWork op een Android-telefoon.',
     webAlt:
@@ -281,7 +215,7 @@ const nlNL: LandingMessages = {
       added: '+2 uur toegevoegd',
       on: 'op Apple Watch',
       encrypted: 'Versleuteld',
-      month: 'Oktober',
+      month: 'December',
       before: '45,8',
       after: '47,8',
       alt: 'Twee uur toegevoegd op Apple Watch reizen versleuteld naar iPhone, iPhone Duo, iPad, een Android-telefoon en het web, en elk gaat van 45,8 naar 47,8 uur.',

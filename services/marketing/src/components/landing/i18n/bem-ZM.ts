@@ -20,102 +20,35 @@ const bemZM: LandingMessages = {
   },
   store: {
     appStore: 'Tolani pa App Store',
-    googlePlay: 'Tolani pa Google Play',
+    getFor: 'Tolani iya',
   },
   web: {
     open: 'Isuleni mu browser',
     openShort: 'Mu browser',
-    or: 'Nelyo tolani icibombelo',
     computer: 'Muli pa kompyuta? Isuleni WitnessWork mu browser.',
-    android: 'Mulebomfya Android mu United States? Ingisheni web app.',
   },
   hero: {
     title: 'Yapangilwa umulimo wenu.',
-    body: 'Amaawala yenu, ubupange, no kubwekeshapo pa ncende imo iya mutende kabili iya nkama, ne fibukisho fya kumwafwa ukwenda bwino.',
+    body: 'Bushe mucilapenda amaawala pa mpela ya mweshi? Mulelemba inshita lyonse nga mwafuma mu mulimo. WitnessWork ilepekanya lipoti yenu no kumwibukisha abo mwalaile ukubwekeshapo.',
     note: 'Iyobweka pe · Tapali amatangazo',
     rating: '4.9',
     ratingLabel: 'ukufuma ku bantu 700+ abapeele amapointi pa App Store',
     screenAlt:
-      'Icikopo ca Home ica WitnessWork: Ifyakubomba Mu Kwangu na Scribe AI, lipoti ya mulimo wa mweshi uno, na bo mulebwekeshapo lelo.',
+      'Icikopo ca Home ica WitnessWork cilelanga lipoti ya mulimo wa mweshi uno na bo mulebwekeshapo lelo.',
   },
   proof: {
     title: 'Cisekesha mu mulimo wa kushimikila',
     stats: [
-      {
-        value: '4.9',
-        label: 'amapointi pa App Store',
-      },
-      {
-        value: '10,000+',
-        label: 'abasabankanya cila mweshi',
-      },
-      {
-        value: '100+',
-        label: 'ifyalo',
-      },
-      {
-        value: '19',
-        label: 'indimi',
-      },
+      { value: '4.9', label: 'amapointi pa App Store' },
+      { value: '100+', label: 'ifyalo' },
+      { value: '19', label: 'indimi' },
     ],
-  },
-  statement: {
-    eyebrow: 'Ico WitnessWork',
-    title: 'Ukubala panono. Ukushimikila ukwingi.',
-    body: 'WitnessWork ilabelenga amaawala yenu no kusunga ubupange, ukubwekeshapo, na masambililo ya Baibolo, ukuti mwishibe lyonse ifyo mwafika no kubika amano ku bantu muleafwa.',
-  },
-  journey: {
-    eyebrow: 'Bushiku bumo mu mulimo',
-    title: 'Bushiku bumo. Ifibombelo fyonse.',
-    body: 'Ukufuma ku kutandalila kwa kubalilapo ukufika ku kwa kupelako, WitnessWork ileenda na imwe.',
-    steps: [
-      {
-        time: '08:48',
-        title: 'Mumone ico cikonkapo',
-        body: 'Ukukonkapo pa kuboko kulemulanga ukubwekeshapo ukonkapo: ni nani, pe, kabili no kulanda pa shani.',
-        alt: 'Ukukonkapo pa Apple Watch: ukubwekeshapo kwa Maria Santos pa 10:30.',
-      },
-      {
-        time: '09:30',
-        title: 'Tendekeni ubushiku',
-        body: 'Ubupange bwa lelo, ukubwekeshapo kwa lelo, ne fyo mwakula mu mweshi uno, fyonse pa Home.',
-        alt: 'Icikopo ca Home ica WitnessWork ne bo mulebwekeshapo lelo.',
-      },
-      {
-        time: '10:30',
-        title: 'Kumbukeni ukulanshanya konse',
-        body: 'Lembeni ukutandalila no kupanga ukonkapo mu nshita ya panono. Ifilembwa, amasambililo, no kukonkapo fisalila pamo.',
-        alt: 'Ipeji ya muntu ilelanga ukutandalila ukonkapo, ifilembwa, ne fyo mwalanshanya.',
-      },
-      {
-        time: '16:00',
-        title: 'Puuleni ukumona ifingi',
-        body: 'Mwapuula iPhone Duo, Contacts ne mbali shabo fiba pamo.',
-        alt: 'WitnessWork ipuuliwa pa iPhone Duo, Contacts pamo ne fyebo fya muntu.',
-      },
-      {
-        time: '19:30',
-        title: 'Bwekeshapo pa bushiku',
-        body: 'Pa iPad, mubwekeshe umweshi no mwaka wa mulimo, mukapange imilungu iyisa.',
-        alt: 'WitnessWork pa iPad iyalambalala, ne fyo mwafika mu mweshi uno ku mbali ya sidebar.',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: 'Ukukula',
-    title: 'Mwishibe ifyo mwafika.',
-    body: 'Mumone amaawala, amasambililo, ne cintu mwapanga mu kumona kamo. WitnessWork ilabelenga **ifyo mufwaya cila bushiku** ukuti mukapwishe bwino, ibelenga bwino amaawala ya credit na LDC, kabili ituma lipoti yenu mu kutinta kamo.',
-    month: 'Umweshi uno',
-    year: 'Umwaka wa mulimo uno',
-    alt: 'Ukukula kwa mweshi: amaawala 45.8 pa 50, amaawala 1.5 cila bushiku ukufika ku ico mwapanga, na masambililo 4 aya Baibolo.',
-    yearAlt:
-      'Ifyo mulekula mu mwaka wa mulimo: amaawala 4.4 pa ntanshi, ne chart ya maawala yalembwa na yapangwa.',
   },
   plan: {
     eyebrow: 'Schedule',
     title: 'Pangeni umweshi mu kutinta kamo.',
     body: 'Saleni inshiku mwaya mu mulimo, no Mwafwilisha **akalabanya ico mwapanga pa nshiku shene**. Ubupange bwa kubwekeshapo, ifibukisho, ne nshiku sha mulimo sha banenu aba Buddies fisunga imilungu mu nshila.',
-    alt: 'Schedule ya kalenda ya Okutobala, inshiku yapwa mu kashika kabuuta, na Buddies pa nshiku shikesa.',
+    alt: 'Kalenda ya mweshi ilelanga amaawala mwalemba mu kashika kabuuta na mapange ya nshiku shikesa.',
     detailAlt:
       'Ubupange bwa kushimikila ku cart pa Cibelushi, Buddies babili batangiwa.',
   },
@@ -123,6 +56,11 @@ const bemZM: LandingMessages = {
     eyebrow: 'Ukubwekeshapo',
     title: 'Tamukalubwe ukubwekeshapo.',
     body: "Bene ng'anda bonse, ifilembwa, no kukonkapo fiba pa kabalo kamo, **pa lisiti nelyo pa mapu**. WitnessWork ilamukumbusha uwafwile ukutandalilwa, ukuti tapali uwalubulwa.",
+    conversation: 'Finshi twalandilepo?',
+    followUp: 'Ni lilali nalaile ukubwelako?',
+    nearby: 'Nani na umbi uli mupepi?',
+    contactAlt:
+      'Ipeji ya muntu ilelanga ukutandalila ukonkapo, ifilembwa, ne fyo mwalanshanya.',
     note: {
       when: 'Lelo, 10:30',
       text: 'Isambililo 3 lyayendele bwino. Aletangila ukubelenga kabili aipwishe ifyo Ubufumu bwa kwa Lesa bukacita. Ilyo tukabwekeshapo: Daniele 2:44.',
@@ -137,6 +75,11 @@ const bemZM: LandingMessages = {
     title: 'Landeni fye.',
     body: 'Landeni, lembeni, nelyo sikeneni ifilembwa fyenu. Scribe AI ifisandula ukuba inshita, ubupange, Contacts, no kukonkapo. **Tapali icikalundwapo mu kuleka ukutinta Add.**',
     demo: {
+      report: {
+        label: 'Lipoti ya mulimo',
+        before: 'Amaawala 45.8',
+        after: 'Amaawala 47.3',
+      },
       listening: 'Tulekutika…',
       transcript:
         'Nabomba ihaawala limo na kabili lyaba pa kasuba lelo. Pangeni amaawala yabili mailo pa 9 na Anna.',
@@ -229,10 +172,8 @@ const bemZM: LandingMessages = {
     eyebrow: 'Cibombelo conse',
     title: 'Icibombelo cimo. Ifikopo fyonse.',
     body: 'WitnessWork ibomba bwino pa screen yonse mubomfya.',
-    poses: {
-      closed: 'Yaikalwa',
-      half: 'Yapuuliwa panono',
-    },
+    nextVisitAlt:
+      'Ukukonkapo pa Apple Watch: ukubwekeshapo kwa Maria Santos pa 10:30.',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -243,11 +184,6 @@ const bemZM: LandingMessages = {
         name: 'iPad',
         title: 'Apo mwingapangila.',
         body: 'Sidebar, ukumona fibili pamo, ifibombelo fya keyboard, na pointer fyalenga ukupanga ukusuma.',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: 'Puuleni umulimo wenu.',
-        body: 'Mwayaikala, ni munyinefwe wa mu mufuko. Mwapuula, Contacts, Schedule na Progress fyaba mu fipandwa fibili ifyakumana pa fold.',
       },
       watch: {
         name: 'Apple Watch',
@@ -266,8 +202,6 @@ const bemZM: LandingMessages = {
       },
     },
     ipadAlt: 'WitnessWork pa iPad ne sidebar na Schedule.',
-    duoClosedAlt: 'WitnessWork pa cikopo ca kunse ica iPhone Duo.',
-    duoOpenAlt: 'WitnessWork ipuuliwa pa iPhone Duo, mu fipandwa fibili.',
     watchAlt: 'WitnessWork pa Apple Watch.',
     androidAlt: 'WitnessWork pa foni ya Android.',
     webAlt:
@@ -281,7 +215,7 @@ const bemZM: LandingMessages = {
       added: '+amaawala 2 yalundwapo',
       on: 'pa Apple Watch',
       encrypted: 'Cingililwa',
-      month: 'Okutobala',
+      month: 'Disemba',
       before: '45.8',
       after: '47.8',
       alt: 'Amaawala yabili yalundwapo pa Apple Watch yaenda yasokelwa ukuya ku iPhone, iPhone Duo, iPad, foni ya Android, na pa web, kabili cila cimo cileisula ukufuma pa 45.8 ukufika pa 47.8 amaawala.',

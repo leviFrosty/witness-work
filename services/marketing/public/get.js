@@ -5,8 +5,5 @@
     (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
   if (apple)
     location.replace('https://apps.apple.com/app/witnesswork/id6469723047')
-  else if (/Android/.test(ua))
-    location.replace(
-      'https://play.google.com/store/apps/details?id=com.leviwilkerson.jwtime'
-    )
+  else if (/Android/.test(ua)) location.replace('/get/android')
 })()

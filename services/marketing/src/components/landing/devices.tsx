@@ -111,22 +111,6 @@ export function Browser({
   )
 }
 
-export const FoldableClosed = ({
-  className,
-  style,
-  children,
-  ...screen
-}: FrameProps & ScreenProps) => (
-  <Frame
-    kind='wwd-fold-closed'
-    className={className}
-    style={style}
-    screen={screen}
-  >
-    {children}
-  </Frame>
-)
-
 export function Watch({
   className,
   style,
@@ -140,37 +124,6 @@ export function Watch({
       <Frame kind='wwd-watch-case' screen={screen}>
         {children}
       </Frame>
-    </div>
-  )
-}
-
-export function Foldable({
-  className,
-  style,
-  screen,
-  alt,
-  sizes,
-  priority,
-}: Omit<FrameProps, 'children'> & ScreenProps) {
-  const half = (side: 'left' | 'right') => (
-    <div className={`wwd-fold-half wwd-fold-${side}`}>
-      <div className='wwd-rim'>
-        <div className='wwd-glass'>
-          <Screen screen={screen} alt='' sizes={sizes} priority={priority} />
-        </div>
-      </div>
-    </div>
-  )
-  return (
-    <div
-      className={cn('wwd-fold', className)}
-      style={style}
-      role='img'
-      aria-label={alt}
-    >
-      {half('left')}
-      {half('right')}
-      <div className='wwd-hinge' aria-hidden />
     </div>
   )
 }

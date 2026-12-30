@@ -19,108 +19,45 @@ const koKR: LandingMessages = {
   },
   store: {
     appStore: 'App Store에서 다운로드',
-    googlePlay: 'Google Play에서 다운로드',
+    getFor: '앱 다운로드',
   },
   web: {
     open: '브라우저에서 열기',
     openShort: '브라우저에서 열기',
-    or: '또는 앱 다운로드',
     computer: '컴퓨터에서는 브라우저로 WitnessWork를 여세요.',
-    android: '미국에서 Android를 사용하시나요? 웹 앱을 설치하세요.',
   },
   hero: {
     title: '봉사를 위해 만들었어요.',
-    body: '시간, 계획, 재방문을 차분하고 안전한 한곳에 모으세요. 부담 없는 알림이 꾸준히 나아가도록 도와줘요.',
+    body: '아직도 월말에 시간을 더하시나요? 봉사할 때마다 시간을 기록해 보세요. WitnessWork가 보고서를 준비하고 다시 방문하기로 한 사람을 알려 줘요.',
     note: '영원히 무료 · 광고 없음',
     rating: '4.9',
     ratingLabel: 'App Store 평점 700개 이상',
     screenAlt:
-      'WitnessWork 홈 화면: Scribe AI가 있는 빠른 작업, 이번 달 봉사 보고, 오늘의 재방문.',
+      'WitnessWork 홈 화면에 이번 달 봉사 보고와 오늘의 재방문이 표시됩니다.',
   },
   proof: {
     title: '봉사 현장에서 사랑받고 있어요',
     stats: [
-      {
-        value: '4.9',
-        label: 'App Store 평점',
-      },
-      {
-        value: '1만+',
-        label: '매달 사용하는 전도인',
-      },
-      {
-        value: '100+',
-        label: '나라',
-      },
-      {
-        value: '19',
-        label: '언어',
-      },
+      { value: '4.9', label: 'App Store 평점' },
+      { value: '100+', label: '나라' },
+      { value: '19', label: '언어' },
     ],
-  },
-  statement: {
-    eyebrow: 'WitnessWork를 쓰는 이유',
-    title: '계산은 덜, 봉사에 더.',
-    body: 'WitnessWork가 시간, 계획, 재방문, 성서 연구를 챙겨 줘요. 늘 진행 상황을 알 수 있어서 도움을 주고 있는 사람들에게 마음을 쏟을 수 있죠.',
-  },
-  journey: {
-    eyebrow: '봉사하는 하루',
-    title: '하루 종일, 모든 기기에서.',
-    body: '첫 방문부터 마지막 방문까지, WitnessWork가 함께합니다.',
-    steps: [
-      {
-        time: '오전 8:48',
-        title: '다음 일정 확인',
-        body: '손목에서 다음 일정으로 다음 재방문을 확인하세요. 누구를, 어디서, 무엇을 이야기할지까지요.',
-        alt: 'Apple Watch의 다음 일정: 오전 10:30 Maria Santos 재방문.',
-      },
-      {
-        time: '오전 9:30',
-        title: '아침을 시작해요',
-        body: '오늘의 계획, 오늘의 재방문, 이번 달 진행 상황을 홈에서 한눈에.',
-        alt: '오늘의 재방문이 있는 WitnessWork 홈 화면.',
-      },
-      {
-        time: '오전 10:30',
-        title: '모든 대화를 기억해요',
-        body: '방문을 기록하고 다음 방문을 몇 초 만에 정하세요. 메모, 성서 연구, 다음 방문이 한곳에 모여요.',
-        alt: '다음 방문, 메모, 대화 기록이 있는 연락처 페이지.',
-      },
-      {
-        time: '오후 4:00',
-        title: '펼치면 더 넓게',
-        body: 'iPhone Duo를 펼치면 연락처와 지난 기록이 나란히 보여요.',
-        alt: 'iPhone Duo를 펼쳐 연락처와 상세 정보를 나란히 보여 주는 WitnessWork.',
-      },
-      {
-        time: '오후 7:30',
-        title: '하루를 돌아봐요',
-        body: 'iPad에서 이번 달과 봉사연도를 살펴보고 앞으로의 몇 주를 계획하세요.',
-        alt: '가로 방향 iPad의 WitnessWork. 사이드바 옆에 이번 달 진행 상황이 표시되어 있어요.',
-      },
-    ],
-  },
-  progress: {
-    eyebrow: '진행 상황',
-    title: '지금 어디쯤인지 늘 알 수 있어요.',
-    body: '시간, 성서 연구, 목표를 한눈에 확인하세요. WitnessWork가 목표를 잘 달성하도록 **하루에 필요한 시간**을 계산하고, 인정 시간과 건축봉사 시간도 올바르게 반영해 줘요. 보고도 한 번의 탭으로 보낼 수 있어요.',
-    month: '이번 달',
-    year: '이번 봉사 연도',
-    alt: '이번 달 진행 상황: 50시간 중 45.8시간, 목표까지 하루 1.5시간, 성서 연구 4건.',
-    yearAlt:
-      '봉사연도 페이스: 4.4시간 앞서 있고, 기록한 시간과 계획한 시간 차트.',
   },
   plan: {
     eyebrow: '일정',
     title: '한 달 계획, 한 번이면 끝.',
     body: '봉사에 나가는 날을 고르면 어시스턴트가 **목표를 그 날들에 나누어** 줍니다. 반복 계획, 알림, 버디들의 봉사 일정이 매주를 순조롭게 해 줘요.',
-    alt: '10월 일정 캘린더. 완료한 날은 초록색, 앞으로 올 날에는 버디가 표시되어 있어요.',
+    alt: '월별 달력에 기록한 시간이 초록색으로 표시되고 앞으로의 계획도 보입니다.',
     detailAlt: '토요일 카트 봉사 계획. 버디 두 명을 초대했어요.',
   },
   visits: {
     eyebrow: '재방문',
     title: '재방문을 절대 놓치지 마세요.',
     body: '집주인, 메모, 다음 방문을 모두 한곳에서 **목록으로도 지도로도** 볼 수 있어요. 방문할 때가 된 사람을 알려 주니 아무도 잊지 않아요.',
+    conversation: '무슨 이야기를 나눴지?',
+    followUp: '언제 다시 오기로 했지?',
+    nearby: '근처에 또 누가 있지?',
+    contactAlt: '다음 방문, 메모, 대화 기록이 있는 연락처 페이지.',
     note: {
       when: '오늘 오전 10:30',
       text: '3과는 잘 마쳤다. 다음 내용도 미리 읽고 있고, 하느님의 왕국이 어떤 일을 할지 질문했다. 다음에는 다니엘 2:44.',
@@ -134,6 +71,7 @@ const koKR: LandingMessages = {
     title: '그냥 말하세요.',
     body: '말하거나, 입력하거나, 메모를 스캔하세요. Scribe AI가 시간, 계획, 연락처, 다음 방문으로 정리해 줍니다. **추가를 누르기 전까지는 아무것도 추가되지 않아요.**',
     demo: {
+      report: { label: '봉사 보고', before: '45.8시간', after: '47.3시간' },
       listening: '듣는 중…',
       transcript:
         '오늘 아침에 한 시간 반 했어요. 내일 9시에 Anna와 두 시간 계획을 넣어 주세요.',
@@ -225,10 +163,7 @@ const koKR: LandingMessages = {
     eyebrow: '모든 기기',
     title: '앱 하나. 모든 화면.',
     body: 'WitnessWork는 사용하는 모든 화면에 자연스럽게 어울려요.',
-    poses: {
-      closed: '접힘',
-      half: '반만 펼침',
-    },
+    nextVisitAlt: 'Apple Watch의 다음 일정: 오전 10:30 Maria Santos 재방문.',
     tabs: {
       iphone: {
         name: 'iPhone',
@@ -239,11 +174,6 @@ const koKR: LandingMessages = {
         name: 'iPad',
         title: '계획하기에 넉넉한 공간.',
         body: '사이드바, 나란히 보기, 키보드 단축키, 포인터 지원으로 계획이 즐거워져요.',
-      },
-      duo: {
-        name: 'iPhone Duo',
-        title: '봉사를 펼쳐 보세요.',
-        body: '접으면 주머니 속 동반자. 펼치면 연락처, 일정, 진행 상황이 접힌 부분에 맞춰 두 열로 펼쳐져요.',
       },
       watch: {
         name: 'Apple Watch',
@@ -262,8 +192,6 @@ const koKR: LandingMessages = {
       },
     },
     ipadAlt: '사이드바와 일정이 있는 iPad의 WitnessWork.',
-    duoClosedAlt: 'iPhone Duo 바깥쪽 디스플레이의 WitnessWork.',
-    duoOpenAlt: 'iPhone Duo를 펼쳐 두 열로 보여 주는 WitnessWork.',
     watchAlt: 'Apple Watch의 WitnessWork.',
     androidAlt: 'Android 휴대폰의 WitnessWork.',
     webAlt:
@@ -277,7 +205,7 @@ const koKR: LandingMessages = {
       added: '+2시간 추가됨',
       on: 'Apple Watch에서',
       encrypted: '암호화됨',
-      month: '10월',
+      month: '12월',
       before: '45.8',
       after: '47.8',
       alt: 'Apple Watch에서 추가한 2시간이 암호화되어 iPhone, iPhone Duo, iPad, Android 휴대폰, 웹으로 전달되고, 각각 45.8시간에서 47.8시간으로 업데이트되는 모습.',

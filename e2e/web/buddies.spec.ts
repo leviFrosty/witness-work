@@ -87,9 +87,10 @@ test.describe('planning with a group', () => {
     dhPub: '',
     inviteSecret: '',
   }))
-  const date = new Date()
-  date.setUTCDate(date.getUTCDate() + 2)
-  date.setUTCHours(12, 0, 0, 0)
+  const today = new Date()
+  const date = new Date(
+    Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + 2, 12)
+  )
   const day = date.toISOString().slice(0, 10)
   test.use({
     storeState: {
@@ -146,6 +147,31 @@ test.describe('planning with a group', () => {
       },
       labs: { choices: { buddyPlanning: true } },
     },
+  })
+
+  test('Calendar Day opens a pending invitation with its conflict and guest actions', async ({
+    app,
+  }) => {
+    await app
+      .getByRole('button', { name: 'Calendar', exact: true })
+      .first()
+      .click()
+    await app.getByRole('radio', { name: 'Day', exact: true }).click()
+    const next = app.getByRole('button', { name: 'Next Day', exact: true })
+    await next.click()
+    await next.click()
+    const invitation = app.getByTestId('calendar-share-friend0|invite')
+    await expect(invitation).toBeInViewport()
+    await invitation.click()
+    await expect(
+      app.getByTestId('invitation-timeline').getByText('Letter writing')
+    ).toBeVisible()
+    await expect(
+      app.getByRole('button', { name: 'Suggest Another Time' })
+    ).toBeVisible()
+    await expect(
+      app.getByRole('button', { name: 'Edit', exact: true })
+    ).toHaveCount(0)
   })
 
   test('searching for another buddy keeps the first selection in a new Plan', async ({

@@ -2394,6 +2394,8 @@
   "time": "Time",
   "deleteDayPlans": "Delete Day Plans",
   "deleteRecurringPlans": "Delete Recurring Plans",
+  "schedule_day": "Day",
+  "schedule_dayDetails": "Day Details",
   "month": "Month",
   "year": "Year",
   "prefilledFromLastContact_short": "From your last contact — edit to add a neighbor.",

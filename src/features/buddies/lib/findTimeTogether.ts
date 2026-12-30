@@ -1,3 +1,4 @@
+import { DAY_MINUTES, layoutTimeBlocks } from '@/lib/layoutTimeBlocks'
 import moment from 'moment'
 import { atMinutesOfDay } from '@/lib/normalizeDate'
 import type { RootStackParamList } from '@/types/rootStack'
@@ -72,7 +73,7 @@ export function togetherPlanDraft(
 }
 
 export type DragPart = 'start' | 'move' | 'end'
-export const DAY_MINUTES = 1440
+export { DAY_MINUTES }
 export const SNAP = 15
 
 export function adjustTime(
@@ -171,29 +172,4 @@ export function layoutSchedule(plans: Plans[]) {
       )
     )
   )
-}
-
-export function layoutTimeBlocks<T extends PlanTime>(blocks: T[]) {
-  const events = blocks
-    .map((block) => ({ ...block, column: 0, columns: 1 }))
-    .sort((a, b) => a.s - b.s || b.m - a.m)
-  let groupStart = 0
-  let groupEnd = 0
-  const ends: number[] = []
-  const finish = (end: number) => {
-    for (let i = groupStart; i < end; i++) events[i].columns = ends.length
-  }
-  events.forEach((event, i) => {
-    if (event.s >= groupEnd) {
-      finish(i)
-      groupStart = i
-      ends.length = 0
-    }
-    const slot = ends.findIndex((end) => end <= event.s)
-    event.column = slot === -1 ? ends.length : slot
-    ends[event.column] = event.s + event.m
-    groupEnd = Math.max(groupEnd, event.s + event.m)
-  })
-  finish(events.length)
-  return events
 }

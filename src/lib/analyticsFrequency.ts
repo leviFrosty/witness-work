@@ -42,6 +42,8 @@ const sessionEvents = new Set([
   'contacts_suggested_contact_opened',
   'icloud_restore_probe_result',
   'saved_view_applied',
+  'schedule_day_entry_opened',
+  'schedule_day_view_opened',
   'schedule_year_view_opened',
   'recovery_key_viewed',
   'account_activity_viewed',

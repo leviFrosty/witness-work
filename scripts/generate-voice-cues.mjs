@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const RATE = 44100
@@ -86,12 +87,12 @@ const D5 = 587.33
 const A5 = 880
 
 const cues = {
-  'scribe-voice-start.wav': [
+  'scribe-voice-start.mp3': [
     note({ at: 0, from: D5 * 0.96, to: D5, decay: 0.11, gain: 0.8 }),
     note({ at: 0.085, from: A5 * 0.96, to: A5, decay: 0.2, gain: 1 }),
   ],
 
-  'scribe-voice-end.wav': [
+  'scribe-voice-end.mp3': [
     note({ at: 0, from: A5 * 1.03, to: A5, decay: 0.1, gain: 0.85 }),
     note({ at: 0.085, from: D5 * 1.03, to: D5, decay: 0.19, gain: 1 }),
   ],
@@ -99,6 +100,21 @@ const cues = {
 
 const dir = join(import.meta.dirname, '..', 'src', 'assets', 'audio')
 for (const [name, notes] of Object.entries(cues)) {
-  writeFileSync(join(dir, name), wav(render(notes)))
+  const wavPath = join(dir, name.replace(/\.mp3$/, '.tmp.wav'))
+  const mp3Path = join(dir, name)
+  writeFileSync(wavPath, wav(render(notes)))
+  execFileSync('ffmpeg', [
+    '-y',
+    '-loglevel',
+    'error',
+    '-i',
+    wavPath,
+    '-c:a',
+    'libmp3lame',
+    '-b:a',
+    '128k',
+    mp3Path,
+  ])
+  unlinkSync(wavPath)
   console.log(`wrote ${join('src/assets/audio', name)}`)
 }

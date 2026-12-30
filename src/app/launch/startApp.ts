@@ -5,6 +5,15 @@ export function startApp() {
   const { beforeAppLoads } = require('./beforeAppLoads')
 
   beforeAppLoads(() => {
+    if (typeof window !== 'undefined') {
+      const {
+        registerStaleChunkReloadReporter,
+      } = require('@/lib/webOffline/staleChunk')
+      const { analytics } = require('@/lib/analytics')
+      registerStaleChunkReloadReporter(() =>
+        analytics.capture('web_stale_chunk_reload')
+      )
+    }
     require('./recordLaunchLinks')
 
     registerRootComponent(require('../App').default)

@@ -67,6 +67,12 @@ const webModules = [
   })),
 
   {
+    request: '../launch/registerRootComponent',
+    from: `${path.sep}${path.join('expo', 'build', 'dom')}${path.sep}`,
+    module: 'src/vendor/web/domRegisterRootComponent.ts',
+  },
+
+  {
     request: './fetchThenEval',
     from: `${path.sep}${path.join('expo', 'build', 'async-require')}${path.sep}`,
     module: 'src/vendor/web/fetchThenEval.ts',

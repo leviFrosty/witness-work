@@ -230,6 +230,8 @@ vi.mock('@/features/buddies/lib/shareTiming', () => ({
   hasSharedEventEnded: () => false,
 }))
 vi.mock('@/features/buddies/lib/state', () => ({
+  hasLocalBuddies: (state: { buddies?: { local?: boolean }[] }) =>
+    Boolean(state.buddies?.some((b) => b.local === true)),
   incomingShareKey: (from: string, shareId: string) => `${from}:${shareId}`,
 }))
 vi.mock('@/features/buddies/stores/buddiesStore', () => ({

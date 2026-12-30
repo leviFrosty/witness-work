@@ -7,13 +7,17 @@ import {
   type BuddyDayMarker,
 } from '@/features/buddies/lib/calendarMarkers'
 import { followUpShareKey, planShareKey } from '@/features/buddies/lib/shares'
-import type { BuddiesState } from '@/features/buddies/lib/state'
+import {
+  shareRepliesForKey,
+  type BuddiesState,
+} from '@/features/buddies/lib/state'
 
 export function currentBuddyDayMarkers({
   buddies,
   sharing,
   cards,
   shareReplies,
+  outgoingShares = {},
   unsentShares,
   incomingShares,
   registeredInboxId,
@@ -28,7 +32,12 @@ export function currentBuddyDayMarkers({
   | 'unsentShares'
   | 'incomingShares'
   | 'registeredInboxId'
-> & { dayPlans: DayPlan[]; visits?: Visit[] }): Record<string, BuddyDayMarker> {
+> & {
+  outgoingShares?: BuddiesState['outgoingShares']
+  dayPlans: DayPlan[]
+  visits?: Visit[]
+}): Record<string, BuddyDayMarker> {
+  const replyState = { registeredInboxId, outgoingShares, shareReplies }
   return buildBuddyDayMarkers({
     buddies,
     sharing,
@@ -37,13 +46,17 @@ export function currentBuddyDayMarkers({
     visits,
     unsentShares,
     repliesFor: (plan) =>
-      registeredInboxId !== null
-        ? shareReplies[buddiesEngine.shareIdForKey(planShareKey(plan.id))]
-        : undefined,
+      shareRepliesForKey(
+        replyState,
+        planShareKey(plan.id),
+        buddiesEngine.shareIdForKey
+      ),
     followUpRepliesFor: (visit) =>
-      registeredInboxId !== null
-        ? shareReplies[buddiesEngine.shareIdForKey(followUpShareKey(visit.id))]
-        : undefined,
+      shareRepliesForKey(
+        replyState,
+        followUpShareKey(visit.id),
+        buddiesEngine.shareIdForKey
+      ),
     incomingShares: Object.values(incomingShares),
     now: Date.now(),
     today: moment().format('YYYY-MM-DD'),

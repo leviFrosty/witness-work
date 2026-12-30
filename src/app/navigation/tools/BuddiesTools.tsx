@@ -18,6 +18,11 @@ import type { RelayCheckStep } from '@/features/buddies/lib/relayCheck'
 import { useBuddiesDiagnostics } from '@/features/buddies/stores/buddiesDiagnostics'
 import { useBuddiesSession } from '@/features/buddies/stores/buddiesSession'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
+import { hasLocalBuddies } from '@/features/buddies/lib/state'
+import {
+  generateMockBuddies,
+  removeMockBuddies,
+} from '@/app/dev-harness/buddies'
 import {
   shortId,
   ToolJson,
@@ -60,6 +65,7 @@ export default function BuddiesTools() {
   const buddyStatuses = useBuddies((state) =>
     state.buddies.map((buddy) => buddy.status).join(',')
   )
+  const hasMockBuddies = useBuddies(hasLocalBuddies)
   const availability = useBuddiesAvailability()
   const syncing = useBuddiesSession((state) => state.syncing)
   const failure = useBuddiesSession((state) => state.failure)
@@ -146,6 +152,24 @@ export default function BuddiesTools() {
       summary={started ? `live ${live.status}` : 'not started'}
     >
       <ToolList>
+        <ToolRow
+          label='Generate mock buddies'
+          info='Seeds 5 local sample buddies with calendars, invites, join request, pets, and badges. Never synced to the relay.'
+          onPress={() => {
+            const { buddies } = generateMockBuddies()
+            say(`Generated ${buddies.length} mock buddies`)
+          }}
+        />
+        {hasMockBuddies && (
+          <ToolRow
+            label='Remove mock buddies'
+            tone='destructive'
+            onPress={() => {
+              const removed = removeMockBuddies()
+              say(`Removed ${removed} mock buddies`)
+            }}
+          />
+        )}
         <ToolRow
           label='Reset Buddies onboarding'
           onPress={() => {

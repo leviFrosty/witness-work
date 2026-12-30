@@ -117,20 +117,23 @@ export function createPlanSuggestions(
   publish: () => Promise<void>
 ) {
   const { store, now } = deps
-  const enabled = () => deps.planningEnabled?.() && (deps.isEnabled?.() ?? true)
   const active = (id: string) =>
     store
       .getState()
       .buddies.find((b) => b.inboxId === id && b.status === 'active')
+  const enabledFor = (buddy?: Pick<Buddy, 'local'>) =>
+    Boolean(deps.planningEnabled?.()) &&
+    ((deps.isEnabled?.() ?? true) || buddy?.local === true)
   const planFor = (id: string) =>
     deps.getPlans().dayPlans.find((p) => p.id === id)
 
   async function suggest(key: string, base: number, time: Time) {
     const share = store.getState().incomingShares[key]
+    const buddy = share ? active(share.from) : undefined
     if (
-      !enabled() ||
+      !enabledFor(buddy) ||
       !share ||
-      !active(share.from) ||
+      !buddy ||
       !canSuggest(share, now()) ||
       share.suggestFor !== base ||
       !validSuggestion(share.details, time, now())
@@ -164,11 +167,12 @@ export function createPlanSuggestions(
   async function sendPending(
     send: (buddy: Buddy, body: PlanSuggestion) => Promise<boolean>
   ) {
-    if (!enabled()) return
+    if (!deps.planningEnabled?.()) return
     for (const key of Object.keys(store.getState().incomingShares)) {
       const share = store.getState().incomingShares[key]
       if (!share?.suggestion?.unsent || !canSuggest(share, now())) continue
       const buddy = active(share.from)
+      if (!enabledFor(buddy)) continue
       const { unsent: _unsent, result: _result, ...body } = share.suggestion
       if (!buddy || !validSuggestion(share.details, body, now())) continue
       if (!(await send(buddy, body))) continue
@@ -239,9 +243,10 @@ export function createPlanSuggestions(
     const key = incomingShareKey(item.from, item.id)
     const current = store.getState().planSuggestions[key]
     const plan = planFor(item.planId)
+    const buddy = active(item.from)
     if (
-      !enabled() ||
-      !active(item.from) ||
+      !enabledFor(buddy) ||
+      !buddy ||
       !current ||
       current.rev !== item.rev ||
       current.decision ||

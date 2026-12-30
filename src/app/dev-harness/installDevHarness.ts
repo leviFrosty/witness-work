@@ -99,6 +99,10 @@ import {
 import { passkeySignInHarness } from '@/app/dev-harness/passkeySignIn'
 import { backupFileHarness } from '@/app/dev-harness/backupFile'
 import { buddiesKeyChangeHarness } from '@/app/dev-harness/buddiesKeyChange'
+import {
+  generateMockBuddies,
+  removeMockBuddies,
+} from '@/app/dev-harness/buddies'
 import i18n, { _i18n, type TranslationKey } from '@/lib/locales'
 import { isDevForceRtl, setDevForceRtl, syncLayoutDirection } from '@/lib/rtl'
 import { iCloudSync } from '@/app/sync/iCloudSync'
@@ -427,6 +431,11 @@ export function installDevHarness() {
     account: accountHarness,
 
     buddiesKeyChange: buddiesKeyChangeHarness,
+
+    mockBuddies: {
+      generate: () => generateMockBuddies().buddies.length,
+      remove: () => removeMockBuddies(),
+    },
 
     handoff: handoffHarness,
 

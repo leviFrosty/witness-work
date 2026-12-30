@@ -34,6 +34,10 @@ import { refreshCloudSyncPhotoUsage } from '@/app/sync/cloudSync'
 import { localAvatarPathForContact } from '@/app/sync/imageSources'
 import { fromB64u } from '@/lib/bytes'
 import { createTrackedRunner } from '@/app/dev-harness/tracked'
+import {
+  setFakeICloudStorage,
+  type FakeICloudStorage,
+} from '@/lib/syncTransport/iCloudTransport'
 
 const tracker = createTrackedRunner()
 const tracked = tracker.run
@@ -273,6 +277,10 @@ export const cloudSyncHarness = {
       }
       return contacts.map(({ id }) => id)
     }),
+  setFakeICloudStorage: (next: FakeICloudStorage | null) => {
+    setFakeICloudStorage(next)
+    return { active: next !== null }
+  },
   get last() {
     return tracker.last()
   },

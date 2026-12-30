@@ -11,10 +11,15 @@ vi.mock('@/app/sync/foldRemotePayloads', () => ({}))
 vi.mock('@/app/sync/iCloudSync', () => ({}))
 vi.mock('@/app/sync/mergeIntoLocal', () => ({}))
 vi.mock('@/app/sync/payload', () => ({}))
+vi.mock('@/lib/backupFile', () => ({ BACKUP_FILE_VERSION: 1 }))
 vi.mock('@/lib/iCloudIdentity', () => ({}))
 vi.mock('@/stores/preferences', () => ({}))
 
-import { backupPlaintextHash } from '@/app/account/backupData'
+import {
+  backupFileFromPayload,
+  backupPlaintextHash,
+} from '@/app/account/backupData'
+import type { SyncPayload } from '@/app/sync/payload'
 
 const address = { accountId: 'acct-1', slotId: 'AAAAAAAAAAAAAAAAAAAAAA' }
 
@@ -71,5 +76,33 @@ describe('backupPlaintextHash', () => {
     expect(
       await backupPlaintextHash(plaintext(), { ...address, slotId: 'other' })
     ).not.toBe(hash)
+  })
+})
+
+describe('backupFileFromPayload', () => {
+  it('wraps snapshot stores in a versioned backup file object', () => {
+    const payload = {
+      version: 3,
+      deviceId: 'd1',
+      writtenAt: 100,
+      serviceReportStore: {
+        serviceReports: {},
+        dayPlans: [],
+        recurringPlans: [],
+      },
+      contactStore: { contacts: [{ id: 'c1' }], deletedContacts: [] },
+      conversationStore: { conversations: [], deletedConversations: [] },
+      preferencesStore: { theme: 'dark' },
+      mileageStore: { trips: [], vehicles: [] },
+    } as unknown as SyncPayload
+    const file = backupFileFromPayload(payload)
+    expect(file).toEqual({
+      version: 1,
+      serviceReportStore: payload.serviceReportStore,
+      contactStore: payload.contactStore,
+      conversationStore: payload.conversationStore,
+      preferencesStore: payload.preferencesStore,
+      mileageStore: payload.mileageStore,
+    })
   })
 })

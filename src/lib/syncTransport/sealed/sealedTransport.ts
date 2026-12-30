@@ -773,6 +773,8 @@ export function createSealedTransport(
       })
     },
 
+    storageUsage: inner.storageUsage ? () => inner.storageUsage!() : undefined,
+
     async deleteBinaryFile(filename) {
       forIdentity()
       const keyring = await keyringOrNull()

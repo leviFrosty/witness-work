@@ -262,4 +262,20 @@ describe('createDriveApi', () => {
       new TextEncoder().encode('Zoë 山田 😀').length
     )
   })
+
+  it('reads Google Drive storageQuota with and without a limit', async () => {
+    const { drive, api } = driveKit()
+    drive.put('a', 'witness-work-d1.json', '{"a":1}')
+    expect(await api('a').storageQuota()).toEqual({
+      usage: 7,
+      limit: null,
+      usageInDrive: 7,
+    })
+    drive.setQuota('a', 15_000_000_000)
+    expect(await api('a').storageQuota()).toEqual({
+      usage: 7,
+      limit: 15_000_000_000,
+      usageInDrive: 7,
+    })
+  })
 })

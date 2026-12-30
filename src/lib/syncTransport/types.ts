@@ -38,6 +38,19 @@ export type BinaryFileInfo = {
   size?: number
 }
 
+export type SyncAccountQuota = {
+  used: number
+  limit: number | null
+}
+
+export type SyncStorageUsage = {
+  dataBytes: number | null
+  photoBytes: number
+  photoCount: number
+  photoLimit: number | null
+  account?: SyncAccountQuota | null
+}
+
 export type TransportSubscription = { remove: () => void }
 
 export type SyncTransportErrorCode =
@@ -132,6 +145,7 @@ export interface SyncTransport {
     phases?: TransferPhases
   ): Promise<number>
   listBinaryFiles(): Promise<BinaryFileInfo[]>
+  storageUsage?(): Promise<SyncStorageUsage | null>
   deleteBinaryFile(filename: string): Promise<void>
   deleteAllBinaries(): Promise<void>
 

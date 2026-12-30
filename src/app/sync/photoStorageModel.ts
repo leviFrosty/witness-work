@@ -1,4 +1,3 @@
-import type { SyncPhotoUsage } from '@/lib/syncTransport/server/syncClient'
 import { noteImageIdFromFilename } from '@/lib/syncTransport/imageNames'
 import { getNoteDoc, noteFields, type NoteUpdate } from '@/lib/richText/notes'
 import { richTextImages, withoutRichTextImages } from '@/lib/richText/inspect'
@@ -18,9 +17,16 @@ export type PhotoStorageCategory = (typeof PHOTO_STORAGE_CATEGORIES)[number]
 
 export type PhotoStorageTotals = { bytes: number; count: number }
 
+export type PhotoStorageUsageSummary = {
+  bytes: number
+  count: number
+  limit?: number | null
+}
+
 export type PhotoStorageBreakdown = {
   used: number
   limit: number
+  sizesKnown: boolean
   categories: Record<PhotoStorageCategory, PhotoStorageTotals>
 
   unusedFiles: string[]
@@ -49,7 +55,7 @@ function categoryFromName(filename: string): PhotoStorageCategory {
 export function categorizePhotoFiles(args: {
   files: { filename: string; size?: number; modifiedAt: number }[]
   references: PhotoStorageReferences
-  usage: SyncPhotoUsage | null
+  usage: PhotoStorageUsageSummary | null
   now: number
 }): PhotoStorageBreakdown {
   const { files, references, usage, now } = args
@@ -85,10 +91,15 @@ export function categorizePhotoFiles(args: {
   const used = Math.max(usage?.bytes ?? listed, listed)
   categories.other.bytes = used - listed
   if (usage) categories.other.count = Math.max(0, usage.count - files.length)
+  const sizesKnown =
+    files.length === 0 ||
+    usage !== null ||
+    files.some((file) => file.size !== undefined)
 
   return {
     used,
     limit: usage?.limit ?? 0,
+    sizesKnown,
     categories,
     unusedFiles,
     recentlyDeletedContactIds: [...deletedIds],

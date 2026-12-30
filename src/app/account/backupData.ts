@@ -13,6 +13,7 @@ import {
   parsePayload,
   type SyncPayload,
 } from '@/app/sync/payload'
+import { BACKUP_FILE_VERSION, type BackupFile } from '@/lib/backupFile'
 import { toB64u, utf8 } from '@/lib/bytes'
 import { ensureSyncDeviceId } from '@/lib/iCloudIdentity'
 import { sha256Native } from '@/lib/sha256'
@@ -145,6 +146,24 @@ const countEntries = (
       ),
     0
   )
+
+export function backupFileFromPayload(
+  payload: SyncPayload
+): BackupFile & { version: number } {
+  return {
+    version: BACKUP_FILE_VERSION,
+    serviceReportStore: payload.serviceReportStore,
+    contactStore: payload.contactStore,
+    conversationStore: payload.conversationStore,
+    preferencesStore: payload.preferencesStore,
+    ...(payload.categoryStore && { categoryStore: payload.categoryStore }),
+    ...(payload.profileStore && { profileStore: payload.profileStore }),
+    ...(payload.mileageStore && { mileageStore: payload.mileageStore }),
+    ...(payload.petStore && { petStore: payload.petStore }),
+    ...(payload.routineStore && { routineStore: payload.routineStore }),
+    ...(payload.territoryStore && { territoryStore: payload.territoryStore }),
+  }
+}
 
 export function payloadCounts(payload: SyncPayload): BackupCounts {
   return {

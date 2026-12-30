@@ -32,11 +32,16 @@ export function sealingStatusCopy(
         ? i18n.t('platformSealing_otherAccount')
         : null,
     }
-  const value = i18n.t('platformSealing_waiting')
+  if (status.waitingFor === 'switch')
+    return { value: i18n.t('platformSealing_off'), footer: null }
+  if (status.waitingFor === 'read')
+    return {
+      value: i18n.t('platformSealing_pending'),
+      footer: i18n.t('platformSealing_waitingNextSync'),
+    }
+  const value = i18n.t('platformSealing_off')
   if (status.waitingFor === 'key')
     return { value, footer: i18n.t('platformSealing_waitingThisDevice') }
-  if (status.waitingFor !== 'devices' || !status.holdups.length)
-    return { value, footer: i18n.t('platformSealing_waitingSoon') }
   for (const reason of ['other-account', 'update', 'no-key'] as const) {
     const held = status.holdups.filter((holdup) => holdup.reason === reason)
     if (held.length)

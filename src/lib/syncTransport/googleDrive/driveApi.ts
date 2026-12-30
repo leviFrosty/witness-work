@@ -15,6 +15,12 @@ export type DriveFile = {
   size: number | null
 }
 
+export type DriveStorageQuota = {
+  usage: number
+  limit: number | null
+  usageInDrive: number | null
+}
+
 export type DriveUploadResult = {
   status: number
   body: string
@@ -441,6 +447,34 @@ export function createDriveApi(options: DriveApiOptions) {
       if (typeof id !== 'string' || !id)
         throw new SyncTransportError('unknown', 'Drive returned no account')
       return id
+    },
+
+    async storageQuota(): Promise<DriveStorageQuota | null> {
+      const response = await request(
+        `/drive/v3/about?${query({ fields: 'storageQuota' })}`,
+        { method: 'GET' }
+      )
+      const body = parse<{
+        storageQuota?: {
+          usage?: unknown
+          limit?: unknown
+          usageInDrive?: unknown
+        }
+      }>(response)
+      const quota = body.storageQuota
+      if (!quota) return null
+      const toBytes = (value: unknown): number | null => {
+        if (typeof value !== 'string' && typeof value !== 'number') return null
+        const n = Number(value)
+        return Number.isFinite(n) && n >= 0 ? n : null
+      }
+      const usage = toBytes(quota.usage)
+      if (usage === null) return null
+      return {
+        usage,
+        limit: toBytes(quota.limit),
+        usageInDrive: toBytes(quota.usageInDrive),
+      }
     },
 
     async uploadBinary(args: {

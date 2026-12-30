@@ -83,6 +83,31 @@ describe('categorizePhotoFiles', () => {
     })
     expect(result.categories.other).toEqual({ bytes: 80, count: 2 })
     expect(result.used).toBe(180)
+    expect(result.sizesKnown).toBe(true)
+  })
+
+  it('supports unbounded platform storage (limit null) and tracks sizesKnown', () => {
+    const unbounded = categorizePhotoFiles({
+      files: [
+        { filename: contact, size: 250, modifiedAt: OLD },
+        { filename: note, size: 750, modifiedAt: OLD },
+      ],
+      references: references(),
+      usage: { bytes: 1_200, count: 3, limit: null },
+      now: NOW,
+    })
+    expect(unbounded.limit).toBe(0)
+    expect(unbounded.used).toBe(1_200)
+    expect(unbounded.categories.other).toEqual({ bytes: 200, count: 1 })
+    expect(unbounded.sizesKnown).toBe(true)
+
+    const unknownSizes = categorizePhotoFiles({
+      files: [{ filename: contact, modifiedAt: OLD }],
+      references: references(),
+      usage: null,
+      now: NOW,
+    })
+    expect(unknownSizes.sizesKnown).toBe(false)
   })
 })
 

@@ -129,8 +129,17 @@ export function createFakeGoogleDrive(
     if (!account) return error(401, 'authError')
     const files = folder(account)
 
-    if (path === '/drive/v3/about' && request.method === 'GET')
-      return json(200, { user: { permissionId: account } })
+    if (path === '/drive/v3/about' && request.method === 'GET') {
+      const limit = quotas.get(account)
+      return json(200, {
+        user: { permissionId: account },
+        storageQuota: {
+          usage: String(used(account)),
+          usageInDrive: String(used(account)),
+          ...(limit !== undefined && { limit: String(limit) }),
+        },
+      })
+    }
 
     if (path === '/drive/v3/files' && request.method === 'GET') {
       if (url.searchParams.get('spaces') !== 'appDataFolder')

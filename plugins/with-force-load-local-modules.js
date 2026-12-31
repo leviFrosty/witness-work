@@ -34,6 +34,10 @@ const LOCAL_MODULES = [
     importName: 'TextRecognitionBridge',
     className: 'TextRecognitionBridgeModule',
   },
+  {
+    importName: 'AccountProofs',
+    className: 'AccountProofsModule',
+  },
 ]
 
 const IMPORT_MARKER = '// with-force-load-local-modules:imports'

@@ -15,6 +15,7 @@ import {
   signedBody,
 } from '../openapi/schemas'
 import {
+  BUDDIES_ACCOUNT_LINK_OP,
   BUDDIES_CLIENT_HEADER,
   BUDDIES_ERROR_STATUS,
   BUDDIES_LIMITS,
@@ -23,6 +24,7 @@ import {
   type BuddiesErrorCode,
   type BuddiesOp,
 } from './contracts'
+import { PQ_PROOF_PROTOCOL_VERSION, PQ_PROOF_SIZES } from '@shared/pq/proofs'
 import { BUDDIES_ABUSE_LIMITS, type BuddiesEdgeTier } from './limits'
 
 /**
@@ -402,16 +404,54 @@ export const buddiesOpDocs: Record<BuddiesOp, MiddlewareHandler> = {
         inboxId: buddiesId('The inbox to register'),
         ownerPub: bytes32('Ed25519 owner public key'),
         account: z
-          .object({
-            accountId: buddiesId('The account'),
-            signature: b64u(
-              'Ed25519 signature (64 bytes) by the account signing key over `ww-account/v1\\ninbox/link\\n<accountId>\\n<inboxId>\\n<ownerPub>`'
-            ),
-          })
+          .union([
+            z
+              .object({
+                accountId: buddiesId('The account'),
+                signature: z
+                  .string()
+                  .length(86)
+                  .regex(/^[A-Za-z0-9_-]{86}$/)
+                  .meta({
+                    description:
+                      'Legacy Ed25519 signature (64 bytes, 86-character base64url) by the account signing key over `ww-account/v1\\ninbox/link\\n<accountId>\\n<inboxId>\\n<ownerPub>`. Refused with `426 upgrade_required` once the account commits a v2 proof minimum, even while `auth:legacy` is on.',
+                  }),
+              })
+              .meta({ title: 'Legacy Ed25519 link proof (v1)' }),
+            z
+              .object({
+                accountId: buddiesId('The account'),
+                proof: z
+                  .object({
+                    protocolVersion: z.literal(PQ_PROOF_PROTOCOL_VERSION).meta({
+                      description: 'Must be `2`.',
+                    }),
+                    publicKey: z
+                      .string()
+                      .length(PQ_PROOF_SIZES.publicKeyB64uLength)
+                      .regex(/^[A-Za-z0-9_-]+$/)
+                      .meta({
+                        description: `Committed ML-DSA-65 account public key (${count(PQ_PROOF_SIZES.publicKeyBytes)} bytes, ${count(PQ_PROOF_SIZES.publicKeyB64uLength)}-character canonical base64url).`,
+                      }),
+                    signature: z
+                      .string()
+                      .length(PQ_PROOF_SIZES.signatureB64uLength)
+                      .regex(/^[A-Za-z0-9_-]+$/)
+                      .meta({
+                        description: `ML-DSA-65 signature (${count(PQ_PROOF_SIZES.signatureBytes)} bytes, ${count(PQ_PROOF_SIZES.signatureB64uLength)}-character canonical base64url) over the CBOR \`ww-pq-proof/v2\` signing input for operation \`${BUDDIES_ACCOUNT_LINK_OP}\`, \`subjectId = accountId\`, \`peerId = inboxId\`, current \`keyEpoch\`, enrolled \`keyGeneration\`, and \`payloadBytes = ww-account/v1\\ninbox/link\\n<accountId>\\n<inboxId>\\n<ownerPub>\`.`,
+                      }),
+                  })
+                  .meta({
+                    description:
+                      'Committed ML-DSA-65 v2 account proof (`@shared/pq/proofs`). Verified against the account’s committed D1 key without fallback; cannot be combined with `signature` or extra fields.',
+                  }),
+              })
+              .meta({ title: 'PQ ML-DSA-65 link proof (v2)' }),
+          ])
           .optional()
           .meta({
             description:
-              'Links the inbox to an account. Required in a bearer request, for the token’s account; optional in a legacy one (absent from builds before accounts).',
+              'Links the inbox to an account. Required in a bearer request, for the token’s account; optional for legacy registration only while the inbox has no committed account proof. Provide strictly either v1 `{ accountId, signature }` (unmigrated accounts only) or v2 `{ accountId, proof }` (committed v2 accounts only).',
           }),
       }),
       'Self-signed: `signature` verifies against the payload’s own `ownerPub`.'
@@ -427,11 +467,12 @@ export const buddiesOpDocs: Record<BuddiesOp, MiddlewareHandler> = {
         })
       ),
       ...refusals({
-        bad_request: `${DEFAULT_REASONS.bad_request} Also a bearer request without \`account\`.`,
+        bad_request: `${DEFAULT_REASONS.bad_request} Also a bearer request without \`account\`, or an ambiguous, malformed, oversized, or unsupported-version \`account\` proof.`,
         bad_signature:
-          'Signature not by `ownerPub`, or the `account` signature is not by that account.',
+          'Signature not by `ownerPub`, or the `account` signature / v2 `account.proof` does not verify against the account’s committed key (including key, epoch, generation, or unmigrated-account mismatch).',
         stale: true,
         ...AUTH_REFUSALS,
+        upgrade_required: `${DEFAULT_REASONS.upgrade_required} Also a legacy Ed25519 \`account.signature\` (or v1 bearer session) for an account whose committed proof minimum is v2, even while \`auth:legacy\` is on.`,
         unauthorized: `${DEFAULT_REASONS.unauthorized} Legacy: the inbox was first linked to an account whose key has changed since (\`reason: "key_changed"\`), with or without \`account\`; it only takes bearer requests now.`,
         forbidden:
           'Bearer: `account` names another account than the token’s.',
@@ -442,7 +483,7 @@ export const buddiesOpDocs: Record<BuddiesOp, MiddlewareHandler> = {
         conflict:
           'The inbox is registered (or was, before a wipe) with a different `ownerPub`, is linked to a different account, or was replaced by a successor after a key change (never registered again).',
         rate_limited: `${edgeLimited('register')}, or the caller’s ${count(BUDDIES_ABUSE_LIMITS.registrationsPerDay)} registrations a day are spent (\`Retry-After\` until the oldest leaves the window).`,
-        disabled: `${DEFAULT_REASONS.disabled} Also a bearer request on a worker without the accounts database.`,
+        disabled: `${DEFAULT_REASONS.disabled} Also a bearer or v2 link request on a worker without the accounts database, or when v2 ML-DSA-65 verification is unavailable.`,
       }),
     },
   }),
@@ -950,7 +991,7 @@ export const buddiesLiveDocs = describeOp({
     `**Legacy** (no \`Authorization\` header): the owner-signed envelope (op \`inbox/live\`) in \`x-buddies-payload\` and \`x-buddies-signature\`, with the same \`stale\` and \`replay\` checks as a POST owner op. ${LEGACY_SWITCH}`,
     '**Server → app messages:**\n\n- `{"type":"hello","seq":N}` right after the upgrade, `N` being the inbox head.\n- `{"type":"changed","seq":N}` after every committed write that changes what `inbox/sync` returns: new events, cards, the roster, a delivered claim, and slot changes. Slot changes don’t advance `seq`, so sync on every `changed`.',
     '**Keepalive:** send the text `ping` about every 25 s; the relay answers `pong` without waking the inbox. Anything else the app sends is ignored.',
-    `**Close codes:** \`${gone.code} "${gone.reason}"\` the inbox was deleted or wiped (sync, which restores it); \`${replaced.code} "${replaced.reason}"\` an ${BUDDIES_LIMITS.liveSockets + 1}th socket opened and closed the oldest (at most ${BUDDIES_LIMITS.liveSockets} per inbox); \`${suspended.code} "${suspended.reason}"\` the inbox’s account was suspended; \`${expired.code} "${expired.reason}"\` (browser sockets only) the access token its ticket was minted with expired, so refresh, mint a ticket, and reconnect; \`${keyChanged.code} "${keyChanged.reason}"\` the account’s key changed, so refresh and reconnect; \`${sessionEnded.code} "${sessionEnded.reason}"\` the socket’s session ended (signed out or revoked). Header sockets outlive their token, so a browser session’s (\`web\`) token is refused there with \`403 forbidden\`. Reconnect with backoff while in the foreground.`,
+    `**Close codes:** \`${gone.code} "${gone.reason}"\` the inbox was deleted or wiped (sync, which restores it); \`${replaced.code} "${replaced.reason}"\` an ${BUDDIES_LIMITS.liveSockets + 1}th socket opened and closed the oldest (at most ${BUDDIES_LIMITS.liveSockets} per inbox); \`${suspended.code} "${suspended.reason}"\` the inbox’s account was suspended; \`${expired.code} "${expired.reason}"\` a browser socket’s access token expired, or the linked account committed a higher proof minimum (closing obsolete v1 bearer, browser, and linked legacy sockets so the client reconnects and follows the \`426 upgrade_required\` flow); \`${keyChanged.code} "${keyChanged.reason}"\` the account’s key changed, so refresh and reconnect; \`${sessionEnded.code} "${sessionEnded.reason}"\` the socket’s session ended (signed out or revoked). Header sockets outlive their token, so a browser session’s (\`web\`) token is refused there with \`403 forbidden\`. Reconnect with backoff while in the foreground.`,
     `${tierLine('read')} The upgrade also counts toward ${OWNER_BUDGET}.`,
     `${KILL_SWITCH_OFF} Turning it off refuses new sockets but doesn’t close open ones.`
   ),
@@ -984,7 +1025,7 @@ export const buddiesLiveDocs = describeOp({
       conflict:
         'Browsers only: a socket opened with this ticket is still open. Mint another; a copied ticket never opens a second socket.',
       upgrade_required:
-        'Not a WebSocket upgrade (`Upgrade: websocket`), or a legacy upgrade after the legacy switch (KV `auth:legacy`) was turned off. No `Retry-After`.',
+        'Not a WebSocket upgrade (`Upgrade: websocket`), a legacy upgrade after the legacy switch (KV `auth:legacy`) was turned off, or a v1 bearer, v1 ticket, or linked-inbox legacy upgrade for an account whose committed proof minimum is v2 (even while `auth:legacy` is on). No `Retry-After`.',
     }),
   },
 })

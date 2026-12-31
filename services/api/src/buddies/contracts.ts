@@ -2,6 +2,7 @@ import { base64ToBytes, bytesToBase64Url } from '../crypto'
 import { APNS_DEVICE_TOKEN_PATTERN, type ApnsEnvironment } from '../apns'
 import { FCM_TOKEN_PATTERN } from '../fcm'
 import { LIVE_EXPIRED_CLOSE } from '../liveSubprotocol'
+import { parseProof, type PqProof } from '@shared/pq/proofs'
 
 /**
  * Buddies relay wire contract (protocol v1). The source of truth is
@@ -75,6 +76,19 @@ export const BUDDIES_LIVE_SESSION_HEADER = 'x-buddies-session-id'
  * Never read from a client: the Worker deletes any copy before forwarding.
  */
 export const BUDDIES_LIVE_KEY_EPOCH_HEADER = 'x-buddies-session-key-epoch'
+/**
+ * The committed proof version (`2`) a bearer `inbox/live` upgrade's token or
+ * ticket carried, set by the Worker on the request it hands the inbox DO so
+ * migrated accounts fence obsolete live sockets. Never read from a client: the
+ * Worker deletes any copy before forwarding.
+ */
+export const BUDDIES_LIVE_PROOF_VERSION_HEADER =
+  'x-buddies-session-proof-version'
+/**
+ * PQ proof operation name for v2 `inbox/register` account link proofs
+ * (`@shared/pq/proofs` `verifyProof`).
+ */
+export const BUDDIES_ACCOUNT_LINK_OP = 'accounts/inbox/link'
 /**
  * A browser `inbox/live` socket's token expiry (epoch ms), set by the Worker on
  * the request it hands the inbox DO, which closes the socket then. Never read
@@ -643,14 +657,24 @@ export interface InboxFields extends SignedFields {
 }
 
 /**
- * The account that owns an inbox (witness-work ADR 0024): its id, and the
- * account signing key's signature over `inboxLinkMessage(accountId, inboxId,
- * ownerPub)` (src/accounts/contracts.ts).
+ * The account that owns an inbox (witness-work ADR 0024):
+ * - v1 (legacy Ed25519): `{ accountId, signature }` over
+ *   `inboxLinkMessage(accountId, inboxId, ownerPub)` (refused once the account
+ *   commits a v2 proof minimum, even while `auth:legacy` is on).
+ * - v2 (PQ ML-DSA-65): `{ accountId, proof }` verified with `@shared/pq/proofs`
+ *   for operation `accounts/inbox/link` over the same `inboxLinkMessage` bytes.
  */
-export interface InboxAccountProof {
-  accountId: string
-  signature: Uint8Array
-}
+export type InboxAccountProof =
+  | {
+      version: 1
+      accountId: string
+      signature: Uint8Array
+    }
+  | {
+      version: 2
+      accountId: string
+      proof: PqProof
+    }
 
 export interface RegisterPayload extends InboxFields {
   ownerPub: string
@@ -873,6 +897,30 @@ type PayloadParsers = {
 }
 
 /**
+ * Validates `inbox/register`'s `account` link proof: strictly either v1
+ * `{ accountId, signature }` or v2 `{ accountId, proof }`, never both and
+ * never with extra/ambiguous fields.
+ */
+const parseAccountProof = (value: unknown): InboxAccountProof | null => {
+  if (!isPlainObject(value)) return null
+  const keys = Object.keys(value)
+  if (keys.length !== 2 || !isId(value.accountId)) return null
+  if (Object.hasOwn(value, 'signature')) {
+    const signature = decodeSignature(value.signature)
+    return signature
+      ? { version: 1, accountId: value.accountId, signature }
+      : null
+  }
+  if (Object.hasOwn(value, 'proof')) {
+    const parsed = parseProof(value.proof)
+    return parsed.ok
+      ? { version: 2, accountId: value.accountId, proof: parsed.proof }
+      : null
+  }
+  return null
+}
+
+/**
  * Validates an op's fields and returns only the contract's (unknown fields,
  * including the reserved `attest`, `ts`, and `nonce`, are dropped). Keys and
  * the claim verifier come back canonically encoded. Null means `bad_request`. A
@@ -882,19 +930,13 @@ type PayloadParsers = {
  */
 export const BUDDIES_FIELD_PARSERS: FieldParsers = {
   'inbox/register': (p) => {
+    if ('protocolVersion' in p || 'proof' in p) return null
     const base = inboxFields(p)
     const ownerPub = fixedBytes(p.ownerPub, 32)
     if (!base || !ownerPub) return null
     if (p.account === undefined) return { ...base, ownerPub }
-    if (!isPlainObject(p.account) || !isId(p.account.accountId)) return null
-    const signature = decodeSignature(p.account.signature)
-    return signature
-      ? {
-          ...base,
-          ownerPub,
-          account: { accountId: p.account.accountId, signature },
-        }
-      : null
+    const account = parseAccountProof(p.account)
+    return account ? { ...base, ownerPub, account } : null
   },
   'inbox/sync': (p) => {
     const base = inboxFields(p)
@@ -1049,6 +1091,7 @@ export type Signed<T> = T & SignedCall
 export type AccountCall<T> = Unsigned<T> & {
   accountId: string
   keyEpoch?: number
+  proofVersion?: 2
 }
 
 /** An owner request as the inbox DO takes it: signed (legacy) or by account. */

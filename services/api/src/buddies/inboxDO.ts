@@ -13,9 +13,10 @@ import {
   BUDDIES_LIVE_ACCOUNT_HEADER,
   BUDDIES_LIVE_EXPIRES_HEADER,
   BUDDIES_LIVE_KEY_EPOCH_HEADER,
+  BUDDIES_LIVE_OP,
+  BUDDIES_LIVE_PROOF_VERSION_HEADER,
   BUDDIES_LIVE_SESSION_HEADER,
   BUDDIES_LIVE_CLOSE,
-  BUDDIES_LIVE_OP,
   INVITE_CLAIMED_KIND,
   RELAY_SLOT_ID,
   buddyBlobKey,
@@ -64,6 +65,7 @@ import {
 import { BUDDIES_ABUSE_LIMITS as ABUSE, SignerBudget, logLimitHit } from './limits'
 import { buddiesErrorResponse } from './errorResponse'
 import { retryAfterSeconds } from '../errors'
+import { sessionProofRefusal } from '../accounts/proofPolicy'
 import {
   closeExpiredSockets,
   readLiveExpiry,
@@ -169,12 +171,15 @@ const SOCKET_OPEN = 1
  * is a browser socket's token expiry and `ticket` its ticket's hash
  * (`LIVE_TICKET_HEADER`); native sockets have neither. `sessionId` is the
  * bearer session that opened the socket (absent for legacy sockets).
+ * `proofVersion` is `2` for sockets admitted with a v2 account proof (absent
+ * for v1 bearer, legacy, and pre-upgrade hibernated sockets).
  */
 type LiveAttachment = {
   openedAt: number
   expiresAt?: number
   ticket?: string
   sessionId?: string
+  proofVersion?: 2
 }
 
 const attachmentOf = (ws: WebSocket): LiveAttachment | null =>
@@ -198,6 +203,12 @@ const readLiveKeyEpoch = (value: string | null): number | null | undefined => {
   return /^\d{1,16}$/.test(value) && Number.isSafeInteger(epoch)
     ? epoch
     : undefined
+}
+
+/** `2` from `BUDDIES_LIVE_PROOF_VERSION_HEADER`, null when absent, undefined when malformed. */
+const readLiveProofVersion = (value: string | null): 2 | null | undefined => {
+  if (value == null) return null
+  return value === '2' ? 2 : undefined
 }
 
 const KEY_CHANGED: BuddiesFailure = {
@@ -388,11 +399,12 @@ const TOMBSTONE_SCHEMA = `CREATE TABLE IF NOT EXISTS owner_tombstone (
  * the inbox again.
  */
 const OWNER_ACCOUNT_SCHEMA = `CREATE TABLE IF NOT EXISTS owner_account (
-   singleton  INTEGER PRIMARY KEY CHECK (singleton = 1),
-   account_id TEXT NOT NULL,
-   suspended  INTEGER NOT NULL DEFAULT 0,
-   confirmed  INTEGER NOT NULL DEFAULT 0,
-   key_epoch  INTEGER
+   singleton             INTEGER PRIMARY KEY CHECK (singleton = 1),
+   account_id            TEXT NOT NULL,
+   suspended             INTEGER NOT NULL DEFAULT 0,
+   confirmed             INTEGER NOT NULL DEFAULT 0,
+   key_epoch             INTEGER,
+   minimum_proof_version INTEGER NOT NULL DEFAULT 1
  )`
 
 /**
@@ -456,7 +468,8 @@ export class BuddyInbox extends DurableObject<Environment> {
   async register(
     call: Signed<RegisterPayload>,
     accountId: string | null = null,
-    keyEpoch: number | null = null
+    keyEpoch: number | null = null,
+    minimumProofVersion = 1
   ): Promise<BuddiesResult<Empty>> {
     const valid = await verifyBuddiesSignature(
       call.ownerPub,
@@ -466,12 +479,16 @@ export class BuddyInbox extends DurableObject<Environment> {
     )
     if (!valid) return fail('bad_signature')
     const keyHash = await ownerKeyHash(call.ownerPub)
+    const minimum = minimumProofVersion >= 2 ? 2 : 1
 
     const now = Date.now()
     const result = this.ctx.storage.transactionSync(
       (): BuddiesResult<Empty> => {
         if (this.#isStale(call, now)) return fail('stale')
         const meta = this.#meta()
+        if ((minimum >= 2 || this.#linkedProofMinimum() >= 2) &&
+            (call.account?.version !== 2 || minimum < 2))
+          return fail('upgrade_required')
         if (meta && meta.ownerPub !== call.ownerPub) return fail('conflict')
         // A wiped inbox stays bound to its owner's key.
         const tombstone = this.#tombstone()
@@ -494,8 +511,8 @@ export class BuddyInbox extends DurableObject<Environment> {
         if (accountId) {
           this.#ensureOwnerAccount()
           this.#sql.exec(
-            `INSERT INTO owner_account (singleton, account_id, confirmed, key_epoch)
-             VALUES (1, ?, 1, ?)
+            `INSERT INTO owner_account (singleton, account_id, confirmed, key_epoch, minimum_proof_version)
+             VALUES (1, ?, 1, ?, ?)
              ON CONFLICT (singleton) DO UPDATE
              SET account_id = excluded.account_id,
                  confirmed = 1,
@@ -503,15 +520,23 @@ export class BuddyInbox extends DurableObject<Environment> {
                    WHEN excluded.key_epoch IS NULL THEN owner_account.key_epoch
                    WHEN owner_account.key_epoch IS NULL THEN excluded.key_epoch
                    ELSE MAX(owner_account.key_epoch, excluded.key_epoch)
-                 END`,
+                 END,
+                 minimum_proof_version = MAX(
+                   owner_account.minimum_proof_version,
+                   excluded.minimum_proof_version
+                 )`,
             accountId,
-            keyEpoch
+            keyEpoch,
+            minimum
           )
         }
         return ok({})
       }
     )
-    if (result.ok) await this.#ensureAlarm(now)
+    if (result.ok) {
+      if (accountId && minimum >= 2) this.#closeObsoleteSockets()
+      await this.#ensureAlarm(now)
+    }
     return result
   }
 
@@ -1134,6 +1159,9 @@ export class BuddyInbox extends DurableObject<Environment> {
     const sessionId = isAccountCall(call.value)
       ? request.headers.get(BUDDIES_LIVE_SESSION_HEADER) || null
       : null
+    const proofVersion = isAccountCall(call.value)
+      ? call.value.proofVersion
+      : undefined
     const [client, server] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(server)
     const attachment: LiveAttachment = {
@@ -1141,8 +1169,14 @@ export class BuddyInbox extends DurableObject<Environment> {
       ...(expiresAt == null ? {} : { expiresAt }),
       ...(ticket == null ? {} : { ticket }),
       ...(sessionId == null ? {} : { sessionId }),
+      ...(proofVersion === 2 ? { proofVersion: 2 as const } : {}),
     }
     server.serializeAttachment(attachment)
+    if (expiresAt != null) {
+      await this.#ensureAlarm(Date.now())
+      if (!this.#socketProofAccepted(server))
+        return liveError(fail('upgrade_required'))
+    }
     // One socket per device is typical; past the cap the oldest make way.
     const others = this.#liveSockets()
       .filter((ws) => ws !== server)
@@ -1152,7 +1186,6 @@ export class BuddyInbox extends DurableObject<Environment> {
     for (const ws of others.slice(0, Math.max(0, excess)))
       closeQuietly(ws, code, reason)
     this.#signal(server, { type: 'hello', seq: admitted.value })
-    if (expiresAt != null) await this.#ensureAlarm(Date.now())
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -1162,7 +1195,14 @@ export class BuddyInbox extends DurableObject<Environment> {
     now: number
   ): BuddiesResult<OwnerCall<InboxFields>> {
     const accountId = headers.get(BUDDIES_LIVE_ACCOUNT_HEADER)
-    if (accountId == null) return readLiveCall(headers, now)
+    const proofVersion = readLiveProofVersion(
+      headers.get(BUDDIES_LIVE_PROOF_VERSION_HEADER)
+    )
+    if (proofVersion === undefined) return fail('bad_request')
+    if (accountId == null) {
+      if (proofVersion != null) return fail('bad_request')
+      return readLiveCall(headers, now)
+    }
     const keyEpoch = readLiveKeyEpoch(
       headers.get(BUDDIES_LIVE_KEY_EPOCH_HEADER)
     )
@@ -1173,12 +1213,15 @@ export class BuddyInbox extends DurableObject<Environment> {
           ...fields.value,
           accountId,
           ...(keyEpoch == null ? {} : { keyEpoch }),
+          ...(proofVersion == null ? {} : { proofVersion }),
         })
       : fields
   }
 
   /** Sockets only listen; anything but the auto-answered `ping` is ignored. */
-  webSocketMessage(): void {}
+  webSocketMessage(ws: WebSocket): void {
+    this.#socketProofAccepted(ws)
+  }
 
   /** Completes the close the client started. */
   webSocketClose(ws: WebSocket): void {
@@ -1302,14 +1345,16 @@ export class BuddyInbox extends DurableObject<Environment> {
   async confirmAccount(
     accountId: string,
     suspended: boolean,
-    keyEpoch: number | null = null
+    keyEpoch: number | null = null,
+    minimumProofVersion = 1
   ): Promise<void> {
     if (!this.#ready() || !this.#meta()) return
+    const minimum = minimumProofVersion >= 2 ? 2 : 1
     this.ctx.storage.transactionSync(() => {
       this.#ensureOwnerAccount()
       this.#sql.exec(
-        `INSERT INTO owner_account (singleton, account_id, suspended, confirmed, key_epoch)
-         VALUES (1, ?, ?, 1, ?)
+        `INSERT INTO owner_account (singleton, account_id, suspended, confirmed, key_epoch, minimum_proof_version)
+         VALUES (1, ?, ?, 1, ?, ?)
          ON CONFLICT (singleton) DO UPDATE
          SET account_id = excluded.account_id, confirmed = 1,
              suspended = MAX(suspended, excluded.suspended),
@@ -1317,13 +1362,19 @@ export class BuddyInbox extends DurableObject<Environment> {
                WHEN excluded.key_epoch IS NULL THEN owner_account.key_epoch
                WHEN owner_account.key_epoch IS NULL THEN excluded.key_epoch
                ELSE MAX(owner_account.key_epoch, excluded.key_epoch)
-             END`,
+             END,
+             minimum_proof_version = MAX(
+               owner_account.minimum_proof_version,
+               excluded.minimum_proof_version
+             )`,
         accountId,
         suspended ? 1 : 0,
-        keyEpoch
+        keyEpoch,
+        minimum
       )
     })
     if (suspended) this.#closeLiveSockets(BUDDIES_LIVE_CLOSE.suspended)
+    else if (minimum >= 2) this.#closeObsoleteSockets()
   }
 
   /**
@@ -1387,6 +1438,38 @@ export class BuddyInbox extends DurableObject<Environment> {
   }
 
   /**
+   * D1 commits `account_proofs` first. Reconcile this inbox's local minimum
+   * proof version from that authoritative row after a successful commit or
+   * lost acknowledgement. One-way and idempotent: never raises for staged or
+   * unmigrated accounts, never touches an unlinked or other-account inbox, and
+   * never resurrects an empty, deleted, or wiped store.
+   */
+  async reconcileProof(accountId: string): Promise<boolean> {
+    if (!this.#ready() || !this.#meta()) return false
+    const linkedBefore = this.#confirmedAccount()
+    if (!linkedBefore || linkedBefore.accountId !== accountId) return false
+    const d1 = this.env.ACCOUNTS_DB
+    if (!d1 || (await sessionProofRefusal(d1, { accountId, proofVersion: 2 })))
+      return false
+    return this.ctx.storage.transactionSync((): boolean => {
+      if (!this.#ready() || !this.#meta()) return false
+      const linked = this.#confirmedAccount()
+      if (!linked || linked.accountId !== accountId) return false
+      this.#raiseProofMinimum()
+      return true
+    })
+  }
+
+  #raiseProofMinimum(): void {
+    if (this.#ready() && this.#hasTable('owner_account')) {
+      this.#sql.exec(
+        'UPDATE owner_account SET minimum_proof_version = 2 WHERE singleton = 1 AND confirmed = 1 AND minimum_proof_version < 2'
+      )
+    }
+    this.#closeObsoleteSockets()
+  }
+
+  /**
    * Retention: events at 30 days, push devices 60 days after their last
    * registration, blobs at their `expiresAt`, the weekly
    * blob sweep, invite bookkeeping, and the 180-day wipe. Also closes
@@ -1395,6 +1478,7 @@ export class BuddyInbox extends DurableObject<Environment> {
   async alarm(): Promise<void> {
     const now = Date.now()
     closeExpiredSockets(this.#liveSockets(), expiryOf, now)
+    this.#closeObsoleteSockets()
     if (!this.#ready()) return
     const idle = this.#idleOwnerPub(now)
     if (idle) {
@@ -1454,7 +1538,11 @@ export class BuddyInbox extends DurableObject<Environment> {
     const key = this.#key(call, ref)
     if (!key.ok) return key
     if (isAccountCall(call)) {
-      const refused = this.#refuseAccount(call.accountId, call.keyEpoch)
+      const refused = this.#refuseAccount(
+        call.accountId,
+        call.keyEpoch,
+        call.proofVersion
+      )
       if (refused) return refused
     } else {
       const valid = await verifyBuddiesSignature(
@@ -1464,6 +1552,8 @@ export class BuddyInbox extends DurableObject<Environment> {
         call.signature
       )
       if (!valid) return fail('bad_signature')
+      if (ref === 'owner' && this.#linkedProofMinimum() >= 2)
+        return fail('upgrade_required')
       if (linkedOnly && this.#confirmedAccountId() == null)
         return fail('upgrade_required')
     }
@@ -1526,11 +1616,17 @@ export class BuddyInbox extends DurableObject<Environment> {
       if (!key.ok) return key
       if (key.value !== verifiedKey) return fail('bad_signature')
       if (isAccountCall(call)) {
-        const refused = this.#refuseAccount(call.accountId, call.keyEpoch)
+        const refused = this.#refuseAccount(
+          call.accountId,
+          call.keyEpoch,
+          call.proofVersion
+        )
         if (refused) return refused
       } else {
         const denied = this.#admit(call, now)
         if (denied) return fail(denied)
+        if (ref === 'owner' && this.#linkedProofMinimum() >= 2)
+          return fail('upgrade_required')
       }
       if (
         ref === 'writer' &&
@@ -1559,11 +1655,20 @@ export class BuddyInbox extends DurableObject<Environment> {
    */
   #refuseAccount(
     accountId: string,
-    keyEpoch?: number
+    keyEpoch?: number,
+    proofVersion?: 2
   ): BuddiesFailure | null {
     const linked = this.#confirmedAccount()
     if (linked == null) return fail('not_linked')
     if (linked.accountId !== accountId) return fail('forbidden')
+    if (proofVersion === 2 && linked.minimumProofVersion < 2)
+      this.#raiseProofMinimum()
+    const minimumProofVersion =
+      proofVersion === 2
+        ? Math.max(linked.minimumProofVersion, 2)
+        : linked.minimumProofVersion
+    if ((proofVersion ?? 1) < minimumProofVersion)
+      return fail('upgrade_required')
     if (
       linked.keyEpoch != null &&
       keyEpoch != null &&
@@ -1672,6 +1777,11 @@ export class BuddyInbox extends DurableObject<Environment> {
     if (!this.#hasColumn('owner_account', 'key_epoch')) {
       this.#sql.exec('ALTER TABLE owner_account ADD COLUMN key_epoch INTEGER')
     }
+    if (!this.#hasColumn('owner_account', 'minimum_proof_version')) {
+      this.#sql.exec(
+        'ALTER TABLE owner_account ADD COLUMN minimum_proof_version INTEGER NOT NULL DEFAULT 1'
+      )
+    }
   }
 
   /**
@@ -1730,19 +1840,31 @@ export class BuddyInbox extends DurableObject<Environment> {
       : null
   }
 
-  /** The account this inbox is confirmed to be linked to (and its known key epoch), or null. */
-  #confirmedAccount(): { accountId: string; keyEpoch: number | null } | null {
+  /** The account this inbox is confirmed to be linked to (with its known key epoch and proof minimum), or null. */
+  #confirmedAccount(): {
+    accountId: string
+    keyEpoch: number | null
+    minimumProofVersion: number
+  } | null {
     if (!this.#hasTable('owner_account')) return null
     return (
       this.#sql
         .exec<{
           accountId: string
           keyEpoch: number | null
+          minimumProofVersion: number
         }>(
-          'SELECT account_id AS accountId, key_epoch AS keyEpoch FROM owner_account WHERE singleton = 1 AND confirmed = 1'
+          `SELECT account_id AS accountId, key_epoch AS keyEpoch,
+                  minimum_proof_version AS minimumProofVersion
+           FROM owner_account WHERE singleton = 1 AND confirmed = 1`
         )
         .toArray()[0] ?? null
     )
+  }
+
+  /** The linked account's committed proof minimum, or 1 for unlinked / v1 inboxes. */
+  #linkedProofMinimum(): number {
+    return this.#confirmedAccount()?.minimumProofVersion ?? 1
   }
 
   /** The account this inbox is confirmed to be linked to, or null. */
@@ -2159,8 +2281,24 @@ export class BuddyInbox extends DurableObject<Environment> {
       .filter((ws) => ws.readyState === SOCKET_OPEN)
   }
 
+  // Recheck on delivery, including after hibernation. A failed close
+  // handshake must not leave an obsolete or linked legacy socket subscribed
+  // once the linked account requires v2 proofs. Unlinked inboxes keep minimum 1.
+  #socketProofAccepted(ws: WebSocket): boolean {
+    const minimum = this.#ready() ? this.#linkedProofMinimum() : 1
+    if ((attachmentOf(ws)?.proofVersion ?? 1) >= minimum) return true
+    const { code, reason } = BUDDIES_LIVE_CLOSE.expired
+    closeQuietly(ws, code, reason)
+    return false
+  }
+
+  #closeObsoleteSockets(): void {
+    for (const ws of this.#liveSockets()) this.#socketProofAccepted(ws)
+  }
+
   #signal(ws: WebSocket, message: LiveMessage): void {
     try {
+      if (!this.#socketProofAccepted(ws)) return
       ws.send(JSON.stringify(message))
     } catch {
       // A socket mid-close; its close handler cleans up.

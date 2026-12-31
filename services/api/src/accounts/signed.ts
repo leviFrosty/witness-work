@@ -12,7 +12,7 @@ import {
 import {
   type Envelope,
   envelopeFromHeaders,
-  parseEnvelope,
+  envelopeFromParts,
   readEnvelopeText,
   verifyEd25519,
 } from '../buddies/envelope'
@@ -44,6 +44,7 @@ import {
 import type { AccountRecord } from './store'
 import {
   bearerOrLegacy,
+  parseJsonOrNull,
   type AccountAuth,
   type RequireAccountOptions,
 } from './auth'
@@ -67,6 +68,42 @@ const TOO_LARGE: Partial<Record<AccountsOp, (payload: unknown) => boolean>> = {
   'account/rekey': rekeyTooLarge,
 }
 
+/** Outer v2 envelope markers (`shared/pq/accountEnvelope.ts`), excluding shared `payload`. */
+const ACCOUNT_PROOF_MARKER_KEYS = [
+  'protocolVersion',
+  'proof',
+  'keyGeneration',
+  'accountId',
+  'keyEpoch',
+] as const
+
+/** Versioned proof markers that never belong in a legacy decoded payload. */
+const LEGACY_PAYLOAD_PROOF_MARKERS = [
+  'protocolVersion',
+  'proof',
+  'keyGeneration',
+] as const
+
+/**
+ * True when an outer JSON envelope carries any v2 account-proof marker.
+ * Used to dispatch v2 without fallback and to reject partial or mixed markers
+ * on legacy signed account envelopes.
+ */
+export const hasAccountProofMarker = (
+  body: Record<string, unknown>
+): boolean => ACCOUNT_PROOF_MARKER_KEYS.some((key) => key in body)
+
+/**
+ * Parses a legacy signed account envelope body (`{ payload, signature }` or
+ * compact `{ p, s }`), refusing any outer v2 proof marker without fallback.
+ */
+export const parseLegacyAccountEnvelope = (text: string): Envelope | null => {
+  const body = parseJsonOrNull(text)
+  return isPlainObject(body) && !hasAccountProofMarker(body)
+    ? envelopeFromParts(body.payload ?? body.p, body.signature ?? body.s)
+    : null
+}
+
 /**
  * Checks a parsed envelope for `op`: the key payload and the op's own fields
  * (`bad_request`, or `too_large` for a field over its cap: `TOO_LARGE`), the
@@ -76,7 +113,10 @@ export const verifyEnvelope = async <K extends AccountsOp>(
   op: K,
   envelope: Envelope | null
 ): Promise<Verified<K>> => {
-  if (envelope && ('protocolVersion' in envelope.payload || 'proof' in envelope.payload))
+  if (
+    envelope &&
+    LEGACY_PAYLOAD_PROOF_MARKERS.some((key) => key in envelope.payload)
+  )
     return { refusal: buddiesErrorResponse('bad_request') }
   if (envelope && TOO_LARGE[op]?.(envelope.payload))
     return { refusal: buddiesErrorResponse('too_large') }
@@ -106,7 +146,10 @@ export const verifiedBody = async <K extends AccountsOp>(
   op: K
 ): Promise<Verified<K>> => {
   const text = await readEnvelopeText(c.req.raw)
-  const call = await verifyEnvelope(op, text == null ? null : parseEnvelope(text))
+  const call = await verifyEnvelope(
+    op,
+    text == null ? null : parseLegacyAccountEnvelope(text)
+  )
   if ('refusal' in call) return call
   // Other operations use accountForKey, which reads the account and policy together.
   if (['session/open', 'account/register', 'account/info', 'web/signup', 'web/recovery'].includes(op)

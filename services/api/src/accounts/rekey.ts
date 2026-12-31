@@ -2,7 +2,6 @@ import { and, asc, eq, gt, ne, sql } from 'drizzle-orm'
 import { captureFailure } from '../sentry'
 import { decodeSignature } from '../buddies/contracts'
 import {
-  parseEnvelope,
   readEnvelopeText,
   verifyEd25519,
 } from '../buddies/envelope'
@@ -10,7 +9,12 @@ import { buddiesErrorResponse } from '../buddies/errorResponse'
 import { closeBuddySocketsForKeyChange } from '../buddies/inboxSockets'
 import { ACCOUNT_LIMITS, rekeyNewKeyMessage } from './contracts'
 import { authenticateAccount, parseJsonOrNull } from './auth'
-import { guarded, refuseAtEdge, verifyEnvelope } from './signed'
+import {
+  guarded,
+  parseLegacyAccountEnvelope,
+  refuseAtEdge,
+  verifyEnvelope,
+} from './signed'
 import {
   accountsDb,
   changes,
@@ -178,7 +182,7 @@ const handleRekey = guarded('account/rekey', async (c) => {
   }
 
   const text = await readEnvelopeText(c.req.raw)
-  const envelope = text == null ? null : parseEnvelope(text)
+  const envelope = text == null ? null : parseLegacyAccountEnvelope(text)
   const verified = await verifyEnvelope('account/rekey', envelope)
   if ('refusal' in verified) return verified.refusal
   const { payload, fields } = verified

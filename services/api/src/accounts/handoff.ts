@@ -3,7 +3,6 @@ import { captureFailure } from '../sentry'
 import { isPlainObject } from '../buddies/contracts'
 import {
   isEnvelopeBody,
-  parseEnvelope,
   readEnvelopeText,
 } from '../buddies/envelope'
 import { buddiesErrorResponse } from '../buddies/errorResponse'
@@ -18,6 +17,7 @@ import { hasAuthorization, parseJsonOrNull, readPlainJson } from './auth'
 import {
   accountCall,
   guarded,
+  parseLegacyAccountEnvelope,
   plainFields,
   quotaName,
   refuseAtEdge,
@@ -84,7 +84,7 @@ const oldPhone = <K extends OldPhoneOp>(
         return plainFields(op, body)
       },
       legacy: () =>
-        verifyEnvelope(op, text == null ? null : parseEnvelope(text)),
+        verifyEnvelope(op, text == null ? null : parseLegacyAccountEnvelope(text)),
     },
     run,
     { requireLiveSession: op === 'handoff/open' || op === 'handoff/send' }

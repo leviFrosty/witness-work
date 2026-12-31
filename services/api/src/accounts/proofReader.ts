@@ -12,7 +12,7 @@ import { sessionMayAct } from './activity'
 import { accountsDb } from './store'
 import { envelopeNonce, findUsedToken } from './passkeyStore'
 import { accountWithProof } from './proofPolicy'
-import { verifyEnvelope, type VerifiedCall } from './signed'
+import { hasAccountProofMarker, verifyEnvelope, type VerifiedCall } from './signed'
 
 export interface AccountProofBinding {
   accountId: string
@@ -37,7 +37,7 @@ export async function readAccountProof<K extends AccountProofOperation>(
   if (!d1) return { refusal: buddiesErrorResponse('disabled') }
   if (!isPlainObject(body))
     return { refusal: buddiesErrorResponse('bad_request') }
-  if ('protocolVersion' in body || 'proof' in body || 'keyGeneration' in body) {
+  if (hasAccountProofMarker(body)) {
     const result = await verifyAccountEnvelope(operation, body, (id) =>
       loadCommittedAccountProof(d1, id)
     )

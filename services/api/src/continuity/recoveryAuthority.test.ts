@@ -1429,6 +1429,11 @@ describe('authorizeRecoveryBaselineHandoff', () => {
            VALUES ('checksum_mismatch', 'other_mismatch', 'other-cohort', NULL, 2, 'android', '1.61.0+1', 1, 'inc-floor-1', 1, ?)`
         )
         .run(BASE_TIME + 50_000)
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET sticky_incident_total = 1 WHERE id = 1'
+        )
+        .run()
       const incRow = d1.db
         .prepare('SELECT id FROM continuity_incidents WHERE dedup_key = ?')
         .get('inc-floor-1') as { id: number }
@@ -2426,6 +2431,11 @@ describe('authorizeRecoveryBaselineHandoff', () => {
            VALUES ('data_loss', 'test_inc', 'stage-1', ?, 2, 'ios', '1.61.0+1', 1, 'inc-97-1', 1, ?)`
         )
         .run(asgRow.id, BASE_TIME + 1_000)
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET sticky_incident_total = 1 WHERE id = 1'
+        )
+        .run()
       const incRow = d1.db
         .prepare('SELECT id FROM continuity_incidents WHERE dedup_key = ?')
         .get('inc-97-1') as { id: number }
@@ -3023,6 +3033,805 @@ describe('authorizeRecoveryBaselineHandoff', () => {
           { now: BASE_TIME + 7_000 }
         )
       ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+    })
+  })
+
+  describe('state-integrity review regressions (post-#1680)', () => {
+    it('fails closed when sticky_incident_total disagrees in either direction with actual v2 count while ignoring non-v2 rows', async () => {
+      const db = continuityDb(d1)
+      const { auth, request } = await setupStandardHandoff({
+        seed: 120,
+        appBuild: '1.62.0+1',
+      })
+      const now = BASE_TIME + 110_000
+
+      // Seed one remediated unrelated v2 incident with matching sticky_incident_total = 1.
+      d1.db
+        .prepare(
+          `INSERT INTO continuity_incidents
+            (incident_class, summary_code, cohort_id, assignment_id, migration_version, platform, app_build, had_prior_data, dedup_key, triggered_pause, created_at)
+           VALUES ('checksum_mismatch', 'other_v2_inc', 'other-cohort', NULL, 2, 'android', '1.61.0+1', 1, 'sticky-dir-v2-1', 1, ?)`
+        )
+        .run(BASE_TIME + 1_000)
+      const inc1 = d1.db
+        .prepare('SELECT id FROM continuity_incidents WHERE dedup_key = ?')
+        .get('sticky-dir-v2-1') as { id: number }
+      await recordRemediation(db, {
+        incidentNumber: inc1.id,
+        remediationCode: 'rem_sticky_dir_1',
+        fixedAppBuild: '1.62.0+1',
+        confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+        now: BASE_TIME + 2_000,
+      })
+
+      // Undercounted sticky_incident_total (0 < 1 actual v2 row) -> fails closed!
+      expect(
+        await authorizeRecoveryBaselineHandoff(env, auth, request, { now })
+      ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+
+      // Exact match (1 === 1) -> authorized!
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET sticky_incident_total = 1 WHERE id = 1'
+        )
+        .run()
+      const okExact = await authorizeRecoveryBaselineHandoff(
+        env,
+        auth,
+        request,
+        { now }
+      )
+      expect(okExact.authorized).toBe(true)
+
+      // Overcounted sticky_incident_total (2 > 1 actual v2 row) -> fails closed!
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET sticky_incident_total = 2 WHERE id = 1'
+        )
+        .run()
+      expect(
+        await authorizeRecoveryBaselineHandoff(env, auth, request, { now })
+      ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+
+      // Non-v2 row (migration_version = 1) does not break exact v2 count match.
+      d1.db
+        .prepare(
+          `INSERT INTO continuity_incidents
+            (incident_class, summary_code, cohort_id, assignment_id, migration_version, platform, app_build, had_prior_data, dedup_key, triggered_pause, created_at)
+           VALUES ('checksum_mismatch', 'v1_row', 'other-cohort', NULL, 1, 'android', '1.61.0+1', 1, 'sticky-dir-v1-1', 1, ?)`
+        )
+        .run(BASE_TIME + 3_000)
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET sticky_incident_total = 1 WHERE id = 1'
+        )
+        .run()
+      const okWithV1 = await authorizeRecoveryBaselineHandoff(
+        env,
+        auth,
+        request,
+        { now }
+      )
+      expect(okWithV1.authorized).toBe(true)
+
+      // Undercounted sticky_incident_total during an incident pause (1 < 2 v2 rows) -> fails closed!
+      const inc2 = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'checksum_mismatch',
+        summaryCode: 'other_v2_inc_2',
+        dedupKey: 'sticky-dir-v2-2',
+        cohortId: 'other-cohort',
+        platform: 'android',
+        appBuild: '1.61.0+1',
+        hadPriorData: true,
+        now: BASE_TIME + 4_000,
+      })
+      expect(inc2.ok).toBe(true)
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET sticky_incident_total = 1 WHERE id = 1'
+        )
+        .run()
+      expect(
+        await authorizeRecoveryBaselineHandoff(env, auth, request, { now })
+      ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+    })
+
+    it('fails closed when incident pause pause_incident_id differs from MAX v2 incident id (even unrelated or remediated) while preserving actual legacy paused rows', async () => {
+      const db = continuityDb(d1)
+      const iosAccountId = syntheticId(0x11, 121)
+      const iosSessionId = syntheticId(0x22, 121)
+      const verifiedIosId = syntheticId(0x11, 122)
+      const verifiedIosSessionId = syntheticId(0x22, 122)
+      seedAccountWithProof({ accountId: iosAccountId, seed: 121 })
+      const iosAuth = seedSession({
+        accountId: iosAccountId,
+        sessionId: iosSessionId,
+        seed: 121,
+        platform: 'ios',
+      })
+      seedAccountWithProof({ accountId: verifiedIosId, seed: 122 })
+      const verifiedIosAuth = seedSession({
+        accountId: verifiedIosId,
+        sessionId: verifiedIosSessionId,
+        seed: 122,
+        platform: 'ios',
+      })
+
+      await setupActiveCohort([
+        {
+          accountId: iosAccountId,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.61.0+1',
+        },
+        {
+          accountId: verifiedIosId,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.61.0+1',
+        },
+      ])
+
+      const iosSrc = await stageReturning({
+        accountId: iosAccountId,
+        platform: 'ios',
+        appBuild: '1.61.0+1',
+        idempotencyKey: 'pause-max-ios-1',
+        attemptTimeoutMs: 60_000,
+        now: BASE_TIME + 100,
+      })
+      const verSrc = await stageReturning({
+        accountId: verifiedIosId,
+        platform: 'ios',
+        appBuild: '1.61.0+1',
+        idempotencyKey: 'pause-max-ver-1',
+        attemptTimeoutMs: 60_000,
+        now: BASE_TIME + 100,
+      })
+      d1.db
+        .prepare(
+          `UPDATE continuity_attempts SET status = 'verified', completed_at = ? WHERE id = ?`
+        )
+        .run(BASE_TIME + 500, verSrc.attemptId)
+      d1.db
+        .prepare(
+          `UPDATE continuity_assignments
+           SET outcome = 'verified', verified_at = ?, verified_app_build = '1.61.0+1', verified_device_mode = 'returning_device'
+           WHERE account_id = ?`
+        )
+        .run(BASE_TIME + 500, verifiedIosId)
+
+      // Two unrelated Android incidents in the same pause window.
+      const inc1 = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'checksum_mismatch',
+        summaryCode: 'and_inc_1',
+        dedupKey: 'pause-max-inc-1',
+        cohortId: 'stage-1',
+        platform: 'android',
+        appBuild: '1.61.0+1',
+        hadPriorData: true,
+        now: BASE_TIME + 1_000,
+      })
+      const inc2 = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'data_loss',
+        summaryCode: 'and_inc_2',
+        dedupKey: 'pause-max-inc-2',
+        cohortId: 'stage-1',
+        platform: 'android',
+        appBuild: '1.61.0+1',
+        hadPriorData: true,
+        now: BASE_TIME + 2_000,
+      })
+      if (!inc1.ok || !inc2.ok) throw new Error('expected incidents')
+
+      const iosDest = await openRecovery({
+        accountId: iosAccountId,
+        platform: 'ios',
+        appBuild: '1.62.0+1',
+        idempotencyKey: 'pause-max-ios-rec-2',
+        attemptTimeoutMs: 60_000,
+        now: BASE_TIME + 100_000,
+      })
+
+      // Positive control: consistent pause_incident_id === MAX (inc2) allows unaffected in_progress iOS recovery.
+      const okConsistent = await authorizeRecoveryBaselineHandoff(
+        env,
+        iosAuth,
+        makeRequest({ auth: iosAuth, source: iosSrc, destination: iosDest }),
+        { now: BASE_TIME + 110_000 }
+      )
+      expect(okConsistent.authorized).toBe(true)
+
+      // Corrupted pause_incident_id rewound to inc1 (< MAX inc2, unrelated unremediated) -> fails closed!
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET pause_incident_id = ? WHERE id = 1'
+        )
+        .run(inc1.incidentNumber)
+      expect(
+        await authorizeRecoveryBaselineHandoff(
+          env,
+          iosAuth,
+          makeRequest({ auth: iosAuth, source: iosSrc, destination: iosDest }),
+          { now: BASE_TIME + 110_000 }
+        )
+      ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+
+      // Even if BOTH incidents are remediated, stale pause_incident_id = inc1 (< MAX inc2) still fails closed!
+      await recordRemediation(db, {
+        incidentNumber: inc1.incidentNumber,
+        remediationCode: 'rem_pmax_1',
+        fixedAppBuild: '1.62.0+1',
+        confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+        now: BASE_TIME + 3_000,
+      })
+      await recordRemediation(db, {
+        incidentNumber: inc2.incidentNumber,
+        remediationCode: 'rem_pmax_2',
+        fixedAppBuild: '1.62.0+1',
+        confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+        now: BASE_TIME + 4_000,
+      })
+      expect(
+        await authorizeRecoveryBaselineHandoff(
+          env,
+          iosAuth,
+          makeRequest({ auth: iosAuth, source: iosSrc, destination: iosDest }),
+          { now: BASE_TIME + 110_000 }
+        )
+      ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+
+      // Legacy paused row (pause_first_incident_id = NULL) with stale pause_incident_id = inc1 (< MAX inc2) -> fails closed!
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET pause_first_incident_id = NULL, pause_incident_id = ? WHERE id = 1'
+        )
+        .run(inc1.incidentNumber)
+      expect(
+        await authorizeRecoveryBaselineHandoff(
+          env,
+          iosAuth,
+          makeRequest({ auth: iosAuth, source: iosSrc, destination: iosDest }),
+          { now: BASE_TIME + 110_000 }
+        )
+      ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+
+      // Positive control: actual legacy paused row (pause_first_incident_id = NULL, pause_incident_id = MAX inc2) IS PRESERVED!
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET pause_first_incident_id = NULL, pause_incident_id = ? WHERE id = 1'
+        )
+        .run(inc2.incidentNumber)
+      const okLegacyInProgress = await authorizeRecoveryBaselineHandoff(
+        env,
+        iosAuth,
+        makeRequest({ auth: iosAuth, source: iosSrc, destination: iosDest }),
+        { now: BASE_TIME + 110_000 }
+      )
+      expect(okLegacyInProgress.authorized).toBe(true)
+
+      // Positive control: actual legacy paused row also works for verified affected recheck once all pause incidents are remediated!
+      const iosInc3 = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'permission_regression',
+        summaryCode: 'ios_inc_3',
+        dedupKey: 'pause-max-inc-3',
+        cohortId: 'stage-1',
+        platform: 'ios',
+        appBuild: '1.61.0+1',
+        hadPriorData: true,
+        now: BASE_TIME + 5_000,
+      })
+      if (!iosInc3.ok) throw new Error('expected iosInc3')
+      await recordRemediation(db, {
+        incidentNumber: iosInc3.incidentNumber,
+        remediationCode: 'rem_pmax_3',
+        fixedAppBuild: '1.62.0+1',
+        confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+        now: BASE_TIME + 6_000,
+      })
+      // Keep legacy NULL pause_first_incident_id with accurate MAX pause_incident_id = iosInc3.
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET pause_first_incident_id = NULL, pause_incident_id = ? WHERE id = 1'
+        )
+        .run(iosInc3.incidentNumber)
+      const verDest = await openRecovery({
+        accountId: verifiedIosId,
+        platform: 'ios',
+        appBuild: '1.62.0+1',
+        idempotencyKey: 'pause-max-ver-rec-2',
+        attemptTimeoutMs: 60_000,
+        now: BASE_TIME + 100_000,
+      })
+      const okLegacyVerified = await authorizeRecoveryBaselineHandoff(
+        env,
+        verifiedIosAuth,
+        makeRequest({
+          auth: verifiedIosAuth,
+          source: verSrc,
+          destination: verDest,
+        }),
+        { now: BASE_TIME + 110_000 }
+      )
+      expect(okLegacyVerified.authorized).toBe(true)
+
+      // Positive control: non-v2 row with higher id does NOT break v2 pause_incident_id === MAX(v2 id).
+      d1.db
+        .prepare(
+          `INSERT INTO continuity_incidents
+            (incident_class, summary_code, cohort_id, assignment_id, migration_version, platform, app_build, had_prior_data, dedup_key, triggered_pause, created_at)
+           VALUES ('checksum_mismatch', 'v1_higher', 'other-cohort', NULL, 1, 'android', '1.61.0+1', 1, 'pause-max-v1-higher', 1, ?)`
+        )
+        .run(BASE_TIME + 7_000)
+      const okLegacyWithV1 = await authorizeRecoveryBaselineHandoff(
+        env,
+        verifiedIosAuth,
+        makeRequest({
+          auth: verifiedIosAuth,
+          source: verSrc,
+          destination: verDest,
+        }),
+        { now: BASE_TIME + 110_000 }
+      )
+      expect(okLegacyWithV1.authorized).toBe(true)
+    })
+
+    it('fails closed on invalid assignment.platform while preserving legitimate cross-platform assignment and stronger denial on either platform', async () => {
+      const accountId = syntheticId(0x11, 123)
+      const sessionId = syntheticId(0x22, 123)
+      seedAccountWithProof({ accountId, seed: 123 })
+      const androidAuth = seedSession({
+        accountId,
+        sessionId,
+        seed: 123,
+        platform: 'android',
+      })
+
+      // Frozen assignment platform is 'ios'; attempts run legitimately on 'android'.
+      await setupActiveCohort([
+        {
+          accountId,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.61.0+1',
+        },
+      ])
+      const src = await stageReturning({
+        accountId,
+        platform: 'android',
+        appBuild: '1.61.0+1',
+        idempotencyKey: 'xplat-src-1',
+        attemptTimeoutMs: 60_000,
+        now: BASE_TIME + 100,
+      })
+      const dest = await openRecovery({
+        accountId,
+        platform: 'android',
+        appBuild: '1.61.0+1',
+        idempotencyKey: 'xplat-dest-2',
+        attemptTimeoutMs: 60_000,
+        now: BASE_TIME + 100_000,
+      })
+      const req = makeRequest({
+        auth: androidAuth,
+        source: src,
+        destination: dest,
+      })
+      const now = BASE_TIME + 110_000
+
+      // Positive control 1: legitimate cross-platform assignment (frozen ios, attempts android) is AUTHORIZED under active rollout.
+      const okActive = await authorizeRecoveryBaselineHandoff(
+        env,
+        androidAuth,
+        req,
+        { now }
+      )
+      expect(okActive.authorized).toBe(true)
+
+      // Regression: corrupted assignment.platform fails closed!
+      for (const badPlatform of ['windows', '', 'IOS', 'ios ', 'mac']) {
+        d1.db
+          .prepare(
+            'UPDATE continuity_assignments SET platform = ? WHERE account_id = ?'
+          )
+          .run(badPlatform, accountId)
+        expect(
+          await authorizeRecoveryBaselineHandoff(env, androidAuth, req, { now })
+        ).toEqual({ authorized: false, code: 'not_authorized' })
+      }
+      // Restore valid frozen platform 'ios'.
+      d1.db
+        .prepare(
+          `UPDATE continuity_assignments SET platform = 'ios' WHERE account_id = ?`
+        )
+        .run(accountId)
+
+      // Positive control 2: during an incident pause with an unremediated 'web' incident (neither frozen 'ios' nor dest 'android'),
+      // legitimate cross-platform in_progress recovery remains AUTHORIZED.
+      const webInc = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'checksum_mismatch',
+        summaryCode: 'web_only_inc',
+        dedupKey: 'xplat-web-inc',
+        cohortId: 'stage-1',
+        platform: 'web',
+        appBuild: '1.61.0+1',
+        hadPriorData: true,
+        now: BASE_TIME + 101_000,
+      })
+      if (!webInc.ok) throw new Error('expected webInc')
+      const okPausedUnrelated = await authorizeRecoveryBaselineHandoff(
+        env,
+        androidAuth,
+        req,
+        { now }
+      )
+      expect(okPausedUnrelated.authorized).toBe(true)
+
+      // Corrupted assignment.platform also fails closed during incident pause!
+      d1.db
+        .prepare(
+          `UPDATE continuity_assignments SET platform = 'corrupted' WHERE account_id = ?`
+        )
+        .run(accountId)
+      expect(
+        await authorizeRecoveryBaselineHandoff(env, androidAuth, req, { now })
+      ).toEqual({ authorized: false, code: 'not_authorized' })
+      d1.db
+        .prepare(
+          `UPDATE continuity_assignments SET platform = 'ios' WHERE account_id = ?`
+        )
+        .run(accountId)
+
+      // Stronger denial preserved 1: unremediated incident on frozen platform ('ios') BLOCKS cross-platform 'android' attempt!
+      const iosInc = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'lockout',
+        summaryCode: 'frozen_ios_inc',
+        dedupKey: 'xplat-ios-inc',
+        cohortId: 'stage-1',
+        platform: 'ios',
+        appBuild: '1.61.0+1',
+        hadPriorData: true,
+        now: BASE_TIME + 102_000,
+      })
+      if (!iosInc.ok) throw new Error('expected iosInc')
+      expect(
+        await authorizeRecoveryBaselineHandoff(env, androidAuth, req, { now })
+      ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+
+      // Remove iosInc and test stronger denial preserved 2: unremediated incident on destination platform ('android') BLOCKS!
+      d1.db
+        .prepare('DELETE FROM continuity_owner_alerts WHERE incident_id = ?')
+        .run(iosInc.incidentNumber)
+      d1.db
+        .prepare('DELETE FROM continuity_incidents WHERE id = ?')
+        .run(iosInc.incidentNumber)
+      d1.db
+        .prepare(
+          'UPDATE continuity_rollout_state SET sticky_incident_total = 1, pause_incident_id = ? WHERE id = 1'
+        )
+        .run(webInc.incidentNumber)
+
+      const andInc = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'data_loss',
+        summaryCode: 'dest_and_inc',
+        dedupKey: 'xplat-and-inc',
+        cohortId: 'stage-1',
+        platform: 'android',
+        appBuild: '1.61.0+1',
+        hadPriorData: true,
+        now: BASE_TIME + 103_000,
+      })
+      if (!andInc.ok) throw new Error('expected andInc')
+      expect(
+        await authorizeRecoveryBaselineHandoff(env, androidAuth, req, { now })
+      ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+    })
+
+    it('matches guard.ts frozen-platform-only + own-assignment affectedByPauseIncident eligibility for verified assignment rechecks (not expanded by destination platform)', async () => {
+      const db = continuityDb(d1)
+      const unaffectedVerId = syntheticId(0x11, 124)
+      const unaffectedVerSessId = syntheticId(0x22, 124)
+      const frozenAffectedVerId = syntheticId(0x11, 125)
+      const frozenAffectedVerSessId = syntheticId(0x22, 125)
+      const ownAssignVerId = syntheticId(0x11, 126)
+      const ownAssignVerSessId = syntheticId(0x22, 126)
+
+      seedAccountWithProof({ accountId: unaffectedVerId, seed: 124 })
+      const unaffectedVerAuth = seedSession({
+        accountId: unaffectedVerId,
+        sessionId: unaffectedVerSessId,
+        seed: 124,
+        platform: 'android',
+      })
+      seedAccountWithProof({ accountId: frozenAffectedVerId, seed: 125 })
+      const frozenAffectedVerAuth = seedSession({
+        accountId: frozenAffectedVerId,
+        sessionId: frozenAffectedVerSessId,
+        seed: 125,
+        platform: 'android',
+      })
+      seedAccountWithProof({ accountId: ownAssignVerId, seed: 126 })
+      const ownAssignVerAuth = seedSession({
+        accountId: ownAssignVerId,
+        sessionId: ownAssignVerSessId,
+        seed: 126,
+        platform: 'android',
+      })
+
+      await setupActiveCohort([
+        {
+          accountId: unaffectedVerId,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios', // frozen ios; incident will be android-only!
+          appBuild: '1.61.0+1',
+        },
+        {
+          accountId: frozenAffectedVerId,
+          priorData: true,
+          isCanary: true,
+          platform: 'web', // frozen web; incident will be on (stage-1, web)
+          appBuild: '1.61.0+1',
+        },
+        {
+          accountId: ownAssignVerId,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios', // frozen ios; own assignment_id will be on incident
+          appBuild: '1.61.0+1',
+        },
+      ])
+
+      // Stage and verify all three assignments on android (legitimate cross-platform attempts).
+      const src1 = await stageReturning({
+        accountId: unaffectedVerId,
+        platform: 'android',
+        appBuild: '1.61.0+1',
+        idempotencyKey: 'ver-elig-1-src',
+        now: BASE_TIME + 100,
+      })
+      const src2 = await stageReturning({
+        accountId: frozenAffectedVerId,
+        platform: 'android',
+        appBuild: '1.61.0+1',
+        idempotencyKey: 'ver-elig-2-src',
+        now: BASE_TIME + 100,
+      })
+      const src3 = await stageReturning({
+        accountId: ownAssignVerId,
+        platform: 'android',
+        appBuild: '1.61.0+1',
+        idempotencyKey: 'ver-elig-3-src',
+        now: BASE_TIME + 100,
+      })
+
+      for (const [accId, src] of [
+        [unaffectedVerId, src1],
+        [frozenAffectedVerId, src2],
+        [ownAssignVerId, src3],
+      ] as const) {
+        d1.db
+          .prepare(
+            `UPDATE continuity_attempts SET status = 'verified', completed_at = ? WHERE id = ?`
+          )
+          .run(BASE_TIME + 500, src.attemptId)
+        d1.db
+          .prepare(
+            `UPDATE continuity_assignments
+             SET outcome = 'verified', verified_at = ?, verified_app_build = '1.61.0+1', verified_device_mode = 'returning_device'
+             WHERE account_id = ?`
+          )
+          .run(BASE_TIME + 500, accId)
+      }
+
+      // Case 1 (Regression): Remediated incident scoped to (stage-1, android) ONLY.
+      const andInc = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'permission_regression',
+        summaryCode: 'and_only_recheck',
+        dedupKey: 'ver-elig-and-inc',
+        cohortId: 'stage-1',
+        platform: 'android',
+        appBuild: '1.61.0+1',
+        hadPriorData: true,
+        now: BASE_TIME + 1_000,
+      })
+      if (!andInc.ok) throw new Error('expected andInc')
+      const rem1 = await recordRemediation(db, {
+        incidentNumber: andInc.incidentNumber,
+        remediationCode: 'rem_ver_elig_and',
+        fixedAppBuild: '1.62.0+1',
+        confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+        now: BASE_TIME + 2_000,
+      })
+      if (!rem1.ok) throw new Error('expected rem1')
+
+      // Real guard.ts refuses verified recheck for unaffectedVerId (frozen platform is 'ios', NOT 'android').
+      const guardRefusal = await beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: unaffectedVerId,
+        idempotencyKey: 'ver-elig-1-guard-check',
+        deviceMode: 'returning_device',
+        targetKeyEpoch: 1,
+        platform: 'android',
+        appBuild: '1.62.0+1',
+        now: BASE_TIME + 3_000,
+      })
+      expect(guardRefusal).toEqual({ ok: false, code: 'already_verified' })
+
+      // Synthesize a crafted/stray recovery attempt #2 on platform='android' for unaffectedVerId
+      // with valid watermark and build — previously authorized because affectedByPauseIncident
+      // erroneously expanded eligibility by destPlatformSql ('android')!
+      const asg1 = d1.db
+        .prepare('SELECT id FROM continuity_assignments WHERE account_id = ?')
+        .get(unaffectedVerId) as { id: number }
+      const rem1Row = d1.db
+        .prepare('SELECT id FROM continuity_remediations WHERE incident_id = ?')
+        .get(andInc.incidentNumber) as { id: number }
+      const craftedDestId = 'craftedDestAttempt0001'
+      const craftedChallenge = 'craftedChallengeToken0000000001'
+      const craftedProbeToken = 'craftedProbeToken00001'
+      d1.db
+        .prepare(
+          `INSERT INTO continuity_attempts (
+            id, assignment_id, account_id, cohort_id, migration_version,
+            attempt_number, is_retry, is_recovery, device_mode, target_key_epoch,
+            had_prior_data, platform, app_build, app_build_sort_key,
+            idempotency_key, challenge, probe_object_token, status,
+            started_at, deadline_at, remediation_watermark
+          ) VALUES (?, ?, ?, 'stage-1', 2, 2, 1, 1, 'returning_device', 1, 1, 'android', '1.62.0+1', '000001.000062.000000+000000001', 'crafted-idem-1', ?, ?, 'started', ?, ?, ?)`
+        )
+        .run(
+          craftedDestId,
+          asg1.id,
+          unaffectedVerId,
+          craftedChallenge,
+          craftedProbeToken,
+          BASE_TIME + 3_000,
+          BASE_TIME + 63_000,
+          rem1Row.id
+        )
+      d1.db
+        .prepare(
+          `UPDATE continuity_assignments
+           SET current_attempt_id = ?, attempt_count = 2
+           WHERE id = ?`
+        )
+        .run(craftedDestId, asg1.id)
+
+      expect(
+        await authorizeRecoveryBaselineHandoff(
+          env,
+          unaffectedVerAuth,
+          makeRequest({
+            auth: unaffectedVerAuth,
+            source: src1,
+            destination: {
+              attemptId: craftedDestId,
+              challenge: craftedChallenge,
+              probeObjectToken: craftedProbeToken,
+            },
+          }),
+          { now: BASE_TIME + 5_000 }
+        )
+      ).toEqual({ authorized: false, code: 'not_authorized' })
+
+      // Case 2 (Positive control): Remediated incident on frozen platform (stage-1, web)
+      // makes frozenAffectedVerId eligible in guard.ts AND recoveryAuthority.ts even when rechecked on android!
+      const webInc = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'checksum_mismatch',
+        summaryCode: 'web_frozen_recheck',
+        dedupKey: 'ver-elig-web-inc',
+        cohortId: 'stage-1',
+        platform: 'web',
+        appBuild: '1.61.0+1',
+        hadPriorData: true,
+        now: BASE_TIME + 6_000,
+      })
+      if (!webInc.ok) throw new Error('expected webInc')
+      await recordRemediation(db, {
+        incidentNumber: webInc.incidentNumber,
+        remediationCode: 'rem_ver_elig_web',
+        fixedAppBuild: '1.62.0+1',
+        confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+        now: BASE_TIME + 7_000,
+      })
+
+      const dest2 = await openRecovery({
+        accountId: frozenAffectedVerId,
+        platform: 'android', // cross-platform recheck of frozen 'web' assignment
+        appBuild: '1.62.0+1',
+        idempotencyKey: 'ver-elig-2-dest',
+        now: BASE_TIME + 8_000,
+      })
+      const okFrozenPlatform = await authorizeRecoveryBaselineHandoff(
+        env,
+        frozenAffectedVerAuth,
+        makeRequest({
+          auth: frozenAffectedVerAuth,
+          source: src2,
+          destination: dest2,
+        }),
+        { now: BASE_TIME + 9_000 }
+      )
+      expect(okFrozenPlatform.authorized).toBe(true)
+
+      // Case 3 (Positive control): Remediated incident directly linked to own assignment_id
+      // (even with incident platform='android' while frozen assignment.platform='ios') makes ownAssignVerId eligible!
+      const ownInc = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'lockout',
+        summaryCode: 'own_assign_recheck',
+        dedupKey: 'ver-elig-own-inc',
+        accountId: ownAssignVerId,
+        attemptId: src3.attemptId, // records assignment_id = ownAssignVerId's id, platform = 'android'
+        now: BASE_TIME + 10_000,
+      })
+      if (!ownInc.ok) throw new Error('expected ownInc')
+      // Restore outcome='verified' (recordConfirmedIncident flips it to 'failed') to exercise verified-recheck path.
+      d1.db
+        .prepare(
+          `UPDATE continuity_assignments SET outcome = 'verified' WHERE account_id = ?`
+        )
+        .run(ownAssignVerId)
+      await recordRemediation(db, {
+        incidentNumber: ownInc.incidentNumber,
+        remediationCode: 'rem_ver_elig_own',
+        fixedAppBuild: '1.62.0+1',
+        confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+        now: BASE_TIME + 11_000,
+      })
+
+      const dest3 = await openRecovery({
+        accountId: ownAssignVerId,
+        platform: 'android',
+        appBuild: '1.62.0+1',
+        idempotencyKey: 'ver-elig-3-dest',
+        now: BASE_TIME + 12_000,
+      })
+
+      // Also assert single db.batch call (zero extra round trips) and <= 1 row per statement!
+      const origBatch = d1.batch.bind(d1)
+      let batchCalls = 0
+      let maxRowsPerStatement = 0
+      vi.spyOn(d1, 'batch').mockImplementation(async (stmts) => {
+        batchCalls++
+        const results = await origBatch(stmts)
+        for (const r of results) {
+          if (
+            Array.isArray(r.results) &&
+            r.results.length > maxRowsPerStatement
+          ) {
+            maxRowsPerStatement = r.results.length
+          }
+        }
+        return results
+      })
+
+      const okOwnAssign = await authorizeRecoveryBaselineHandoff(
+        env,
+        ownAssignVerAuth,
+        makeRequest({
+          auth: ownAssignVerAuth,
+          source: src3,
+          destination: dest3,
+        }),
+        { now: BASE_TIME + 13_000 }
+      )
+      expect(okOwnAssign.authorized).toBe(true)
+      expect(batchCalls).toBe(1)
+      expect(maxRowsPerStatement).toBeLessThanOrEqual(1)
     })
   })
 })

@@ -16,6 +16,7 @@ import {
   isAttemptId,
   isChallengeToken,
   isCohortId,
+  isContinuityPlatform,
   isDeviceMode,
   isIncidentClass,
   isMigrationVersionV2,
@@ -754,6 +755,7 @@ export const authorizeRecoveryBaselineHandoff = async (
       db
         .select({
           totalIncidentCount: sql<number>`COUNT(*)`,
+          maxIncidentId: sql<number>`COALESCE(MAX(${continuityIncidents.id}), 0)`,
           malformedIncidentCount: sql<number>`COALESCE(SUM(CASE
             WHEN NOT ${validIncidentShapeSql}
             THEN 1
@@ -808,10 +810,7 @@ export const authorizeRecoveryBaselineHandoff = async (
                 ${continuityIncidents.assignmentId} = ${accountAssignmentIdSql}
                 OR (
                   ${continuityIncidents.cohortId} = ${accountCohortIdSql}
-                  AND (
-                    ${continuityIncidents.platform} = ${accountPlatformSql}
-                    OR ${continuityIncidents.platform} = ${destPlatformSql}
-                  )
+                  AND ${continuityIncidents.platform} = ${accountPlatformSql}
                 )
               )
             THEN 1
@@ -930,6 +929,7 @@ export const authorizeRecoveryBaselineHandoff = async (
         !isCohortId(rolloutRow.activeCohortId)) ||
       !isValidTimestampMs(populationFrozenAt) ||
       !isPositiveSafeInt(rolloutRow.eligibleWithDataPopulation) ||
+      !isContinuityPlatform(assignmentRow.platform) ||
       cohortRow.cohortId !== assignmentRow.cohortId ||
       (cohortRow.status !== 'active' && cohortRow.status !== 'completed') ||
       !isValidTimestampMs(cohortFrozenAt) ||
@@ -1087,6 +1087,7 @@ export const authorizeRecoveryBaselineHandoff = async (
     }
 
     const totalIncidentCount = incidentSummary.totalIncidentCount
+    const maxIncidentId = incidentSummary.maxIncidentId
     const malformedIncidentCount = incidentSummary.malformedIncidentCount
     const unremediatedIncidentCount = incidentSummary.unremediatedIncidentCount
     const unremediatedAffectingIncidentCount =
@@ -1108,7 +1109,7 @@ export const authorizeRecoveryBaselineHandoff = async (
       !isSafeNonNegativeInt(rolloutRow.stickyIncidentTotal) ||
       !isSafeNonNegativeInt(totalIncidentCount) ||
       !isSafeNonNegativeInt(accountIncidentCount) ||
-      totalIncidentCount < rolloutRow.stickyIncidentTotal ||
+      totalIncidentCount !== rolloutRow.stickyIncidentTotal ||
       malformedIncidentCount > 0
     ) {
       return deny('sticky_incident_blocked')
@@ -1167,7 +1168,9 @@ export const authorizeRecoveryBaselineHandoff = async (
       if (
         !isPositiveSafeInt(pauseFirstIncidentId) ||
         !isPositiveSafeInt(rolloutRow.pauseIncidentId) ||
+        !isPositiveSafeInt(maxIncidentId) ||
         rolloutRow.pauseIncidentId < pauseFirstIncidentId ||
+        rolloutRow.pauseIncidentId !== maxIncidentId ||
         !pauseTriggerPresent
       ) {
         return deny('sticky_incident_blocked')

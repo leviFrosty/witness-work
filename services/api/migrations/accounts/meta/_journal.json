@@ -92,6 +92,13 @@
       "when": 1798691837227,
       "tag": "0012_account-proof-guard",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798694371079,
+      "tag": "0013_continuity-rollout",
+      "breakpoints": true
     }
   ]
 }

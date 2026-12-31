@@ -1,0 +1,157 @@
+# Post-quantum migration continuity controls (`services/api/src/continuity`)
+
+Reference documentation for the backend post-quantum migration (`migrationVersion = 2`)
+operational rollout controls, durable D1 ledger, server-side observation API,
+atomic incident auto-pause with durable alert delivery state, and sanitized
+aggregate admin dashboard.
+
+## Default state & module exports
+
+Rollout starts **disabled (default DENY)** in every environment. No public user
+routes are mounted by this module.
+
+### Core integration exports (`services/api/src/continuity/index.ts`)
+
+- **Guard & staging (`guard.ts`)**:
+  - `canStartMigration(env, accountId, options?)` — read-only eligibility check
+    failing closed unless the migration-wide eligible population is frozen, the
+    account belongs to an enrolled (`active`/`completed`) frozen cohort,
+    rollout is `active`, and `appBuild` meets any durable `minAppBuild` floor.
+    Allows a designated prior-data canary (`isCanary && priorData`) previously
+    verified on `returning_device` to recheck on `clean_device_restore`.
+  - `stageMigrationStart(env, input)` — atomically creates a new attempt with a
+    fresh per-attempt `challenge` and `probeObjectToken`, enforcing rollout
+    status and `minAppBuild` inside the SQLite transaction (`activeRolloutGuardSql`).
+  - `beginRecoveryVerificationAttempt(env, input)` — creates a verification or
+    post-remediation recovery attempt while rollout is `active` or `paused`,
+    strictly restricted to enrolled (`active`/`completed`) cohorts (refuses
+    unstarted frozen future cohorts with `cohort_not_enrolled`) and builds
+    meeting `minAppBuild`.
+  - `recordFailedStart(env, input)` — records failed starts in the denominator.
+  - `parseAppBuild(raw)`, `appBuildSortKey(raw)`, `compareAppBuilds(a, b)` —
+    strict `major.minor.patch[+build]` parsing (reusing `parseMinAppVersion`)
+    and fixed-width sortable keys; unparseable builds fail closed.
+- **Server-side observations (`observations.ts`)**:
+  - `observeFreshV2Login` — requires `migrationVersion: 2`, `observedKeyEpoch`,
+    `freshSignIn: true`; detects accepted downgrades (`< 2`) and evaluates
+    lockout threshold atomically post-increment.
+  - `observeCleanDeviceRecovery` — required for `deviceMode = 'clean_device_restore'`;
+    verifies `noCachedKeysConfirmed`, `recoveryProofVerified`, and
+    `freshV2SignInVerified`, bound to current account, attempt, timing-safe
+    `challenge`, and `targetKeyEpoch`.
+  - `observeReadRevisions` — requires exact inventory match (`observed ===
+    expected`), `expectedRevisionSetMatched`, `generationMatched`,
+    `checksumMatched`, and `inventoryComplete`; legitimate revision changes
+    return `reconciliation_required` instead of passing. Never stores contents
+    or comparison fingerprints.
+  - `observeIsolatedProbe` — enforces strict `write -> read -> delete` ordering
+    on the same `probeObjectToken`, `objectGeneration` + `checksumMatched` on
+    `read`, and `cleanupConfirmed: true` on `delete`.
+  - `observeMembershipCheck` — requires `expectedMemberSetMatched`,
+    `generationMatched`, `permissionSetMatched`, and `coverageComplete`.
+  - `recordClientVerificationResult` — bound to current attempt + timing-safe
+    `challenge` + `observedKeyEpoch`; never promotes without all required
+    server-side checks.
+  - `recordConfirmedIncident` — records a confirmed severe incident, atomically
+    pauses all new starts (keeping verification/recovery open), increments
+    `stickyIncidentTotal`, and durably enqueues a sanitized owner alert.
+  - `sweepTimedOutAttempts` — expires overdue attempts hourly or on demand.
+- **Alert delivery (`alerts.ts`)**:
+  - `retryPendingOwnerAlerts(env, { alertSink })` — delivers durably queued
+    sanitized alerts in `continuity_owner_alerts` (`pending`,
+    `retry_scheduled`, `delivered`, `failed`) with backoff and zero PII.
+    Without a configured or injected receiver, alerts stay queued as
+    `pending` (`lastErrorCode: 'transport_not_configured'`).
+- **Rollout controls & dashboard (`rollout.ts`, `dashboard.ts`)**:
+  - `freezeMigrationPopulation`, `createDraftCohort`, `addDraftCohortMembers`,
+    `freezeCohort`, `expandRolloutToCohort`, `pauseRollout`,
+    `acknowledgeIncident`, `recordRemediation`, `reopenPreExistingIssue`,
+    `resumeRollout`, `getContinuityDashboard`.
+
+## Incident delivery
+
+The Worker attempts delivery after the pause commits. Its hourly scheduled
+handler sweeps expired attempts and retries up to ten due alerts even while
+rollout is paused. A timeout stays in the assigned population and blocks expansion.
+
+Delivery defaults to off. Each environment needs its own HTTPS receiver in
+`CONTINUITY_ALERT_URL` and dedicated bearer secret in `CONTINUITY_ALERT_TOKEN`.
+The receiver must accept a JSON POST, deduplicate by the Idempotency-Key header
+within that environment, and return 2xx only after durable acceptance. Delivery
+has a five-second timeout and refuses redirects. The payload contains the event,
+severity, migration version, incident number and class, pause status, incident
+total and timestamp. No account or cohort fields are transmitted.
+
+Before activation verify that a synthetic incident reaches the release owner
+and a failed delivery retries. A queued alert alone cannot demonstrate this.
+The dashboard reports pending and exhausted deliveries.
+
+## Key invariants
+
+- **Frozen migration-wide denominator**: One immutable
+  `eligibleWithDataPopulation` (and `eligibleNoDataPopulation`) frozen before
+  enrollment. `totals.coverageRate = verifiedWithData /
+  eligibleWithDataPopulation`; `verifiedWithDataRate` and `verifiedNoDataRate`
+  stay separate and retain pending, missing, stalled, failed, and pre-existing
+  accounts. Cumulative enrolled + target assignments cannot exceed frozen
+  populations (enforced in SQL).
+- **Controlled canary gate**: First expansion (`stageOrder = 0`) is restricted
+  to a cohort with `>= 1` prior-data canary and every member designated
+  `isCanary = true` (including no-data users). Subsequent expansions require
+  zero unresolved enrolled assignments, zero overdue live attempts, and `>= 1`
+  verified explicit `isCanary = true` enrolled prior-data `clean_device_restore`
+  attempt with clean recovery proof (rechecked in SQL).
+- **Guarded post-incident restart**: `recordRemediation` raises `minAppBuild`
+  monotonically inside SQLite and rejects unparseable build strings.
+  `resumeRollout` atomically requires zero unacknowledged incidents, durable
+  remediation for every pause-window incident, post-remediation reverification
+  of affected accounts and affected `(cohortId, platform)` groups on fixed
+  builds, and a fresh post-remediation explicit `isCanary = true` enrolled
+  prior-data `clean_device_restore` canary started and completed after the
+  latest remediation on a fixed build. Pre-activation pauses reset to
+  `disabled`.
+- **Zero PII**: Account IDs, revision contents, and comparison fingerprints are
+  never returned in dashboard responses, admin responses, alerts, or logs.
+
+## Protected admin controls (`/admin/continuity/*`)
+
+Authenticated via `x-ww-admin-token` (`ADMIN_API_TOKEN`) behind `/admin/*`
+rate limiting (`404` fail-closed on missing/wrong token or missing
+`ACCOUNTS_DB`). All responses set `Cache-Control: no-store`.
+
+1. `POST /admin/continuity/population/freeze` — freeze single migration-wide
+   `eligibleWithDataPopulation` + `eligibleNoDataPopulation` once.
+2. `POST /admin/continuity/cohorts` — create draft cohort (`plannedMemberCount`).
+3. `POST /admin/continuity/cohorts/members` — assign distinct `(accountId,
+   migrationVersion=2)` accounts (`priorData`, optional `isCanary`, `platform`,
+   `appBuild`); chunked under D1's 100-parameter limit; never echoes IDs.
+4. `POST /admin/continuity/cohorts/freeze` — freeze non-empty cohort atomically.
+5. `POST /admin/continuity/rollout/expand` — enroll/expand to a frozen cohort.
+6. `POST /admin/continuity/rollout/pause` — manual pause keeping verification
+   and recovery open.
+7. `POST /admin/continuity/incidents/acknowledge` — acknowledge incident.
+8. `POST /admin/continuity/remediations` — record remediation + monotonic
+   `fixedAppBuild` floor (`minAppBuild`).
+9. `POST /admin/continuity/rollout/resume` — guarded post-incident restart or
+   pre-activation reset to `disabled`.
+10. `POST /admin/continuity/pre-existing/reopen` — audited post-repair transition
+    from `pre_existing_issue` to `failed` so an account can run a genuine v2
+    verification retry without forcing `verified` or changing denominators.
+11. `POST /admin/continuity/sweep-timeouts` — expire overdue attempts.
+12. `GET /admin/continuity/dashboard` — aggregate metrics, expansion/resume
+    gates, enrolled-scope breakdowns, and sanitized incidents/alerts.
+
+## Local verification (isolated local D1 and worker only)
+
+Run from `services/api` under the repo `.nvmrc` Node version (`24.15.0`):
+
+```bash
+pnpm typecheck
+pnpm vitest run --maxWorkers=2 src/continuity/continuity.test.ts src/continuity/admin.test.ts src/openapi/openapi.test.ts src/environments.test.ts
+
+# Isolated local Worker + local D1 e2e verification:
+node scripts/verify/dev.mjs up
+node scripts/verify/dev.mjs doctor
+pnpm test:e2e src/e2e/continuity.e2e.test.ts
+node scripts/verify/dev.mjs down
+```

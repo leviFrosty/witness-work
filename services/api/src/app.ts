@@ -87,6 +87,7 @@ import { createBuddiesRoutes } from "./buddies/route";
 import { createAccountsRoutes } from "./accounts/route";
 import { createSpacesRoutes } from "./spaces/route";
 import { createAccountsAdminRoutes } from "./accounts/admin";
+import { createContinuityAdminRoutes } from "./continuity/admin";
 import { handleBuddyInvitePage } from "./buddies/invitePage";
 import { handleHandoffPage } from "./accounts/handoffPage";
 import { apexPassthrough } from "./linkHosts";
@@ -345,6 +346,8 @@ app.post(
 );
 // Account moderation: look up and suspend accounts (token auth; 404 fail-closed).
 app.route("/admin/accounts", createAccountsAdminRoutes());
+// Post-quantum migration continuity controls and aggregate dashboard (token auth; 404 fail-closed).
+app.route("/admin/continuity", createContinuityAdminRoutes());
 // Universal-link support for WitnessWork contact sharing. AASA must be served
 // at this exact path with Content-Type application/json and no redirects.
 app.get("/.well-known/apple-app-site-association", aasaDocs, handleAasaRequest);

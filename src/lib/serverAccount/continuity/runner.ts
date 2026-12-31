@@ -1,4 +1,5 @@
 import {
+  accountStickyStorageKey,
   checkpointStorageKey,
   computeBeforeBaselineSeal,
   ContinuityCheckpointError,
@@ -17,6 +18,7 @@ import {
 import {
   assertValidContinuityBinding,
   ContinuityBindingValidationError,
+  isValidAccountId,
   isValidAttemptId,
   isValidChallenge,
   isValidProbeObjectToken,
@@ -24,6 +26,7 @@ import {
   localValueDigest,
   zeroizeBytes,
 } from '@/lib/serverAccount/continuity/crypto'
+import { getContinuityCheckpointLocks } from '@/lib/serverAccount/continuity/locks'
 import {
   cleanupOrphanedProbe,
   isUpgradeRequiredError,
@@ -229,8 +232,7 @@ function recoveryMethodFromProvenance(
 
 function validateLoadedSession(loaded: LoadedContinuitySession): boolean {
   if (typeof loaded !== 'object' || loaded === null) return false
-  if (typeof loaded.accountId !== 'string' || loaded.accountId.length === 0)
-    return false
+  if (!isValidAccountId(loaded.accountId)) return false
   if (
     !(loaded.accountKey instanceof Uint8Array) ||
     loaded.accountKey.length !== 32
@@ -1154,71 +1156,30 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
     store: deps.checkpointStore,
     randomBytes: deps.randomBytes,
   })
-  const attemptLocks = new Map<string, Promise<void>>()
-  const accountStickyLocks = new Map<string, Promise<void>>()
+  const runtimeLocks = getContinuityCheckpointLocks(deps.checkpointStore)
   let reloadSequence = 0
 
-  async function withAccountStickyLock<T>(
+  function withAccountStickyLock<T>(
     accountId: string,
     run: () => Promise<T>
   ): Promise<T> {
-    const previous = accountStickyLocks.get(accountId) ?? Promise.resolve()
-    let release!: () => void
-    const current = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const tail = previous.then(() => current)
-    accountStickyLocks.set(accountId, tail)
-    await previous
-    try {
-      return await run()
-    } finally {
-      release()
-      if (accountStickyLocks.get(accountId) === tail) {
-        accountStickyLocks.delete(accountId)
-      }
-    }
+    return runtimeLocks.withAccountStickyLock(accountId, run)
   }
 
-  async function withAttemptLock<T>(
+  function withAttemptLock<T>(
     accountId: string,
     attemptId: string,
     run: () => Promise<T>
   ): Promise<T> {
-    const lockKey = checkpointStorageKey(accountId, attemptId)
-    const previous = attemptLocks.get(lockKey) ?? Promise.resolve()
-    let release!: () => void
-    const current = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const tail = previous.then(() => current)
-    attemptLocks.set(lockKey, tail)
-    await previous
-    try {
-      return await run()
-    } finally {
-      release()
-      if (attemptLocks.get(lockKey) === tail) {
-        attemptLocks.delete(lockKey)
-      }
-    }
+    return runtimeLocks.withAttemptLock(accountId, attemptId, run)
   }
 
-  async function withAttemptLocks<T>(
+  function withAttemptLocks<T>(
     accountId: string,
     attemptIds: readonly string[],
     run: () => Promise<T>
   ): Promise<T> {
-    const uniqueSortedIds = [...new Set(attemptIds)].sort((a, b) =>
-      a < b ? -1 : a > b ? 1 : 0
-    )
-    const acquire = (index: number): Promise<T> => {
-      if (index >= uniqueSortedIds.length) return run()
-      return withAttemptLock(accountId, uniqueSortedIds[index], () =>
-        acquire(index + 1)
-      )
-    }
-    return acquire(0)
+    return runtimeLocks.withAttemptLocks(accountId, attemptIds, run)
   }
 
   function validateRequest(
@@ -1227,6 +1188,7 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
     const migrationVersion =
       request.migrationVersion ?? CONTINUITY_MIGRATION_VERSION
     assertValidContinuityBinding({
+      accountId: request.accountId,
       attemptId: request.attemptId,
       challenge: request.challenge,
       probeObjectToken: request.probeObjectToken,
@@ -1418,7 +1380,7 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
   }
 
   function accountStickyKey(accountId: string) {
-    return `continuity:${accountId}:sticky`
+    return accountStickyStorageKey(accountId)
   }
 
   async function readBindingDigests(key: string): Promise<string[]> {
@@ -1449,7 +1411,7 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
     }
   }
 
-  async function readAccountStickyFloor(
+  async function readAccountStickyFloorUnlocked(
     accountId: string
   ): Promise<{ ok: true; present: boolean; minCount: number } | { ok: false }> {
     const raw = await deps.checkpointStore.read(accountStickyKey(accountId))
@@ -1477,6 +1439,14 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
     }
   }
 
+  async function readAccountStickyFloor(
+    accountId: string
+  ): Promise<{ ok: true; present: boolean; minCount: number } | { ok: false }> {
+    return withAccountStickyLock(accountId, () =>
+      readAccountStickyFloorUnlocked(accountId)
+    )
+  }
+
   async function writeAccountStickyFloor(
     accountId: string,
     present: boolean,
@@ -1484,7 +1454,7 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
   ): Promise<void> {
     if (!present && count === 0) return
     await withAccountStickyLock(accountId, async () => {
-      const current = await readAccountStickyFloor(accountId)
+      const current = await readAccountStickyFloorUnlocked(accountId)
       if (!current.ok) return
       const nextCount = Math.max(current.minCount, count)
       const nextPresent = Boolean(current.present || present || nextCount > 0)
@@ -2925,8 +2895,7 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
     if (
       typeof rawRequest !== 'object' ||
       rawRequest === null ||
-      typeof rawRequest.accountId !== 'string' ||
-      rawRequest.accountId.length === 0 ||
+      !isValidAccountId(rawRequest.accountId) ||
       typeof rawRequest.source !== 'object' ||
       rawRequest.source === null ||
       typeof rawRequest.destination !== 'object' ||
@@ -3516,10 +3485,14 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
   async function clearCheckpoint(
     rawBinding: Pick<ContinuityRunRequest, 'accountId' | 'attemptId'>
   ): Promise<void> {
+    if (typeof rawBinding !== 'object' || rawBinding === null) {
+      throw new ContinuityBindingValidationError('Invalid checkpoint binding')
+    }
     const binding = {
       accountId: rawBinding.accountId,
       attemptId: rawBinding.attemptId,
     }
+    checkpointStorageKey(binding.accountId, binding.attemptId)
     return withAttemptLock(binding.accountId, binding.attemptId, async () => {
       const pending = await deps.checkpointStore.read(
         pendingCleanupKey(binding)

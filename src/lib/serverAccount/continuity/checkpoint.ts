@@ -1,7 +1,11 @@
 import { utf8 } from '@/lib/bytes'
 import {
+  assertValidAccountId,
+  assertValidAttemptId,
   assertValidContinuityBinding,
+  ContinuityBindingValidationError,
   deriveCheckpointKey,
+  isValidAccountId,
   isValidAttemptId,
   isValidChallenge,
   isValidProbeObjectToken,
@@ -63,8 +67,19 @@ const checkpointAad = ({
     `${CHECKPOINT_AAD_PREFIX}${CONTINUITY_SCHEMA_VERSION}\n${migrationVersion}\n${accountId}\n${attemptId}\n${challenge}\n${probeObjectToken}`
   )
 
-export const checkpointStorageKey = (accountId: string, attemptId: string) =>
-  `continuity:${accountId}:${attemptId}`
+export function checkpointStorageKey(
+  accountId: string,
+  attemptId: string
+): string {
+  assertValidAccountId(accountId)
+  assertValidAttemptId(attemptId)
+  return `continuity:${accountId}:${attemptId}`
+}
+
+export function accountStickyStorageKey(accountId: string): string {
+  assertValidAccountId(accountId)
+  return `continuity:${accountId}:sticky`
+}
 
 export function emptyDomainSnapshot(
   domain: ContinuityDomain
@@ -157,6 +172,7 @@ export function createInitialCheckpoint(input: {
   const migrationVersion =
     input.migrationVersion ?? CONTINUITY_MIGRATION_VERSION
   assertValidContinuityBinding({
+    accountId: input.accountId,
     attemptId: input.attemptId,
     challenge: input.challenge,
     probeObjectToken: input.probeObjectToken,
@@ -238,7 +254,7 @@ function isIdentityBinding(value: unknown): value is SessionIdentityBinding {
     return false
   const binding = value as Partial<SessionIdentityBinding>
   return (
-    typeof binding.accountId === 'string' &&
+    isValidAccountId(binding.accountId) &&
     isNonNegativeInt(binding.keyEpoch) &&
     isPositiveInt(binding.keyGeneration) &&
     typeof binding.keyIdentityDigest === 'string' &&
@@ -684,10 +700,10 @@ function isValidCheckpoint(value: unknown): value is ContinuityCheckpointState {
   if (
     state.v !== CONTINUITY_SCHEMA_VERSION ||
     state.migrationVersion !== CONTINUITY_MIGRATION_VERSION ||
-    typeof state.accountId !== 'string' ||
-    typeof state.attemptId !== 'string' ||
-    typeof state.challenge !== 'string' ||
-    typeof state.probeObjectToken !== 'string' ||
+    !isValidAccountId(state.accountId) ||
+    !isValidAttemptId(state.attemptId) ||
+    !isValidChallenge(state.challenge) ||
+    !isValidProbeObjectToken(state.probeObjectToken) ||
     (state.deviceMode !== 'clean_device_restore' &&
       state.deviceMode !== 'returning_device') ||
     (state.stage !== 'before' &&
@@ -729,6 +745,7 @@ export function sealCheckpoint(
   nonce: Uint8Array
 ): string {
   assertValidContinuityBinding({
+    accountId: state.accountId,
     attemptId: state.attemptId,
     challenge: state.challenge,
     probeObjectToken: state.probeObjectToken,
@@ -759,6 +776,7 @@ export function openCheckpoint(
   expected: CheckpointBinding
 ): ContinuityCheckpointState {
   assertValidContinuityBinding({
+    accountId: expected.accountId,
     attemptId: expected.attemptId,
     challenge: expected.challenge,
     probeObjectToken: expected.probeObjectToken,
@@ -806,6 +824,7 @@ export function createEncryptedCheckpointRepository(deps: {
       binding: CheckpointBinding
     ): Promise<ContinuityCheckpointState | null> {
       assertValidContinuityBinding({
+        accountId: binding.accountId,
         attemptId: binding.attemptId,
         challenge: binding.challenge,
         probeObjectToken: binding.probeObjectToken,
@@ -830,6 +849,9 @@ export function createEncryptedCheckpointRepository(deps: {
     },
 
     async clear(binding: Pick<CheckpointBinding, 'accountId' | 'attemptId'>) {
+      if (typeof binding !== 'object' || binding === null) {
+        throw new ContinuityBindingValidationError('Invalid checkpoint binding')
+      }
       await deps.store.remove(
         checkpointStorageKey(binding.accountId, binding.attemptId)
       )
@@ -846,6 +868,7 @@ export function createMemoryCheckpointStore(): CheckpointStore & {
 } {
   const map = new Map<string, string>()
   return {
+    lockScope: map,
     read: async (key) => map.get(key) ?? null,
     write: async (key, value) => {
       map.set(key, value)

@@ -105,6 +105,7 @@ export async function runIsolatedProbeRoundtrip(input: {
   const migrationVersion =
     input.migrationVersion ?? CONTINUITY_MIGRATION_VERSION
   assertValidContinuityBinding({
+    accountId: input.accountId,
     attemptId: input.attemptId,
     challenge: input.challenge,
     probeObjectToken: input.probeObjectToken,

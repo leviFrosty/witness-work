@@ -1,6 +1,7 @@
 export * from '@/lib/serverAccount/continuity/types'
 export * from '@/lib/serverAccount/continuity/crypto'
 export * from '@/lib/serverAccount/continuity/checkpoint'
+export * from '@/lib/serverAccount/continuity/locks'
 export * from '@/lib/serverAccount/continuity/compare'
 export * from '@/lib/serverAccount/continuity/probe'
 export * from '@/lib/serverAccount/continuity/verdict'

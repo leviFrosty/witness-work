@@ -167,7 +167,7 @@ enum AlertContextStore {
     guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
       let data = result as? Data
     else { return nil }
-    return try? JSONDecoder().decode(AlertContext.self, from: data)
+    return AlertContext.decodeStrict(from: data)
   }
 }
 

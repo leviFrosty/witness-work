@@ -3,10 +3,16 @@ import { fromB64u, toB64u, utf8 } from '@/features/buddies/lib/bytes'
 import { seal } from '@/features/buddies/lib/crypto'
 import { aad } from '@/features/buddies/lib/keys'
 import {
+  BUDDY_ALERT_CONTEXT_LIMITS,
   describeBuddyEvent,
+  parseBuddyAlertContextJson,
   parsePushMarker,
   pushMarkerOf,
+  serializeBuddyAlertContext,
+  validateBuddyAlertContext,
   type BuddiesPushMarker,
+  type LegacyBuddyAlertContext,
+  type V2BuddyAlertContext,
 } from '@/features/buddies/lib/pushAlerts'
 import { buddyAlertText } from '@/features/buddies/lib/pushAlertText'
 import { followUpShareKey, planShareKey } from '@/features/buddies/lib/shares'
@@ -468,5 +474,232 @@ describe('Buddies push markers', () => {
     })
     expect(parsePushMarker({ passive: true })).toBeNull()
     expect(parsePushMarker('ww')).toBeNull()
+  })
+})
+
+describe('BuddyAlertContext serialization and validation', () => {
+  const bytes = (length: number, start: number) =>
+    Uint8Array.from({ length }, (_, index) => (start + index) & 0xff)
+
+  const legacyContext = (): LegacyBuddyAlertContext => ({
+    v: 1,
+    inboxId: toB64u(bytes(16, 0x10)),
+    ownerSeed: toB64u(bytes(32, 0x20)),
+    buddies: [
+      {
+        slot: toB64u(bytes(16, 0x30)),
+        key: toB64u(bytes(32, 0x40)),
+        name: 'Anna',
+        shares: {
+          [toB64u(bytes(16, 0x45))]: { t: 'plan', d: '2026-10-10', s: 600 },
+        },
+      },
+    ],
+    invites: [
+      {
+        id: toB64u(bytes(16, 0x50)),
+        key: toB64u(bytes(32, 0x60)),
+      },
+    ],
+    myShares: {
+      [toB64u(bytes(16, 0x55))]: { t: 'followUp', d: '2026-10-11' },
+    },
+    badgeAlerts: true,
+    joinAlerts: true,
+    catalog: { order: ['yearRound'], oneTime: ['firstBuddy'] },
+  })
+
+  const v2Context = (): V2BuddyAlertContext => ({
+    ...legacyContext(),
+    protocolVersion: 2,
+    accountId: toB64u(bytes(16, 0x70)),
+    keyEpoch: 0,
+    keyGeneration: 1,
+    ownerSeed: toB64u(bytes(32, 0x80)),
+  })
+
+  it('validates and round-trips legacy v1 and dormant v2 contexts', () => {
+    const legacyJson = serializeBuddyAlertContext(legacyContext(), {
+      relay: 'https://relay.example',
+      display: { language: 'en-us', dayFirst: false, clock24: false },
+    })
+    expect(legacyJson).not.toBeNull()
+    const parsedLegacy = parseBuddyAlertContextJson(legacyJson!)
+    expect(parsedLegacy).toEqual({
+      ok: true,
+      context: {
+        ...legacyContext(),
+        relay: 'https://relay.example',
+        display: { language: 'en-us', dayFirst: false, clock24: false },
+      },
+    })
+    expect('protocolVersion' in JSON.parse(legacyJson!)).toBe(false)
+
+    const v2Json = serializeBuddyAlertContext(v2Context(), {
+      relay: 'https://relay.example',
+      display: { language: 'en-us', dayFirst: true, clock24: true },
+    })
+    expect(v2Json).not.toBeNull()
+    expect(parseBuddyAlertContextJson(v2Json!)).toEqual({
+      ok: true,
+      context: {
+        ...v2Context(),
+        relay: 'https://relay.example',
+        display: { language: 'en-us', dayFirst: true, clock24: true },
+      },
+    })
+  })
+
+  it('accepts safe integer boundaries for keyEpoch and keyGeneration', () => {
+    const maxV2: V2BuddyAlertContext = {
+      ...v2Context(),
+      keyEpoch: Number.MAX_SAFE_INTEGER,
+      keyGeneration: Number.MAX_SAFE_INTEGER,
+    }
+    expect(validateBuddyAlertContext(maxV2)).toEqual({
+      ok: true,
+      context: maxV2,
+    })
+  })
+
+  it('fails closed on unknown version, unknown protocolVersion, and ambiguous fields', () => {
+    for (const badV of [0, 2, '1', true, null, undefined]) {
+      expect(
+        validateBuddyAlertContext({ ...legacyContext(), v: badV })
+      ).toEqual({ ok: false, reason: 'unsupported_version' })
+    }
+
+    for (const badPv of [0, 1, 3, '2', true, 2.5, null]) {
+      expect(
+        validateBuddyAlertContext({ ...v2Context(), protocolVersion: badPv })
+      ).toEqual({ ok: false, reason: 'unsupported_protocol_version' })
+    }
+
+    for (const field of ['accountId', 'keyEpoch', 'keyGeneration'] as const) {
+      expect(
+        validateBuddyAlertContext({
+          ...legacyContext(),
+          [field]: field === 'accountId' ? toB64u(bytes(16, 0x70)) : 1,
+        })
+      ).toEqual({ ok: false, reason: 'ambiguous_context' })
+      expect(
+        validateBuddyAlertContext({ ...legacyContext(), [field]: null })
+      ).toEqual({ ok: false, reason: 'ambiguous_context' })
+    }
+  })
+
+  it('fails closed on missing or out-of-bounds v2 fields and non-canonical base64url', () => {
+    const withoutAccountId = (({ accountId: _a, ...rest }) => rest)(v2Context())
+    expect(validateBuddyAlertContext(withoutAccountId)).toEqual({
+      ok: false,
+      reason: 'invalid_account_id',
+    })
+
+    for (const badEpoch of [-1, Number.MAX_SAFE_INTEGER + 1, 1.5, '0', null]) {
+      expect(
+        validateBuddyAlertContext({ ...v2Context(), keyEpoch: badEpoch })
+      ).toEqual({ ok: false, reason: 'invalid_key_epoch' })
+    }
+
+    for (const badGen of [0, -1, Number.MAX_SAFE_INTEGER + 1, 1.5, '1', null]) {
+      expect(
+        validateBuddyAlertContext({ ...v2Context(), keyGeneration: badGen })
+      ).toEqual({ ok: false, reason: 'invalid_key_generation' })
+    }
+
+    const nonCanonical16 = `${'A'.repeat(21)}B`
+    const nonCanonical32 = `${'A'.repeat(42)}B`
+    expect(
+      validateBuddyAlertContext({ ...v2Context(), accountId: nonCanonical16 })
+    ).toEqual({ ok: false, reason: 'invalid_account_id' })
+    expect(
+      validateBuddyAlertContext({ ...v2Context(), inboxId: nonCanonical16 })
+    ).toEqual({ ok: false, reason: 'invalid_inbox_id' })
+    expect(
+      validateBuddyAlertContext({ ...v2Context(), ownerSeed: nonCanonical32 })
+    ).toEqual({ ok: false, reason: 'invalid_owner_seed' })
+  })
+
+  it('rejects forbidden account/root key fields, unknown keys, and duplicate top-level JSON keys', () => {
+    for (const forbidden of [
+      'rootSeed',
+      'accountKey',
+      'accountSeed',
+      'accountPrivateKey',
+      'privateKey',
+      'signingKey',
+      'publicKey',
+      'proof',
+      'signature',
+      'unexpectedKey',
+    ]) {
+      const leaked = { ...v2Context(), [forbidden]: toB64u(bytes(32, 0x99)) }
+      expect(validateBuddyAlertContext(leaked)).toEqual({
+        ok: false,
+        reason: 'unknown_key',
+      })
+      expect(serializeBuddyAlertContext(leaked)).toBeNull()
+    }
+
+    expect(
+      serializeBuddyAlertContext(v2Context(), {
+        relay: 'https://relay.example',
+        ...({ rootSeed: toB64u(bytes(32, 0x99)) } as Record<string, unknown>),
+      })
+    ).toBeNull()
+
+    const ctx = v2Context()
+    const duplicateLiteral = `{"v":1,"protocolVersion":2,"protocolVersion":1,"accountId":"${ctx.accountId}","keyEpoch":0,"keyGeneration":1,"inboxId":"${ctx.inboxId}","ownerSeed":"${ctx.ownerSeed}","buddies":[],"invites":[],"myShares":{},"badgeAlerts":true,"joinAlerts":true,"catalog":{"order":[],"oneTime":[]}}`
+    expect(parseBuddyAlertContextJson(duplicateLiteral)).toEqual({
+      ok: false,
+      reason: 'ambiguous_context',
+    })
+
+    const duplicateEscaped = `{"v":1,"protocolVersion":2,"\\u0070rotocolVersion":2,"accountId":"${ctx.accountId}","keyEpoch":0,"keyGeneration":1,"inboxId":"${ctx.inboxId}","ownerSeed":"${ctx.ownerSeed}","buddies":[],"invites":[],"myShares":{},"badgeAlerts":true,"joinAlerts":true,"catalog":{"order":[],"oneTime":[]}}`
+    expect(parseBuddyAlertContextJson(duplicateEscaped)).toEqual({
+      ok: false,
+      reason: 'ambiguous_context',
+    })
+  })
+
+  it('enforces the max encoded byte bound exactly', () => {
+    const base = {
+      ...v2Context(),
+      buddies: [],
+      invites: [],
+      myShares: {},
+      catalog: { order: [''], oneTime: [] },
+    }
+    const emptySerialized = serializeBuddyAlertContext(base)!
+    const fillerNeeded =
+      BUDDY_ALERT_CONTEXT_LIMITS.maxEncodedBytes - utf8(emptySerialized).length
+    const exactMax = {
+      ...base,
+      catalog: { order: ['a'.repeat(fillerNeeded)], oneTime: [] },
+    }
+    const exactJson = serializeBuddyAlertContext(exactMax)
+    expect(exactJson).not.toBeNull()
+    expect(utf8(exactJson!).byteLength).toBe(
+      BUDDY_ALERT_CONTEXT_LIMITS.maxEncodedBytes
+    )
+    expect(parseBuddyAlertContextJson(exactJson!).ok).toBe(true)
+
+    const oversized = {
+      ...base,
+      catalog: { order: ['a'.repeat(fillerNeeded + 1)], oneTime: [] },
+    }
+    expect(validateBuddyAlertContext(oversized)).toEqual({
+      ok: false,
+      reason: 'context_too_large',
+    })
+    expect(serializeBuddyAlertContext(oversized)).toBeNull()
+    expect(
+      parseBuddyAlertContextJson(
+        `${exactJson!.slice(0, -15)}a${exactJson!.slice(-15)}`
+      )
+    ).toEqual({
+      ok: false,
+      reason: 'context_too_large',
+    })
   })
 })

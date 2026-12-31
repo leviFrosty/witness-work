@@ -1,0 +1,7 @@
+{
+  "name": "android-account-proofs",
+  "version": "0.1.0",
+  "description": "Standalone Android Expo local module for FIPS 204 ML-DSA-65 account proofs using the vetted Bouncy Castle lightweight JVM provider.",
+  "main": "index.ts",
+  "private": true
+}

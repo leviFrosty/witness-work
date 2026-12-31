@@ -386,9 +386,8 @@ describe('GDPR data subject rights (/accounts/v1/account/export & DELETE /accoun
         keyEpoch: 0,
         keyGeneration: 3,
       }
-      const d1 = h.accountsDb!
       reserveProof(h, legacy.accountId)()
-      await accountsDb(d1)
+      await accountsDb(h.env.ACCOUNTS_DB!)
         .insert(accountProofs)
         .values({
           accountId: legacy.accountId,
@@ -497,7 +496,6 @@ describe('GDPR data subject rights (/accounts/v1/account/export & DELETE /accoun
       if (!created.ok) throw new Error(created.code)
       const added = await addDraftCohortMembers(db, {
         cohortId,
-        dedupKey: `batch-${cohortId}`,
         members: accountIds.map((id) => ({
           accountId: id,
           priorData: true,
@@ -1027,7 +1025,7 @@ describe('GDPR data subject rights (/accounts/v1/account/export & DELETE /accoun
       expect(inserted).toBe(true)
       expect(response.status).toBe(200)
       expect(
-        await accountsDb(h.accountsDb!)
+        await accountsDb(h.env.ACCOUNTS_DB!)
           .select()
           .from(continuityProbes)
           .where(eq(continuityProbes.accountId, target.accountId))
@@ -1093,7 +1091,7 @@ describe('GDPR data subject rights (/accounts/v1/account/export & DELETE /accoun
       expect(raced).toBe(true)
       expect(putResult).toEqual({ ok: false, code: 'unauthorized' })
       expect(
-        await accountsDb(d1)
+        await accountsDb(h.env.ACCOUNTS_DB!)
           .select()
           .from(continuityProbes)
           .where(eq(continuityProbes.accountId, target.accountId))

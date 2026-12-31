@@ -43,7 +43,8 @@ vi.mock('cloudflare:workers', () => ({
   },
 }))
 
-const app = createAccountsRoutes() as never
+const accountsApp = createAccountsRoutes()
+const app = accountsApp as never
 const dev = { 'x-ww-dev-bypass': TEST_DEV_BYPASS }
 let h: Harness
 beforeEach(async () => {
@@ -1066,7 +1067,7 @@ describe('strict account proof wire marker policy', () => {
 
     // 2. verifiedHeaders: backup/put legacy headers reject inner keyGeneration/protocolVersion/proof
     const putBackup = async (headers: Record<string, string>) => {
-      const res = await (app as { request: typeof fetch }).request(
+      const res = await accountsApp.request(
         '/backup/put',
         {
           method: 'POST',

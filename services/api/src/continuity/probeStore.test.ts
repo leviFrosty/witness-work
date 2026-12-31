@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { fileURLToPath } from 'node:url'
+import { URL, fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountAuth } from '../accounts/auth'
 import { bytesToBase64Url } from '../crypto'
@@ -177,7 +177,6 @@ const setupActiveCohortWithAccounts = async (
   if (!created.ok) throw new Error(`create cohort failed: ${created.code}`)
   const added = await addDraftCohortMembers(db, {
     cohortId,
-    dedupKey: `batch-${cohortId}`,
     members: accountsToAdd.map((entry) => ({
       accountId: entry.accountId,
       priorData: entry.priorData ?? true,
@@ -421,6 +420,9 @@ describe('continuity probeStore (disabled internal D1 storage)', () => {
     })
 
     // 6. Receipt reader exposes objective receipts without leaking identifiers/ciphertext.
+    if (!postDeleteGet.ok) {
+      throw new Error(`unexpected post-delete GET error: ${postDeleteGet.code}`)
+    }
     const receiptRes = await readContinuityProbeReceipt(env, writeAuth, {
       ...bindingOf(attempt),
       now: BASE_TIME + 450,
@@ -1299,7 +1301,6 @@ describe('continuity probeStore (disabled internal D1 storage)', () => {
     })
     await addDraftCohortMembers(db, {
       cohortId: 'stage-orphan',
-      dedupKey: 'orphan-members',
       members: accountsList.map((acct) => ({
         accountId: acct,
         priorData: true,

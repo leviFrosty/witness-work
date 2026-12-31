@@ -1,10 +1,24 @@
 import {
+  ACCOUNT_PROOF_MAX_PAYLOAD_BYTES,
+  ACCOUNT_PROOF_OPERATIONS,
+  isAccountProofReference,
+  signAccountEnvelope,
+  type AccountProofEnvelope,
+  type AccountProofReference,
+} from '@shared/pq/accountEnvelope'
+import {
+  decodeStrictBase64Url,
+  PQ_PROOF_SIZES,
+  type PqProof,
+  type PqProofContext,
+} from '@shared/pq/proofs'
+import {
   HttpError,
   type HttpResponse,
   request,
   type RequestOptions,
 } from '@/lib/http/request'
-import { RELAY_ID_PATTERN, toB64u, utf8 } from '@/lib/bytes'
+import { fromUtf8, RELAY_ID_PATTERN, toB64u, utf8 } from '@/lib/bytes'
 import {
   type AccountSigningKey,
   signAccountRequest,
@@ -17,7 +31,12 @@ export type AccountStatus = 'active' | 'suspended'
 export const isAccountStatus = (value: unknown): value is AccountStatus =>
   value === 'active' || value === 'suspended'
 
+export type CommittedAccountSigner = AccountProofReference & {
+  sign: (context: PqProofContext) => Promise<PqProof>
+}
+
 export type SignedAccountOptions = {
+  committedProof?: CommittedAccountSigner
   baseUrl: string
   key: AccountSigningKey
 
@@ -56,7 +75,9 @@ const SIGNED_METHODS: Partial<Record<SignedAccountOp, 'DELETE'>> = {
   'account/delete': 'DELETE',
 }
 
-export type SignedRequest = {
+export type SignedRequest = AccountProofEnvelope | LegacySignedRequest
+
+type LegacySignedRequest = {
   payload: string
   signature: string
   [cosign: string]: string
@@ -77,22 +98,130 @@ export type SignedAccountTransport = {
   cosign?: { field: string; op: string; key: AccountSigningKey }[]
 }
 
+function prepareAccountProof(
+  committed: CommittedAccountSigner | undefined,
+  op: SignedAccountOp,
+  fields: Record<string, unknown>,
+  transport: SignedAccountTransport
+) {
+  if (committed === undefined) return undefined
+  const operation = ACCOUNT_PROOF_OPERATIONS.find((value) => value === op)
+  if (
+    !operation ||
+    !committed ||
+    !isAccountProofReference(committed) ||
+    typeof committed.sign !== 'function' ||
+    transport.cosign !== undefined ||
+    (transport.body !== undefined &&
+      (!transport.body ||
+        op !== 'sync/request' ||
+        transport.body.requested !== true ||
+        Object.keys(transport.body).length !== 1)) ||
+    (fields.accountId !== undefined &&
+      fields.accountId !== committed.accountId) ||
+    (fields.keyEpoch !== undefined && fields.keyEpoch !== committed.keyEpoch)
+  )
+    throw new TypeError('Invalid account proof configuration')
+  const { accountId, keyEpoch, keyGeneration } = committed
+  const reference = { accountId, keyEpoch, keyGeneration }
+  const signer = committed.sign.bind(committed)
+  return {
+    reference,
+    sign: (payload: Uint8Array) =>
+      signAccountEnvelope(operation, reference, payload, signer),
+  }
+}
+
+function validateAccountRetry(
+  retry: SignedRequest,
+  reference: AccountProofReference | undefined,
+  op: SignedAccountOp,
+  ticket: unknown,
+  accountPub: string
+) {
+  if (reference) {
+    const bytes =
+      typeof retry.payload === 'string' &&
+      retry.payload.length <=
+        Math.ceil((ACCOUNT_PROOF_MAX_PAYLOAD_BYTES * 4) / 3)
+        ? decodeStrictBase64Url(retry.payload)
+        : null
+    if (!bytes || op !== 'session/open' || typeof ticket !== 'string')
+      throw new TypeError('Invalid account proof retry')
+    let saved: unknown
+    try {
+      saved = JSON.parse(fromUtf8(bytes))
+    } catch {
+      throw new TypeError('Invalid account proof retry')
+    }
+    if (
+      !saved ||
+      typeof saved !== 'object' ||
+      !('ticket' in saved) ||
+      saved.ticket !== ticket ||
+      !('accountPub' in saved) ||
+      saved.accountPub !== accountPub ||
+      retry.protocolVersion !== 2 ||
+      retry.accountId !== reference.accountId ||
+      retry.keyEpoch !== reference.keyEpoch ||
+      retry.keyGeneration !== reference.keyGeneration ||
+      Object.keys(retry).length !== 6 ||
+      ![
+        'protocolVersion',
+        'accountId',
+        'keyEpoch',
+        'keyGeneration',
+        'payload',
+        'proof',
+      ].every((field) => Object.hasOwn(retry, field)) ||
+      ('accountId' in saved && saved.accountId !== reference.accountId) ||
+      ('keyEpoch' in saved && saved.keyEpoch !== reference.keyEpoch) ||
+      'signature' in retry ||
+      !decodeStrictBase64Url(retry.proof, PQ_PROOF_SIZES.signatureBytes)
+    )
+      throw new TypeError('Mismatched account proof retry')
+  } else if (
+    'protocolVersion' in retry ||
+    'proof' in retry ||
+    'keyGeneration' in retry
+  ) {
+    throw new TypeError('Missing committed account proof for retry')
+  }
+}
+
 export async function sendSignedAccountOp<T>(
   op: SignedAccountOp,
   fields: Record<string, unknown>,
   options: SignedAccountOptions,
   transport: SignedAccountTransport = {}
 ) {
-  const sign = (ts: number): SignedRequest => {
+  const proof = prepareAccountProof(
+    options.committedProof,
+    op,
+    fields,
+    transport
+  )
+  const accountPub = options.key.publicKey
+  const retry = transport.signed
+  if (retry)
+    validateAccountRetry(retry, proof?.reference, op, fields.ticket, accountPub)
+  const sign = async (ts: number): Promise<SignedRequest> => {
+    if (proof && !Number.isSafeInteger(Math.floor(ts)))
+      throw new TypeError('Invalid account proof timestamp')
     const payload = utf8(
       JSON.stringify({
         ...fields,
-        accountPub: options.key.publicKey,
-        ts,
+        accountPub,
+        ts: proof ? Math.floor(ts) : ts,
         nonce: toB64u(options.randomBytes(16)),
       })
     )
-    const signed: SignedRequest = {
+    if (proof) {
+      const signed = await proof.sign(payload)
+      transport.onSigned?.({ ...signed })
+      return signed
+    }
+    const signed: LegacySignedRequest = {
       ...Object.fromEntries(
         (transport.cosign ?? []).map(({ field, op: context, key }) => [
           field,
@@ -117,12 +246,13 @@ export async function sendSignedAccountOp<T>(
       signal: options.signal,
       fetchImpl: options.fetchImpl,
     })
+  const first = retry ?? (await sign(options.now()))
   try {
-    return await send(transport.signed ?? sign(options.now()))
+    return await send(first)
   } catch (error) {
     const serverTime = staleServerTime(error)
     if (serverTime === null) throw error
-    return send(sign(serverTime))
+    return send(await sign(serverTime))
   }
 }
 

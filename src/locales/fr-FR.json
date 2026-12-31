@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, {{hearts}} cœurs sur {{max}}",
       "accessibilityLabelUnnamed": "{{species}}, {{hearts}} cœurs sur {{max}}",
-      "lampDays": {
-        "one": "{{count}} jour tenu",
-        "other": "{{count}} jours tenus"
-      },
-      "lampMonths": {
-        "one": "{{count}} mois tenu",
-        "other": "{{count}} mois tenus"
-      },
       "signMonth": "{{value}} sur {{goal}}",
       "signMonthNoGoal": "{{value}} ce mois-ci",
       "signYear": "{{value}} cette année de service",

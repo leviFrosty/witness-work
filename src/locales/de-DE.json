@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, {{hearts}} von {{max}} Herzen",
       "accessibilityLabelUnnamed": "{{species}}, {{hearts}} von {{max}} Herzen",
-      "lampDays": {
-        "one": "{{count}} Tag gehalten",
-        "other": "{{count}} Tage gehalten"
-      },
-      "lampMonths": {
-        "one": "{{count}} Monat gehalten",
-        "other": "{{count}} Monate gehalten"
-      },
       "signMonth": "{{value}} von {{goal}}",
       "signMonthNoGoal": "{{value}} in diesem Monat",
       "signYear": "{{value}} in diesem Dienstjahr",

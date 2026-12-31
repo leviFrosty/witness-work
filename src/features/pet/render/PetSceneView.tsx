@@ -34,10 +34,6 @@ import type { PetSoundMoment, PetSpecies } from '@/types/pet'
 import {
   createRoomSurfaces,
   createScenePlayer,
-  lampLightHeight,
-  lampLightOrigin,
-  lampProfile,
-  LAMPS,
   PET_X,
   PET_Y,
   RUG_GIFT_POS,
@@ -53,6 +49,7 @@ import {
   createRubTracker,
 } from '@/features/pet/lib/patTricks'
 import { sceneTapTarget, startsOnPet } from '@/features/pet/lib/sceneTouch'
+import { roomFrame, roomLightSettings } from '@/features/pet/render/roomFrame'
 import { createFrameLoop } from '@/features/pet/render/frameLoop'
 import {
   LivePixelCanvas,
@@ -199,9 +196,6 @@ export default function PetSceneView({
     !!lighting && active && graphics.regional,
     settings.weather
   )
-  const level = Math.min(5, Math.max(0, Math.round(input.lampLevel)))
-  const [lampX, lampY] = lampLightOrigin(input.room.lamp, level)
-
   const [targeted, setTargeted] = useState<number | null>(null)
   const hold = useRef<{
     timer?: ReturnType<typeof setTimeout>
@@ -259,9 +253,6 @@ export default function PetSceneView({
         state.petBox = frame.petBox
         if (renderer && surfaces) {
           layers ??= new Uint8Array(2 * SCENE_W * SCENE_H)
-          layers.set(surfaces.material.data)
-          layers.set(surfaces.underlay.data, SCENE_W * SCENE_H)
-          const pixels = new Uint8Array(frame.buffer.data.buffer)
           const onSubmitError = () => {
             if (renderer !== lightRef.current) return
             submitFailures += 1
@@ -270,12 +261,7 @@ export default function PetSceneView({
           }
           try {
             renderer
-              .submit(
-                pixels,
-                layers,
-                surfaces.relief.data,
-                new Uint8Array(surfaces.optics.data.buffer)
-              )
+              .submit(...roomFrame(frame.buffer, surfaces, layers))
               .then(() => {
                 if (renderer === lightRef.current) submitFailures = 0
               })
@@ -595,17 +581,10 @@ export default function PetSceneView({
                   style={StyleSheet.absoluteFill}
                   settings={{
                     ...settings,
-                    ...lampProfile(input.room.lamp),
+                    ...roomLightSettings(input),
                     weather,
                     active,
                     still: reduceMotion,
-                    time: input.liveTime ? 'live' : input.room.time,
-                    season: input.room.season,
-                    lampX,
-                    lampY,
-                    lampHeight: lampLightHeight(input.room.lamp, level),
-                    flame: level / 5,
-                    openFlame: level > 0 && !!LAMPS[input.room.lamp].openFlame,
                     diagnostics: developer && graphics.monitor && !!onStats,
                   }}
                   onUnavailable={() => setUnavailable(true)}

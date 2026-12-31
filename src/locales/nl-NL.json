@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, {{hearts}} van {{max}} hartjes",
       "accessibilityLabelUnnamed": "{{species}}, {{hearts}} van {{max}} hartjes",
-      "lampDays": {
-        "one": "{{count}} dag nagekomen",
-        "other": "{{count}} dagen nagekomen"
-      },
-      "lampMonths": {
-        "one": "{{count}} maand volgehouden",
-        "other": "{{count}} maanden volgehouden"
-      },
       "signMonth": "{{value}} van {{goal}}",
       "signMonthNoGoal": "{{value}} deze maand",
       "signYear": "{{value}} dit dienstjaar",

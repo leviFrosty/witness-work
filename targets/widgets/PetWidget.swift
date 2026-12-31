@@ -12,10 +12,9 @@ import WidgetKit
 // itself, so they stay crisp and follow Dynamic Type.
 //
 //   Small  → the pet, full bleed, with its name and hearts over the top.
-//   Medium → the pet as a square on the leading side; name, hearts, lamp
-//            days and the wall sign's value beside it.
-//   Large  → the room across the top, with a slim row of name and hearts,
-//            and lamp days, under it.
+//   Medium → the pet as a square on the leading side; name, hearts and
+//            the wall sign's value beside it.
+//   Large  → the room across the top, with a slim row of name and hearts under it.
 
 // MARK: - Snapshot slice
 
@@ -298,27 +297,6 @@ private struct PetName: View {
   }
 }
 
-/// The lamp's streak days, its flame brighter the higher the lamp burns.
-private struct LampDaysLine: View {
-  let label: String
-  let level: Int
-
-  var body: some View {
-    HStack(spacing: WidgetSpacing.sm) {
-      Image(systemName: "flame.fill")
-        .font(.caption2)
-        .foregroundStyle(WidgetColor.petLamp.opacity(0.4 + 0.12 * Double(min(max(level, 0), 5))))
-        .accessibilityHidden(true)
-      Text(label)
-        .font(.footnote)
-        .fontWeight(.medium)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-    }
-  }
-}
-
 // MARK: - Sizes
 
 /// What every size reads: the entry's state over the pet's current one.
@@ -327,17 +305,12 @@ private struct PetModel {
   let state: WidgetSnapshot.PetEntry?
   let language: AppLanguage
 
-  /// The entry's own lamp and sign; `nil` from an older app.
+  /// The entry's own sign and label; `nil` from an older app.
   private var status: WidgetSnapshot.PetEntryStatus? { state?.status }
 
   var hearts: Double { state?.hearts ?? pet.hearts }
   var dead: Bool { state?.dead ?? pet.dead }
   var gold: Bool { state?.gold ?? pet.gold }
-  var lampLevel: Int { status?.lampLevel ?? pet.lampLevel }
-  var lampDays: String? {
-    let label = status.map { $0.lampDaysLabel } ?? pet.lampDaysLabel
-    return label.map(language.digits)
-  }
   var signLine: String? {
     let line = status.map { $0.signLine } ?? pet.signLine
     return line.map(language.digits)
@@ -379,10 +352,6 @@ private struct MediumPetView: View {
         VStack(alignment: .leading, spacing: WidgetSpacing.md) {
           PetName(name: model.pet.name, font: .headline)
           model.heartsRow
-          Spacer(minLength: 0)
-          if let lampDays = model.lampDays {
-            LampDaysLine(label: lampDays, level: model.lampLevel)
-          }
           if let signLine = model.signLine {
             Text(signLine)
               .font(.footnote)
@@ -393,7 +362,7 @@ private struct MediumPetView: View {
         }
         .padding(.horizontal, WidgetSpacing.xl + WidgetSpacing.sm)
         .padding(.vertical, WidgetSpacing.xl + WidgetSpacing.sm)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
       }
     }
   }
@@ -414,14 +383,9 @@ private struct LargePetView: View {
           .frame(width: geo.size.width, height: roomHeight)
 
         HStack(alignment: .center, spacing: WidgetSpacing.lg) {
-          VStack(alignment: .leading, spacing: WidgetSpacing.sm) {
-            PetName(name: model.pet.name, font: .headline)
-            model.heartsRow
-          }
+          PetName(name: model.pet.name, font: .headline)
           Spacer(minLength: 0)
-          if let lampDays = model.lampDays {
-            LampDaysLine(label: lampDays, level: model.lampLevel)
-          }
+          model.heartsRow
         }
         .padding(.horizontal, WidgetSpacing.xl + WidgetSpacing.sm)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -488,9 +452,6 @@ private struct PetWidgetView: View {
   /// The pet's label, then the lines this size shows.
   private func accessibilityLabel(_ model: PetModel) -> String {
     var parts = [model.accessibilityLabel]
-    if family == .systemMedium || family == .systemLarge, let lampDays = model.lampDays {
-      parts.append(lampDays)
-    }
     if family == .systemMedium, let signLine = model.signLine {
       parts.append(signLine)
     }

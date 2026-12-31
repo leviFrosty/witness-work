@@ -6,6 +6,7 @@ export type Forecast = (typeof forecasts)[number]
 type Reading = { weather: Forecast; expires: number }
 
 export function createRegionalForecast() {
+  const listeners = new Set<() => void>()
   let cached: Reading | undefined
   let pending: Promise<Reading> | undefined
 
@@ -29,12 +30,17 @@ export function createRegionalForecast() {
     pending ??= fetchReading().then((reading) => {
       pending = undefined
       cached = reading
+      listeners.forEach((listener) => listener())
       return reading
     })
     return pending
   }
 
   return Object.assign(read, {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
     peek: (): Forecast | undefined =>
       cached && cached.expires > Date.now() ? cached.weather : undefined,
   })

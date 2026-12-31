@@ -10,7 +10,11 @@ import {
   PET_WRITTEN_KEY,
 } from '@/app/widgets/petWidgetWriter'
 
-const plan = (hash: string) => ({ hash }) as PetWidgetPlan
+const plan = (hash: string, scenes: string[] = []) =>
+  ({
+    hash,
+    entries: scenes.map((sceneKey) => ({ sceneKey, graphics: {} })),
+  }) as PetWidgetPlan
 
 const snapshotNaming = (files: string[]) =>
   ({
@@ -43,7 +47,9 @@ function setup(byHash: Record<string, string[]>) {
   }
   const render = vi.fn(buildOf(byHash))
   const onError = vi.fn()
+  const isBackground = vi.fn(() => false)
   const deps = {
+    isBackground,
     storage: {
       getString: (key: string) => store.get(key),
       set: (key: string, value: string) => void store.set(key, value),
@@ -55,6 +61,7 @@ function setup(byHash: Record<string, string[]>) {
   }
   return {
     writer: createPetWidgetWriter(deps),
+    isBackground,
 
     restart: () => createPetWidgetWriter(deps),
     store,
@@ -97,6 +104,28 @@ describe('petWidgetWriter', () => {
       files: ['pet-1.png'],
     })
     expect(again.snapshot?.name).toBe('Biscuit')
+  })
+
+  it('preserves an already lit timeline in the background until the room changes', async () => {
+    const t = setup({ a: ['1', '2'], b: ['3'], c: ['4'] })
+    await t.writer.written(
+      await t.writer.prepare(() => plan('a', ['day', 'night']))
+    )
+    t.isBackground.mockReturnValue(true)
+    const background = t.restart()
+    const saved = await background.prepare(() => plan('b', ['night']))
+    expect(saved).toMatchObject({ fresh: false, hash: 'a' })
+    expect(t.render).toHaveBeenCalledTimes(1)
+    t.render.mockImplementationOnce((next) => ({
+      ...buildOf({ c: ['4'] })(next),
+      hash: null,
+    }))
+    await background.written(
+      await background.prepare(() => plan('c', ['new lamp']))
+    )
+    t.isBackground.mockReturnValue(false)
+    const lit = await t.restart().prepare(() => plan('c', ['new lamp']))
+    expect(lit).toMatchObject({ fresh: true, hash: 'c' })
   })
 
   it('keeps the slice on disk when a build fails, and waits before retrying', async () => {

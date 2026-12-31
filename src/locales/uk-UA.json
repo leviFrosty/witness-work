@@ -5901,18 +5901,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, сердечок: {{hearts}} з {{max}}",
       "accessibilityLabelUnnamed": "{{species}}, сердечок: {{hearts}} з {{max}}",
-      "lampDays": {
-        "one": "{{count}} день дотримано",
-        "few": "{{count}} дні збережено",
-        "many": "{{count}} днів збережено",
-        "other": "{{count}} дня дотримано"
-      },
-      "lampMonths": {
-        "one": "{{count}} місяць дотримано",
-        "few": "{{count}} місяці збережено",
-        "many": "{{count}} місяців збережено",
-        "other": "{{count}} місяця дотримано"
-      },
       "signMonth": "{{value}} з {{goal}}",
       "signMonthNoGoal": "{{value}} цього місяця",
       "signYear": "{{value}} цього службового року",

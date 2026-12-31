@@ -5811,14 +5811,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, {{hearts}} of {{max}} hearts",
       "accessibilityLabelUnnamed": "{{species}}, {{hearts}} of {{max}} hearts",
-      "lampDays": {
-        "one": "{{count}} day kept",
-        "other": "{{count}} days kept"
-      },
-      "lampMonths": {
-        "one": "{{count}} month kept",
-        "other": "{{count}} months kept"
-      },
       "signMonth": "{{value}} of {{goal}}",
       "signMonthNoGoal": "{{value}} this month",
       "signYear": "{{value}} this service year",

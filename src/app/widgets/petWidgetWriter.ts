@@ -15,6 +15,7 @@ export type PetWritten = {
   hash: string | null
   snapshot: PetWidgetSnapshot | null
 
+  sceneKeys: string[]
   files: string[]
 
   previousFiles: string[]
@@ -23,6 +24,7 @@ export type PetWritten = {
 export type PreparedPet = {
   snapshot: PetWidgetSnapshot | null
 
+  sceneKeys: string[]
   files: string[]
   hash: string | null
 
@@ -41,7 +43,8 @@ export type PetWidgetWriterDeps = {
     pruneFiles(keep: string[]): Promise<void>
   }
 
-  render: (plan: PetWidgetPlan) => PetWidgetBuild
+  isBackground?: () => boolean
+  render: (plan: PetWidgetPlan) => PetWidgetBuild | Promise<PetWidgetBuild>
   onError?: (message: string, error: unknown) => void
   now?: () => number
 }
@@ -51,6 +54,7 @@ const NOTHING_WRITTEN: PetWritten = {
   snapshot: null,
   files: [],
   previousFiles: [],
+  sceneKeys: [],
 }
 
 const stringList = (value: unknown): string[] =>
@@ -62,6 +66,7 @@ export function createPetWidgetWriter({
   storage,
   bridge,
   render,
+  isBackground = () => false,
   onError = () => {},
   now = Date.now,
 }: PetWidgetWriterDeps) {
@@ -78,6 +83,7 @@ export function createPetWidgetWriter({
           value.snapshot && typeof value.snapshot === 'object'
             ? value.snapshot
             : null,
+        sceneKeys: stringList(value.sceneKeys),
         files: stringList(value.files),
         previousFiles: stringList(value.previousFiles),
       }
@@ -122,6 +128,7 @@ export function createPetWidgetWriter({
 
   const keepWritten = (written: PetWritten): PreparedPet => ({
     snapshot: written.snapshot,
+    sceneKeys: written.sceneKeys,
     files: written.files,
     hash: written.hash,
     fresh: false,
@@ -138,6 +145,7 @@ export function createPetWidgetWriter({
           return {
             snapshot: null,
             files: [],
+            sceneKeys: [],
             hash: null,
             fresh: false,
             written,
@@ -145,16 +153,29 @@ export function createPetWidgetWriter({
         hash = planned.hash
         if (planned.hash === written.hash && written.snapshot)
           return keepWritten(written)
+        if (
+          written.hash &&
+          written.snapshot &&
+          isBackground() &&
+          planned.entries[0]?.graphics
+        ) {
+          const current = written.snapshot.entries.findLastIndex(
+            (entry) => entry.date <= now()
+          )
+          if (written.sceneKeys[current] === planned.entries[0].sceneKey)
+            return keepWritten(written)
+        }
         if (failedRecently(planned.hash)) return keepWritten(written)
-        const build = render(planned)
+        const build = await render(planned)
         if (!(await writeFiles(build.files))) {
           markFailed(planned.hash)
           return keepWritten(written)
         }
         return {
           snapshot: build.snapshot,
+          sceneKeys: planned.entries.map(({ sceneKey }) => sceneKey),
           files: build.files.map((file) => file.name),
-          hash: planned.hash,
+          hash: build.hash,
           fresh: true,
           written,
         }
@@ -169,7 +190,11 @@ export function createPetWidgetWriter({
       if (!prepared.fresh) return
       storage.set(
         PET_WRITTEN_KEY,
-        JSON.stringify({ ...prepared.written, hash: prepared.hash })
+        JSON.stringify({
+          ...prepared.written,
+          sceneKeys: prepared.sceneKeys,
+          hash: prepared.hash,
+        })
       )
     },
 
@@ -177,6 +202,7 @@ export function createPetWidgetWriter({
       const next: PetWritten = {
         hash: prepared.hash,
         snapshot: prepared.snapshot,
+        sceneKeys: prepared.sceneKeys,
         files: prepared.files,
         previousFiles: prepared.written.files,
       }

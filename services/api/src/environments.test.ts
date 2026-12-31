@@ -165,6 +165,17 @@ describe('wrangler.toml environments', () => {
     })
   })
 
+  it('keeps continuity probe routes absent and disabled in every environment', () => {
+    expect(
+      perEnv((env) => vars(env, 'CONTINUITY_PROBE_ROUTES_ENABLED'))
+    ).toEqual({
+      production: undefined,
+      beta: undefined,
+      dev: undefined,
+    })
+    expect(toml).not.toMatch(/^\s*CONTINUITY_PROBE_ROUTES_ENABLED\s*=/m)
+  })
+
   it('gives each environment its own web app, passkey RP ID and frames', () => {
     expect(perEnv((env) => list(vars(env, 'WEB_APP_ORIGINS')))).toEqual({
       production: ['https://app.witnesswork.app'],

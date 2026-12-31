@@ -202,6 +202,7 @@ export type CanStartMigrationResult =
 export interface ContinuityEnv {
   CONTINUITY_ALERT_URL?: string
   CONTINUITY_ALERT_TOKEN?: string
+  CONTINUITY_PROBE_ROUTES_ENABLED?: string
   ACCOUNTS_DB?: D1Database
 }
 

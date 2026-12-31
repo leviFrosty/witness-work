@@ -7,8 +7,37 @@ aggregate admin dashboard.
 
 ## Default state & module exports
 
-Rollout starts **disabled (default DENY)** in every environment. No public user
-routes are mounted by this module.
+Rollout starts **disabled (default DENY)** in every environment. The isolated
+HTTP probe routes (`POST /accounts/v1/continuity/probe/{put,get,delete}`) are
+mounted under `/accounts/v1` but stay disabled (`503 disabled`) in every
+environment—including development and Beta—unless `CONTINUITY_PROBE_ROUTES_ENABLED="true"`
+and `ACCOUNTS_DB` is bound. No other user-facing continuity routes are mounted.
+
+### Isolated HTTP probe routes (`services/api/src/continuity/probeRoute.ts`)
+
+- Mounted at `POST /accounts/v1/continuity/probe/put`,
+  `POST /accounts/v1/continuity/probe/get`, and
+  `POST /accounts/v1/continuity/probe/delete` only.
+- Live v2 bearer sessions only (`authenticateAccount(c, { requireLiveSession: true })`),
+  preserving `426 upgrade_required` for obsolete sessions below a committed
+  proof minimum and `401 unauthorized` for uncommitted v1 sessions.
+- Remains available while continuity rollout is paused for in-flight
+  verification, recovery, and crash cleanup.
+- Enforces bounded 8 KiB JSON request bodies (with or without
+  `Content-Length`), exact shared codec fields (`@shared/continuity/probe`),
+  canonical 16/24/16-byte base64url binding tokens, and `Cache-Control: no-store`.
+- Uses the server's per-account `attempt_number` as the public
+  `objectGeneration`, translating generation-bound requests to the exact
+  internal `continuity_probes.object_generation` via `readContinuityProbeReceipt`
+  plus a current-attempt check before mutation, never exposing or trusting raw
+  D1 autoincrement IDs and never marking plaintext verification or ledger pass.
+- A GET response of `{ "ok": true, "absent": true }` only reports that no
+  blob was returned. A verification read by a third session racing a deletion
+  and cleanup of a never-written probe both return absence without recording
+  a confirmation. After an authorized delete, the writer or deleter can
+  confirm absence with the generation. A live authorized replacement can
+  confirm it during recovery by omitting the generation. Neither the response
+  nor the receipt proves that the device decrypted and matched the contents.
 
 ### Core integration exports (`services/api/src/continuity/index.ts`)
 

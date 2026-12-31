@@ -319,9 +319,13 @@ const handleExport = guarded('account/export', async (c: AppContext) => {
         createdAt: accountRow.createdAt.getTime(),
         createdVia: accountRow.createdVia,
         keyEpoch: accountRow.keyEpoch,
-        ...(accountRow.proofReservedAt != null && {
+        ...((accountRow.proofReservedAt != null ||
+          accountRow.proofMinimum != null) && {
           proof: {
-            reservedAt: accountRow.proofReservedAt * 1000,
+            reservedAt:
+              accountRow.proofReservedAt != null
+                ? accountRow.proofReservedAt * 1000
+                : null,
             minimumVersion: accountRow.proofMinimum ?? 1,
             generation: accountRow.proofGeneration,
             committedAt: accountRow.proofCommittedAt?.getTime() ?? null,

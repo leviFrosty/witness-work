@@ -1,7 +1,11 @@
 import type { AppContext, Environment } from '../types'
+import { captureFailure } from '../sentry'
 import { bytesToBase64Url, sha256Bytes } from '../crypto'
 import { BUDDIES_ID_PATTERN, decodeB64u, isPlainObject } from '../buddies/contracts'
-import { buddiesErrorResponse } from '../buddies/errorResponse'
+import {
+  buddiesErrorResponse,
+  buddiesInternalError,
+} from '../buddies/errorResponse'
 import { authenticateAccount, readPlainJson, type AccountAuth } from './auth'
 import { sessionProofRefusal } from './proofPolicy'
 import { isAccountId } from './contracts'
@@ -334,10 +338,19 @@ export const admitLiveTicket = async (
   if (!key) return { ok: false, response: buddiesErrorResponse('disabled') }
   const claims = ticket ? await verifyLiveTicket(key, ticket, socket) : null
   if (!claims) return { ok: false, response: buddiesErrorResponse('unauthorized') }
-  if (claims.account.proofGuard || claims.account.proofVersion === 2) {
+  // Guarded tickets (`pg: true`, minted from v1 tokens during staging) check
+  // D1 so they fail as soon as v2 commits. Unguarded tickets (pre-reservation
+  // v1 and committed v2, each minted via `requireLiveSession: true` with a
+  // 30-second lifetime) stay stateless (0 D1 reads).
+  if (claims.account.proofGuard) {
     if (!env.ACCOUNTS_DB) return { ok: false, response: buddiesErrorResponse('disabled') }
-    const refusal = await sessionProofRefusal(env.ACCOUNTS_DB, claims.account)
-    if (refusal) return { ok: false, response: buddiesErrorResponse(refusal) }
+    try {
+      const refusal = await sessionProofRefusal(env.ACCOUNTS_DB, claims.account)
+      if (refusal) return { ok: false, response: buddiesErrorResponse(refusal) }
+    } catch (error) {
+      captureFailure(error, 'live ticket proof policy')
+      return { ok: false, response: buddiesInternalError() }
+    }
   }
   return { ok: true, claims }
 }

@@ -252,4 +252,5 @@ export const sessionMayAct = (
     WHERE actor.id = ${sessionId} AND actor.account_id = ${accountId}
       AND actor.revoked_at IS NULL AND actor.expires_at > ${now}
       AND ((proof.account_id IS NULL AND actor.proof_version = 1)
-        OR (proof.minimum_version = 2 AND actor.proof_version = 2)))`
+        OR (proof.minimum_version = 2 AND actor.proof_version = 2
+          AND actor.key_epoch >= proof.key_epoch)))`

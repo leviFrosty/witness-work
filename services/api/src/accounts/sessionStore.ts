@@ -179,6 +179,7 @@ const sessionColumns = {
   keyEpoch: accountSessions.keyEpoch,
   proofVersion: accountSessions.proofVersion,
   minimumVersion: accountProofs.minimumVersion,
+  proofKeyEpoch: accountProofs.keyEpoch,
   refreshHash: accountSessions.refreshHash,
   previousRefreshHash: accountSessions.previousRefreshHash,
   expiresAt: accountSessions.expiresAt,
@@ -191,6 +192,7 @@ const sessionColumns = {
 type SessionRow = {
   proofVersion: number
   minimumVersion: number | null
+  proofKeyEpoch: number | null
   id: string
   accountId: string
   platform: SessionPlatform
@@ -210,6 +212,12 @@ export const proofIsCurrent = (
   row.minimumVersion === null
     ? row.proofVersion === 1
     : row.minimumVersion === 2 && row.proofVersion === 2
+
+const sessionProofIsLive = (
+  row: Pick<SessionRow, 'minimumVersion' | 'proofVersion' | 'keyEpoch' | 'proofKeyEpoch'>
+): boolean =>
+  proofIsCurrent(row) &&
+  (row.proofKeyEpoch == null || row.keyEpoch >= row.proofKeyEpoch)
 
 const isLive = (row: SessionRow, now: number): boolean =>
   row.revokedAt == null && row.expiresAt.getTime() > now
@@ -450,7 +458,7 @@ export const repeatSession = async (
   now: number = Date.now()
 ): Promise<IssuedSession | null> => {
   const row = await findSession(db, input.sessionId, input.credential)
-  if (!row || row.accountId !== input.accountId || !isLive(row, now) || !proofIsCurrent(row)) return null
+  if (!row || row.accountId !== input.accountId || !isLive(row, now) || !sessionProofIsLive(row)) return null
   const inGrace =
     row.rotatedAt != null && now - row.rotatedAt.getTime() <= refreshGraceMs
   for (const secretKeys of keys) {
@@ -613,7 +621,7 @@ export const liveSessionKeyEpoch = async (
   now: number = Date.now()
 ): Promise<number | null> => {
   const row = await liveSessionPolicy(db, accountId, sessionId, now)
-  return row && proofIsCurrent(row) ? row.keyEpoch : null
+  return row && sessionProofIsLive(row) ? row.keyEpoch : null
 }
 
 export const liveSessionPolicy = (
@@ -627,6 +635,7 @@ export const liveSessionPolicy = (
       keyEpoch: accountSessions.keyEpoch,
       proofVersion: accountSessions.proofVersion,
       minimumVersion: accountProofs.minimumVersion,
+      proofKeyEpoch: accountProofs.keyEpoch,
     })
     .from(accountSessions)
     .leftJoin(accountProofs, eq(accountProofs.accountId, accountSessions.accountId))
@@ -741,7 +750,10 @@ const refreshStep = async (
   { appVersion, capabilities }: RefreshReport
 ): Promise<RefreshStep> => {
   if (!row) return { done: { refused: 'unknown' } }
-  if (!proofIsCurrent(row)) return { done: { upgradeRequired: true } }
+  if (!proofIsCurrent(row))
+    return row.minimumVersion != null && row.proofVersion < row.minimumVersion
+      ? { done: { upgradeRequired: true } }
+      : { done: { refused: 'unknown' } }
   if (!isLive(row, now)) {
     const refused = endedRefusal(row, now)
     if (
@@ -759,6 +771,8 @@ const refreshStep = async (
     }
   }
 
+  if (row.proofKeyEpoch != null && row.keyEpoch < row.proofKeyEpoch)
+    return { done: { refused: 'key_changed' } }
   if (timingSafeEqual(hash, row.refreshHash)) {
     const next = await nextRefreshToken(keys[0], presented)
     // A web session lasts 180 days from its last refresh.
@@ -780,6 +794,8 @@ const refreshStep = async (
           eq(accountSessions.refreshHash, hash),
           sql`COALESCE((SELECT minimum_version FROM account_proofs
             WHERE account_id = ${row.accountId}), 1) = ${row.proofVersion}`,
+          sql`COALESCE((SELECT key_epoch FROM account_proofs
+            WHERE account_id = ${row.accountId}), 0) <= ${row.keyEpoch}`,
           isNull(accountSessions.revokedAt)
         )
       )
@@ -985,10 +1001,15 @@ export const sessionStates = async (
     .select({
       id: accountSessions.id,
       platform: accountSessions.platform,
+      keyEpoch: accountSessions.keyEpoch,
       revokedAt: accountSessions.revokedAt,
       expiresAt: accountSessions.expiresAt,
+      proofVersion: accountSessions.proofVersion,
+      minimumVersion: accountProofs.minimumVersion,
+      proofKeyEpoch: accountProofs.keyEpoch,
     })
     .from(accountSessions)
+    .leftJoin(accountProofs, eq(accountProofs.accountId, accountSessions.accountId))
     .where(
       and(
         eq(accountSessions.accountId, accountId),
@@ -1001,7 +1022,10 @@ export const sessionStates = async (
       row.id,
       {
         platform: row.platform,
-        live: row.revokedAt == null && row.expiresAt.getTime() > now,
+        live:
+          row.revokedAt == null &&
+          row.expiresAt.getTime() > now &&
+          sessionProofIsLive(row),
       },
     ])
   )
@@ -1032,13 +1056,18 @@ export const listLiveSessions = async (
       id: accountSessions.id,
       platform: accountSessions.platform,
       device: accountSessions.device,
+      keyEpoch: accountSessions.keyEpoch,
       createdAt: accountSessions.createdAt,
       rotatedAt: accountSessions.rotatedAt,
       expiresAt: accountSessions.expiresAt,
       method: accountSessions.method,
       appVersion: accountSessions.appVersion,
+      proofVersion: accountSessions.proofVersion,
+      minimumVersion: accountProofs.minimumVersion,
+      proofKeyEpoch: accountProofs.keyEpoch,
     })
     .from(accountSessions)
+    .leftJoin(accountProofs, eq(accountProofs.accountId, accountSessions.accountId))
     .where(
       and(
         eq(accountSessions.accountId, accountId),
@@ -1048,18 +1077,20 @@ export const listLiveSessions = async (
     )
     .orderBy(desc(accountSessions.createdAt), desc(accountSessions.id))
     .all()
-  return rows.map((row) => ({
-    sessionId: row.id,
-    platform: row.platform,
-    // Sessions from before passkeys didn't record it; they attested (or
-    // used the development bypass).
-    method: row.method ?? (row.platform === 'dev' ? 'dev' : 'attestation'),
-    ...(row.appVersion != null ? { appVersion: row.appVersion } : {}),
-    ...(row.device != null ? { device: row.device } : {}),
-    createdAt: row.createdAt.getTime(),
-    lastActiveAt: (row.rotatedAt ?? row.createdAt).getTime(),
-    expiresAt: row.expiresAt.getTime(),
-  }))
+  return rows
+    .filter((row) => sessionProofIsLive(row))
+    .map((row) => ({
+      sessionId: row.id,
+      platform: row.platform,
+      // Sessions from before passkeys didn't record it; they attested (or
+      // used the development bypass).
+      method: row.method ?? (row.platform === 'dev' ? 'dev' : 'attestation'),
+      ...(row.appVersion != null ? { appVersion: row.appVersion } : {}),
+      ...(row.device != null ? { device: row.device } : {}),
+      createdAt: row.createdAt.getTime(),
+      lastActiveAt: (row.rotatedAt ?? row.createdAt).getTime(),
+      expiresAt: row.expiresAt.getTime(),
+    }))
 }
 
 /**

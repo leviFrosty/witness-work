@@ -28,7 +28,7 @@ import {
   authenticateAccount,
   readPlainJson,
   type AccountAuth,
-  type AuthenticateAccountOptions,
+  type RequireAccountOptions,
   parseJsonOrNull,
 } from './auth'
 import { accountForKey, guarded, refuseAtEdge, verifyEnvelope } from './signed'
@@ -164,7 +164,7 @@ const unavailableHere = (env: Environment): Response | null =>
 export const caller = async (
   c: AppContext,
   tier: 'write' | 'read' | 'photoPut',
-  options?: Pick<AuthenticateAccountOptions, 'requireLiveSession' | 'checkProofInSyncIndex'>
+  options?: Pick<RequireAccountOptions, 'requireLiveSession'>
 ): Promise<
   { account: AccountAuth; expiresAt: number } | { refusal: Response }
 > => {
@@ -687,7 +687,7 @@ const refuseChanges = async (
 const handleChangePut = guarded('sync/changes/put', async (c) => {
   const off = unavailableHere(c.env)
   if (off) return off
-  const who = await caller(c, 'write', { checkProofInSyncIndex: true })
+  const who = await caller(c, 'write')
   if ('refusal' in who) return who.refusal
   const refused = await refuseChanges(c.env, who.account)
   if (refused) return refused
@@ -720,7 +720,7 @@ const handleChangePut = guarded('sync/changes/put', async (c) => {
 const handleChangesList = guarded('sync/changes/list', async (c) => {
   const off = unavailableHere(c.env)
   if (off) return off
-  const who = await caller(c, 'read', { checkProofInSyncIndex: true })
+  const who = await caller(c, 'read')
   if ('refusal' in who) return who.refusal
   const refused = await refuseChanges(c.env, who.account)
   if (refused) return refused

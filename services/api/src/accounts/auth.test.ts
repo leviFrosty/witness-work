@@ -14,6 +14,10 @@ import {
 import { isLegacyAuthEnabled } from './legacySwitch'
 import { accountsDb, setAccountStatus } from './store'
 import { createAccountsRoutes } from './route'
+import { accountProofs } from './schema'
+import { createSession } from './sessionStore'
+import { accessTokenKeys, signAccessToken } from './tokens'
+import { reserveProof } from '../test/proofGuard'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -126,6 +130,95 @@ describe('requireAccount', () => {
     const queries = vi.spyOn(h.env.ACCOUNTS_DB!, 'prepare')
     expect((await call('/bearer', bearer(session.accessToken))).status).toBe(200)
     expect(queries).not.toHaveBeenCalled()
+  })
+
+  it('keeps committed v2 bearer requests stateless while checking pg:true v1 tokens', async () => {
+    const v1 = await openTestSession(accounts, h.env)
+    const advance = reserveProof(h, v1.accountId)
+    const guarded = await openTestSession(accounts, h.env, v1.key)
+    const queries = vi.spyOn(h.env.ACCOUNTS_DB!, 'prepare')
+
+    // Guarded v1 token (pg:true) checks D1 before commit -> 200 (1 D1 read).
+    expect((await call('/bearer', bearer(guarded.accessToken))).status).toBe(200)
+    expect(queries).toHaveBeenCalledTimes(1)
+
+    advance()
+    const db = accountsDb(h.env.ACCOUNTS_DB!)
+    const keys = (await accessTokenKeys(h.env))!
+    const credential = { generation: 1, publicKey: 'auth-test-v2-key' }
+    await db
+      .insert(accountProofs)
+      .values({
+        ...credential,
+        accountId: v1.accountId,
+        minimumVersion: 2,
+        keyEpoch: 0,
+        committedAt: new Date(),
+      })
+      .run()
+
+    // Guarded v1 token (pg:true) checks D1 after commit -> 426.
+    queries.mockClear()
+    expect((await call('/bearer', bearer(guarded.accessToken))).status).toBe(426)
+    expect(queries).toHaveBeenCalledTimes(1)
+
+    // Committed v2 token stays stateless (0 D1 reads) on ordinary bearer routes.
+    const issued = await createSession(db, keys.current, {
+      accountId: v1.accountId,
+      accountPub: v1.key.publicKey,
+      keyEpoch: 0,
+      platform: 'dev',
+      method: 'dev',
+      device: null,
+      verifiedProof: credential,
+    })
+    const v2 = await signAccessToken(keys, {
+      accountId: v1.accountId,
+      sessionId: issued!.session.id,
+      platform: 'dev',
+      keyEpoch: 0,
+      proofVersion: 2,
+    })
+    queries.mockClear()
+    expect((await call('/bearer', bearer(v2.accessToken))).status).toBe(200)
+    expect(queries).not.toHaveBeenCalled()
+
+    // Live-session route checks D1 authoritatively for v2 (1 uncached read per call).
+    for (const count of [1, 2]) {
+      expect((await call('/live', bearer(v2.accessToken))).status).toBe(200)
+      expect(queries).toHaveBeenCalledTimes(count)
+    }
+
+    // Token/session version mismatch returns 401 (never a sticky 426).
+    const mismatchedClaim = await signAccessToken(keys, {
+      accountId: v1.accountId,
+      sessionId: v1.sessionId,
+      platform: 'dev',
+      keyEpoch: 0,
+      proofVersion: 2,
+    })
+    expect((await call('/live', bearer(mismatchedClaim.accessToken))).status).toBe(401)
+    const downgradedClaim = await signAccessToken(keys, {
+      accountId: v1.accountId,
+      sessionId: issued!.session.id,
+      platform: 'dev',
+      keyEpoch: 0,
+    })
+    expect((await call('/live', bearer(downgradedClaim.accessToken))).status).toBe(401)
+
+    // Rotated proof key epoch refuses stale v2 tokens on live routes with key_changed.
+    h.accountsDb!.db
+      .prepare('UPDATE account_proofs SET key_epoch = 1 WHERE account_id = ?')
+      .run(v1.accountId)
+    const rotated = await call('/live', bearer(v2.accessToken))
+    expect(rotated.status).toBe(401)
+    expect(rotated.body).toMatchObject({ code: 'unauthorized', reason: 'key_changed' })
+
+    // Missing committed proof row on a v2 session returns 401 (never sticky 426).
+    h.accountsDb!.db
+      .prepare('DELETE FROM account_proofs WHERE account_id = ?')
+      .run(v1.accountId)
+    expect((await call('/live', bearer(v2.accessToken))).status).toBe(401)
   })
 
   it('checks a live session and its proof minimum in one uncached read', async () => {

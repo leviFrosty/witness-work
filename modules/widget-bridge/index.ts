@@ -1,19 +1,19 @@
 import { Platform, requireOptionalNativeModule } from 'expo-modules-core'
 
 type WidgetBridgeNative = {
-  writeSnapshot(json: string): void
+  writeSnapshot(json: string): void | Promise<void>
 
   writeFile?(name: string, base64: string): Promise<void>
   pruneFiles?(keep: string[]): Promise<void>
-  reloadAllTimelines(): void
+  reloadAllTimelines(): void | Promise<void>
   getAppGroupIdentifier(): string | null
 }
 
 const native = requireOptionalNativeModule<WidgetBridgeNative>('WidgetBridge')
 
-export function writeSnapshot(json: string): void {
+export async function writeSnapshot(json: string): Promise<void> {
   if (Platform.OS !== 'ios' || !native) return
-  native.writeSnapshot(json)
+  await Promise.resolve(native.writeSnapshot(json))
 }
 
 export async function writeFile(name: string, base64: string): Promise<void> {
@@ -26,9 +26,9 @@ export async function pruneFiles(keep: string[]): Promise<void> {
   await native.pruneFiles(keep)
 }
 
-export function reloadAllTimelines(): void {
+export async function reloadAllTimelines(): Promise<void> {
   if (Platform.OS !== 'ios' || !native) return
-  native.reloadAllTimelines()
+  await Promise.resolve(native.reloadAllTimelines())
 }
 
 export function getAppGroupIdentifier(): string | null {

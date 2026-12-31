@@ -1,7 +1,14 @@
 import { perf } from '@/lib/perf'
-import { type ReactNode, startTransition, useState } from 'react'
+import {
+  type ReactNode,
+  startTransition,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import { whenIdle } from '@/lib/whenIdle'
 import type { CalendarMonth } from '@/lib/monthlyGoals'
 import type { BuddyDayMarker } from '@/features/buddies/lib/calendarMarkers'
 import JumpToTodayButton from '@/features/plans/components/JumpToTodayButton'
@@ -85,11 +92,35 @@ export default function ScheduleCalendarStage({
   const [yearMounted, setYearMounted] = useState(false)
   const yearActive = view === 'year'
   const showYear = yearMounted || yearActive
+  const yearWarmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelYearIdle = useRef<(() => void) | null>(null)
+
+  useEffect(
+    () => () => {
+      if (yearWarmTimer.current !== null) clearTimeout(yearWarmTimer.current)
+      cancelYearIdle.current?.()
+    },
+    []
+  )
+
+  const warmYearView = () => {
+    if (yearMounted || yearWarmTimer.current !== null) return
+    yearWarmTimer.current = setTimeout(() => {
+      yearWarmTimer.current = null
+      cancelYearIdle.current = whenIdle(() => {
+        cancelYearIdle.current = null
+        startTransition(() => setYearMounted(true))
+      })
+    }, 400)
+  }
 
   const pinch = Gesture.Pinch()
     .enabled(view !== 'day')
     .runOnJS(true)
-    .onStart((event) => pinchStarted(event.focalX, event.focalY))
+    .onStart((event) => {
+      if (!yearMounted) setYearMounted(true)
+      pinchStarted(event.focalX, event.focalY)
+    })
     .onEnd((event) => {
       if (monthActive && event.scale < PINCH_OUT) zoomOut('pinch')
       else if (yearActive && event.scale > PINCH_IN) zoomIn(pinchedMonth())
@@ -130,7 +161,7 @@ export default function ScheduleCalendarStage({
             onListLayout={onListLayout}
             onListLoad={() => {
               onListLoad()
-              startTransition(() => setYearMounted(true))
+              warmYearView()
             }}
             onPressDay={onPressDay}
             onPressServiceYear={(serviceYear) =>

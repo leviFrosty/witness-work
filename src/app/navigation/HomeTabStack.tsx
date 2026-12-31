@@ -179,6 +179,7 @@ const HomeTabStack = () => {
     () => ({
       header: renderEmptyHeader,
       tabBarPosition,
+      freezeOnBlur: true,
     }),
     [tabBarPosition]
   )

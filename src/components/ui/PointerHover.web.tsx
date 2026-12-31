@@ -4,6 +4,7 @@ import { createElement } from 'react'
 export { default as HoverTint } from '@/components/ui/HoverTint'
 
 export type PointerEffect = 'highlight' | 'lift' | 'none'
+export type SimultaneousGesture = unknown
 
 type Props = {
   children: ReactElement
@@ -14,6 +15,8 @@ type Props = {
   onFocusVisibleChange?: (focused: boolean) => void
 
   enabled?: boolean
+
+  gesture?: unknown
 }
 
 const OWN_TINT =

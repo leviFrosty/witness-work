@@ -214,6 +214,7 @@ const PlanRow = (props: {
     >
       <ContextMenu
         actions={menu}
+        deferHost
         onPress={open}
         hoverRadius={cardStyle.borderRadius}
         preview={

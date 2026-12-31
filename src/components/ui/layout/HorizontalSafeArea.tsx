@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useContext } from 'react'
+import { createContext, ReactNode, useContext, useMemo } from 'react'
 import { View } from 'react-native'
 import {
   SafeAreaInsetsContext,
@@ -19,7 +19,10 @@ export const useHorizontalBleed = () => useContext(HorizontalBleedContext)
 export function useWindowSideInsets() {
   const insets = useSafeAreaInsets()
   const outer = useContext(WindowSideInsetsContext)
-  return outer ?? { left: insets.left, right: insets.right }
+  return useMemo(
+    () => outer ?? { left: insets.left, right: insets.right },
+    [outer, insets.left, insets.right]
+  )
 }
 
 type Props = {
@@ -47,6 +50,20 @@ export default function HorizontalSafeArea({
   const paddingLeft = rtl ? right : left
   const paddingRight = rtl ? left : right
 
+  const bleedValue = useMemo(
+    () => ({ left: paddingLeft, right: paddingRight }),
+    [paddingLeft, paddingRight]
+  )
+  const innerInsets = useMemo(
+    () => ({
+      top: insets.top,
+      bottom: insets.bottom,
+      left: 0,
+      right: 0,
+    }),
+    [insets.top, insets.bottom]
+  )
+
   return (
     <View
       {...submitScope}
@@ -57,13 +74,9 @@ export default function HorizontalSafeArea({
         paddingRight,
       }}
     >
-      <HorizontalBleedContext.Provider
-        value={{ left: paddingLeft, right: paddingRight }}
-      >
+      <HorizontalBleedContext.Provider value={bleedValue}>
         <WindowSideInsetsContext.Provider value={windowSides}>
-          <SafeAreaInsetsContext.Provider
-            value={{ ...insets, left: 0, right: 0 }}
-          >
+          <SafeAreaInsetsContext.Provider value={innerInsets}>
             {measureFold ? <FoldArea>{children}</FoldArea> : children}
           </SafeAreaInsetsContext.Provider>
         </WindowSideInsetsContext.Provider>

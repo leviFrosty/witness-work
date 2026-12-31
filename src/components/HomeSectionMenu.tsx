@@ -29,6 +29,7 @@ export default function HomeSectionMenu({
 
   return (
     <ContextMenu
+      deferHost
       actions={[
         ...actions,
 

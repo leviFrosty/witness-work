@@ -61,6 +61,7 @@ export default function TripRow({ trip, vehicleName, loggedBy }: Props) {
     >
       <ContextMenu
         actions={actions.menu(trip)}
+        deferHost
         hoverRadius={cardStyle.borderRadius}
         onPress={() =>
           navigation.navigate('MileageTripDetails', { tripId: trip.id })

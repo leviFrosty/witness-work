@@ -49,8 +49,8 @@ public class WatchBridgeModule: Module {
       ]
     }
 
-    Function("setSnapshot") { (json: String) throws in
-      try WatchSessionCoordinator.shared.setSnapshot(json)
+    Function("setSnapshot") { (json: String) in
+      WatchSessionCoordinator.shared.setSnapshot(json)
     }
 
     Function("getPendingEntries") { () -> [[String: Any?]] in

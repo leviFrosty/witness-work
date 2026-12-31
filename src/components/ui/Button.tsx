@@ -3,18 +3,22 @@ import React, {
   PropsWithChildren,
   ReactElement,
   ReactNode,
+  useEffect,
+  useMemo,
   useState,
 } from 'react'
 import {
   ActivityIndicator,
   GestureResponderEvent,
   LayoutChangeEvent,
+  Platform,
   Pressable,
   PressableProps,
   StyleSheet,
   View,
   ViewStyle,
 } from 'react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Haptics from '@/lib/haptics'
 import {
   GlassColorScheme,
@@ -32,6 +36,7 @@ import useGlassColorScheme from '@/hooks/useGlassColorScheme'
 import PointerHover, {
   HoverTint,
   type PointerEffect,
+  type SimultaneousGesture,
 } from '@/components/ui/PointerHover'
 import { supportsPointerEffects, supportsWebHover } from '@/lib/pointerHover'
 import useSubmitAction from '@/hooks/useSubmitAction'
@@ -195,7 +200,12 @@ const useButtonPointer = (
     disabled
   ) {
     return {
-      wrap: (pressable: ReactElement) => pressable,
+      wrap: (pressable: ReactElement, gesture?: SimultaneousGesture) =>
+        gesture ? (
+          <GestureDetector gesture={gesture}>{pressable}</GestureDetector>
+        ) : (
+          pressable
+        ),
       overlay: null,
       style: undefined,
       onLayout: onLayoutProp,
@@ -217,10 +227,11 @@ const useButtonPointer = (
     : null
   const shape = hoverShape(surfaceStyle, effect, drawn)
   return {
-    wrap: (pressable: ReactElement) => (
+    wrap: (pressable: ReactElement, gesture?: SimultaneousGesture) => (
       <PointerHover
         effect={drawn || effect === 'tint' ? 'none' : effect}
         onHoverChange={tracksHover ? setHovered : undefined}
+        gesture={gesture}
       >
         {pressable}
       </PointerHover>
@@ -361,63 +372,174 @@ const useInteractiveButton = ({
   return { baseStyle, pointer, pressableProps, content, style, restProps }
 }
 
+const usePressFeedback = ({
+  disabled,
+  hitSlop,
+  withTranslate,
+}: {
+  disabled: boolean
+  hitSlop: PressableProps['hitSlop']
+  withTranslate: boolean
+}) => {
+  const opacity = useSharedValue(1)
+  const translateY = useSharedValue(0)
+
+  useEffect(() => {
+    if (disabled) {
+      opacity.value = 1
+      translateY.value = 0
+    }
+  }, [disabled, opacity, translateY])
+
+  const gesture = useMemo(() => {
+    if (Platform.OS === 'web') return undefined
+    const reset = () => {
+      'worklet'
+      opacity.value = 1
+      if (withTranslate) {
+        translateY.value = withTiming(0, {
+          duration: 20,
+          easing: Easing.in(Easing.quad),
+        })
+      }
+    }
+    const manual = Gesture.Manual()
+      .enabled(!disabled)
+      .cancelsTouchesInView(false)
+      .shouldCancelWhenOutside(true)
+      .onTouchesDown(() => {
+        'worklet'
+        opacity.value = 0.7
+        if (withTranslate) {
+          translateY.value = withTiming(1, {
+            duration: 10,
+            easing: Easing.in(Easing.quad),
+          })
+        }
+      })
+      .onTouchesUp(reset)
+      .onTouchesCancelled(reset)
+      .onFinalize(reset)
+    if (typeof hitSlop === 'number') {
+      manual.hitSlop(hitSlop)
+    } else if (hitSlop && typeof hitSlop === 'object') {
+      manual.hitSlop({
+        top: hitSlop.top ?? undefined,
+        bottom: hitSlop.bottom ?? undefined,
+        left: hitSlop.left ?? undefined,
+        right: hitSlop.right ?? undefined,
+      })
+    }
+    return manual
+  }, [disabled, hitSlop, opacity, translateY, withTranslate])
+
+  const animatedStyle = useAnimatedStyle(() =>
+    withTranslate
+      ? {
+          transform: [{ translateY: translateY.value }],
+          opacity: opacity.value,
+        }
+      : { opacity: opacity.value }
+  )
+
+  const pressIn = () => {
+    opacity.value = 0.7
+    if (withTranslate) {
+      translateY.value = withTiming(1, {
+        duration: 10,
+        easing: Easing.in(Easing.quad),
+      })
+    }
+  }
+
+  const pressOut = () => {
+    opacity.value = 1
+    if (withTranslate) {
+      translateY.value = withTiming(0, {
+        duration: 20,
+        easing: Easing.in(Easing.quad),
+      })
+    }
+  }
+
+  return { gesture, animatedStyle, pressIn, pressOut }
+}
+
 const PlainButton: React.FC<PropsWithChildren<ButtonProps>> = (allProps) => {
   const { baseStyle, pointer, pressableProps, content, style, restProps } =
     useInteractiveButton(allProps)
+  const { gesture, animatedStyle } = usePressFeedback({
+    disabled: !!pressableProps.disabled,
+    hitSlop: restProps.hitSlop ?? pressableProps.hitSlop,
+    withTranslate: false,
+  })
 
-  return pointer.wrap(
-    <Pressable
-      {...pressableProps}
-      style={({ pressed }) => [
-        baseStyle,
-        { opacity: pressed ? 0.7 : 1 },
-        style as ViewStyle,
-        pointer.style,
-      ]}
-      {...restProps}
-    >
-      {content}
-    </Pressable>
-  )
-}
-
-const AnimatedButton: React.FC<PropsWithChildren<ButtonProps>> = (allProps) => {
-  const translateY = useSharedValue(0)
-  const opacity = useSharedValue(1)
-  const { baseStyle, pointer, pressableProps, content, style, restProps } =
-    useInteractiveButton(allProps)
-
-  const onPressIn = () => {
-    opacity.value = 0.7
-    translateY.value = withTiming(1, {
-      duration: 10,
-      easing: Easing.in(Easing.quad),
-    })
+  if (Platform.OS === 'web') {
+    return pointer.wrap(
+      <Pressable
+        {...pressableProps}
+        style={({ pressed }) => [
+          baseStyle,
+          { opacity: pressed ? 0.7 : 1 },
+          style as ViewStyle,
+          pointer.style,
+        ]}
+        {...restProps}
+      >
+        {content}
+      </Pressable>
+    )
   }
-
-  const onPressOut = () => {
-    opacity.value = 1
-    translateY.value = withTiming(0, {
-      duration: 20,
-      easing: Easing.in(Easing.quad),
-    })
-  }
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-    opacity: opacity.value,
-  }))
 
   return pointer.wrap(
     <AnimatedPressable
       {...pressableProps}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      style={[[baseStyle, animatedStyle], [style], pointer.style]}
       {...restProps}
+      style={[[baseStyle, animatedStyle], [style], pointer.style]}
     >
       {content}
-    </AnimatedPressable>
+    </AnimatedPressable>,
+    gesture
+  )
+}
+
+const AnimatedButton: React.FC<PropsWithChildren<ButtonProps>> = (allProps) => {
+  const { baseStyle, pointer, pressableProps, content, style, restProps } =
+    useInteractiveButton(allProps)
+  const {
+    onPressIn: propOnPressIn,
+    onPressOut: propOnPressOut,
+    ...otherProps
+  } = restProps
+  const { gesture, animatedStyle, pressIn, pressOut } = usePressFeedback({
+    disabled: !!pressableProps.disabled,
+    hitSlop: otherProps.hitSlop ?? pressableProps.hitSlop,
+    withTranslate: true,
+  })
+
+  const onPressIn = (event: GestureResponderEvent) => {
+    if (Platform.OS === 'web') pressIn()
+    propOnPressIn?.(event)
+  }
+
+  const onPressOut = (event: GestureResponderEvent) => {
+    if (Platform.OS === 'web') pressOut()
+    propOnPressOut?.(event)
+  }
+
+  return pointer.wrap(
+    <AnimatedPressable
+      {...pressableProps}
+      {...otherProps}
+      onPressIn={Platform.OS === 'web' || propOnPressIn ? onPressIn : undefined}
+      onPressOut={
+        Platform.OS === 'web' || propOnPressOut ? onPressOut : undefined
+      }
+      style={[[baseStyle, animatedStyle], [style], pointer.style]}
+    >
+      {content}
+    </AnimatedPressable>,
+    gesture
   )
 }
 

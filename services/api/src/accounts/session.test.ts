@@ -1,3 +1,5 @@
+import { sql } from 'drizzle-orm'
+import { freshFinalEnrollmentAuthSql } from '../pq/enrollmentFreshness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   SigningKey,
@@ -1042,6 +1044,27 @@ describe('session attestation (App Attest)', () => {
         ['ios', 'attestation', null],
       ])
       expect(activityKinds()).toEqual(['account.created', 'session.opened', 'session.renewed'])
+    })
+
+    it('requires another attested open for final enrollment when the phone session ages out of freshness', async () => {
+      await withAppAttest()
+      const key = await SigningKey.generate()
+      const old = await openWith(key, await assertion(key, 'session-operation-1', 1))
+      expect(old.status).toBe(201)
+      const eligible = async (sessionId: string) => {
+        const auth = { accountId: old.body.accountId, sessionId, platform: 'ios' as const, keyEpoch: 0 }
+        const row = await accountsDb(h.env.ACCOUNTS_DB!).get<{ allowed: number }>(
+          sql`SELECT ${freshFinalEnrollmentAuthSql({ auth })} AS allowed`
+        )
+        return row?.allowed
+      }
+      expect(await eligible(old.body.sessionId)).toBe(1)
+      advance(5 * MINUTE + 1)
+      expect(await eligible(old.body.sessionId)).toBe(0)
+      const renewed = await renewWith(key, old.body, await assertion(key, 'session-operation-2', 2))
+      expect(renewed.status).toBe(201)
+      expect(await eligible(renewed.body.sessionId)).toBe(1)
+      expect(await eligible(old.body.sessionId)).toBe(0)
     })
 
     it('ends nothing when the assertion is refused', async () => {

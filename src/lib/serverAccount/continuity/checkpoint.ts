@@ -2,6 +2,9 @@ import { utf8 } from '@/lib/bytes'
 import {
   assertValidContinuityBinding,
   deriveCheckpointKey,
+  isValidAttemptId,
+  isValidChallenge,
+  isValidProbeObjectToken,
   localValueDigest,
   openJsonEnvelope,
   sealJsonEnvelope,
@@ -12,14 +15,19 @@ import {
   CONTINUITY_DOMAINS,
   CONTINUITY_MIGRATION_VERSION,
   CONTINUITY_SCHEMA_VERSION,
+  type ContinuityBaselineHandoffMetadata,
   type ContinuityCheckpointState,
   type ContinuityDeviceMode,
   type ContinuityDomain,
   type ContinuityFloorSnapshot,
+  type ContinuityHandoffLineageEntry,
   type ContinuityProbeOutcome,
   type ContinuityProbeRecoveryState,
   type ContinuityReloadAudit,
   type DomainInventorySnapshot,
+  MAX_HANDOFF_LINEAGE_DEPTH,
+  REQUIRED_POSTCOMMIT_FLOOR,
+  REQUIRED_POSTCOMMIT_PROTOCOL_VERSION,
   type SessionIdentityBinding,
 } from '@/lib/serverAccount/continuity/types'
 import { isContinuityVerdictReason } from '@/lib/serverAccount/continuity/verdict'
@@ -94,7 +102,9 @@ export function computeBeforeBaselineSeal(
     | 'beforeBinding'
     | 'beforeFloor'
     | 'before'
-  >
+  > & {
+    baselineHandoff?: ContinuityBaselineHandoffMetadata | null
+  }
 ): string {
   return localValueDigest('continuity:before-baseline-seal', {
     v: state.v,
@@ -107,6 +117,23 @@ export function computeBeforeBaselineSeal(
     beforeBinding: state.beforeBinding,
     beforeFloor: state.beforeFloor,
     before: state.before,
+    ...(state.baselineHandoff !== null &&
+      state.baselineHandoff !== undefined && {
+        baselineHandoff: {
+          originAttemptId: state.baselineHandoff.originAttemptId,
+          originBeforeBaselineSeal:
+            state.baselineHandoff.originBeforeBaselineSeal,
+          sourceAttemptId: state.baselineHandoff.sourceAttemptId,
+          sourceChallenge: state.baselineHandoff.sourceChallenge,
+          sourceProbeObjectToken: state.baselineHandoff.sourceProbeObjectToken,
+          sourceBeforeBaselineSeal:
+            state.baselineHandoff.sourceBeforeBaselineSeal,
+          lineage: state.baselineHandoff.lineage,
+          handedOffAt: state.baselineHandoff.handedOffAt,
+          targetKeyEpoch: state.baselineHandoff.targetKeyEpoch,
+          targetKeyGeneration: state.baselineHandoff.targetKeyGeneration,
+        },
+      }),
   })
 }
 
@@ -176,6 +203,7 @@ export function createInitialCheckpoint(input: {
       cleanDeviceRecoveryMethod: null,
       anyCleanDeviceKeyProvenanceInvalid: false,
     },
+    baselineHandoff: null,
   }
 }
 
@@ -421,6 +449,153 @@ function isValidProbeState(state: Partial<ContinuityCheckpointState>): boolean {
   return true
 }
 
+const BASELINE_HANDOFF_KEYS = new Set([
+  'originAttemptId',
+  'originBeforeBaselineSeal',
+  'sourceAttemptId',
+  'sourceChallenge',
+  'sourceProbeObjectToken',
+  'sourceBeforeBaselineSeal',
+  'lineage',
+  'handedOffAt',
+  'targetKeyEpoch',
+  'targetKeyGeneration',
+  'stickyIncidentPresent',
+  'stickyIncidentCount',
+])
+
+const LINEAGE_ENTRY_KEYS = new Set([
+  'attemptId',
+  'challenge',
+  'probeObjectToken',
+])
+
+function isHandoffLineageEntry(
+  value: unknown
+): value is ContinuityHandoffLineageEntry {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const record = value as Record<string, unknown>
+  const keys = Object.keys(record)
+  if (keys.length !== LINEAGE_ENTRY_KEYS.size) return false
+  for (const key of keys) {
+    if (!LINEAGE_ENTRY_KEYS.has(key)) return false
+  }
+  const entry = value as Partial<ContinuityHandoffLineageEntry>
+  return (
+    isValidAttemptId(entry.attemptId) &&
+    isValidChallenge(entry.challenge) &&
+    isValidProbeObjectToken(entry.probeObjectToken)
+  )
+}
+
+function isBaselineHandoffMetadata(
+  value: unknown
+): value is ContinuityBaselineHandoffMetadata {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const record = value as Record<string, unknown>
+  const keys = Object.keys(record)
+  if (keys.length !== BASELINE_HANDOFF_KEYS.size) return false
+  for (const key of keys) {
+    if (!BASELINE_HANDOFF_KEYS.has(key)) return false
+  }
+  const handoff = value as Partial<ContinuityBaselineHandoffMetadata>
+  if (
+    !Array.isArray(handoff.lineage) ||
+    handoff.lineage.length < 1 ||
+    handoff.lineage.length > MAX_HANDOFF_LINEAGE_DEPTH ||
+    !handoff.lineage.every((entry) => isHandoffLineageEntry(entry))
+  ) {
+    return false
+  }
+  const first = handoff.lineage[0]
+  const last = handoff.lineage[handoff.lineage.length - 1]
+  return (
+    isValidAttemptId(handoff.originAttemptId) &&
+    typeof handoff.originBeforeBaselineSeal === 'string' &&
+    handoff.originBeforeBaselineSeal.length > 0 &&
+    isValidAttemptId(handoff.sourceAttemptId) &&
+    isValidChallenge(handoff.sourceChallenge) &&
+    isValidProbeObjectToken(handoff.sourceProbeObjectToken) &&
+    typeof handoff.sourceBeforeBaselineSeal === 'string' &&
+    handoff.sourceBeforeBaselineSeal.length > 0 &&
+    first.attemptId === handoff.originAttemptId &&
+    last.attemptId === handoff.sourceAttemptId &&
+    last.challenge === handoff.sourceChallenge &&
+    last.probeObjectToken === handoff.sourceProbeObjectToken &&
+    isNonNegativeInt(handoff.handedOffAt) &&
+    isNonNegativeInt(handoff.targetKeyEpoch) &&
+    isPositiveInt(handoff.targetKeyGeneration) &&
+    typeof handoff.stickyIncidentPresent === 'boolean' &&
+    isNonNegativeInt(handoff.stickyIncidentCount) &&
+    (handoff.stickyIncidentPresent
+      ? handoff.stickyIncidentCount > 0
+      : handoff.stickyIncidentCount === 0)
+  )
+}
+
+function isValidBaselineHandoffState(
+  state: Partial<ContinuityCheckpointState>
+): boolean {
+  if (state.baselineHandoff === null) return true
+  if (!isBaselineHandoffMetadata(state.baselineHandoff)) return false
+  const handoff = state.baselineHandoff
+  if (
+    state.beforeCommitted !== true ||
+    typeof state.beforeBaselineSeal !== 'string' ||
+    state.beforeBaselineSeal.length === 0 ||
+    state.beforeBinding === null ||
+    state.beforeBinding === undefined ||
+    state.beforeFloor === null ||
+    state.beforeFloor === undefined ||
+    state.stage === 'before'
+  ) {
+    return false
+  }
+  const seenAttemptIds = new Set<string>()
+  const seenChallenges = new Set<string>()
+  const seenTokens = new Set<string>()
+  for (const entry of handoff.lineage) {
+    if (
+      seenAttemptIds.has(entry.attemptId) ||
+      seenChallenges.has(entry.challenge) ||
+      seenTokens.has(entry.probeObjectToken)
+    ) {
+      return false
+    }
+    seenAttemptIds.add(entry.attemptId)
+    seenChallenges.add(entry.challenge)
+    seenTokens.add(entry.probeObjectToken)
+  }
+  if (
+    typeof state.attemptId !== 'string' ||
+    typeof state.challenge !== 'string' ||
+    typeof state.probeObjectToken !== 'string' ||
+    seenAttemptIds.has(state.attemptId) ||
+    seenChallenges.has(state.challenge) ||
+    seenTokens.has(state.probeObjectToken) ||
+    handoff.sourceBeforeBaselineSeal === state.beforeBaselineSeal ||
+    handoff.originBeforeBaselineSeal === state.beforeBaselineSeal
+  ) {
+    return false
+  }
+  if (
+    state.beforeFloor.committedProtocolFloor >= REQUIRED_POSTCOMMIT_FLOOR ||
+    state.beforeBinding.floor.committedProtocolFloor >=
+      REQUIRED_POSTCOMMIT_FLOOR ||
+    state.beforeBinding.sessionProtocolVersion >=
+      REQUIRED_POSTCOMMIT_PROTOCOL_VERSION ||
+    handoff.targetKeyEpoch < state.beforeFloor.keyEpoch ||
+    handoff.targetKeyGeneration < state.beforeFloor.keyGeneration
+  ) {
+    return false
+  }
+  return true
+}
+
 function normalizeLegacyCheckpoint(value: unknown): unknown {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return value
@@ -428,7 +603,14 @@ function normalizeLegacyCheckpoint(value: unknown): unknown {
   const record = value as Record<string, unknown>
   const hasRecovery = 'probeRecovery' in record
   const hasLatched = 'latchedFailureReasons' in record
+  const hasHandoff = 'baselineHandoff' in record
   if (hasRecovery || hasLatched) {
+    if (hasRecovery && hasLatched && !hasHandoff) {
+      return {
+        ...record,
+        baselineHandoff: null,
+      }
+    }
     return value
   }
   if (
@@ -491,6 +673,7 @@ function normalizeLegacyCheckpoint(value: unknown): unknown {
     ...record,
     probeRecovery,
     latchedFailureReasons: [],
+    ...(!hasHandoff && { baselineHandoff: null }),
   }
 }
 
@@ -529,7 +712,8 @@ function isValidCheckpoint(value: unknown): value is ContinuityCheckpointState {
     state.before === null ||
     typeof state.after !== 'object' ||
     state.after === null ||
-    !isReloadAudit(state.reloadAudit)
+    !isReloadAudit(state.reloadAudit) ||
+    !isValidBaselineHandoffState(state)
   )
     return false
   return CONTINUITY_DOMAINS.every(

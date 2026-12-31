@@ -326,7 +326,7 @@ export type FreshReloadContext = {
   attemptId: string
   challenge: string
   migrationVersion: typeof CONTINUITY_MIGRATION_VERSION
-  phase: ContinuityPhase | 'probe' | 'resume'
+  phase: ContinuityPhase | 'probe' | 'resume' | 'handoff'
   reloadSequence: number
 }
 
@@ -443,6 +443,107 @@ export type ContinuityReloadAudit = {
   anyCleanDeviceKeyProvenanceInvalid: boolean
 }
 
+export type ContinuityAttemptBinding = {
+  attemptId: string
+  challenge: string
+  probeObjectToken: string
+}
+
+export type ContinuityRecoveryAuthorityAttemptStatus =
+  | 'started'
+  | 'verifying'
+  | 'verified'
+  | 'failed'
+  | 'timed_out'
+  | 'superseded'
+
+export type ContinuityRecoveryAuthorityRolloutStatus =
+  | 'disabled'
+  | 'active'
+  | 'paused'
+
+export type ContinuityRecoveryAuthorizedRolloutStatus = 'active' | 'paused'
+
+export type ContinuityRecoveryHandoffAuthorityRequest = {
+  accountId: string
+  migrationVersion: typeof CONTINUITY_MIGRATION_VERSION
+  sessionId: string
+  source: ContinuityAttemptBinding
+  destination: ContinuityAttemptBinding
+  deviceMode: ContinuityDeviceMode
+  targetKeyEpoch: number
+  targetKeyGeneration: number
+}
+
+export type ContinuityRecoveryAuthorityDenialCode =
+  | 'not_authorized'
+  | 'not_recovery_attempt'
+  | 'stale_attempt'
+  | 'attempt_terminal'
+  | 'attempt_expired'
+  | 'binding_mismatch'
+  | 'sticky_incident_blocked'
+  | 'clean_device_disallowed'
+  | 'build_below_minimum'
+  | 'pre_existing_issue'
+  | 'session_invalid'
+  | 'authority_error'
+
+export type ContinuityRecoveryHandoffAuthorization =
+  | {
+      authorized: true
+      accountId: string
+      migrationVersion: typeof CONTINUITY_MIGRATION_VERSION
+      sessionId: string
+      source: ContinuityAttemptBinding
+      destination: ContinuityAttemptBinding
+      deviceMode: ContinuityDeviceMode
+      targetKeyEpoch: number
+      targetKeyGeneration: number
+      isRecovery: true
+      isCurrentAttempt: true
+      attemptStatus: 'started' | 'verifying'
+      deadlineAt: number
+      rolloutStatus: ContinuityRecoveryAuthorizedRolloutStatus
+      verificationAndRecoveryOpen: true
+      stickyIncidentPresent: boolean
+      stickyIncidentCount: number
+      unremediatedIncidentBlocking: false
+    }
+  | {
+      authorized: false
+      code: ContinuityRecoveryAuthorityDenialCode
+    }
+
+export type ContinuityRecoveryHandoffAuthorityPort = {
+  authorizeRecoveryBaselineHandoff: (
+    request: ContinuityRecoveryHandoffAuthorityRequest
+  ) => Promise<ContinuityRecoveryHandoffAuthorization>
+}
+
+export const MAX_HANDOFF_LINEAGE_DEPTH = 16
+
+export type ContinuityHandoffLineageEntry = {
+  attemptId: string
+  challenge: string
+  probeObjectToken: string
+}
+
+export type ContinuityBaselineHandoffMetadata = {
+  originAttemptId: string
+  originBeforeBaselineSeal: string
+  sourceAttemptId: string
+  sourceChallenge: string
+  sourceProbeObjectToken: string
+  sourceBeforeBaselineSeal: string
+  lineage: ContinuityHandoffLineageEntry[]
+  handedOffAt: number
+  targetKeyEpoch: number
+  targetKeyGeneration: number
+  stickyIncidentPresent: boolean
+  stickyIncidentCount: number
+}
+
 export type ContinuityCheckpointState = {
   v: typeof CONTINUITY_SCHEMA_VERSION
   migrationVersion: typeof CONTINUITY_MIGRATION_VERSION
@@ -468,4 +569,5 @@ export type ContinuityCheckpointState = {
   probeRecovery: ContinuityProbeRecoveryState
   latchedFailureReasons: ContinuityVerdictReason[]
   reloadAudit: ContinuityReloadAudit
+  baselineHandoff: ContinuityBaselineHandoffMetadata | null
 }

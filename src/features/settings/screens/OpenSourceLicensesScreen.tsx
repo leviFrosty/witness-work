@@ -27,12 +27,13 @@ type OpenSourcePackage = {
   version: string
   license: string
   author?: string
+  url?: string
 }
 
 const packages: OpenSourcePackage[] = openSourceLicenses
 
-const packageUrl = ({ name, version }: OpenSourcePackage) =>
-  `https://www.npmjs.com/package/${name}/v/${version}`
+const packageUrl = ({ name, version, url }: OpenSourcePackage) =>
+  url ?? `https://www.npmjs.com/package/${name}/v/${version}`
 
 const packageDetails = ({ version, license, author }: OpenSourcePackage) =>
   [version, license === 'Unknown' ? undefined : license, author]

@@ -339,6 +339,13 @@ export function installDevHarness() {
 
     checkSharedSpacesCryptoVectors: () => checkSpaceVectors(),
 
+    checkAccountProofProvider: async () => {
+      const { runAccountProofProviderVerification } = await import(
+        './accountProofVectors'
+      )
+      return runAccountProofProviderVerification()
+    },
+
     sharedCars: sharedCarsHarness,
 
     sharedContacts: sharedContactsHarness,

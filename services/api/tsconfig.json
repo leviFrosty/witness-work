@@ -13,9 +13,17 @@
     "resolveJsonModule": true,
     "allowSyntheticDefaultImports": true,
     "isolatedModules": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@shared/*": ["../../shared/*"]
+    }
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "src/**/*.test.ts", "src/test/**"],
+  "include": ["src/**/*", "../../shared/**/*.ts"],
+  "exclude": [
+    "node_modules",
+    "src/**/*.test.ts",
+    "src/test/**",
+    "../../shared/**/*.test.ts"
+  ],
   "references": [{ "path": "./tsconfig.test.json" }]
 }

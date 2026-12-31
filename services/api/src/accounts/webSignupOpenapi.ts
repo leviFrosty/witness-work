@@ -5,12 +5,16 @@ import {
   b64u,
   buddiesId,
   errorResponse,
+  fieldTable,
   jsonBody,
   jsonResponse,
 } from '../openapi/schemas'
 import { ACCOUNT_STATUSES } from './schema'
 import {
   accountId,
+  accountProofDescription,
+  accountProofEnvelope,
+  keyPayloadShape,
   epochMs,
   internal,
   upgradeRequired,
@@ -147,10 +151,9 @@ export const webRecoveryDocs = describeRoute({
   description: `Signed (op \`web/recovery\`) by the account key the recovery key derives. \`WEB_RECOVERY_PER_IP_DAY\` (10) per caller IP a rolling day, checked first and counted only once \`turnstileToken\` passed Siteverify (action \`web-recovery\`), so a refused token never counts; then a \`recovery\` ticket (2 minutes) to open a web session with (\`POST /accounts/v1/sessions\`). A key without an account is \`unknown_account\`: the web never creates an account from a recovery key. The sign-up kill switch doesn’t apply.
 
 ${registerTier}`,
-  requestBody: keySignedWith(
-    'web/recovery',
-    { turnstileToken },
-    ' The envelope works once (409 `replay`).'
+  requestBody: jsonBody(
+    accountProofEnvelope,
+    `${accountProofDescription('web/recovery')} Each nonce works once.\n\n**Decoded payload**\n\n${fieldTable(z.object({ ...keyPayloadShape, turnstileToken }))}`
   ),
   responses: {
     ...upgradeRequired,
@@ -167,8 +170,9 @@ ${registerTier}`,
     403: turnstileFailed('Siteverify refused the token.'),
     404: errorResponse('No account has the envelope’s key.', ['unknown_account']),
     409: errorResponse('This envelope was already used; sign a new one.', ['replay']),
+    413: errorResponse('The proof payload exceeds its limit.', ['too_large']),
     429: errorResponse('10 recoveries from this IP in a day, or over the per-caller rate (`Retry-After`).', ['rate_limited']),
     ...internal,
-    ...webOff('Accounts or Turnstile are off on this worker (`disabled`), or Siteverify couldn’t be reached (`unavailable`).'),
+    ...webOff('Accounts or Turnstile are off on this worker (`disabled`), or Siteverify or the proof provider is unavailable (`unavailable`).'),
   },
 })

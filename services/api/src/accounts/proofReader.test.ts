@@ -1,0 +1,363 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { signAccountEnvelope } from '@shared/pq/accountEnvelope'
+import { derivePqKeypairFromSeed, signProof } from '@shared/pq/proofs'
+import {
+  createHarness,
+  SigningKey,
+  randomId,
+  TEST_DEV_BYPASS,
+  type Harness,
+} from '../test/buddies'
+import {
+  accountEnvelope,
+  bearer,
+  openTestSession,
+  postJson,
+  requestJson,
+} from '../test/accounts'
+import { reserveProof } from '../test/proofGuard'
+import { issueTicket } from './passkeyTokens'
+import { createAccountsRoutes } from './route'
+import { accountProofs } from './schema'
+import { accountsDb } from './store'
+import { accessTokenKeys, verifyAccessToken } from './tokens'
+import { SITEVERIFY_URL } from './turnstile'
+
+vi.mock('cloudflare:workers', () => ({
+  DurableObject: class {
+    constructor(
+      public ctx: DurableObjectState,
+      public env: unknown
+    ) {}
+  },
+}))
+
+const app = createAccountsRoutes() as never
+const dev = { 'x-ww-dev-bypass': TEST_DEV_BYPASS }
+let h: Harness
+beforeEach(async () => {
+  h = await createHarness()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const post = (path: string, body: unknown, headers?: Record<string, string>) =>
+  postJson(app, h.env, path, body, headers)
+
+async function fixture(commit = true) {
+  const a = await openTestSession(app, h.env)
+  const ref = { accountId: a.accountId, keyEpoch: 0, keyGeneration: 3 }
+  const signer = await derivePqKeypairFromSeed(new Uint8Array(32).fill(4))
+  const activateFixture = async () => {
+    reserveProof(h, a.accountId)()
+    await accountsDb(h.env.ACCOUNTS_DB!)
+      .insert(accountProofs)
+      .values({
+        accountId: a.accountId,
+        minimumVersion: 2,
+        keyEpoch: 0,
+        generation: 3,
+        publicKey: signer.publicKey,
+        committedAt: new Date(),
+      })
+      .run()
+  }
+  if (commit) await activateFixture()
+  const sign = (
+    fields = {},
+    op: 'session/open' | 'web/recovery' = 'session/open'
+  ) =>
+    signAccountEnvelope(
+      op,
+      ref,
+      new TextEncoder().encode(
+        JSON.stringify({
+          accountPub: a.key.publicKey,
+          nonce: randomId(),
+          ts: Date.now(),
+          ...fields,
+        })
+      ),
+      (ctx) => signProof(ctx, signer)
+    )
+  return { a, sign, activateFixture, publicKey: signer.publicKey }
+}
+
+describe('account session proof dispatch', () => {
+  it('requires both the committed proof and attestation, retains replay protection and renews v2', async () => {
+    const { a, sign } = await fixture()
+    const envelope = await sign()
+    expect((await post('/sessions', envelope)).status).toBe(400)
+    const first = await post('/sessions', envelope, dev)
+    expect(first).toMatchObject({
+      status: 201,
+      body: { accountId: a.accountId, platform: 'dev' },
+    })
+    expect(await post('/sessions', envelope, dev)).toMatchObject({
+      status: 409,
+      body: { code: 'replay' },
+    })
+    expect((await post('/sessions', envelope)).status).toBe(409)
+    const { sessionId, accessToken } = first.body as {
+      sessionId: string
+      accessToken: string
+    }
+    const renewed = await post('/sessions', await sign({ renews: sessionId }), {
+      ...dev,
+      ...bearer(accessToken),
+    })
+    expect(renewed.status).toBe(201)
+    const refreshed = await post('/sessions/refresh', {
+      refreshToken: (renewed.body as { refreshToken: string }).refreshToken,
+    })
+    expect(refreshed.status).toBe(200)
+    const token = (refreshed.body as { accessToken: string }).accessToken
+    expect(
+      await verifyAccessToken((await accessTokenKeys(h.env))!, token)
+    ).toMatchObject({
+      accountId: a.accountId,
+      keyEpoch: 0,
+      proofVersion: 2,
+    })
+    expect(
+      (
+        await requestJson(
+          app,
+          h.env,
+          'GET',
+          '/account',
+          undefined,
+          bearer(token)
+        )
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await post(
+          '/sessions',
+          await accountEnvelope('session/open', a.key),
+          dev
+        )
+      ).status
+    ).toBe(426)
+  })
+
+  it('refuses unenrolled, mixed, wrong-generation and invalid proofs without creating a session', async () => {
+    const { a, sign, activateFixture } = await fixture(false)
+    const envelope = await sign()
+    expect((await post('/sessions', envelope, dev)).status).toBe(401)
+    await activateFixture()
+    const legacy = await accountEnvelope('session/open', a.key)
+    for (const change of [
+      { protocolVersion: 1 },
+      { proof: null },
+      { signature: legacy.signature },
+      { publicKey: 'x' },
+      { protocolVersion: undefined },
+    ]) {
+      expect(
+        (await post('/sessions', { ...envelope, ...change }, dev)).status
+      ).toBe(400)
+    }
+    for (const change of [
+      { accountId: randomId() },
+      { keyGeneration: 4 },
+      { keyEpoch: 1 },
+      { proof: 'x' },
+    ]) {
+      expect(
+        (await post('/sessions', { ...envelope, ...change }, dev)).status
+      ).toBe(401)
+    }
+    expect(
+      h.accountsDb!.db.prepare('SELECT id FROM account_sessions').all()
+    ).toEqual([{ id: a.sessionId }])
+    expect(h.accountsDb!.db.prepare('SELECT id FROM accounts').all()).toEqual([{ id: a.accountId }])
+  })
+
+  it.each([false, true])(
+    'a concurrent generation change rolls back a phone or browser open (web %s)',
+    async (web) => {
+      const { a, sign } = await fixture()
+      const ticket = web
+        ? await issueTicket(h.env, { kind: 'recovery', accountId: a.accountId })
+        : null
+      const envelope = await sign(ticket ? { ticket: ticket.ticket } : {})
+      const d1 = h.env.ACCOUNTS_DB!
+      const batch = d1.batch.bind(d1)
+      vi.spyOn(d1, 'batch').mockImplementationOnce(async (statements) => {
+        h.accountsDb!.db.prepare(
+          'UPDATE account_proofs SET generation = 4 WHERE account_id = ?'
+        ).run(a.accountId)
+        return batch(statements)
+      })
+      expect((await post('/sessions', envelope, dev)).status).toBe(
+        web ? 403 : 409
+      )
+      expect(
+        h.accountsDb!.db.prepare('SELECT id FROM account_sessions').all()
+      ).toEqual([{ id: a.sessionId }])
+      expect(
+        h.accountsDb!.db.prepare('SELECT id FROM used_token_ids').all()
+      ).toEqual([])
+    }
+  )
+
+  it.each([
+    ['commit', 426, 'upgrade_required'],
+    ['rekey', 403, 'key_retired'],
+    ['delete', 404, 'unknown_account'],
+    ['v2-rekey', 403, 'key_retired'],
+  ] as const)('classifies a concurrent %s at the recovery nonce write', async (action, status, code) => {
+    const migrated = action === 'v2-rekey'
+    const { a, sign, publicKey } = await fixture(migrated)
+    const replacement = await SigningKey.generate()
+    const fields = { turnstileToken: 'synthetic' }
+    const recovery = migrated
+      ? await sign(fields, 'web/recovery')
+      : await accountEnvelope('web/recovery', a.key, fields)
+    h.env.TURNSTILE_SECRET_KEY = '1x0000000000000000000000000000000AA'
+    vi.stubGlobal('fetch', async () => Response.json({
+      success: true, hostname: 'example.com', action: '', 'error-codes': [],
+    }))
+    const d1 = h.accountsDb!
+    const db = d1.db
+    if (!migrated) reserveProof(h, a.accountId)()
+    const prepare = d1.prepare.bind(d1)
+    let changed = false
+    vi.spyOn(d1, 'prepare').mockImplementation((query: string) => {
+      if (!changed && /insert into "used_token_ids"/i.test(query)) {
+        changed = true
+        if (action === 'commit') {
+          db.prepare('INSERT INTO account_proofs VALUES (?, 2, ?, 3, 0, ?)')
+            .run(a.accountId, publicKey, Date.now())
+        } else if (action === 'delete') {
+          db.prepare('DELETE FROM accounts WHERE id = ?').run(a.accountId)
+        } else {
+          db.prepare('INSERT INTO retired_account_keys VALUES (?, ?, 0, ?)')
+            .run(a.key.publicKey, a.accountId, Date.now())
+          db.prepare('UPDATE accounts SET account_pub = ?, key_epoch = 1 WHERE id = ?')
+            .run(replacement.publicKey, a.accountId)
+        }
+      }
+      return prepare(query)
+    })
+    expect(await post('/web/recovery', recovery)).toMatchObject({ status, body: { code } })
+    expect(changed).toBe(true)
+    expect(db.prepare('SELECT id FROM used_token_ids').all()).toEqual([])
+  })
+
+  it('does not recover with legacy, mixed or stale proofs after commit', async () => {
+    const { a, sign } = await fixture()
+    const fields = { turnstileToken: 'synthetic' }
+    const legacy = await accountEnvelope('web/recovery', a.key, fields)
+    const envelope = await sign(fields, 'web/recovery')
+    const send = (body: unknown) => post('/web/recovery', body)
+    expect((await send(legacy)).status).toBe(426)
+    expect((await send({ ...legacy, proof: envelope.proof })).status).toBe(400)
+    expect((await send({ ...envelope, keyGeneration: 4 })).status).toBe(401)
+    expect((await send({ ...envelope, keyEpoch: 1 })).status).toBe(401)
+    expect((await send({ ...envelope, payload: 'A'.repeat(253953) })).status).toBe(413)
+    expect(h.accountsDb!.db.prepare('SELECT id FROM used_token_ids').all()).toEqual([])
+  })
+
+  it('reports provider unavailability without issuing recovery credentials', async () => {
+    const { sign } = await fixture()
+    const recovery = await sign({ turnstileToken: 'synthetic' }, 'web/recovery')
+    vi.stubGlobal('crypto', {})
+    expect(await post('/web/recovery', recovery)).toMatchObject({
+      status: 503, body: { code: 'unavailable' },
+    })
+    expect(h.accountsDb!.db.prepare('SELECT id FROM used_token_ids').all()).toEqual([])
+  })
+
+  it('never reuses a legacy ticket session after commit', async () => {
+    const { a, sign, activateFixture } = await fixture(false)
+    const { ticket } = await issueTicket(h.env, { kind: 'recovery', accountId: a.accountId })
+    const fields = { ticket, nonce: randomId(), ts: Date.now() }
+    const legacy = await accountEnvelope('session/open', a.key, fields)
+    expect((await post('/sessions', legacy)).status).toBe(201)
+    await activateFixture()
+    expect((await post('/sessions', legacy)).status).toBe(426)
+    expect((await post('/sessions', await sign(fields))).status).toBe(403)
+  })
+
+  it('rechecks the credential when reading a repeated ticket session', async () => {
+    const { a, sign } = await fixture()
+    const { ticket } = await issueTicket(h.env, { kind: 'recovery', accountId: a.accountId })
+    const body = await sign({ ticket })
+    expect((await post('/sessions', body)).status).toBe(201)
+    const d1 = h.accountsDb!
+    const prepare = d1.prepare.bind(d1)
+    let changed = false
+    vi.spyOn(d1, 'prepare').mockImplementation((query: string) => {
+      if (!changed && /from "account_sessions" left join "account_proofs"/i.test(query)) {
+        changed = true
+        d1.db.prepare('UPDATE account_proofs SET generation = 4 WHERE account_id = ?').run(a.accountId)
+      }
+      return prepare(query)
+    })
+    expect((await post('/sessions', body)).status).toBe(403)
+    expect(changed).toBe(true)
+  })
+
+  it('checks the same generation after Siteverify before consuming the recovery nonce', async () => {
+    const { a, sign } = await fixture()
+    const recovery = await sign({ turnstileToken: 'synthetic' }, 'web/recovery')
+    h.env.TURNSTILE_SECRET_KEY = '1x0000000000000000000000000000000AA'
+    vi.stubGlobal('fetch', async () => {
+      h.accountsDb!.db.prepare(
+        'UPDATE account_proofs SET generation = 4 WHERE account_id = ?'
+      ).run(a.accountId)
+      return Response.json({ success: true, hostname: 'example.com', action: '', 'error-codes': [] })
+    })
+    expect(await post('/web/recovery', recovery)).toMatchObject({
+      status: 401,
+      body: { code: 'bad_signature' },
+    })
+    expect(h.accountsDb!.db.prepare('SELECT id FROM used_token_ids').all()).toEqual([])
+  })
+
+  it('retains Turnstile, consumes a recovery nonce once and retries the same ticket without a second session', async () => {
+    const { a, sign } = await fixture()
+    const recovery = await sign({ turnstileToken: 'synthetic' }, 'web/recovery')
+    h.env.TURNSTILE_SECRET_KEY = '1x0000000000000000000000000000000AA'
+    let pass = false
+    const fetch = vi.fn(async (url: string) => {
+      expect(String(url)).toBe(SITEVERIFY_URL)
+      return Response.json({
+        success: pass,
+        hostname: 'example.com',
+        action: '',
+        'error-codes': [],
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+    expect((await post('/web/recovery', recovery)).status).toBe(403)
+    pass = true
+    const answer = await post('/web/recovery', recovery)
+    expect(answer).toMatchObject({
+      status: 200,
+      body: { accountId: a.accountId },
+    })
+    expect((await post('/web/recovery', recovery)).status).toBe(409)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    const ticket = (answer.body as { ticket: string }).ticket
+    const fields = { ticket, nonce: randomId(), ts: Date.now() }
+    const request = await sign(fields)
+    const opened = await post('/sessions', request)
+    expect(opened).toMatchObject({
+      status: 201,
+      body: { accountId: a.accountId, platform: 'web' },
+    })
+    expect((await post('/sessions', await sign({ ...fields, ts: fields.ts + 1 }))).status).toBe(403)
+    const repeated = await post('/sessions', await sign(fields))
+    expect(repeated).toMatchObject({
+      status: 201,
+      body: { sessionId: (opened.body as { sessionId: string }).sessionId },
+    })
+    expect((await post('/sessions', await sign({ ticket }))).status).toBe(403)
+  })
+})

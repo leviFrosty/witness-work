@@ -1,4 +1,6 @@
 import { sql } from 'drizzle-orm'
+import { credentialStillCurrent, readSignInProof } from './proofReader'
+import { hasCommittedProof } from './proofPolicy'
 import type { AppContext, Environment } from '../types'
 import { captureFailure } from '../sentry'
 import { bytesToBase64Url } from '../crypto'
@@ -16,6 +18,7 @@ import {
 } from './signed'
 import {
   accountsDb,
+  changes,
   findAccountByPub,
   isRetiredKey,
   refuseRetiredKey,
@@ -38,7 +41,7 @@ import {
 } from './passkeyTokens'
 import {
   batchUsing,
-  claimNonce,
+  batchUsingToken,
   envelopeNonce,
   findPasskey,
   findUsedToken,
@@ -475,7 +478,7 @@ const handleRecovery = guarded('web/recovery', async (c) => {
   if ('refusal' in setup) return setup.refusal
   const limited = await refuseAtEdge(c, 'inbox/register')
   if (limited) return limited
-  const verified = await verifiedBody(c, 'web/recovery')
+  const verified = await readSignInProof(c, 'web/recovery')
   if ('refusal' in verified) return verified.refusal
   const nonce = await envelopeNonce(verified.payload)
   if (await findUsedToken(setup.db, nonce.id)) return buddiesErrorResponse('replay')
@@ -489,13 +492,26 @@ const handleRecovery = guarded('web/recovery', async (c) => {
   const overCaps = await refuseOverCaps(c, 'web/recovery', limits, { now, count: true })
   if (overCaps) return overCaps
 
-  if (!(await claimNonce(setup.db, nonce))) return buddiesErrorResponse('replay')
   const account = await findAccountByPub(setup.db, verified.payload.accountPub)
   if (!account) {
     // A recovery key a key change replaced (ADR 0039).
     return (
       (await refuseRetiredKey(setup.db, verified.payload.accountPub)) ??
       buddiesErrorResponse('unknown_account')
+    )
+  }
+  const guard = credentialStillCurrent(account.id, verified.payload.accountPub, verified.proof)
+  const claimed = await batchUsingToken(setup.db, nonce.id, () =>
+    usedTokenInsert(setup.db, nonce, guard).run()
+  )
+  if ('used' in claimed) return buddiesErrorResponse('replay')
+  if (changes(claimed.result) !== 1) {
+    const { accountPub } = verified.payload
+    if (!verified.proof && await hasCommittedProof(c.env.ACCOUNTS_DB!, accountPub))
+      return buddiesErrorResponse('upgrade_required')
+    return (
+      (await refuseRetiredKey(setup.db, accountPub)) ??
+      buddiesErrorResponse(verified.proof ? 'bad_signature' : 'unknown_account')
     )
   }
   const { ticket, claims } = await issueTicket(c.env, {

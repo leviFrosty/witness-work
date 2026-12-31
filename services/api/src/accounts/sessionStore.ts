@@ -446,10 +446,10 @@ export const createSession = async (
 export const repeatSession = async (
   db: AccountsDb,
   keys: readonly RefreshKeys[],
-  input: { accountId: string; sessionId: string },
+  input: { accountId: string; sessionId: string; credential?: SQL },
   now: number = Date.now()
 ): Promise<IssuedSession | null> => {
-  const row = await findSession(db, input.sessionId)
+  const row = await findSession(db, input.sessionId, input.credential)
   if (!row || row.accountId !== input.accountId || !isLive(row, now) || !proofIsCurrent(row)) return null
   const inGrace =
     row.rotatedAt != null && now - row.rotatedAt.getTime() <= refreshGraceMs
@@ -642,13 +642,14 @@ export const liveSessionPolicy = (
 
 const findSession = async (
   db: AccountsDb,
-  sessionId: string
+  sessionId: string,
+  credential?: SQL
 ): Promise<SessionRow | undefined> =>
   (await db
     .select(sessionColumns)
     .from(accountSessions)
     .leftJoin(accountProofs, eq(accountProofs.accountId, accountSessions.accountId))
-    .where(eq(accountSessions.id, sessionId))
+    .where(and(eq(accountSessions.id, sessionId), credential))
     .get()) as SessionRow | undefined
 
 /**

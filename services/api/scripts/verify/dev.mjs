@@ -19,6 +19,7 @@ import { randomBytes } from 'node:crypto'
 import {
   closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -30,7 +31,14 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const VERIFY_DIR = join(ROOT, '.verify')
+// An opt-in test run owns its state, vars, process group and persistence.
+// Reject unsafe or missing scoped directories instead of using the default.
+const runId = process.env.WW_VERIFY_RUN_ID
+if (runId !== undefined && !/^continuity-[a-zA-Z0-9]{6}$/.test(runId))
+  throw new Error('Invalid verification run id')
+const VERIFY_DIR = join(ROOT, '.verify', runId ?? '')
+if (runId && !lstatSync(VERIFY_DIR).isDirectory())
+  throw new Error('Expected a private verification directory')
 const STATE_PATH = join(VERIFY_DIR, 'state.json')
 const LOG_PATH = join(VERIFY_DIR, 'wrangler.log')
 const VARS_PATH = join(VERIFY_DIR, 'dev.vars.env')
@@ -272,7 +280,8 @@ const writeVarsFile = (flags, previousTokens, vars = {}) => {
 const isOurWrangler = (pid) => {
   if (!isAlive(pid)) return false
   const result = spawnSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' })
-  return (result.stdout ?? '').includes(WRANGLER_BIN)
+  const command = result.stdout ?? ''
+  return command.includes(WRANGLER_BIN) && command.includes(VARS_PATH)
 }
 
 const killTree = async (pid) => {

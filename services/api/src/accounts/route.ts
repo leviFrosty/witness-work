@@ -57,6 +57,12 @@ import {
 import { handleLiveTicket } from './liveTickets'
 import { dataRightsHandlers } from './dataRights'
 import {
+  continuityProbeDeleteDocs,
+  continuityProbeGetDocs,
+  continuityProbeHandlers,
+  continuityProbePutDocs,
+} from '../continuity'
+import {
   accountDeleteDocs,
   accountDocs,
   accountExportDocs,
@@ -290,5 +296,22 @@ export const createAccountsRoutes = () => {
   routes.post('/approval/cancel', approvalCancelDocs, approvalHandlers.cancel)
   // A browser's ticket onto a live socket (`sync/live`, Buddies' `inbox/live`).
   routes.post('/live/ticket', liveTicketDocs, handleLiveTicket)
+  // Post-quantum continuity probe routes (`migrationVersion: 2`): disabled by
+  // default in every environment unless `CONTINUITY_PROBE_ROUTES_ENABLED="true"`.
+  routes.post(
+    '/continuity/probe/put',
+    continuityProbePutDocs,
+    continuityProbeHandlers.put
+  )
+  routes.post(
+    '/continuity/probe/get',
+    continuityProbeGetDocs,
+    continuityProbeHandlers.get
+  )
+  routes.post(
+    '/continuity/probe/delete',
+    continuityProbeDeleteDocs,
+    continuityProbeHandlers.delete
+  )
   return routes
 }

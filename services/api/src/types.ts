@@ -265,6 +265,13 @@ export interface Environment {
   /** Optional per-environment HTTPS incident receiver and dedicated secret. */
   CONTINUITY_ALERT_URL?: string;
   CONTINUITY_ALERT_TOKEN?: string;
+  /**
+   * Explicit opt-in switch for the post-quantum continuity probe HTTP routes
+   * (`POST /accounts/v1/continuity/probe/{put,get,delete}`). Absent or anything
+   * other than `"true"` keeps the routes disabled (503 `disabled`) in every
+   * environment, including development and Beta.
+   */
+  CONTINUITY_PROBE_ROUTES_ENABLED?: string;
 
   // --- Scribe AI (witness-work docs/scribe-ai-protocol.md) ----------------
 

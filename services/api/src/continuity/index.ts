@@ -2,7 +2,9 @@
  * Typed internal integration surface for post-quantum migration continuity
  * (migration version 2).
  *
- * Public user-facing routes are intentionally not mounted yet; the migration
+ * The isolated HTTP probe routes (`POST /accounts/v1/continuity/probe/{put,get,delete}`)
+ * are mounted under `/accounts/v1` but stay disabled by default in every
+ * environment unless `CONTINUITY_PROBE_ROUTES_ENABLED="true"`. Other migration
  * protocol endpoints integrate against these exports:
  * - Rollout gate & atomic staging: `canStartMigration`, `stageMigrationStart`,
  *   `activeRolloutGuardSql`, `compareAppBuilds`, `recordMigrationStartFailure`,
@@ -187,3 +189,14 @@ export {
   type ReadContinuityProbeReceiptInput,
   type ReadContinuityProbeReceiptResult,
 } from './probeStore'
+
+export {
+  continuityProbeHandlers,
+  isContinuityProbeRoutesEnabled,
+} from './probeRoute'
+
+export {
+  continuityProbeDeleteDocs,
+  continuityProbeGetDocs,
+  continuityProbePutDocs,
+} from './probeOpenapi'

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { sessionMayAct } from '../accounts/activity'
 import type { AccountAuth } from '../accounts/auth'
 import { ACCOUNT_LIMITS, isAccountId } from '../accounts/contracts'
@@ -277,7 +277,7 @@ interface ValidatedStageInput {
   now: number
 }
 
-interface ValidatedReserveInput {
+export interface ValidatedReserveInput {
   auth: ValidatedAuth
   parsedBuild: ParsedAppBuild
   attemptId: string
@@ -287,19 +287,37 @@ interface ValidatedReserveInput {
 
 const validateAuth = (value: unknown): ValidatedAuth | null => {
   if (!isPlainObject(value)) return null
-  const auth = value as unknown as AccountAuth
+  const raw = value as Record<string, unknown>
+  const accountId = raw.accountId
+  const sessionId = raw.sessionId
+  const platform = raw.platform
+  const keyEpoch = raw.keyEpoch
+  const proofVersion = raw.proofVersion
+  const proofGuard = raw.proofGuard
+  const capabilities = raw.capabilities
   if (
-    !isValidAccountId(auth.accountId) ||
-    !isAccountId(auth.sessionId) ||
-    !isSessionPlatform(auth.platform) ||
-    !Number.isSafeInteger(auth.keyEpoch) ||
-    !isKeyEpoch(auth.keyEpoch)
+    !isValidAccountId(accountId) ||
+    !isAccountId(sessionId) ||
+    !isSessionPlatform(platform) ||
+    typeof keyEpoch !== 'number' ||
+    !Number.isSafeInteger(keyEpoch) ||
+    !isKeyEpoch(keyEpoch)
   ) {
     return null
   }
-  if (auth.proofVersion !== undefined && auth.proofVersion !== 2) return null
-  if (auth.proofGuard !== undefined && auth.proofGuard !== true) return null
-  return { ...auth, keyEpoch: auth.keyEpoch }
+  if (proofVersion !== undefined && proofVersion !== 2) return null
+  if (proofGuard !== undefined && proofGuard !== true) return null
+  return {
+    accountId,
+    sessionId,
+    platform,
+    keyEpoch,
+    ...(proofVersion === 2 ? { proofVersion: 2 as const } : {}),
+    ...(proofGuard === true ? { proofGuard: true as const } : {}),
+    ...(Array.isArray(capabilities)
+      ? { capabilities: capabilities as readonly string[] }
+      : {}),
+  }
 }
 
 const validateNow = (value: unknown): number | null => {
@@ -314,42 +332,48 @@ const validateStageInput = (
   input: StageAccountEnrollmentAttemptInput
 ): ValidatedStageInput | null => {
   if (!isPlainObject(input)) return null
-  const auth = validateAuth(input.auth)
+  const raw = input as unknown as Record<string, unknown>
+  const auth = validateAuth(raw.auth)
   if (!auth) return null
-  if (!isDedupKey(input.idempotencyKey) || !isDeviceMode(input.deviceMode)) {
+  const idempotencyKey = raw.idempotencyKey
+  const deviceMode = raw.deviceMode
+  if (!isDedupKey(idempotencyKey) || !isDeviceMode(deviceMode)) {
     return null
   }
-  const parsedBuild = parseAppBuild(input.appBuild)
+  const parsedBuild = parseAppBuild(raw.appBuild)
   if (!parsedBuild) return null
-  const now = validateNow(input.now)
+  const now = validateNow(raw.now)
   if (now === null) return null
   return {
     auth,
-    idempotencyKey: input.idempotencyKey,
-    deviceMode: input.deviceMode,
+    idempotencyKey,
+    deviceMode,
     parsedBuild,
     now,
   }
 }
 
-const validateReserveInput = (
+export const validateReserveInput = (
   input: ReserveAccountProofGuardInput
 ): ValidatedReserveInput | null => {
   if (!isPlainObject(input)) return null
-  const auth = validateAuth(input.auth)
+  const raw = input as unknown as Record<string, unknown>
+  const auth = validateAuth(raw.auth)
   if (!auth) return null
-  if (!isAttemptId(input.attemptId) || !isChallengeToken(input.challenge)) {
+  const attemptId = raw.attemptId
+  const challenge = raw.challenge
+  if (!isAttemptId(attemptId) || !isChallengeToken(challenge)) {
     return null
   }
-  const parsedBuild = parseAppBuild(input.appBuild)
+  const parsedBuild = parseAppBuild(raw.appBuild)
   if (!parsedBuild) return null
-  const now = validateNow(input.now)
+  const now = validateNow(raw.now)
   if (now === null) return null
   return {
     auth,
     parsedBuild,
-    attemptId: input.attemptId,
-    challenge: input.challenge,
+    attemptId,
+    challenge,
     now,
   }
 }
@@ -426,14 +450,18 @@ const enrollmentStageEligibilitySql = (
  * Authoritative SQLite eligibility predicate evaluated inside the atomic D1
  * batch transaction for both the guarded `INSERT ... ON CONFLICT DO NOTHING`
  * (`requireFreshStepUp: true`) and the guarded readiness `SELECT`
- * (`requireFreshStepUp: false`). Rejects recovery-only attempts
+ * (`requireFreshStepUp: false`), and reused as a building block by
+ * `finalEnrollmentEligibleSql` (`extraWhere`). Rejects recovery-only attempts
  * (`att.is_recovery = 0`) on both first insert and retries.
  */
-const reservationEligibleSql = (
+export const reservationEligibleSql = (
   validated: ValidatedReserveInput,
   cohortId: string,
-  options: { requireFreshStepUp: boolean }
-) => {
+  options: {
+    requireFreshStepUp: boolean
+    extraWhere?: SQL
+  }
+): SQL => {
   const { auth, parsedBuild, attemptId, challenge, now } = validated
   return sql`EXISTS (
     SELECT 1
@@ -452,7 +480,7 @@ const reservationEligibleSql = (
       AND sess.revoked_at IS NULL
       AND sess.expires_at > ${now}
       AND sess.proof_version = 1
-      AND sess.key_epoch = ${auth.keyEpoch}
+      AND sess.key_epoch = acct.key_epoch
       AND ${sessionMayAct(auth.accountId, auth.sessionId, now)}
       AND ${stepUpGuardSql(auth.platform, now, options.requireFreshStepUp)}
       AND NOT EXISTS (
@@ -463,15 +491,15 @@ const reservationEligibleSql = (
       AND assign.cohort_id = ${cohortId}
       AND assign.current_attempt_id = ${attemptId}
       AND assign.outcome = 'in_progress'
-      AND att.id = ${attemptId}
+      AND att.id = assign.current_attempt_id
       AND att.account_id = acct.id
-      AND att.cohort_id = ${cohortId}
-      AND att.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+      AND att.cohort_id = assign.cohort_id
+      AND att.migration_version = assign.migration_version
       AND att.is_recovery = 0
       AND att.status IN ('started', 'verifying')
       AND att.deadline_at > ${now}
-      AND att.target_key_epoch = ${auth.keyEpoch}
-      AND att.platform = ${auth.platform}
+      AND att.target_key_epoch = acct.key_epoch
+      AND att.platform = sess.platform
       AND att.challenge = ${challenge}
       AND ${activeRolloutGuardSql(cohortId, parsedBuild.sortKey)}
       AND EXISTS (
@@ -482,6 +510,7 @@ const reservationEligibleSql = (
             OR att.app_build_sort_key >= rollout.min_app_build_sort_key
           )
       )
+      ${options.extraWhere ? sql`AND (${options.extraWhere})` : sql``}
   )`
 }
 

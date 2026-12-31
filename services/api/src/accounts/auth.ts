@@ -9,8 +9,8 @@ import {
 import type { AccountStatus, SessionPlatform } from './schema'
 import { accountsDb, findAccount } from './store'
 import { accessTokenKeys, verifyAccessToken } from './tokens'
-import { liveSessionPolicy, proofIsCurrent } from './sessionStore'
-import { sessionProofRefusal } from './proofPolicy'
+import { liveSessionPolicy } from './sessionStore'
+import { liveSessionProofRefusal, sessionProofRefusal } from './proofPolicy'
 import { refuseLegacyAuth } from './legacySwitch'
 
 /**
@@ -98,11 +98,6 @@ export interface RequireAccountOptions {
   requireLiveSession?: boolean
 }
 
-export interface AuthenticateAccountOptions extends RequireAccountOptions {
-  /** Only sync changes, whose DO enforces the minimum in the same call. */
-  checkProofInSyncIndex?: true
-}
-
 const STATUS_CACHE_MS = 30_000
 const STATUS_CACHE_ENTRIES = 1_000
 const statusCache = new Map<string, { status: AccountStatus; at: number }>()
@@ -187,7 +182,7 @@ export const bearerToken = (header: string | undefined): string | null =>
  */
 export const authenticateAccount = async (
   c: AppContext,
-  options: AuthenticateAccountOptions = {}
+  options: RequireAccountOptions = {}
 ): Promise<AccountAuthResult> => {
   const keys = await accessTokenKeys(c.env)
   if (!keys) return refuse('disabled')
@@ -203,7 +198,12 @@ export const authenticateAccount = async (
     ...(claims.proofVersion === 2 && { proofVersion: 2 as const }),
     ...(claims.capabilities ? { capabilities: claims.capabilities } : {}),
   }
-  if (!options.requireLiveSession && (account.proofGuard || (account.proofVersion === 2 && !options.checkProofInSyncIndex))) {
+  // Guarded tokens (`pg: true`) check D1 so v1 tokens issued during staging
+  // stop working as soon as v2 commits. Unguarded tokens (pre-reservation v1
+  // and committed v2, since committed minimums never decrease) stay stateless
+  // (0 D1 reads, matching ADR 0027 — including post-delete lifetime up to
+  // 15 minutes; sensitive routes use `requireLiveSession: true`).
+  if (!options.requireLiveSession && account.proofGuard) {
     if (!c.env.ACCOUNTS_DB) return refuse('disabled')
     try {
       const refusal = await sessionProofRefusal(c.env.ACCOUNTS_DB, account)
@@ -228,9 +228,16 @@ export const authenticateAccount = async (
       return refuse('internal')
     }
     if (!session) return refuse('unauthorized')
-    if (!proofIsCurrent(session) || session.proofVersion !== (claims.proofVersion ?? 1))
-      return refuse('upgrade_required')
-    if (claims.keyEpoch < session.keyEpoch)
+    const proofRefusal = liveSessionProofRefusal(
+      session,
+      claims.proofVersion ?? 1
+    )
+    if (proofRefusal) return refuse(proofRefusal)
+    const requiredKeyEpoch =
+      session.proofKeyEpoch != null
+        ? Math.max(session.keyEpoch, session.proofKeyEpoch)
+        : session.keyEpoch
+    if (claims.keyEpoch < requiredKeyEpoch)
       return {
         ok: false,
         error: 'unauthorized',

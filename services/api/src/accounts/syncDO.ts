@@ -17,9 +17,9 @@ import {
   isTicketOpen,
   soonestSocketExpiry,
 } from '../liveSubprotocol'
-import { sessionProofRefusal } from './proofPolicy'
+import { liveSessionProofRefusal, sessionProofRefusal } from './proofPolicy'
 import { accountsDb } from './store'
-import { isSessionLive, listLiveSessions } from './sessionStore'
+import { isSessionLive, listLiveSessions, liveSessionPolicy } from './sessionStore'
 import type { SessionPlatform } from './schema'
 import { isSyncChangesOn, isSyncPhotosOn } from './syncSwitch'
 import {
@@ -443,6 +443,9 @@ const failure = (result: BuddiesFailure): Response =>
 
 export class AccountSync extends DurableObject<Environment> {
   #schemaReady = false
+  #purged = false
+  /** In-memory proof floor when the DO has no SQLite storage yet. Never lowered except on full purge. */
+  #minimumVersion: 1 | 2 = 1
   /** Sockets whose session D1 is being asked about right now. */
   #confirming = new Set<WebSocket>()
   /** Live upgrades admitted and not yet opened, by their one-use id. */
@@ -773,7 +776,9 @@ export class AccountSync extends DurableObject<Environment> {
       const photoKeys = await this.#listObjectKeys(photoBucket, args.accountId)
       if (photoKeys.length) await this.#deleteObjects(photoBucket, photoKeys)
     }
+    this.#purged = true
     this.#admissions.clear()
+    this.#minimumVersion = 1
     for (const ws of this.#liveSockets()) closeQuietly(ws, 4001, 'account_deleted')
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
@@ -878,11 +883,14 @@ export class AccountSync extends DurableObject<Environment> {
     caller: SyncCaller
   }): Promise<{ ok: true; value: SyncCatchUp } | SyncChangeFailure> {
     const now = Date.now()
-    if (args.caller.proofVersion === 2) this.#ensure(args.accountId)
     if (this.#ready()) {
       const refused = this.#refuseCaller(args.caller, now)
       if (refused) return refused
       this.#readsChanges(args.caller.sessionId)
+    } else {
+      if (args.caller.proofVersion === 2) this.#raiseEmptyProofMinimum()
+      if ((args.caller.proofVersion ?? 1) < this.#minimumVersion)
+        return fail('upgrade_required')
     }
     return ok(await this.#catchUp(args.slotId, args.afterSequence, now))
   }
@@ -1386,6 +1394,28 @@ export class AccountSync extends DurableObject<Environment> {
   async admitLive(args: LiveAdmission): Promise<
     { ok: true; value: { admission: string } } | SyncChangeFailure
   > {
+    if (this.#purged) return fail('unauthorized')
+    if (!this.#ready()) {
+      // A deleted account's bearer or ticket can still be within its TTL.
+      // Check D1 before creating the first table, even after DO eviction.
+      if ((args.proofVersion ?? 1) < this.#minimumVersion) return fail('upgrade_required')
+      const d1 = this.env.ACCOUNTS_DB
+      if (!d1) return fail('disabled')
+      if (args.proofVersion === 2) {
+        const session = await liveSessionPolicy(accountsDb(d1), args.accountId, args.sessionId)
+        if (!session) return fail('unauthorized')
+        const refusal = liveSessionProofRefusal(session, 2)
+        if (refusal) return fail(refusal)
+        if (session.keyEpoch < (session.proofKeyEpoch ?? 0) ||
+            (args.keyEpoch != null && args.keyEpoch !== session.keyEpoch))
+          return { ...fail('unauthorized'), reason: 'key_changed' }
+      } else {
+        // Existing v1 tickets remain valid until expiry after sign-out.
+        const refusal = await sessionProofRefusal(d1, args)
+        if (refusal) return fail(refusal)
+      }
+      if (this.#purged) return fail('unauthorized')
+    }
     const now = Date.now()
     for (const [id, admitted] of this.#admissions)
       if (now - admitted.at > SYNC_CHANGE_LIMITS.admissionMs)
@@ -1395,6 +1425,8 @@ export class AccountSync extends DurableObject<Environment> {
       isTicketOpen(this.#liveSockets(), args.ticket, ticketOf)
     )
       return fail('conflict')
+    if (!this.#ready() && (args.proofVersion ?? 1) < this.#minimumVersion)
+      return fail('upgrade_required')
     this.#ensure(args.accountId)
     const refused = this.#refuseCaller(args, now)
     if (refused) return refused
@@ -1414,11 +1446,15 @@ export class AccountSync extends DurableObject<Environment> {
     const admitted = this.#admissions.get(admission)
     this.#admissions.delete(admission)
     if (
-      !admitted ||
+      this.#purged || !admitted ||
       Date.now() - admitted.at > SYNC_CHANGE_LIMITS.admissionMs
     )
       return failure(fail('bad_request'))
-    const refused = this.#refuseCaller(admitted, Date.now())
+    const refused = this.#ready()
+      ? this.#refuseCaller(admitted, Date.now())
+      : (admitted.proofVersion ?? 1) < this.#minimumVersion
+        ? fail('upgrade_required')
+        : null
     if (refused) return failure(refused)
     const { slotId, sessionId, expiresAt, ticket, tokenExpiresAt } = admitted
     // Two admissions on one ticket: the first socket wins.
@@ -1454,19 +1490,29 @@ export class AccountSync extends DurableObject<Environment> {
 
   /**
    * D1 commits first. Reconcile from that row after a successful commit or
-   * lost acknowledgement. Never raise the local minimum for staged keys.
-   * Until reconciliation, reserved v1 tokens already require the D1 check.
+   * lost acknowledgement. Never raise the local minimum for staged keys, and
+   * never allocate storage or recreate purged metadata for unused/deleted
+   * sync accounts. Until reconciliation, reserved v1 tokens already require
+   * the D1 check.
    */
   async reconcileProof(accountId: string): Promise<boolean> {
     const d1 = this.env.ACCOUNTS_DB
     if (!d1 || await sessionProofRefusal(d1, { accountId, proofVersion: 2 }))
       return false
-    this.#ensure(accountId)
-    this.#raiseProofMinimum()
+    if (this.#ready()) this.#raiseProofMinimum()
+    else this.#raiseEmptyProofMinimum()
     return true
   }
 
+  #raiseEmptyProofMinimum(): void {
+    this.#minimumVersion = 2
+    for (const ws of this.#liveSockets()) {
+      if (attachmentOf(ws)?.proofVersion !== 2) closeQuietly(ws, 4004, 'expired')
+    }
+  }
+
   #raiseProofMinimum(): void {
+    this.#minimumVersion = 2
     this.#sql.exec('UPDATE meta SET minimum_proof_version = 2 WHERE singleton = 1 AND minimum_proof_version < 2')
     for (const ws of this.#liveSockets()) {
       if (attachmentOf(ws)?.proofVersion !== 2) closeQuietly(ws, 4004, 'expired')
@@ -1585,9 +1631,15 @@ export class AccountSync extends DurableObject<Environment> {
   #ensure(accountId: string): void {
     if (!this.#schemaReady) this.#createTables()
     this.#sql.exec(
-      'INSERT OR IGNORE INTO meta (singleton, account_id, seq) VALUES (1, ?, 0)',
-      accountId
+      'INSERT OR IGNORE INTO meta (singleton, account_id, seq, minimum_proof_version) VALUES (1, ?, 0, ?)',
+      accountId,
+      this.#minimumVersion
     )
+    if (this.#minimumVersion === 2) {
+      this.#sql.exec(
+        'UPDATE meta SET minimum_proof_version = 2 WHERE singleton = 1 AND minimum_proof_version < 2'
+      )
+    }
     this.#sql.exec(
       'INSERT OR IGNORE INTO photo_state (singleton, bytes, count) VALUES (1, 0, 0)'
     )
@@ -1915,13 +1967,13 @@ export class AccountSync extends DurableObject<Environment> {
   }
 
   #meta(): { keyEpoch: number; minimumVersion: number } {
-    return (
-      this.#sql
-        .exec<{ keyEpoch: number; minimumVersion: number }>(
-          'SELECT key_epoch AS keyEpoch, minimum_proof_version AS minimumVersion FROM meta WHERE singleton = 1'
-        )
-        .toArray()[0] ?? { keyEpoch: 0, minimumVersion: 1 }
-    )
+    const row = this.#sql
+      .exec<{ keyEpoch: number; minimumVersion: number }>(
+        'SELECT key_epoch AS keyEpoch, minimum_proof_version AS minimumVersion FROM meta WHERE singleton = 1'
+      )
+      .toArray()[0]
+    const minimumVersion = Math.max(row?.minimumVersion ?? 1, this.#minimumVersion)
+    return { keyEpoch: row?.keyEpoch ?? 0, minimumVersion }
   }
 
   /** Whether a session that reads only snapshots listed the account lately. */

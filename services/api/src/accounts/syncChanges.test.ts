@@ -538,7 +538,7 @@ describe('the account proof minimum', () => {
     reserveProof(h, accountId)()
     h.accountsDb!.db.prepare(
       'INSERT INTO account_proofs (account_id, minimum_version, public_key, generation, key_epoch, committed_at) VALUES (?, 2, ?, 1, 0, ?)'
-    ).run(accountId, 'test-public-key', Date.now())
+    ).run(accountId, `test-public-key-${accountId}`, Date.now())
   }
 
   it('leaves an incomplete cutover usable and rechecks queued live admissions', async () => {
@@ -559,15 +559,163 @@ describe('the account proof minimum', () => {
     expect(response.status).toBe(426)
   })
 
-  it('learns the committed minimum on first catch-up even with an empty index', async () => {
+  const tablesOf = (accountId: string) =>
+    h.syncIndexes
+      .storage(accountId)
+      .query<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .map((row) => row.name)
+
+  it('learns the committed minimum on first catch-up without allocating storage for unused sync accounts', async () => {
     const phone = await session()
     commit(phone.accountId)
     const next = await signAccessToken((await accessTokenKeys(h.env))!, {
       sessionId: phone.sessionId, accountId: phone.accountId,
       platform: 'dev', proofVersion: 2, keyEpoch: 0, capabilities: ['sync-everyone'],
     })
+    const index = h.syncIndexes.object(phone.accountId)
+    expect(await index.reconcileProof(phone.accountId)).toBe(true)
+    expect(tablesOf(phone.accountId)).toEqual([])
     expect((await catchUp(next, slot())).status).toBe(200)
+    expect(tablesOf(phone.accountId)).toEqual([])
     expect((await catchUp(phone, slot())).status).toBe(426)
+    expect(tablesOf(phone.accountId)).toEqual([])
+    await expect(live(phone, slot())).rejects.toThrow('live: 426')
+    expect(tablesOf(phone.accountId)).toEqual([])
+    // When sync storage is later initialized for the first time, the floor stays at 2.
+    h.accountsDb!.db.prepare('UPDATE account_sessions SET proof_version = 2 WHERE id = ?')
+      .run(phone.sessionId)
+    await index.admitLive({
+      accountId: phone.accountId, slotId: slot(), sessionId: phone.sessionId,
+      proofVersion: 2, keyEpoch: 0, tokenExpiresAt: Date.now() + MINUTE,
+      ticket: null, expiresAt: null,
+    })
+    expect(
+      h.syncIndexes
+        .storage(phone.accountId)
+        .query<{ minimum_proof_version: number }>('SELECT minimum_proof_version FROM meta')
+    ).toEqual([{ minimum_proof_version: 2 }])
+  })
+
+  it.each([1, 2])('does not allocate storage for a deleted v%s session on live reconnect', async (version) => {
+    const phone = await session()
+    if (version === 2) {
+      commit(phone.accountId)
+      h.accountsDb!.db.prepare('UPDATE account_sessions SET proof_version = 2 WHERE id = ?')
+        .run(phone.sessionId)
+    }
+    h.accountsDb!.db.prepare('DELETE FROM accounts WHERE id = ?').run(phone.accountId)
+    const index = h.syncIndexes.object(phone.accountId)
+    for (const browser of [false, true]) {
+      const result = await index.admitLive({
+        accountId: phone.accountId, sessionId: phone.sessionId, slotId: slot(),
+        proofVersion: version === 2 ? 2 : undefined, keyEpoch: browser ? null : 0,
+        tokenExpiresAt: browser ? null : Date.now() + MINUTE,
+        ticket: browser ? randomId() : null, expiresAt: browser ? Date.now() + MINUTE : null,
+      })
+      expect(result).toMatchObject({ ok: false, error: 'unauthorized' })
+      expect(tablesOf(phone.accountId)).toEqual([])
+    }
+  })
+
+  it('never recreates purged metadata on catchUp or reconcileProof (including concurrent purge)', async () => {
+    const { phone, phoneSlot } = await twoDevices()
+    commit(phone.accountId)
+    const index = h.syncIndexes.object(phone.accountId)
+    expect(await index.reconcileProof(phone.accountId)).toBe(true)
+    const next = await signAccessToken((await accessTokenKeys(h.env))!, {
+      sessionId: phone.sessionId, accountId: phone.accountId,
+      platform: 'dev', proofVersion: 2, keyEpoch: 0, capabilities: ['sync-everyone'],
+    })
+
+    // Simulate reconcileProof racing with purgeAll while awaiting D1.
+    const d1 = h.env.ACCOUNTS_DB!
+    const origPrepare = d1.prepare.bind(d1)
+    let purgedDuringReconcile = false
+    const wrapStmt = (stmt: D1PreparedStatement, query: string): D1PreparedStatement => {
+      const origBind = stmt.bind.bind(stmt)
+      const origFirst = stmt.first.bind(stmt)
+      const origAll = stmt.all.bind(stmt)
+      const origRaw = stmt.raw.bind(stmt)
+      const wrap = <T extends (...args: never[]) => Promise<unknown>>(fn: T) =>
+        (async (...args: Parameters<T>) => {
+          const result = await fn(...args)
+          if (!purgedDuringReconcile && query.includes('account_proofs')) {
+            purgedDuringReconcile = true
+            await index.purgeAll({ accountId: phone.accountId })
+          }
+          return result
+        }) as T
+      stmt.bind = ((...values: unknown[]) => wrapStmt(origBind(...values), query)) as typeof stmt.bind
+      stmt.first = wrap(origFirst)
+      stmt.all = wrap(origAll)
+      stmt.raw = wrap(origRaw)
+      return stmt
+    }
+    const raceSpy = vi.spyOn(d1, 'prepare').mockImplementation((query: string) =>
+      wrapStmt(origPrepare(query), query)
+    )
+    expect(await index.reconcileProof(phone.accountId)).toBe(true)
+    raceSpy.mockRestore()
+    expect(purgedDuringReconcile).toBe(true)
+    expect(tablesOf(phone.accountId)).toEqual([])
+
+    await expect(live(next, phoneSlot)).rejects.toThrow('live: 401')
+    expect(tablesOf(phone.accountId)).toEqual([])
+
+    // Post-purge catchUp with unexpired v2 token must not recreate SQLite tables/meta.
+    expect((await catchUp(next, phoneSlot)).status).toBe(200)
+    expect(tablesOf(phone.accountId)).toEqual([])
+
+    // Post-delete reconcileProof refuses and allocates zero storage.
+    h.accountsDb!.db.prepare('DELETE FROM accounts WHERE id = ?').run(phone.accountId)
+    expect(await index.reconcileProof(phone.accountId)).toBe(false)
+    expect(tablesOf(phone.accountId)).toEqual([])
+  })
+
+  it('fences empty-state live sockets on reconcileProof, v2 catch-up, and post-purge close failures', async () => {
+    const phone = await session()
+    const tablet = await session(phone.key)
+    const tabletSlot = slot()
+    // Open a v1 live socket before any slot has ever been written (empty-state socket).
+    const emptySocket = await live(tablet, tabletSlot)
+    expect(h.syncIndexes.storage(phone.accountId).query('SELECT * FROM slot')).toEqual([])
+
+    commit(phone.accountId)
+    await h.syncIndexes.object(phone.accountId).reconcileProof(phone.accountId)
+    expect(emptySocket.closedBy).toEqual({ code: 4004, reason: 'expired' })
+    await expect(live(tablet, tabletSlot)).rejects.toThrow('live: 426')
+
+    // v2 catchUp also fences an open v1 empty-state socket without reconcileProof.
+    const second = await session()
+    const secondPeer = await session(second.key)
+    const secondSocket = await live(secondPeer, slot())
+    expect(h.syncIndexes.storage(second.accountId).query('SELECT * FROM slot')).toEqual([])
+    commit(second.accountId)
+    const secondV2 = await signAccessToken((await accessTokenKeys(h.env))!, {
+      sessionId: second.sessionId, accountId: second.accountId,
+      platform: 'dev', proofVersion: 2, keyEpoch: 0, capabilities: ['sync-everyone'],
+    })
+    expect((await catchUp(secondV2, slot())).status).toBe(200)
+    expect(secondSocket.closedBy).toEqual({ code: 4004, reason: 'expired' })
+    expect((await catchUp(secondPeer, slot())).status).toBe(426)
+
+    // Also verify a socket whose close throws during purgeAll is fenced on subsequent messages.
+    const next = await signAccessToken((await accessTokenKeys(h.env))!, {
+      sessionId: phone.sessionId, accountId: phone.accountId,
+      platform: 'dev', proofVersion: 2, keyEpoch: 0, capabilities: ['sync-everyone'],
+    })
+    const v2Socket = await live(next, slot())
+    const before = messages(v2Socket)
+    const closeSpy = vi.spyOn(v2Socket.peer, 'close').mockImplementationOnce(() => {
+      throw new Error('close failed during purge')
+    })
+    await h.syncIndexes.object(phone.accountId).purgeAll({ accountId: phone.accountId })
+    expect(tablesOf(phone.accountId)).toEqual([])
+    await askSync(v2Socket)
+    expect(messages(v2Socket)).toEqual(before)
+    expect(v2Socket.closedBy).toEqual({ code: 4004, reason: 'expired' })
+    expect(tablesOf(phone.accountId)).toEqual([])
+    closeSpy.mockRestore()
   })
 
   it('sends no more changes to an old socket if the close fails', async () => {
@@ -609,6 +757,22 @@ describe('the account proof minimum', () => {
       platform: 'dev', proofVersion: 2, keyEpoch: 0, capabilities: ['sync-everyone'],
     })
     expect((await putChange({ ...phone, ...next }, phoneSlot)).status).toBe(200)
+    expect((await catchUp({ ...phone, ...next }, tabletSlot)).status).toBe(200)
+    expect(prepare).not.toHaveBeenCalled()
+  })
+
+  it('reports slots written by stale v1 sessions as live:false in sync/list after commit', async () => {
+    const { phone, phoneSlot } = await twoDevices()
+    commit(phone.accountId)
+    const keys = (await accessTokenKeys(h.env))!
+    const v2 = await signAccessToken(keys, {
+      sessionId: phone.sessionId, accountId: phone.accountId,
+      platform: 'dev', proofVersion: 2, keyEpoch: 0, capabilities: ['sync-everyone'],
+    })
+    const listed = await postJson(app as never, h.env, '/sync/list', {}, bearer(v2.accessToken))
+    expect(listed.status).toBe(200)
+    const slots = (listed.body as { slots: Array<{ slotId: string; live: boolean }> }).slots
+    expect(slots.find((s) => s.slotId === phoneSlot)?.live).toBe(false)
   })
 })
 

@@ -124,6 +124,8 @@ const meterFor = (env: Environment, accountId: string) =>
 /** An account refusal in Scribe AI's envelope. */
 const authRefusal = (error: AccountAuthError): Response => {
   switch (error) {
+    case 'upgrade_required':
+      return scribeError(UPGRADE_REQUIRED, 'upgrade_required')
     case 'unauthorized':
       return scribeError(401, 'unauthorized', {
         headers: { 'WWW-Authenticate': BEARER_CHALLENGE },

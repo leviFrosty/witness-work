@@ -32,6 +32,9 @@ const accounts = createAccountsRoutes() as never
 /** A route group the way a later feature would gate itself. */
 const probe = new Hono<AppEnv>()
 probe.post('/bearer', requireAccount(), (c) => c.json(accountOf(c)))
+probe.post('/live', requireAccount({ requireLiveSession: true }), (c) =>
+  c.json(accountOf(c))
+)
 probe.post('/active', requireAccount({ requireActive: true }), (c) =>
   c.json(accountOf(c))
 )
@@ -116,6 +119,22 @@ describe('requireAccount', () => {
     expect(refused.body.code).toBe('suspended')
     // A suspended account still gets through routes that don't ask.
     expect((await call('/bearer', bearer(session.accessToken))).status).toBe(200)
+  })
+
+  it('keeps ordinary bearer requests stateless before reservation', async () => {
+    const session = await openTestSession(accounts, h.env)
+    const queries = vi.spyOn(h.env.ACCOUNTS_DB!, 'prepare')
+    expect((await call('/bearer', bearer(session.accessToken))).status).toBe(200)
+    expect(queries).not.toHaveBeenCalled()
+  })
+
+  it('checks a live session and its proof minimum in one uncached read', async () => {
+    const session = await openTestSession(accounts, h.env)
+    const queries = vi.spyOn(h.env.ACCOUNTS_DB!, 'prepare')
+    for (const count of [1, 2]) {
+      expect((await call('/live', bearer(session.accessToken))).status).toBe(200)
+      expect(queries).toHaveBeenCalledTimes(count)
+    }
   })
 
   it('reads the token from the header only', () => {

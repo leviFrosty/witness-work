@@ -1,3 +1,4 @@
+import { reserveProof } from '../test/proofGuard'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import {
@@ -526,6 +527,31 @@ describe('refusals', () => {
       expect(answer.body).toMatchObject({ code: 'unauthorized', reason })
       expect(sql('SELECT key_epoch FROM accounts WHERE id = ?', s.accountId)).toEqual([{ key_epoch: 0 }])
     }
+  })
+
+  it('keeps the account key and history if a proof commits just before the swap', async () => {
+    const s = await phone()
+    reserveProof(h, s.accountId)()
+    const body = await rekeyBody(s, await SigningKey.generate())
+    const d1 = h.env.ACCOUNTS_DB!
+    const batch = d1.batch.bind(d1)
+    const spy = vi.spyOn(d1, 'batch').mockImplementationOnce(async (statements) => {
+      sql(
+        'INSERT INTO account_proofs (account_id, minimum_version, public_key, generation, key_epoch, committed_at) VALUES (?, 2, ?, 1, 0, ?)',
+        s.accountId,
+        'test-public-key',
+        Date.now()
+      )
+      return batch(statements)
+    })
+    const answer = await rekeyWith(s, body)
+    spy.mockRestore()
+    expect(answer.status).toBe(426)
+    expect(sql('SELECT key_epoch, account_pub FROM accounts WHERE id = ?', s.accountId)).toEqual([
+      { key_epoch: 0, account_pub: s.key.publicKey },
+    ])
+    expect(sql('SELECT * FROM account_key_history WHERE account_id = ?', s.accountId)).toEqual([])
+    expect(sql('SELECT * FROM retired_account_keys WHERE account_id = ?', s.accountId)).toEqual([])
   })
 
   it('allows 3 changes a rolling day and 10 a rolling 30 days', async () => {

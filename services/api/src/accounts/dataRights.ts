@@ -8,6 +8,8 @@ import {
   accountActivity,
   accountInboxes,
   accountKeyHistory,
+  accountProofGuards,
+  accountProofs,
   accountRevenueCatCustomers,
   accountSessions,
   accountStatusEvents,
@@ -163,8 +165,14 @@ const handleExport = guarded('account/export', async (c: AppContext) => {
       keyEpoch: accounts.keyEpoch,
       keyChangedAt: accounts.keyChangedAt,
       passkeyUserHandle: accounts.passkeyUserHandle,
+      proofReservedAt: accountProofGuards.reservedAt,
+      proofMinimum: accountProofs.minimumVersion,
+      proofGeneration: accountProofs.generation,
+      proofCommittedAt: accountProofs.committedAt,
     })
     .from(accounts)
+    .leftJoin(accountProofGuards, eq(accountProofGuards.accountId, accounts.id))
+    .leftJoin(accountProofs, eq(accountProofs.accountId, accounts.id))
     .where(eq(accounts.id, accountId))
     .get()
   if (!accountRow) return buddiesErrorResponse('unknown_account')
@@ -216,6 +224,7 @@ const handleExport = guarded('account/export', async (c: AppContext) => {
         appVersion: accountSessions.appVersion,
         method: accountSessions.method,
         keyEpoch: accountSessions.keyEpoch,
+        proofVersion: accountSessions.proofVersion,
       })
       .from(accountSessions)
       .where(eq(accountSessions.accountId, accountId))
@@ -311,6 +320,14 @@ const handleExport = guarded('account/export', async (c: AppContext) => {
         createdAt: accountRow.createdAt.getTime(),
         createdVia: accountRow.createdVia,
         keyEpoch: accountRow.keyEpoch,
+        ...(accountRow.proofReservedAt != null && {
+          proof: {
+            reservedAt: accountRow.proofReservedAt * 1000,
+            minimumVersion: accountRow.proofMinimum ?? 1,
+            generation: accountRow.proofGeneration,
+            committedAt: accountRow.proofCommittedAt?.getTime() ?? null,
+          },
+        }),
         keyChangedAt: accountRow.keyChangedAt?.getTime() ?? null,
         hasPasskeyUserHandle: accountRow.passkeyUserHandle != null,
         hasKeyHistory: keyHistoryRow != null,
@@ -336,6 +353,7 @@ const handleExport = guarded('account/export', async (c: AppContext) => {
         appVersion: row.appVersion,
         method: row.method,
         keyEpoch: row.keyEpoch,
+        ...(row.proofVersion === 2 && { proofVersion: 2 }),
       })),
       activity: activity.map((row) => ({
         id: row.id,

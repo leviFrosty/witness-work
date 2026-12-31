@@ -9,7 +9,8 @@ import {
 import type { AccountStatus, SessionPlatform } from './schema'
 import { accountsDb, findAccount } from './store'
 import { accessTokenKeys, verifyAccessToken } from './tokens'
-import { liveSessionKeyEpoch } from './sessionStore'
+import { liveSessionPolicy, proofIsCurrent } from './sessionStore'
+import { sessionProofRefusal } from './proofPolicy'
 import { refuseLegacyAuth } from './legacySwitch'
 
 /**
@@ -36,6 +37,9 @@ import { refuseLegacyAuth } from './legacySwitch'
 
 /** Who's calling, from a verified access token. */
 export interface AccountAuth {
+  /** Omitted on original sessions. Never read this from client capabilities. */
+  proofVersion?: 2
+  proofGuard?: true
   accountId: string
   sessionId: string
   platform: SessionPlatform
@@ -46,6 +50,7 @@ export interface AccountAuth {
 }
 
 export type AccountAuthError =
+  | 'upgrade_required'
   | 'unauthorized'
   | 'suspended'
   | 'disabled'
@@ -93,7 +98,10 @@ export interface RequireAccountOptions {
   requireLiveSession?: boolean
 }
 
-export type AuthenticateAccountOptions = RequireAccountOptions
+export interface AuthenticateAccountOptions extends RequireAccountOptions {
+  /** Only sync changes, whose DO enforces the minimum in the same call. */
+  checkProofInSyncIndex?: true
+}
 
 const STATUS_CACHE_MS = 30_000
 const STATUS_CACHE_ENTRIES = 1_000
@@ -191,13 +199,25 @@ export const authenticateAccount = async (
     sessionId: claims.sessionId,
     platform: claims.platform,
     keyEpoch: claims.keyEpoch,
+    ...(claims.proofGuard && { proofGuard: true as const }),
+    ...(claims.proofVersion === 2 && { proofVersion: 2 as const }),
     ...(claims.capabilities ? { capabilities: claims.capabilities } : {}),
+  }
+  if (!options.requireLiveSession && (account.proofGuard || (account.proofVersion === 2 && !options.checkProofInSyncIndex))) {
+    if (!c.env.ACCOUNTS_DB) return refuse('disabled')
+    try {
+      const refusal = await sessionProofRefusal(c.env.ACCOUNTS_DB, account)
+      if (refusal) return refuse(refusal)
+    } catch (error) {
+      captureFailure(error, 'account proof policy')
+      return refuse('internal')
+    }
   }
   if (options.requireLiveSession) {
     if (!c.env.ACCOUNTS_DB) return refuse('disabled')
-    let keyEpoch: number | null
+    let session: Awaited<ReturnType<typeof liveSessionPolicy>>
     try {
-      keyEpoch = await liveSessionKeyEpoch(
+      session = await liveSessionPolicy(
         accountsDb(c.env.ACCOUNTS_DB),
         account.accountId,
         account.sessionId
@@ -207,8 +227,10 @@ export const authenticateAccount = async (
       captureFailure(error, 'account session')
       return refuse('internal')
     }
-    if (keyEpoch == null) return refuse('unauthorized')
-    if (claims.keyEpoch < keyEpoch)
+    if (!session) return refuse('unauthorized')
+    if (!proofIsCurrent(session) || session.proofVersion !== (claims.proofVersion ?? 1))
+      return refuse('upgrade_required')
+    if (claims.keyEpoch < session.keyEpoch)
       return {
         ok: false,
         error: 'unauthorized',

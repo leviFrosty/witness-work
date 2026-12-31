@@ -104,6 +104,7 @@ const quota = (env: Environment, name: string) =>
   env.ROUTE_PLANNING_QUOTA.get(env.ROUTE_PLANNING_QUOTA.idFromName(name))
 
 const AUTH_REFUSALS = {
+  upgrade_required: [426 as ContentfulStatusCode, 'Update WitnessWork to plan routes'],
   unauthorized: [HTTP_STATUS.UNAUTHORIZED, 'Sign in again'],
   suspended: [HTTP_STATUS.FORBIDDEN, 'This account is suspended'],
   disabled: [HTTP_STATUS.SERVICE_UNAVAILABLE, 'Accounts are unavailable'],

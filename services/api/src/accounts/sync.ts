@@ -164,7 +164,7 @@ const unavailableHere = (env: Environment): Response | null =>
 export const caller = async (
   c: AppContext,
   tier: 'write' | 'read' | 'photoPut',
-  options?: Pick<AuthenticateAccountOptions, 'requireLiveSession'>
+  options?: Pick<AuthenticateAccountOptions, 'requireLiveSession' | 'checkProofInSyncIndex'>
 ): Promise<
   { account: AccountAuth; expiresAt: number } | { refusal: Response }
 > => {
@@ -603,6 +603,7 @@ const handleLive = async (c: AppContext): Promise<Response> => {
       // gets changes only while the session is known live (ADR 0060 §6).
       sessionId: account.sessionId,
       keyEpoch: account.keyEpoch ?? null,
+      proofVersion: account.proofVersion,
       tokenExpiresAt,
       expiresAt: ticket?.expiresAt ?? null,
       ticket: ticket?.hash ?? null,
@@ -643,6 +644,7 @@ const readChangeBody = async (
 
 /** Who the Durable Object checks, in place of the D1 session read. */
 const changeCaller = (account: AccountAuth): SyncCaller => ({
+  proofVersion: account.proofVersion,
   sessionId: account.sessionId,
   keyEpoch: account.keyEpoch ?? 0,
   platform: account.platform,
@@ -685,7 +687,7 @@ const refuseChanges = async (
 const handleChangePut = guarded('sync/changes/put', async (c) => {
   const off = unavailableHere(c.env)
   if (off) return off
-  const who = await caller(c, 'write')
+  const who = await caller(c, 'write', { checkProofInSyncIndex: true })
   if ('refusal' in who) return who.refusal
   const refused = await refuseChanges(c.env, who.account)
   if (refused) return refused
@@ -718,7 +720,7 @@ const handleChangePut = guarded('sync/changes/put', async (c) => {
 const handleChangesList = guarded('sync/changes/list', async (c) => {
   const off = unavailableHere(c.env)
   if (off) return off
-  const who = await caller(c, 'read')
+  const who = await caller(c, 'read', { checkProofInSyncIndex: true })
   if ('refusal' in who) return who.refusal
   const refused = await refuseChanges(c.env, who.account)
   if (refused) return refused
@@ -732,6 +734,7 @@ const handleChangesList = guarded('sync/changes/list', async (c) => {
   )
     return buddiesErrorResponse('bad_request')
   const caught = await syncIndex(c.env, who.account.accountId).catchUp({
+    accountId: who.account.accountId,
     slotId: body.slotId,
     afterSequence: body.afterSequence,
     caller: changeCaller(who.account),

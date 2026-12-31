@@ -17,6 +17,7 @@ import {
   isTicketOpen,
   soonestSocketExpiry,
 } from '../liveSubprotocol'
+import { sessionProofRefusal } from './proofPolicy'
 import { accountsDb } from './store'
 import { isSessionLive, listLiveSessions } from './sessionStore'
 import type { SessionPlatform } from './schema'
@@ -123,6 +124,7 @@ const slotActiveAt = (slot: SlotRow): number =>
 
 /** Who the Worker verified, for the routes that don't read the session. */
 export interface SyncCaller {
+  proofVersion?: 2
   sessionId: string
   /** The token's key epoch (`kep`). */
   keyEpoch: number
@@ -131,6 +133,7 @@ export interface SyncCaller {
 
 /** Who a live socket is for, as the Worker verified it (`admitLive`). */
 export interface LiveAdmission {
+  proofVersion?: 2
   accountId: string
   /** The device's own slot. */
   slotId: string
@@ -384,6 +387,7 @@ const ADDED_COLUMNS = [
   ['slot', 'seen_at', 'INTEGER'],
   // The account's key epoch, as far as this object was told or saw.
   ['meta', 'key_epoch', 'INTEGER NOT NULL DEFAULT 0'],
+  ['meta', 'minimum_proof_version', 'INTEGER NOT NULL DEFAULT 1'],
 ] as const
 
 /** Sessions that can switch to Cloud Sync when the account asks. */
@@ -400,6 +404,7 @@ const SOCKET_OPEN = 1
  * (`LIVE_TICKET_HEADER`); native sockets have neither.
  */
 type LiveAttachment = {
+  proofVersion?: 2
   openedAt: number
   slotId: string
   expiresAt?: number
@@ -768,6 +773,7 @@ export class AccountSync extends DurableObject<Environment> {
       const photoKeys = await this.#listObjectKeys(photoBucket, args.accountId)
       if (photoKeys.length) await this.#deleteObjects(photoBucket, photoKeys)
     }
+    this.#admissions.clear()
     for (const ws of this.#liveSockets()) closeQuietly(ws, 4001, 'account_deleted')
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
@@ -866,11 +872,13 @@ export class AccountSync extends DurableObject<Environment> {
    * as seen, at most daily, so a device that only reads keeps its slot.
    */
   async catchUp(args: {
+    accountId: string
     slotId: string
     afterSequence: number
     caller: SyncCaller
   }): Promise<{ ok: true; value: SyncCatchUp } | SyncChangeFailure> {
     const now = Date.now()
+    if (args.caller.proofVersion === 2) this.#ensure(args.accountId)
     if (this.#ready()) {
       const refused = this.#refuseCaller(args.caller, now)
       if (refused) return refused
@@ -1410,6 +1418,8 @@ export class AccountSync extends DurableObject<Environment> {
       Date.now() - admitted.at > SYNC_CHANGE_LIMITS.admissionMs
     )
       return failure(fail('bad_request'))
+    const refused = this.#refuseCaller(admitted, Date.now())
+    if (refused) return failure(refused)
     const { slotId, sessionId, expiresAt, ticket, tokenExpiresAt } = admitted
     // Two admissions on one ticket: the first socket wins.
     if (ticket != null && isTicketOpen(this.#liveSockets(), ticket, ticketOf))
@@ -1421,6 +1431,7 @@ export class AccountSync extends DurableObject<Environment> {
     // token expires; after that, D1 has to (`#confirmLive`).
     const confirmedUntil = expiresAt ?? tokenExpiresAt
     const attachment: LiveAttachment = {
+      ...(admitted.proofVersion === 2 && { proofVersion: 2 as const }),
       openedAt: Date.now(),
       slotId,
       ...(expiresAt == null ? {} : { expiresAt }),
@@ -1439,6 +1450,27 @@ export class AccountSync extends DurableObject<Environment> {
     this.#signal(server, { type: 'hello', seq: this.#seq() })
     if (expiresAt != null) await this.#reschedule()
     return new Response(null, { status: 101, webSocket: client })
+  }
+
+  /**
+   * D1 commits first. Reconcile from that row after a successful commit or
+   * lost acknowledgement. Never raise the local minimum for staged keys.
+   * Until reconciliation, reserved v1 tokens already require the D1 check.
+   */
+  async reconcileProof(accountId: string): Promise<boolean> {
+    const d1 = this.env.ACCOUNTS_DB
+    if (!d1 || await sessionProofRefusal(d1, { accountId, proofVersion: 2 }))
+      return false
+    this.#ensure(accountId)
+    this.#raiseProofMinimum()
+    return true
+  }
+
+  #raiseProofMinimum(): void {
+    this.#sql.exec('UPDATE meta SET minimum_proof_version = 2 WHERE singleton = 1 AND minimum_proof_version < 2')
+    for (const ws of this.#liveSockets()) {
+      if (attachmentOf(ws)?.proofVersion !== 2) closeQuietly(ws, 4004, 'expired')
+    }
   }
 
   /**
@@ -1882,13 +1914,13 @@ export class AccountSync extends DurableObject<Environment> {
       .one()
   }
 
-  #meta(): { keyEpoch: number } {
+  #meta(): { keyEpoch: number; minimumVersion: number } {
     return (
       this.#sql
-        .exec<{ keyEpoch: number }>(
-          'SELECT key_epoch AS keyEpoch FROM meta WHERE singleton = 1'
+        .exec<{ keyEpoch: number; minimumVersion: number }>(
+          'SELECT key_epoch AS keyEpoch, minimum_proof_version AS minimumVersion FROM meta WHERE singleton = 1'
         )
-        .toArray()[0] ?? { keyEpoch: 0 }
+        .toArray()[0] ?? { keyEpoch: 0, minimumVersion: 1 }
     )
   }
 
@@ -1937,7 +1969,7 @@ export class AccountSync extends DurableObject<Environment> {
    * hasn't heard of yet raises its epoch.
    */
   #refuseCaller(
-    caller: { sessionId: string; keyEpoch?: number | null },
+    caller: { sessionId: string; keyEpoch?: number | null; proofVersion?: 2 },
     now: number
   ): SyncChangeFailure | null {
     const ended = this.#count(
@@ -1946,9 +1978,10 @@ export class AccountSync extends DurableObject<Environment> {
       now
     )
     if (ended) return fail('unauthorized')
-    // A browser's ticket has no epoch; a key change closes its socket.
+    const { keyEpoch, minimumVersion } = this.#meta()
+    if (caller.proofVersion === 2 && minimumVersion < 2) this.#raiseProofMinimum()
+    if ((caller.proofVersion ?? 1) < minimumVersion) return fail('upgrade_required')
     if (caller.keyEpoch == null) return null
-    const { keyEpoch } = this.#meta()
     if (caller.keyEpoch < keyEpoch)
       return { ...fail('unauthorized'), reason: 'key_changed' }
     if (caller.keyEpoch > keyEpoch) this.#noteKeyEpoch(caller.keyEpoch)
@@ -2089,6 +2122,7 @@ export class AccountSync extends DurableObject<Environment> {
    * the read failed (nothing is sent, and the socket stays).
    */
   async #confirmLive(ws: WebSocket): Promise<boolean | null> {
+    if (!this.#socketProofAccepted(ws)) return false
     const sessionId = attachmentOf(ws)?.sessionId
     if (sessionId == null) return false
     if ((attachmentOf(ws)?.confirmedUntil ?? 0) > Date.now()) return true
@@ -2529,8 +2563,18 @@ export class AccountSync extends DurableObject<Environment> {
       .filter((ws) => ws.readyState === SOCKET_OPEN)
   }
 
+  // Recheck on delivery, including after hibernation or an async catch-up.
+  // A failed close handshake must not leave an obsolete reader subscribed.
+  #socketProofAccepted(ws: WebSocket): boolean {
+    if (this.#ready() && (attachmentOf(ws)?.proofVersion ?? 1) >= this.#meta().minimumVersion)
+      return true
+    closeQuietly(ws, 4004, 'expired')
+    return false
+  }
+
   #signal(ws: WebSocket, message: SyncLiveMessage): void {
     try {
+      if (!this.#socketProofAccepted(ws)) return
       ws.send(JSON.stringify(message))
     } catch {
       // A socket mid-close; its close handler cleans up.

@@ -191,6 +191,8 @@ export const accountSessions = sqliteTable(
     stepUpCredentialId: text('step_up_credential_id'),
     /** Why it ended, once revoked. */
     endedReason: text('ended_reason', { enum: SESSION_END_REASONS }),
+    // Established by session open. A refresh cannot promote a session.
+    proofVersion: integer('proof_version').notNull().default(1),
   },
   (t) => [
     index('account_sessions_account_idx').on(t.accountId),
@@ -507,3 +509,27 @@ export const usedTokenIds = sqliteTable(
   },
   (t) => [index('used_token_ids_expires_idx').on(t.expiresAt)]
 )
+
+/** Only committed credentials belong here. Staging never changes the floor. */
+export const accountProofs = sqliteTable('account_proofs', {
+  accountId: text('account_id')
+    .primaryKey()
+    .references(() => accounts.id, { onDelete: 'cascade' }),
+  minimumVersion: integer('minimum_version').notNull(),
+  publicKey: text('public_key').notNull().unique(),
+  generation: integer('generation').notNull(),
+  keyEpoch: integer('key_epoch').notNull(),
+  committedAt: integer('committed_at', { mode: 'timestamp_ms' }).notNull(),
+})
+
+/**
+ * A durable reservation, created before enrollment. New legacy tokens for a
+ * reserved account carry a signed instruction to check D1. Old tokens must
+ * age out before its first commit (enforced by the D1 migration trigger).
+ */
+export const accountProofGuards = sqliteTable('account_proof_guards', {
+  accountId: text('account_id')
+    .primaryKey()
+    .references(() => accounts.id, { onDelete: 'cascade' }),
+  reservedAt: integer('reserved_at').notNull().default(sql`(unixepoch())`),
+})

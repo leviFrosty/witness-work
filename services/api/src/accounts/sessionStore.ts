@@ -19,12 +19,13 @@ import {
 } from './contracts'
 import {
   accountActivity,
+  accountProofs,
   accountSessions,
   type SessionEndReason,
   type SessionMethod,
   type SessionPlatform,
 } from './schema'
-import { activityInsert, sessionIsLive } from './activity'
+import { activityInsert, sessionIsLive, sessionMayAct } from './activity'
 import { changes, type AccountsDb } from './store'
 import type { RefreshKeys } from './tokens'
 
@@ -68,6 +69,7 @@ const {
 } = ACCOUNT_LIMITS
 
 export interface SessionRecord {
+  proofVersion?: 2
   id: string
   accountId: string
   platform: SessionPlatform
@@ -175,6 +177,8 @@ const sessionColumns = {
   accountId: accountSessions.accountId,
   platform: accountSessions.platform,
   keyEpoch: accountSessions.keyEpoch,
+  proofVersion: accountSessions.proofVersion,
+  minimumVersion: accountProofs.minimumVersion,
   refreshHash: accountSessions.refreshHash,
   previousRefreshHash: accountSessions.previousRefreshHash,
   expiresAt: accountSessions.expiresAt,
@@ -185,6 +189,8 @@ const sessionColumns = {
 }
 
 type SessionRow = {
+  proofVersion: number
+  minimumVersion: number | null
   id: string
   accountId: string
   platform: SessionPlatform
@@ -198,6 +204,13 @@ type SessionRow = {
   capabilities: SessionCapability[] | null
 }
 
+export const proofIsCurrent = (
+  row: Pick<SessionRow, 'minimumVersion' | 'proofVersion'>
+): boolean =>
+  row.minimumVersion === null
+    ? row.proofVersion === 1
+    : row.minimumVersion === 2 && row.proofVersion === 2
+
 const isLive = (row: SessionRow, now: number): boolean =>
   row.revokedAt == null && row.expiresAt.getTime() > now
 
@@ -206,12 +219,15 @@ const record = (row: SessionRow): SessionRecord => ({
   accountId: row.accountId,
   platform: row.platform,
   keyEpoch: row.keyEpoch,
+  ...(row.proofVersion === 2 && { proofVersion: 2 as const }),
   capabilities: row.capabilities ?? [],
   expiresAt: row.expiresAt.getTime(),
 })
 
 /** What a new session needs besides its account. */
 export interface NewSession {
+  /** Present only after a proof against this committed credential verified. */
+  verifiedProof?: { generation: number; publicKey: string }
   accountId: string
   /**
    * The account key it opens with, and the account's key epoch read with
@@ -307,6 +323,14 @@ export const prepareSession = async (
             AND platform = ${input.platform}
             AND revoked_at IS NULL
             AND expires_at > ${now})`
+  // The credential used to verify the request must still be authoritative
+  // in the insert itself, even if a cutover races a ticket or attestation.
+  const proof = input.verifiedProof
+  const validProof = proof
+    ? sql`EXISTS (SELECT 1 FROM account_proofs WHERE account_id = ${input.accountId}
+        AND minimum_version = 2 AND generation = ${proof.generation}
+        AND key_epoch = ${input.keyEpoch} AND public_key = ${proof.publicKey})`
+    : sql`NOT EXISTS (SELECT 1 FROM account_proofs WHERE account_id = ${input.accountId})`
   // Columns in the table's order (see `activityInsert`).
   const insert = db.insert(accountSessions).select(
     sql`SELECT ${id}, ${input.accountId}, ${input.platform}, ${device},
@@ -315,8 +339,8 @@ export const prepareSession = async (
         COALESCE(${input.capabilities ? JSON.stringify(input.capabilities) : null},
           ${carried('capabilities')}),
         ${input.method}, ${input.keyEpoch},
-        ${web ? now : null}, ${input.stepUpCredentialId ?? null}, NULL
-      WHERE EXISTS (SELECT 1 FROM accounts
+        ${web ? now : null}, ${input.stepUpCredentialId ?? null}, NULL, ${proof ? 2 : 1}
+      WHERE ${validProof} AND EXISTS (SELECT 1 FROM accounts
           WHERE id = ${input.accountId}
             AND account_pub = ${input.accountPub}
             AND key_epoch = ${input.keyEpoch})
@@ -380,6 +404,7 @@ export const prepareSession = async (
       accountId: input.accountId,
       platform: input.platform,
       keyEpoch: input.keyEpoch,
+      ...(proof && { proofVersion: 2 as const }),
       // A renewal that sent none carries the old session's, unread here.
       ...(input.capabilities != null
         ? { capabilities: input.capabilities }
@@ -425,7 +450,7 @@ export const repeatSession = async (
   now: number = Date.now()
 ): Promise<IssuedSession | null> => {
   const row = await findSession(db, input.sessionId)
-  if (!row || row.accountId !== input.accountId || !isLive(row, now)) return null
+  if (!row || row.accountId !== input.accountId || !isLive(row, now) || !proofIsCurrent(row)) return null
   const inGrace =
     row.rotatedAt != null && now - row.rotatedAt.getTime() <= refreshGraceMs
   for (const secretKeys of keys) {
@@ -479,7 +504,7 @@ const endSession = async (
   const conditions = [
     ended.actorSessionId == null
       ? undefined
-      : sessionIsLive(ended.accountId, ended.actorSessionId, now),
+      : sessionMayAct(ended.accountId, ended.actorSessionId, now),
     unrotated
       ? sql`NOT EXISTS (SELECT 1 FROM ${accountSessions}
           WHERE ${accountSessions.id} = ${ended.sessionId}
@@ -586,11 +611,25 @@ export const liveSessionKeyEpoch = async (
   accountId: string,
   sessionId: string,
   now: number = Date.now()
-): Promise<number | null> =>
-  (
-    await db
-    .select({ keyEpoch: accountSessions.keyEpoch })
+): Promise<number | null> => {
+  const row = await liveSessionPolicy(db, accountId, sessionId, now)
+  return row && proofIsCurrent(row) ? row.keyEpoch : null
+}
+
+export const liveSessionPolicy = (
+  db: AccountsDb,
+  accountId: string,
+  sessionId: string,
+  now: number = Date.now()
+) =>
+  db
+    .select({
+      keyEpoch: accountSessions.keyEpoch,
+      proofVersion: accountSessions.proofVersion,
+      minimumVersion: accountProofs.minimumVersion,
+    })
     .from(accountSessions)
+    .leftJoin(accountProofs, eq(accountProofs.accountId, accountSessions.accountId))
     .where(
       and(
         eq(accountSessions.id, sessionId),
@@ -600,7 +639,6 @@ export const liveSessionKeyEpoch = async (
       )
     )
     .get()
-  )?.keyEpoch ?? null
 
 const findSession = async (
   db: AccountsDb,
@@ -609,6 +647,7 @@ const findSession = async (
   (await db
     .select(sessionColumns)
     .from(accountSessions)
+    .leftJoin(accountProofs, eq(accountProofs.accountId, accountSessions.accountId))
     .where(eq(accountSessions.id, sessionId))
     .get()) as SessionRow | undefined
 
@@ -632,6 +671,7 @@ export type RefreshRefusal = (typeof REFRESH_REFUSALS)[number]
 
 export type RefreshOutcome =
   | { issued: IssuedSession }
+  | { upgradeRequired: true }
   /** `changedAt` (epoch ms) with `key_changed`: when the key changed. */
   | { refused: RefreshRefusal; changedAt?: number }
 
@@ -700,6 +740,7 @@ const refreshStep = async (
   { appVersion, capabilities }: RefreshReport
 ): Promise<RefreshStep> => {
   if (!row) return { done: { refused: 'unknown' } }
+  if (!proofIsCurrent(row)) return { done: { upgradeRequired: true } }
   if (!isLive(row, now)) {
     const refused = endedRefusal(row, now)
     if (
@@ -736,6 +777,8 @@ const refreshStep = async (
         and(
           eq(accountSessions.id, row.id),
           eq(accountSessions.refreshHash, hash),
+          sql`COALESCE((SELECT minimum_version FROM account_proofs
+            WHERE account_id = ${row.accountId}), 1) = ${row.proofVersion}`,
           isNull(accountSessions.revokedAt)
         )
       )

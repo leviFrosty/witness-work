@@ -7,7 +7,7 @@ import {
   jsonBody,
   jsonResponse,
 } from '../openapi/schemas'
-import { accountId, epochMs, internal, okOnly, readTier } from './openapi'
+import { accountId, epochMs, internal, okOnly, readTier, upgradeRequired } from './openapi'
 import { bearerOnly, rateLimited, unauthorized } from './passkeyOpenapi'
 
 /**
@@ -77,6 +77,7 @@ ${readTier}`,
     })
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       'Claimed (or the same claim again).',
       z.object({
@@ -108,6 +109,7 @@ ${readTier}`,
   security: [{}, { bearerAuth: [] }],
   requestBody: jsonBody(z.object({ channelId: approvalChannelId, browserToken: browserToken.optional() })),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       'The channel.',
       z.object({
@@ -139,6 +141,7 @@ ${readTier}`,
     })
   ),
   responses: {
+    ...upgradeRequired,
     200: okOnly,
     ...approvalTokenErrors,
     403: errorResponse(phoneOnly, ['forbidden']),
@@ -201,6 +204,7 @@ ${readTier}`,
   security: [{}, { bearerAuth: [] }],
   requestBody: jsonBody(z.object({ channelId: approvalChannelId, browserToken: browserToken.optional() })),
   responses: {
+    ...upgradeRequired,
     200: okOnly,
     ...approvalTokenErrors,
     403: errorResponse(phoneOnly, ['forbidden']),

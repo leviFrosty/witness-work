@@ -14,6 +14,7 @@ import {
   accountId,
   epochMs,
   internal,
+  upgradeRequired,
   keySignedWith,
   okOnly,
   readTier,
@@ -124,6 +125,7 @@ ${readTier}`,
     })
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       'The challenge.',
       z.object({ ok: z.literal(true), challengeToken, options: requestOptions })
@@ -151,6 +153,7 @@ Failed assertions count against a budget of 30 per caller IP an hour (\`rate_lim
     z.object({ challengeToken, response: webauthnResponse('AuthenticationResponseJSON') })
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       'Verified. Sign-in answers the account; step-up answers `credentialId` and `stepUpAt` only.',
       z.object({
@@ -188,6 +191,7 @@ ${readTier}`,
   security: bearerOnly,
   requestBody: jsonBody(z.object({ rpId: rpId.optional() })),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       'The options.',
       z.object({
@@ -222,6 +226,7 @@ ${readTier}`,
     label: b64u('The creating device’s label, sealed like a session’s `device`, at most 512 characters').optional(),
   }),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse('Stored (or already was).', z.object({ ok: z.literal(true), credentialId })),
     ...signedErrors,
     403: errorResponse(
@@ -252,6 +257,7 @@ ${readTier}`,
     wrap: wrapSchema,
   }),
   responses: {
+    ...upgradeRequired,
     200: okOnly,
     ...signedErrors,
     403: errorResponse('The envelope is another account’s.', ['forbidden']),
@@ -271,6 +277,7 @@ export const passkeyListDocs = describeRoute({
 ${readTier}`,
   security: bearerOnly,
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       'The passkeys.',
       z.object({
@@ -312,6 +319,7 @@ ${readTier}`,
     })
   ),
   responses: {
+    ...upgradeRequired,
     200: okOnly,
     400: errorResponse('Malformed JSON, credential id, or name.', ['bad_request']),
     ...unauthorized,
@@ -332,6 +340,7 @@ ${readTier}`,
   security: bearerOnly,
   requestBody: signedWith('passkey/remove', { credentialId }),
   responses: {
+    ...upgradeRequired,
     200: okOnly,
     ...signedErrors,
     403: errorResponse('The envelope is another account’s, or the web session needs a step-up.', ['forbidden', 'step_up_required']),

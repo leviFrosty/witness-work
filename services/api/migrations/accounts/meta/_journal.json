@@ -78,6 +78,20 @@
       "when": 1794970860037,
       "tag": "0010_passkey-name",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798690372564,
+      "tag": "0011_account-proof-version",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798691837227,
+      "tag": "0012_account-proof-guard",
+      "breakpoints": true
     }
   ]
 }

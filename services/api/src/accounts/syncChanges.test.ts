@@ -21,7 +21,8 @@ import { createAccountsRoutes } from './route'
 import { resetSyncEntitlementCache } from './sync'
 import { closeSession, resetSessionCapabilitiesCache } from './sessionStore'
 import { accountsDb } from './store'
-import { SYNC_CHANGE_LIMITS } from './syncContracts'
+import { reserveProof } from '../test/proofGuard'
+import { SYNC_CHANGE_LIMITS, SYNC_HEADERS } from './syncContracts'
 import { accountSupporterStatus } from './supporter'
 import { accessTokenKeys, signAccessToken } from './tokens'
 
@@ -529,6 +530,85 @@ describe('devices that read only snapshots', () => {
     const closed = await requestJson(app as never, h.env, 'DELETE', '/sessions/current', undefined, bearer(tablet.accessToken))
     expect(closed.status).toBe(200)
     expect((await putChange(phone, phoneSlot)).body).toMatchObject({ snapshotReaders: false })
+  })
+})
+
+describe('the account proof minimum', () => {
+  const commit = (accountId: string) => {
+    reserveProof(h, accountId)()
+    h.accountsDb!.db.prepare(
+      'INSERT INTO account_proofs (account_id, minimum_version, public_key, generation, key_epoch, committed_at) VALUES (?, 2, ?, 1, 0, ?)'
+    ).run(accountId, 'test-public-key', Date.now())
+  }
+
+  it('leaves an incomplete cutover usable and rechecks queued live admissions', async () => {
+    const { phone, phoneSlot } = await twoDevices()
+    const index = h.syncIndexes.object(phone.accountId)
+    expect(await index.reconcileProof(phone.accountId)).toBe(false)
+    expect((await putChange(phone, phoneSlot)).status).toBe(200)
+    const pending = await index.admitLive({
+      accountId: phone.accountId, slotId: phoneSlot, sessionId: phone.sessionId,
+      keyEpoch: 0, tokenExpiresAt: Date.now() + MINUTE, ticket: null, expiresAt: null,
+    })
+    if (!pending.ok) throw new Error('admission failed')
+    commit(phone.accountId)
+    expect(await index.reconcileProof(phone.accountId)).toBe(true)
+    const response = await index.fetch(new Request('https://sync.local/live', {
+      headers: { upgrade: 'websocket', [SYNC_HEADERS.admission]: pending.value.admission },
+    }))
+    expect(response.status).toBe(426)
+  })
+
+  it('learns the committed minimum on first catch-up even with an empty index', async () => {
+    const phone = await session()
+    commit(phone.accountId)
+    const next = await signAccessToken((await accessTokenKeys(h.env))!, {
+      sessionId: phone.sessionId, accountId: phone.accountId,
+      platform: 'dev', proofVersion: 2, keyEpoch: 0, capabilities: ['sync-everyone'],
+    })
+    expect((await catchUp(next, slot())).status).toBe(200)
+    expect((await catchUp(phone, slot())).status).toBe(426)
+  })
+
+  it('sends no more changes to an old socket if the close fails', async () => {
+    const { phone, tablet, phoneSlot, tabletSlot } = await twoDevices()
+    const socket = await live(tablet, tabletSlot)
+    await askSync(socket)
+    const before = messages(socket)
+    const close = vi.spyOn(socket.peer, 'close').mockImplementation(() => {
+      throw new Error('close failed')
+    })
+    commit(phone.accountId)
+    await h.syncIndexes.object(phone.accountId).reconcileProof(phone.accountId)
+    const next = await signAccessToken((await accessTokenKeys(h.env))!, {
+      sessionId: phone.sessionId, accountId: phone.accountId,
+      platform: 'dev', proofVersion: 2, keyEpoch: 0, capabilities: ['sync-everyone'],
+    })
+    expect((await putChange({ ...phone, ...next }, phoneSlot)).status).toBe(200)
+    await askSync(socket)
+    expect(messages(socket)).toEqual(before)
+    close.mockRestore()
+  })
+
+  it('fences the change stream and sockets without a D1 read or a new epoch', async () => {
+    const { phone, tablet, phoneSlot, tabletSlot } = await twoDevices()
+    const socket = await live(tablet, tabletSlot)
+    const index = h.syncIndexes.object(phone.accountId)
+    commit(phone.accountId)
+    await index.reconcileProof(phone.accountId)
+    await index.reconcileProof(phone.accountId)
+    expect(socket.closedBy).toEqual({ code: 4004, reason: 'expired' })
+    const prepare = vi.spyOn(h.accountsDb!, 'prepare')
+    expect((await putChange(phone, phoneSlot)).status).toBe(426)
+    expect((await catchUp(tablet, tabletSlot)).status).toBe(426)
+    expect(prepare).not.toHaveBeenCalled()
+    expect(h.syncIndexes.storage(phone.accountId).query('SELECT * FROM change')).toEqual([])
+    await expect(live(tablet, tabletSlot)).rejects.toThrow('live: 426')
+    const next = await signAccessToken((await accessTokenKeys(h.env))!, {
+      sessionId: phone.sessionId, accountId: phone.accountId,
+      platform: 'dev', proofVersion: 2, keyEpoch: 0, capabilities: ['sync-everyone'],
+    })
+    expect((await putChange({ ...phone, ...next }, phoneSlot)).status).toBe(200)
   })
 })
 

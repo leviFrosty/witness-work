@@ -4,6 +4,7 @@ import {
   ContinuityCheckpointError,
   createEncryptedCheckpointRepository,
   createInitialCheckpoint,
+  defaultProbeRecovery,
   emptyDomainSnapshot,
   emptyPhaseSnapshots,
 } from '@/lib/serverAccount/continuity/checkpoint'
@@ -36,7 +37,9 @@ import {
   type ContinuityDomainAdapter,
   type ContinuityInventoryItem,
   type ContinuityPhase,
+  type ContinuityProbeOutcome,
   type ContinuityProbePort,
+  type ContinuityProbeRecoveryState,
   type ContinuityProbeSessionContext,
   type ContinuityRecoveryMethod,
   type ContinuitySessionKeyLoader,
@@ -91,6 +94,7 @@ export type ContinuityVerificationResult = {
   verdict: ExportedContinuityVerdict
   localComparison: ComparisonSummary
   stage: ContinuityCheckpointState['stage']
+  probeRecovery: ContinuityProbeRecoveryState
 }
 
 export type ContinuityResumeResult =
@@ -380,6 +384,91 @@ function cleanDeviceFreshRecoveryVerifiedOf(
   )
 }
 
+function cloneProbeRecovery(
+  recovery: ContinuityProbeRecoveryState
+): ContinuityProbeRecoveryState {
+  return {
+    status: recovery.status,
+    requiresFreshAttempt: recovery.requiresFreshAttempt,
+    cleanedAt: recovery.cleanedAt,
+  }
+}
+
+function effectiveProbeRecovery(
+  state: ContinuityCheckpointState
+): ContinuityProbeRecoveryState {
+  if (state.pendingProbeHandle !== null) {
+    return {
+      status: 'cleanup_pending',
+      requiresFreshAttempt: false,
+      cleanedAt: null,
+    }
+  }
+  return cloneProbeRecovery(state.probeRecovery)
+}
+
+function hasPriorProbeVerificationFailure(
+  outcome: ContinuityProbeOutcome | null
+): boolean {
+  return (
+    outcome !== null &&
+    outcome.status === 'fail' &&
+    outcome.reason !== 'cleanup_failed'
+  )
+}
+
+function probeOutcomeAfterOrphanCleaned(
+  prior: ContinuityProbeOutcome | null
+): ContinuityProbeOutcome {
+  if (hasPriorProbeVerificationFailure(prior)) {
+    return {
+      ...prior!,
+      cleanup: 'cleaned',
+      cleanupConfirmed: true,
+    }
+  }
+  return {
+    status: 'incomplete',
+    cleanup: 'cleaned',
+    objectGeneration: prior?.objectGeneration ?? null,
+    checksumMatched: prior?.checksumMatched ?? false,
+    cleanupConfirmed: true,
+    reason: 'recovery_attempt_required',
+  }
+}
+
+function probeOutcomeAfterCleanupFailed(
+  prior: ContinuityProbeOutcome | null
+): ContinuityProbeOutcome {
+  if (hasPriorProbeVerificationFailure(prior)) {
+    return {
+      ...prior!,
+      status: 'fail',
+      cleanup: 'cleanup_failed',
+      cleanupConfirmed: false,
+    }
+  }
+  return {
+    status: 'fail',
+    cleanup: 'cleanup_failed',
+    objectGeneration: prior?.objectGeneration ?? null,
+    checksumMatched: prior?.checksumMatched ?? false,
+    cleanupConfirmed: false,
+    reason: 'cleanup_failed',
+  }
+}
+
+function appendLatchedFailureReasons(
+  state: ContinuityCheckpointState,
+  reasons: readonly ContinuityVerdictReason[]
+): void {
+  for (const reason of reasons) {
+    if (!state.latchedFailureReasons.includes(reason)) {
+      state.latchedFailureReasons.push(reason)
+    }
+  }
+}
+
 function refusedVerificationResult(input: {
   request: ContinuityRunRequest
   migrationVersion: typeof CONTINUITY_MIGRATION_VERSION
@@ -389,6 +478,9 @@ function refusedVerificationResult(input: {
   afterBinding: SessionIdentityBinding | null
   extraReasons: ContinuityVerdictReason[]
   stage: ContinuityCheckpointState['stage']
+  existingComparison?: ComparisonSummary
+  probe?: ContinuityProbeOutcome | null
+  probeRecovery?: ContinuityProbeRecoveryState
   freshSessionReloadVerified?: boolean
   freshKeyReloadVerified?: boolean
   plaintextCacheBypassed?: boolean
@@ -397,42 +489,56 @@ function refusedVerificationResult(input: {
   cleanDeviceRecoveryMethod?: ContinuityRecoveryMethod | null
   reconcileOnly?: boolean
 }): ContinuityVerificationResult {
-  const domains = Object.fromEntries(
-    CONTINUITY_DOMAINS.map((domain) => [
-      domain,
-      {
-        ...emptyDomainCounts(),
-        ...(input.reconcileOnly && { status: 'pending_reconcile' as const }),
-      },
-    ])
-  ) as Record<ContinuityDomain, ReturnType<typeof emptyDomainCounts>>
+  const comparison: ComparisonSummary = input.existingComparison
+    ? {
+        ...input.existingComparison,
+        reasons: [
+          ...new Set([
+            ...input.existingComparison.reasons,
+            ...input.extraReasons,
+          ]),
+        ],
+      }
+    : (() => {
+        const domains = Object.fromEntries(
+          CONTINUITY_DOMAINS.map((domain) => [
+            domain,
+            {
+              ...emptyDomainCounts(),
+              ...(input.reconcileOnly && {
+                status: 'pending_reconcile' as const,
+              }),
+            },
+          ])
+        ) as Record<ContinuityDomain, ReturnType<typeof emptyDomainCounts>>
 
-  const floorCheck =
-    input.loaded && input.afterBinding
-      ? evaluateFloorPreservation(
-          input.beforeFloor,
-          input.loaded.floor,
-          input.afterBinding
-        )
-      : {
-          keyFloorPreserved: false,
-          protocolFloorPreserved: false,
-          postcommitProtocolVerified: false,
-          postcommitFloorCommitted: false,
-          serverFloorCompatible: false,
-          reasons: [] as ContinuityVerdictReason[],
+        const floorCheck =
+          input.loaded && input.afterBinding
+            ? evaluateFloorPreservation(
+                input.beforeFloor,
+                input.loaded.floor,
+                input.afterBinding
+              )
+            : {
+                keyFloorPreserved: false,
+                protocolFloorPreserved: false,
+                postcommitProtocolVerified: false,
+                postcommitFloorCommitted: false,
+                serverFloorCompatible: false,
+                reasons: [] as ContinuityVerdictReason[],
+              }
+
+        return {
+          items: [],
+          domains,
+          reasons: [...new Set([...floorCheck.reasons, ...input.extraReasons])],
+          keyFloorPreserved: floorCheck.keyFloorPreserved,
+          protocolFloorPreserved: floorCheck.protocolFloorPreserved,
+          postcommitProtocolVerified: floorCheck.postcommitProtocolVerified,
+          postcommitFloorCommitted: floorCheck.postcommitFloorCommitted,
+          serverFloorCompatible: floorCheck.serverFloorCompatible,
         }
-
-  const comparison: ComparisonSummary = {
-    items: [],
-    domains,
-    reasons: [...new Set([...floorCheck.reasons, ...input.extraReasons])],
-    keyFloorPreserved: floorCheck.keyFloorPreserved,
-    protocolFloorPreserved: floorCheck.protocolFloorPreserved,
-    postcommitProtocolVerified: floorCheck.postcommitProtocolVerified,
-    postcommitFloorCommitted: floorCheck.postcommitFloorCommitted,
-    serverFloorCompatible: floorCheck.serverFloorCompatible,
-  }
+      })()
 
   const verdict = buildContinuityVerdict({
     attemptId: input.request.attemptId,
@@ -443,7 +549,7 @@ function refusedVerificationResult(input: {
     keyEpoch: input.afterBinding?.keyEpoch ?? null,
     keyGeneration: input.afterBinding?.keyGeneration ?? null,
     comparison,
-    probe: null,
+    probe: input.probe ?? null,
     recovery: undefined,
     cleanDeviceFreshRecoveryVerified:
       input.cleanDeviceFreshRecoveryVerified !== undefined
@@ -470,7 +576,14 @@ function refusedVerificationResult(input: {
         : false),
     extraReasons: input.extraReasons,
   })
-  return { verdict, localComparison: comparison, stage: input.stage }
+  return {
+    verdict,
+    localComparison: comparison,
+    stage: input.stage,
+    probeRecovery: input.probeRecovery
+      ? cloneProbeRecovery(input.probeRecovery)
+      : defaultProbeRecovery(),
+  }
 }
 
 export function createContinuityRunner(deps: ContinuityRunnerDeps) {
@@ -479,7 +592,32 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
     store: deps.checkpointStore,
     randomBytes: deps.randomBytes,
   })
+  const attemptLocks = new Map<string, Promise<void>>()
   let reloadSequence = 0
+
+  async function withAttemptLock<T>(
+    accountId: string,
+    attemptId: string,
+    run: () => Promise<T>
+  ): Promise<T> {
+    const lockKey = checkpointStorageKey(accountId, attemptId)
+    const previous = attemptLocks.get(lockKey) ?? Promise.resolve()
+    let release!: () => void
+    const current = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const tail = previous.then(() => current)
+    attemptLocks.set(lockKey, tail)
+    await previous
+    try {
+      return await run()
+    } finally {
+      release()
+      if (attemptLocks.get(lockKey) === tail) {
+        attemptLocks.delete(lockKey)
+      }
+    }
+  }
 
   function validateRequest(
     request: ContinuityRunRequest
@@ -644,11 +782,8 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
     request: ContinuityRunRequest
   ): Promise<ContinuityBeforeResult> {
     const migrationVersion = validateRequest(request)
-    return withFreshSession(
-      request,
-      migrationVersion,
-      'before',
-      async (loaded) => {
+    return withAttemptLock(request.accountId, request.attemptId, () =>
+      withFreshSession(request, migrationVersion, 'before', async (loaded) => {
         if (!validateLoadedSession(loaded)) {
           throw new ContinuityCheckpointError(
             'binding_mismatch',
@@ -738,6 +873,17 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
             return beforeReadinessFrom(existing)
           }
           if (
+            existing.pendingProbeHandle !== null ||
+            existing.probeRecovery.status !== 'none' ||
+            existing.probeOutcome !== null ||
+            existing.latchedFailureReasons.length > 0
+          ) {
+            throw new ContinuityCheckpointError(
+              'binding_mismatch',
+              'Attempt already recorded verification evidence'
+            )
+          }
+          if (
             existing.reloadAudit.anyFreshSessionReloadFailed ||
             existing.reloadAudit.anyFreshKeyReloadFailed ||
             existing.reloadAudit.anyPlaintextCacheDetected ||
@@ -805,7 +951,7 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
         }
 
         return beforeReadinessFrom(state)
-      }
+      })
     )
   }
 
@@ -824,11 +970,8 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
     const migrationVersion = validateRequest(request)
     const runProbe = options.runProbe ?? true
 
-    return withFreshSession(
-      request,
-      migrationVersion,
-      'after',
-      async (loaded) => {
+    return withAttemptLock(request.accountId, request.attemptId, () =>
+      withFreshSession(request, migrationVersion, 'after', async (loaded) => {
         const key = rejectionKey(request)
         const binding = localValueDigest('continuity:rejected', [
           migrationVersion,
@@ -961,14 +1104,15 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
             afterBinding: currentBinding,
             extraReasons: ['baseline_tampered'],
             stage: state.stage,
+            probeRecovery: effectiveProbeRecovery(state),
           })
         }
 
-        const preActionReasons: ContinuityVerdictReason[] = []
+        const currentSessionPreActionReasons: ContinuityVerdictReason[] = []
         let invalidateCachedAfter = false
 
         if (state.beforeBinding!.accountId !== currentBinding.accountId) {
-          preActionReasons.push('account_binding_mismatch')
+          currentSessionPreActionReasons.push('account_binding_mismatch')
         }
         if (
           loaded.keyEpoch !== loaded.floor.keyEpoch ||
@@ -978,21 +1122,29 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
           (request.expectedKeyGeneration !== undefined &&
             loaded.keyGeneration !== request.expectedKeyGeneration)
         ) {
-          preActionReasons.push('key_generation_mismatch')
+          currentSessionPreActionReasons.push('key_generation_mismatch')
         }
 
         if (state.afterBinding) {
           if (!sameSessionIdentity(state.afterBinding, currentBinding)) {
             state.reloadAudit.anyAfterIdentityDriftDetected = true
-            preActionReasons.push('key_generation_mismatch')
+            currentSessionPreActionReasons.push('key_generation_mismatch')
           } else if (
             !sameSessionIdentityAndFloor(state.afterBinding, currentBinding)
           ) {
             invalidateCachedAfter = true
           }
         }
-        if (state.reloadAudit.anyAfterIdentityDriftDetected) {
-          preActionReasons.push('key_generation_mismatch')
+
+        const completedProbe = state.probeOutcome?.status === 'pass'
+        if (
+          completedProbe &&
+          (!state.probeBinding ||
+            !state.afterBinding ||
+            !sameSessionIdentityAndFloor(state.probeBinding, currentBinding) ||
+            invalidateCachedAfter)
+        ) {
+          currentSessionPreActionReasons.push('checkpoint_binding_mismatch')
         }
 
         const floorEval = evaluateFloorPreservation(
@@ -1001,7 +1153,9 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
           currentBinding
         )
         for (const reason of floorEval.reasons) {
-          if (!preActionReasons.includes(reason)) preActionReasons.push(reason)
+          if (!currentSessionPreActionReasons.includes(reason)) {
+            currentSessionPreActionReasons.push(reason)
+          }
         }
 
         const beforeBind = state.beforeBinding!
@@ -1017,7 +1171,7 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
           currentBinding.keyGeneration === beforeBind.keyGeneration &&
           identityChanged
         ) {
-          preActionReasons.push('key_generation_mismatch')
+          currentSessionPreActionReasons.push('key_generation_mismatch')
         } else if (epochIncreased || genIncreased) {
           const explicitlyAuthorized =
             request.expectedKeyEpoch === currentBinding.keyEpoch &&
@@ -1027,7 +1181,59 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
           }
         }
 
-        if (preActionReasons.length > 0) {
+        const priorDriftLatched =
+          state.reloadAudit.anyAfterIdentityDriftDetected
+        const currentSessionReused = state.reloadAudit.seenSessionIds.includes(
+          loaded.sessionId
+        )
+        const priorCleanRecoveryMethod =
+          state.reloadAudit.cleanDeviceRecoveryMethod
+        const currentRecoveryMethod = recoveryMethodFromProvenance(
+          loaded.keyProvenance
+        )
+
+        if (!loaded.freshSessionReload || currentSessionReused) {
+          currentSessionPreActionReasons.push('fresh_session_reload_unverified')
+        }
+        if (!loaded.freshKeyReload) {
+          currentSessionPreActionReasons.push('fresh_key_reload_unverified')
+        }
+        if (!loaded.plaintextCacheBypassed) {
+          currentSessionPreActionReasons.push('plaintext_cache_detected')
+        }
+        if (loaded.usedCachedKey || loaded.keyProvenance === 'cached') {
+          currentSessionPreActionReasons.push('cached_key_detected')
+        }
+        if (!loaded.sessionAccepted) {
+          currentSessionPreActionReasons.push('postcommit_session_unaccepted')
+        }
+        if (state.deviceMode === 'clean_device_restore') {
+          const currentCleanRecoveryValid =
+            currentRecoveryMethod !== null &&
+            isFreshRecoveryProvenance(loaded) &&
+            (priorCleanRecoveryMethod === null ||
+              priorCleanRecoveryMethod === currentRecoveryMethod)
+          if (!currentCleanRecoveryValid) {
+            currentSessionPreActionReasons.push(
+              'clean_device_recovery_unverified'
+            )
+          }
+        }
+
+        const identityOrFloorFailures = currentSessionPreActionReasons.filter(
+          (reason) =>
+            reason === 'account_binding_mismatch' ||
+            reason === 'key_generation_mismatch' ||
+            reason === 'checkpoint_binding_mismatch' ||
+            reason === 'epoch_floor_reduced' ||
+            reason === 'protocol_floor_reduced' ||
+            reason === 'old_only_server_forbidden' ||
+            reason === 'postcommit_session_unaccepted' ||
+            reason === 'postcommit_protocol_not_v2' ||
+            reason === 'postcommit_floor_not_committed'
+        )
+        if (identityOrFloorFailures.length > 0) {
+          appendLatchedFailureReasons(state, identityOrFloorFailures)
           state.reloadAudit.anyAfterIdentityDriftDetected = true
         }
         recordReloadAudit(state, 'after', loaded)
@@ -1046,30 +1252,137 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
         const cleanDeviceFreshRecoveryVerified =
           cleanDeviceFreshRecoveryVerifiedOf(state)
 
+        const historicalAuditReasons: ContinuityVerdictReason[] = [
+          ...state.latchedFailureReasons,
+        ]
+        if (priorDriftLatched) {
+          historicalAuditReasons.push('key_generation_mismatch')
+        }
         if (!freshSessionReloadVerified) {
-          preActionReasons.push('fresh_session_reload_unverified')
+          historicalAuditReasons.push('fresh_session_reload_unverified')
         }
         if (!freshKeyReloadVerified) {
-          preActionReasons.push('fresh_key_reload_unverified')
+          historicalAuditReasons.push('fresh_key_reload_unverified')
         }
         if (!plaintextCacheBypassed) {
-          preActionReasons.push('plaintext_cache_detected')
+          historicalAuditReasons.push('plaintext_cache_detected')
         }
         if (cachedKeyDetected) {
-          preActionReasons.push('cached_key_detected')
+          historicalAuditReasons.push('cached_key_detected')
         }
         if (state.reloadAudit.anyPostcommitSessionUnaccepted) {
-          preActionReasons.push('postcommit_session_unaccepted')
+          historicalAuditReasons.push('postcommit_session_unaccepted')
         }
         if (
           state.deviceMode === 'clean_device_restore' &&
           cleanDeviceFreshRecoveryVerified !== true
         ) {
-          preActionReasons.push('clean_device_recovery_unverified')
+          historicalAuditReasons.push('clean_device_recovery_unverified')
         }
 
-        const dedupedPreActionReasons = [...new Set(preActionReasons)]
+        const dedupedCurrentReasons = [
+          ...new Set(currentSessionPreActionReasons),
+        ]
+        const dedupedPreActionReasons = [
+          ...new Set([...dedupedCurrentReasons, ...historicalAuditReasons]),
+        ]
+        const currentSessionAuthorizedForCleanup =
+          dedupedCurrentReasons.length === 0 && !unauthorizedAdvance
+
+        const priorComparison = (): ComparisonSummary | undefined => {
+          if (
+            !CONTINUITY_DOMAINS.some(
+              (domain) => state!.after[domain].status !== 'pending'
+            )
+          )
+            return undefined
+          const prior = compareInventories({
+            deviceMode: state.deviceMode,
+            before: state.before,
+            after: state.after,
+            beforeFloor: state.beforeFloor,
+            afterFloor: state.afterFloor ?? loaded.floor,
+            afterBinding: state.afterBinding ?? currentBinding,
+            cleanDeviceFreshRecoveryVerified,
+            cleanDeviceRecoveryMethod:
+              state.reloadAudit.cleanDeviceRecoveryMethod,
+          })
+          if (
+            !currentSessionAuthorizedForCleanup &&
+            !CONTINUITY_DOMAINS.some(
+              (domain) => prior.domains[domain].status === 'fail'
+            )
+          )
+            return undefined
+          return {
+            ...prior,
+            keyFloorPreserved:
+              prior.keyFloorPreserved && floorEval.keyFloorPreserved,
+            protocolFloorPreserved:
+              prior.protocolFloorPreserved && floorEval.protocolFloorPreserved,
+            postcommitProtocolVerified:
+              prior.postcommitProtocolVerified &&
+              floorEval.postcommitProtocolVerified,
+            postcommitFloorCommitted:
+              prior.postcommitFloorCommitted &&
+              floorEval.postcommitFloorCommitted,
+            serverFloorCompatible:
+              prior.serverFloorCompatible && floorEval.serverFloorCompatible,
+          }
+        }
+
         if (dedupedPreActionReasons.length > 0) {
+          if (
+            currentSessionAuthorizedForCleanup &&
+            state.pendingProbeHandle !== null
+          ) {
+            const cleanupSessionContext: ContinuityProbeSessionContext = {
+              sessionId: loaded.sessionId,
+              attemptId: request.attemptId,
+              challenge: request.challenge,
+              migrationVersion,
+              probeObjectToken: request.probeObjectToken,
+            }
+            const cleaned = await cleanupOrphanedProbe(
+              deps.probePort,
+              state.pendingProbeHandle,
+              cleanupSessionContext
+            )
+            if (cleaned === 'cleaned') {
+              state.pendingProbeHandle = null
+              state.probeRecovery = {
+                status: 'fresh_recovery_attempt_required',
+                requiresFreshAttempt: true,
+                cleanedAt: deps.now(),
+              }
+              state.probeOutcome = probeOutcomeAfterOrphanCleaned(
+                state.probeOutcome
+              )
+              state.probeBinding = null
+            } else {
+              state.probeRecovery = {
+                status: 'cleanup_pending',
+                requiresFreshAttempt: false,
+                cleanedAt: null,
+              }
+              state.probeOutcome = probeOutcomeAfterCleanupFailed(
+                state.probeOutcome
+              )
+              state.probeBinding = null
+              dedupedPreActionReasons.push('probe_cleanup_failed')
+              if (hasPriorProbeVerificationFailure(state.probeOutcome)) {
+                dedupedPreActionReasons.push('probe_failed')
+              }
+            }
+            state.updatedAt = deps.now()
+            await checkpoints.save(loaded.accountKey, state)
+          }
+          const preservedProbe =
+            state.probeRecovery.status !== 'none' ||
+            state.pendingProbeHandle !== null ||
+            state.probeOutcome?.status === 'fail'
+              ? state.probeOutcome
+              : null
           return refusedVerificationResult({
             request,
             migrationVersion,
@@ -1077,8 +1390,11 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
             loaded,
             beforeFloor: state.beforeFloor,
             afterBinding: currentBinding,
-            extraReasons: dedupedPreActionReasons,
+            extraReasons: [...new Set(dedupedPreActionReasons)],
             stage: state.stage,
+            existingComparison: priorComparison(),
+            probe: preservedProbe,
+            probeRecovery: effectiveProbeRecovery(state),
             freshSessionReloadVerified,
             freshKeyReloadVerified,
             plaintextCacheBypassed,
@@ -1090,6 +1406,19 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
         }
 
         if (unauthorizedAdvance) {
+          const advanceReasons: ContinuityVerdictReason[] = [
+            'concurrent_change_pending',
+            'unexpected_key_generation_advance',
+          ]
+          const priorHardProbe =
+            state.probeOutcome?.status === 'fail' ? state.probeOutcome : null
+          if (
+            priorHardProbe &&
+            priorHardProbe.cleanup === 'cleanup_failed' &&
+            hasPriorProbeVerificationFailure(priorHardProbe)
+          ) {
+            advanceReasons.push('probe_failed')
+          }
           return refusedVerificationResult({
             request,
             migrationVersion,
@@ -1097,11 +1426,11 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
             loaded,
             beforeFloor: state.beforeFloor,
             afterBinding: currentBinding,
-            extraReasons: [
-              'concurrent_change_pending',
-              'unexpected_key_generation_advance',
-            ],
+            extraReasons: [...new Set(advanceReasons)],
             stage: state.stage,
+            existingComparison: priorComparison(),
+            probe: priorHardProbe,
+            probeRecovery: effectiveProbeRecovery(state),
             freshSessionReloadVerified,
             freshKeyReloadVerified,
             plaintextCacheBypassed,
@@ -1113,10 +1442,19 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
           })
         }
 
-        if (state.stage === 'complete' || invalidateCachedAfter) {
+        if (
+          state.pendingProbeHandle === null &&
+          state.probeRecovery.status === 'none' &&
+          (state.stage === 'complete' ||
+            invalidateCachedAfter ||
+            (completedProbe &&
+              CONTINUITY_DOMAINS.every(
+                (domain) =>
+                  state!.after[domain].status === 'complete' &&
+                  !state!.after[domain].truncated
+              )))
+        ) {
           state.after = emptyPhaseSnapshots()
-          state.probeOutcome = null
-          state.probeBinding = null
           state.stage = 'after'
         }
 
@@ -1125,7 +1463,9 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
         state.updatedAt = deps.now()
         await checkpoints.save(loaded.accountKey, state)
 
-        const extraReasons: ContinuityVerdictReason[] = []
+        const extraReasons: ContinuityVerdictReason[] = [
+          ...state.latchedFailureReasons,
+        ]
         const writeSessionContext: ContinuityProbeSessionContext = {
           sessionId: loaded.sessionId,
           attemptId: request.attemptId,
@@ -1143,19 +1483,42 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
           )
           if (cleaned === 'cleaned') {
             state.pendingProbeHandle = null
+            state.probeRecovery = {
+              status: 'fresh_recovery_attempt_required',
+              requiresFreshAttempt: true,
+              cleanedAt: deps.now(),
+            }
+            state.probeOutcome = probeOutcomeAfterOrphanCleaned(
+              state.probeOutcome
+            )
+            state.probeBinding = null
+            state.stage = 'probe'
             state.updatedAt = deps.now()
             await checkpoints.save(loaded.accountKey, state)
           } else {
             orphanCleanupFailed = true
             extraReasons.push('probe_cleanup_failed')
-            state.probeOutcome = {
-              status: 'fail',
-              cleanup: 'cleanup_failed',
-              objectGeneration: null,
-              checksumMatched: false,
-              cleanupConfirmed: false,
-              reason: 'cleanup_failed',
+            state.probeRecovery = {
+              status: 'cleanup_pending',
+              requiresFreshAttempt: false,
+              cleanedAt: null,
             }
+            state.probeOutcome = probeOutcomeAfterCleanupFailed(
+              state.probeOutcome
+            )
+            if (hasPriorProbeVerificationFailure(state.probeOutcome)) {
+              extraReasons.push('probe_failed')
+            }
+            state.probeBinding = null
+            state.stage = 'probe'
+            state.updatedAt = deps.now()
+            await checkpoints.save(loaded.accountKey, state)
+          }
+        } else if (
+          state.probeRecovery.status === 'fresh_recovery_attempt_required'
+        ) {
+          if (state.probeOutcome === null) {
+            state.probeOutcome = probeOutcomeAfterOrphanCleaned(null)
             state.probeBinding = null
             state.updatedAt = deps.now()
             await checkpoints.save(loaded.accountKey, state)
@@ -1169,14 +1532,22 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
             state!.after[domain].status === 'complete' &&
             !state!.after[domain].truncated
         )
-        if (runProbe && afterComplete && !orphanCleanupFailed) {
+        const probeAttemptSpent =
+          state.probeRecovery.status === 'fresh_recovery_attempt_required'
+        if (
+          runProbe &&
+          afterComplete &&
+          !orphanCleanupFailed &&
+          !completedProbe &&
+          !probeAttemptSpent
+        ) {
           state.probeOutcome = null
           state.probeBinding = null
           state.stage = 'probe'
           state.updatedAt = deps.now()
           await checkpoints.save(loaded.accountKey, state)
 
-          state.probeOutcome = await runIsolatedProbeRoundtrip({
+          const outcome = await runIsolatedProbeRoundtrip({
             port: deps.probePort,
             accountId: loaded.accountId,
             attemptId: request.attemptId,
@@ -1193,6 +1564,9 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
                 async (probeLoaded) => {
                   if (!validateLoadedSession(probeLoaded)) {
                     state!.reloadAudit.anyAfterIdentityDriftDetected = true
+                    appendLatchedFailureReasons(state!, [
+                      'invalid_session_metadata',
+                    ])
                     state!.updatedAt = deps.now()
                     await checkpoints.save(loaded.accountKey, state!)
                     extraReasons.push('invalid_session_metadata')
@@ -1254,6 +1628,7 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
 
                   if (probeRejectReasons.length > 0) {
                     state!.reloadAudit.anyAfterIdentityDriftDetected = true
+                    appendLatchedFailureReasons(state!, probeRejectReasons)
                   }
                   state!.updatedAt = deps.now()
                   await checkpoints.save(loaded.accountKey, state!)
@@ -1272,18 +1647,68 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
             now: deps.now,
             onProbeCreated: async (handle) => {
               state!.pendingProbeHandle = handle
+              state!.probeRecovery = {
+                status: 'cleanup_pending',
+                requiresFreshAttempt: false,
+                cleanedAt: null,
+              }
               state!.updatedAt = deps.now()
               await checkpoints.save(loaded.accountKey, state!)
             },
-            onProbeCleaned: async () => {
+            onProbeFailureObserved: async (_handle, failedOutcome) => {
+              state!.probeOutcome = failedOutcome
+              state!.probeBinding = null
+              state!.updatedAt = deps.now()
+              await checkpoints.save(loaded.accountKey, state!)
+            },
+            onProbeCleaned: async (_handle, cleanedOutcome) => {
               state!.pendingProbeHandle = null
+              state!.probeRecovery = {
+                status: 'fresh_recovery_attempt_required',
+                requiresFreshAttempt: true,
+                cleanedAt: deps.now(),
+              }
+              state!.probeOutcome =
+                cleanedOutcome.status === 'fail'
+                  ? cleanedOutcome
+                  : {
+                      status: 'incomplete',
+                      cleanup: 'cleaned',
+                      objectGeneration: cleanedOutcome.objectGeneration,
+                      checksumMatched: cleanedOutcome.checksumMatched,
+                      cleanupConfirmed: true,
+                      reason: 'recovery_attempt_required',
+                    }
               state!.updatedAt = deps.now()
               await checkpoints.save(loaded.accountKey, state!)
             },
           })
 
-          if (state.probeOutcome.status === 'pass') {
+          state.probeOutcome = outcome
+          if (outcome.status === 'pass') {
             state.probeBinding = currentBinding
+            state.probeRecovery = defaultProbeRecovery()
+          } else if (outcome.cleanup === 'cleanup_failed') {
+            state.probeBinding = null
+            state.probeRecovery = {
+              status: 'cleanup_pending',
+              requiresFreshAttempt: false,
+              cleanedAt: null,
+            }
+            if (hasPriorProbeVerificationFailure(outcome)) {
+              extraReasons.push('probe_failed')
+            }
+          } else {
+            state.probeBinding = null
+            if (
+              state.probeRecovery.status !== 'fresh_recovery_attempt_required'
+            ) {
+              state.probeRecovery = {
+                status: 'fresh_recovery_attempt_required',
+                requiresFreshAttempt: true,
+                cleanedAt: deps.now(),
+              }
+            }
           }
         }
 
@@ -1314,7 +1739,7 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
           keyEpoch: currentBinding.keyEpoch,
           keyGeneration: currentBinding.keyGeneration,
           comparison,
-          probe: state.probeOutcome,
+          probe: !runProbe && completedProbe ? null : state.probeOutcome,
           recovery: state.after.recovery.credentialChecks,
           cleanDeviceFreshRecoveryVerified: finalCleanRecovery,
           cleanDeviceRecoveryMethod:
@@ -1331,7 +1756,11 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
         })
 
         state.stage =
-          verdict.verdict === 'incomplete' ? state.stage : 'complete'
+          state.pendingProbeHandle !== null
+            ? 'probe'
+            : verdict.verdict === 'incomplete'
+              ? state.stage
+              : 'complete'
         state.updatedAt = deps.now()
         await checkpoints.save(loaded.accountKey, state)
 
@@ -1339,8 +1768,9 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
           verdict,
           localComparison: comparison,
           stage: state.stage,
+          probeRecovery: effectiveProbeRecovery(state),
         }
-      }
+      })
     )
   }
 
@@ -1360,8 +1790,10 @@ export function createContinuityRunner(deps: ContinuityRunnerDeps) {
   async function clearCheckpoint(
     binding: Pick<ContinuityRunRequest, 'accountId' | 'attemptId'>
   ): Promise<void> {
-    await checkpoints.clear(binding)
-    await deps.checkpointStore.remove(rejectionKey(binding))
+    return withAttemptLock(binding.accountId, binding.attemptId, async () => {
+      await checkpoints.clear(binding)
+      await deps.checkpointStore.remove(rejectionKey(binding))
+    })
   }
 
   return {

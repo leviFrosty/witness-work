@@ -763,16 +763,165 @@ describe('HTTP continuity probe port', () => {
     expect(h.server.counts).toEqual({ put: 1, get: 1, delete: 1 })
     const writer = { ...binding, sessionId: writeSessionId }
     const reader = { ...binding, sessionId: readSessionId }
-    await h.port.put(h.handle, blobBytes, writer)
-    await expect(h.port.delete(h.handle, reader)).rejects.toMatchObject({
+    const putResult = await h.port.put(h.handle, blobBytes, writer)
+    await expect(
+      h.port.delete(h.handle, {
+        ...reader,
+        objectGeneration: putResult.objectGeneration,
+      })
+    ).rejects.toMatchObject({
       code: 'session_mismatch',
     })
-    await h.port.delete(h.handle, writer)
-    await expect(h.port.get(h.handle, reader)).rejects.toMatchObject({
+    await h.port.delete(h.handle, {
+      ...writer,
+      objectGeneration: putResult.objectGeneration,
+    })
+    await expect(
+      h.port.get(h.handle, {
+        ...reader,
+        objectGeneration: putResult.objectGeneration,
+      })
+    ).rejects.toMatchObject({
       code: 'session_mismatch',
     })
-    await expect(h.port.get(h.handle, writer)).resolves.toBeNull()
+    await expect(
+      h.port.get(h.handle, {
+        ...writer,
+        objectGeneration: putResult.objectGeneration,
+      })
+    ).resolves.toBeNull()
     expect(h.server.counts).toEqual({ put: 2, get: 2, delete: 2 })
+  })
+
+  it('allows a fresh authorized pinned session for generationless cleanup on the same port instance after transient delete or absence failures and refuses present blobs', async () => {
+    const cleanupSessionId = encodeBase64Url(new Uint8Array(16).fill(0x6c))
+    const cleanupToken = 'syn_cleanup_token_fresh_opaque'
+    let failNextDelete = true
+    let failNextGet = false
+    let returnPresentOnCleanupGet = false
+    const fixture = createSyntheticContinuityProbeFixture(29)
+    const writeToken = 'syn_write_token_29_opaque'
+    const readToken = 'syn_read_token_29_opaque'
+    const server = createMockProbeServer({
+      writeToken,
+      readToken,
+      intercept: (op) => {
+        if (op === 'delete' && failNextDelete) {
+          failNextDelete = false
+          return jsonResponse({ ok: false, error: 'unavailable' }, 503)
+        }
+        if (op === 'get' && failNextGet) {
+          failNextGet = false
+          return jsonResponse({ ok: false, error: 'unavailable' }, 503)
+        }
+        if (op === 'get' && returnPresentOnCleanupGet) {
+          return jsonResponse({
+            ok: true,
+            objectGeneration: 1,
+            blob: fixture.blob,
+          })
+        }
+        return null
+      },
+    })
+    const authFetch: typeof fetch = async (input, init) => {
+      const headers = new Headers(init?.headers)
+      if (headers.get('authorization') === `Bearer ${cleanupToken}`) {
+        headers.set('authorization', `Bearer ${writeToken}`)
+        return server.fetchImpl(input, { ...init, headers })
+      }
+      return server.fetchImpl(input, init)
+    }
+    const port = createHttpContinuityProbePort({
+      baseUrl: BASE_URL,
+      expectedAccountId: fixture.accountId,
+      expectedKeyEpoch: 2,
+      expectedKeyGeneration: 3,
+      maxRetries: 0,
+      fetchImpl: authFetch,
+      getActiveIdentity: () => ({
+        accountId: fixture.accountId,
+        keyEpoch: 2,
+        keyGeneration: 3,
+        protocolVersion: 2,
+      }),
+      resolveSessionBearer: async ({ sessionId }) => {
+        const token =
+          sessionId === fixture.writeSessionId
+            ? writeToken
+            : sessionId === fixture.readSessionId
+              ? readToken
+              : sessionId === cleanupSessionId
+                ? cleanupToken
+                : null
+        if (!token) return null
+        return {
+          sessionId,
+          accountId: fixture.accountId,
+          keyEpoch: 2,
+          keyGeneration: 3,
+          protocolVersion: 2,
+          sessionAccepted: true,
+          authorization: `Bearer ${token}`,
+        }
+      },
+    })
+    const handle = makeProbeHandle(
+      fixture.binding.attemptId,
+      fixture.binding.probeObjectToken
+    )
+    const putRes = await port.put(handle, fixture.blobBytes, {
+      ...fixture.binding,
+      sessionId: fixture.writeSessionId,
+    })
+    await expect(
+      port.delete(handle, {
+        ...fixture.binding,
+        sessionId: fixture.writeSessionId,
+        objectGeneration: putRes.objectGeneration,
+      })
+    ).rejects.toMatchObject({ status: 503 })
+
+    returnPresentOnCleanupGet = true
+    await expect(
+      port.get(handle, {
+        ...fixture.binding,
+        sessionId: cleanupSessionId,
+      })
+    ).rejects.toMatchObject({ code: 'unexpected_present', status: 200 })
+    returnPresentOnCleanupGet = false
+
+    expect(
+      await cleanupOrphanedProbe(port, handle, {
+        ...fixture.binding,
+        sessionId: cleanupSessionId,
+      })
+    ).toBe('cleaned')
+    expect(server.objects.size).toBe(0)
+
+    const putRes2 = await port.put(handle, fixture.blobBytes, {
+      ...fixture.binding,
+      sessionId: fixture.writeSessionId,
+    })
+    await port.delete(handle, {
+      ...fixture.binding,
+      sessionId: fixture.writeSessionId,
+      objectGeneration: putRes2.objectGeneration,
+    })
+    failNextGet = true
+    await expect(
+      port.get(handle, {
+        ...fixture.binding,
+        sessionId: fixture.writeSessionId,
+        objectGeneration: putRes2.objectGeneration,
+      })
+    ).rejects.toMatchObject({ status: 503 })
+    expect(
+      await cleanupOrphanedProbe(port, handle, {
+        ...fixture.binding,
+        sessionId: cleanupSessionId,
+      })
+    ).toBe('cleaned')
   })
 
   it('accepts only cleanup evidence on a fresh adapter with no writer binding', async () => {

@@ -6,9 +6,11 @@ import {
   PQ_PROOF_PROTOCOL_VERSION,
   PQ_PROOF_SIZES,
   PqProofUnsupportedError,
+  derivePqKeypairFromSeed,
   encodeBase64Url,
   encodeProofSigningInput,
   isPqProofSupported,
+  signProof,
   verifyProof,
   type PqProofContext,
   type PqSubtleCrypto,
@@ -28,6 +30,7 @@ import {
   signAccountProof,
   type AccountProofKeyScope,
   type NativeAccountProofProvider,
+  type WebAccountProofKeyProvider,
 } from '@/lib/serverAccount/accountProofKeys'
 import {
   BackupOpenError,
@@ -1263,5 +1266,112 @@ describe('mock native provider injection contract (non-real ML-DSA-65 mock)', ()
         code: 'invalid_provider_output',
       })
     }
+  })
+
+  it('accepts a verified web provider directly, wipes seed before signProof, and enforces expectedPublicKey and beforeSign', async () => {
+    const expectedPub = await deriveAccountProofPublicKey(
+      vectorRoot,
+      vectorScope
+    )
+    let observedDeriveSeed: Uint8Array | null = null
+    let seedZeroedBeforeSignProof = false
+    const signProofSpy = vi.fn(async (context, signingKey) => {
+      seedZeroedBeforeSignProof =
+        observedDeriveSeed !== null && isAllZero(observedDeriveSeed)
+      return signProof(context, signingKey)
+    })
+    const webProvider: WebAccountProofKeyProvider = {
+      deriveKeypair: async (seed) => {
+        observedDeriveSeed = seed
+        return derivePqKeypairFromSeed(seed)
+      },
+      signProof: signProofSpy,
+    }
+
+    const derived = await deriveAccountProofPublicKey(vectorRoot, vectorScope, {
+      web: webProvider,
+      expectedPublicKey: expectedPub,
+    })
+    expect(derived).toBe(expectedPub)
+    expect(observedDeriveSeed).not.toBeNull()
+    expect(isAllZero(observedDeriveSeed!)).toBe(true)
+
+    observedDeriveSeed = null
+    let beforeSignCalled = false
+    const proof = await signAccountProof(
+      vectorRoot,
+      vectorScope,
+      vectorContext,
+      {
+        web: webProvider,
+        expectedPublicKey: expectedPub,
+        beforeSign: () => {
+          beforeSignCalled = true
+          expect(observedDeriveSeed).not.toBeNull()
+          expect(isAllZero(observedDeriveSeed!)).toBe(true)
+        },
+      }
+    )
+    expect(beforeSignCalled).toBe(true)
+    expect(seedZeroedBeforeSignProof).toBe(true)
+    expect(signProofSpy).toHaveBeenCalledTimes(1)
+    expect(await verifyProof(proof, vectorContext, expectedPub)).toMatchObject({
+      ok: true,
+      publicKey: expectedPub,
+    })
+
+    signProofSpy.mockClear()
+    const wrongPub = await deriveAccountProofPublicKey(
+      makeBytes(32, 0x55),
+      vectorScope
+    )
+    await expect(
+      signAccountProof(vectorRoot, vectorScope, vectorContext, {
+        web: webProvider,
+        expectedPublicKey: wrongPub,
+      })
+    ).rejects.toMatchObject({
+      name: 'AccountProofKeyError',
+      code: 'public_key_mismatch',
+    })
+    expect(signProofSpy).not.toHaveBeenCalled()
+
+    const customAbort = new Error('aborted-before-sign')
+    await expect(
+      signAccountProof(vectorRoot, vectorScope, vectorContext, {
+        web: webProvider,
+        expectedPublicKey: expectedPub,
+        beforeSign: () => {
+          throw customAbort
+        },
+      })
+    ).rejects.toBe(customAbort)
+    expect(signProofSpy).not.toHaveBeenCalled()
+
+    await expect(
+      deriveAccountProofPublicKey(vectorRoot, vectorScope, {
+        web: undefined,
+      })
+    ).rejects.toMatchObject({ code: 'provider_unavailable' })
+    await expect(
+      deriveAccountProofPublicKey(vectorRoot, vectorScope, {
+        web: webProvider,
+        subtle: globalThis.crypto.subtle,
+      })
+    ).rejects.toMatchObject({ code: 'invalid_provider' })
+    await expect(
+      deriveAccountProofPublicKey(vectorRoot, vectorScope, {
+        web: {
+          deriveKeypair: async (seed) => {
+            const kp = await derivePqKeypairFromSeed(seed)
+            return {
+              ...kp,
+              privateKey: { ...kp.privateKey, extractable: true },
+            }
+          },
+          signProof: signProofSpy,
+        },
+      })
+    ).rejects.toMatchObject({ code: 'invalid_provider_output' })
   })
 })

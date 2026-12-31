@@ -6,6 +6,8 @@
  * `src/app.ts`, so no test route is ever exposed in the API or deployed.
  */
 
+import { verifyAccountEnvelope } from '../pq/accountEnvelope'
+
 const fromBase64 = (value) =>
   Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
 
@@ -37,6 +39,14 @@ export default {
 
     const url = new URL(request.url)
     const body = await request.json()
+
+    if (url.pathname === '/verify-account') {
+      // Test-only dependency injection. Production loads the key from D1.
+      const result = await verifyAccountEnvelope(
+        'session/open', body.envelope, async () => body.stored
+      )
+      return Response.json({ ok: result.ok })
+    }
 
     if (url.pathname === '/verify-node-signature') {
       const rawPublic = fromBase64(body.rawPublic)

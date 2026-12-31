@@ -12,6 +12,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { signAccountEnvelope } from '@shared/pq/accountEnvelope'
+import { derivePqKeypairFromSeed, encodeBase64Url, signProof } from '@shared/pq/proofs'
 import { unstable_readConfig, unstable_startWorker } from 'wrangler'
 
 const WRANGLER_CONFIG = fileURLToPath(
@@ -108,6 +110,28 @@ describe('local workerd ML-DSA-65 interoperability', () => {
       if (tempDir) rmSync(tempDir, { recursive: true, force: true })
     }
   }, 30_000)
+
+  it('checks a compact Node session proof in the real Worker verifier', async () => {
+    const key = await derivePqKeypairFromSeed(new Uint8Array(32).fill(8))
+    const ref = { accountId: encodeBase64Url(randomBytes(16)), keyEpoch: 0, keyGeneration: 3 }
+    const stored = {
+      accountId: ref.accountId, accountPub: encodeBase64Url(randomBytes(32)),
+      keyEpoch: 0, generation: 3, publicKey: key.publicKey, minimumVersion: 2,
+    }
+    const bytes = new TextEncoder().encode(JSON.stringify({
+      accountPub: stored.accountPub, nonce: encodeBase64Url(randomBytes(16)), ts: Date.now(),
+    }))
+    for (const op of ['session/open', 'account/delete'] as const) {
+      const envelope = await signAccountEnvelope(op, ref, bytes, ctx => signProof(ctx, key))
+      const response = await worker!.fetch('http://127.0.0.1/verify-account', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ envelope, stored }),
+      })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ ok: op === 'session/open' })
+    }
+  }, 15_000)
 
   it('verifies Node 24 OpenSSL ML-DSA-65 signatures with nonempty context and rejects mismatches', async () => {
     const signer = generateKeyPairSync('ml-dsa-65')

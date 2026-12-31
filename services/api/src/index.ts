@@ -1,6 +1,7 @@
 import type { Environment } from "./types";
 import { runRatingsSweepStep } from "./appStoreRatings/ratings";
 import { Sentry, captureFailure, createSentryConfig } from "./sentry";
+import { maintainContinuity } from "./continuity/maintenance";
 import { app } from "./app";
 import { accountsDb } from "./accounts/store";
 import { pruneEndedSessions } from "./accounts/sessionStore";
@@ -79,6 +80,7 @@ export default Sentry.withSentry(
       // Hourly (wrangler.toml [triggers]); idle once a weekly sweep is done.
       context.waitUntil(runRatingsSweepStep({ kv: environment.NOTES_KV }));
       context.waitUntil(pruneAccountSessions(environment));
+      context.waitUntil(maintainContinuity(environment));
     },
   } satisfies ExportedHandler<Environment>
 );

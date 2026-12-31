@@ -262,6 +262,10 @@ export interface Environment {
   /** Dedicated admin reset credential. Secret; distinct per prod/Beta worker. */
   ADMIN_API_TOKEN?: string;
 
+  /** Optional per-environment HTTPS incident receiver and dedicated secret. */
+  CONTINUITY_ALERT_URL?: string;
+  CONTINUITY_ALERT_TOKEN?: string;
+
   // --- Scribe AI (witness-work docs/scribe-ai-protocol.md) ----------------
 
   /**

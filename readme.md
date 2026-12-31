@@ -84,7 +84,7 @@ Setup details are in [docs/build.md](./docs/build.md).
 
 How the app, its backend API ([`services/api`](./services/api)), and the services they use connect. Arrows point from the caller to what it calls; dashed arrows are pushes and background work.
 
-[Open the diagram in Mermaid Live](https://mermaid.live/view#pako:eNp9VmFv2zYQ_SsH9cuW0klapGsSDAMUR529xLFhqXWLaEho6iRxpkmBpOJ5bf_7QFG2paYt_MU88r073r076nPAVIbBZZALtWEl1RaSq1QCmHpZaFqVMLwdR3dJfJ8GixI1QoWqEgi1QVhwK9GYhdKrNPjboQDC2ew-DR6PjjqbQKvq6CiVfBrDSwhlphXPHveQRXT1HKIk2BJhg0uHpFV1vPG7G6VXx7SqDvjoYzIP45aCWlY6f4bAhmcFWkMg5po7FltqVRdlQ1yVSiJ0eFBmqezdfHYbJu-m88l9GoSVu_MJ_KlUIRAM6ifO0OxDmD3En-6GPgQ-FKrO4Frzpw6kWbogzFYyyLlA89iB30Sf4h78BrespFzCCVwJxVYQW6UbAsqYqqWFFW67DGGSRHHiOcKqgtBaNBZOYCboFsbSYqG53TqGSqsnNEChQFnzfhoc1SSctcFMaHXD7eEWE1qZo6Pu2dn7eNQ6nd0ZOIF3w0njozYlZCj4E-penHEynUeHMJtrHRy4YD1cs5KaQ5Kel2f47j4NmmTlgmrsKHDs6TebAa04ODmh7mTOEPA5jreSEbiqs4yjk0lJNWYwpNqQVCaoNbdK-y2m-RIhHBPQqrYIlaBSclkQEFyuOqW8DpPw_peuf2OVpkVTuutXBK5rTZcCYbr8B5mLZf6awM2HxzT4dd8PYTKK5v4Scyy4klQskNoS9TfwRlA-7FxpZNRYYJSVCC9BU4sg-JrbQ3TTJPS0I2XhfZVR6zOjnlAPbIkDyjXUjd30GnQ03WlrgUunFyiVadxXojawphVQmcFS2QErka0g13Td5YjHSVv1b_rYcWxwabh1QY9QVDBEaVF3sFE4H7Yq6xwAg1Sz0hH4GhsIxz_WS_QxieZ34e19Gkxra3j2nT6OH25vJ97RtEI5d7VuEvQfajXIqKUDjRal5UrCWmUould8GEU7abt_jeSyTKMxaFxBVG25LLqASdRmdRIlcKf0xqv_VjHqXOxq2oXMhzthPKGscUgtvITYal41EovrqlLaZedZCzn0rE3jTBk7UkUToqRiazkzBHJBC0PA1PoJtz1cHN0l808eG6O0uolzSdkKZQaotdK984voKv4w7A2Rv9zwT2otjeUC27I75RAnG2hk86x6frbD74PBH-5pcaZwNgO_HLvlIrr63rLVbBcwTcLu0imyt25U5iz-HwyOv3Nq9yg4W_s0evTDbNRje5gP23hcHK3Np8WfGzc2Ny-660aBfYPTUsfyJQ1UZQdcwgwtbPxcSIMvu7nhvTZ_2-ObUgkcZFhoRCg0z9zpRnx9R_Nh3417rzUKdCJq2ltTJ2Dj4O0g7xN4lextxw2Lewk8wr0VTX4f5kOfzAOJt3nEBpelUisHaqrq9pmgxlxjDkxwlNa9oOLyxfJ1_nq5JMZqtcLLF6_zCzw7I0wJpS9fvEL364ErQW2u9LqF4wUyzPfws4s3p2_e_gS-acZMC85zPGdsD8bzNxen7CdgY91A3mHZ6dvzPTa7ODs_zX-CxX8taklFC89Ol3l-iPu3t2evsosfwJ0iySK6Im0r-fwdtv2nC_GfIGT3HUH8VwDxRSNtofb567KPyTQJSatz4vqFtA3k03U467ROdtJs0nHYa3RPvNhJo03iJEFcX5Gdssiug_YJSWVAgjXqNeVZcBl8TgNb4hrT4DINMsxpLWwafA1IQGur3HsfXFpdIwn8I3fNaaHp2hu__g9YNIf5) to zoom and pan.
+[Open the diagram in Mermaid Live](https://mermaid.live/view#pako:eNp9VmFv2zYQ_SsH9cuW0klapGsSDAMUR529xLEhqXWLaEho6iRxlkmBpOJ5bf_7QFK25aYt9EU88r07Ht_x-DlgMsfgMihquWYVVQbSq0wA6HZRKtpUMLwdR3dpcp8F8woVQoOyqRFajTDnRqDWc6mWWfC3RQGEs9l9FjweHfUmgTbN0VEm-DSBlxCKXEmeP-4g8-jqOUQKMBXCGhcWSZvmeO1n11Itj2nT7PHRxzQOk46CGlZZf5rAmuclGk0g4YpbFlMp2ZaVI24qKRB6PCjyTBzsfHYbpu-m8eQ-C8LG7vkE_pSyrBE0qifOUO9CmD0kn-6GPgQ-rGWbw7XiTz2IG9og9EYwKHiN-rEHv4k-JQfwG9ywinIBJ3BVS7aExEjlCChjshUGlrjpM4RpGiWp5wibBkJjUBs4gVlNNzAWBkvFzcYyNEo-oQYKJYqWH6bBUk3CWRfMhDY33Ox3MaGNPjrqr529T0ad09mdhhN4N5w4H62uIMeaP6E6iDNJp3G0D9Nta-_ABuvhilVU75P0_HiG7-6zwCWrqKnCngLHnn69HtCGg5UTql7mNAEmheGi5WbjfpWsNQGf-GQjGIGrNs85Wu1UVGEOQ6o0yUSKSnEjlZ9iii8QwjEBJVuD0NRUCC5KAjUXy975XodpeP9LPyhtpKKlO8_rVwSuW0UXNcJ08Q8yG2D8msDNh8cs-HVXJGE6imK_sxhLLgWt50hNheobuFOZD7uQChnVBhhlFcJLUNQg1HzFzT66aRp62pE08L7JqfHpkk-oBqbCAeUKWmfXB1U7mm4FN8eFFRFUUjv3Td1qWNEGqMhhIc2AVciWUCi66nMk47STwjfFbTnWuNDc2KBHWDcwRGFQ9bBRGA876fUWgEaqWGUJ_MFrCMc_FlH0MY3iu_D2PgumrdE8_05xJw-3txPvaNqgiO1ZuwT9h0oOcmroQKFBYbgUsJI51v0tPoyird7tn9NhnivUGrU9ENkaLso-YBJ1WZ1EKdxJtfYlcSsZtS62Z9qHxMOtMJ5QtDikBl5CYhRvnMSStmmkstl5VlcWPevSOJPajGTpQhS03hjONIGipqUmoFv1hJsDXHgbxenWcY1UI8i16MTTGCdRGKXpLAEuGM9RGFDI0N4JfZ4kukvjT54oQWGU2--CsiWKHFApqQ78zqOr5MPw4Ib6y3aWtFVCG15jJx-rQGLlB05-z1TgGwf8Phj8YfuWNYWzGfjh2A7n0dX3hp32-4BpGvaHVtkHY6dWa_F_MDj-zqptx7G2ru969MNsdMD2EA-7eGwcnc2nxa8bO5u9d_pjp-RDg9Vkz_IlC2RjBlzADA2s_f2SBV-294_36n675etK1jjIsVSIUCqe29VOxIeO4uGhG_sYUF412l0TitpC0BbedYlDAq-Sne3Ysax4qVxV7BSmvX-nzW8W257k6W3XcofxEA995vcevc0j1riopFxakJOAnWc11foaC2A1t4oueF1fvli8Ll4vFkQbJZd4-eJ1cYFnZ4TJWqrLF6_QfgfgpqamkGrVwfECGRY7-NnFm9M3b38CX7u7rQMXBZ4ztgPj-ZuLU_YTsDa2C2yx7PTt-Q6bX5ydnxY_weK_BpWtaw_PTxdFsY_7t7dnr_KLH8CtfMk8uiJd3fn87af9I4r4xxDZvmiIf48Qf2ikO6hd_vrsYzJNQ9IVBbHFRbpq8-nar7WFQbY6dunYz7kiIb4yiBMysZIgtgjJVoakUxjZlt0uMZkISLBCtaI8Dy6Dz1lgKlxhFlxmQY4FbWuTBV8DEtDWSPvYCC6NapEEvsNec1oquvLGr_8DPY65mg) to zoom and pan.
 
 ```mermaid
 flowchart TB
@@ -113,7 +113,7 @@ purchases`"]
 
   subgraph CF["Cloudflare"]
     API["`**ww-api Worker**
-accounts, Cloud Sync, Buddies, Shared Cars,
+accounts, continuity controls, Cloud Sync, Buddies, Shared Cars,
 Territories, Scribe AI, route planning, links`"]
     DATA[("`**ww-api storage**
 D1, Durable Objects, R2, KV`")]
@@ -140,6 +140,8 @@ Locationforecast`"]
 Supporter purchases`"]
     S_PH["`**PostHog**
 analytics, flags, surveys`"]
+    S_ALERT["`**Release owner**
+optional HTTPS incident receiver`"]
     S_SENTRY["`**Sentry**
 backend errors`"]
     S_WEBSVC["`**MapKit JS + Turnstile**
@@ -166,6 +168,7 @@ web map, bot check`"]
   API --> S_RC
   API -->|"iOS releases and ratings"| P_STORE
   API --> S_SENTRY
+  API -.->|"migration incidents"| S_ALERT
   API -.->|"push"| P_PUSH
   S_RC --> P_STORE
   S_RC -.->|"webhook"| API
@@ -179,7 +182,7 @@ web map, bot check`"]
   class P_SYNC,P_KEYS,P_ATTEST,P_MAPS,P_PUSH,P_STORE platform
   class API,OTA,WEBHOST,SITE,SEARCH worker
   class DATA,WEATHER state
-  class S_LLM,S_HERE,S_MET,S_RC,S_PH,S_SENTRY,S_WEBSVC external
+  class S_LLM,S_HERE,S_MET,S_RC,S_PH,S_SENTRY,S_ALERT,S_WEBSVC external
 ```
 
 ## License

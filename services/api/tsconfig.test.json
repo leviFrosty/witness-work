@@ -4,13 +4,6 @@
     "composite": true,
     "noEmit": false
   },
-  "include": [
-    "src/**/*.test.ts",
-    "src/test/**/*",
-    "scripts/**/*.ts",
-    "*.ts",
-    "../../shared/**/*.ts",
-    "../../shared/**/*.json"
-  ],
-  "exclude": ["node_modules", "../../shared/**/*.test.ts"]
+  "include": ["src/**/*.test.ts", "src/test/**/*", "scripts/**/*.ts", "*.ts"],
+  "exclude": ["node_modules"]
 }

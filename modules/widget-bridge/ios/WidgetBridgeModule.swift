@@ -21,7 +21,7 @@ public class WidgetBridgeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("WidgetBridge")
 
-    Function("writeSnapshot") { (json: String) -> Void in
+    AsyncFunction("writeSnapshot") { (json: String) -> Void in
       guard let url = self.snapshotURL() else {
         throw WidgetBridgeError.appGroupUnavailable
       }
@@ -55,7 +55,7 @@ public class WidgetBridgeModule: Module {
       }
     }
 
-    Function("reloadAllTimelines") { () -> Void in
+    AsyncFunction("reloadAllTimelines") { () -> Void in
       if #available(iOS 14.0, *) {
         WidgetCenter.shared.reloadAllTimelines()
       }

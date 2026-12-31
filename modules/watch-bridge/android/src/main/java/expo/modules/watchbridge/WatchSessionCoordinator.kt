@@ -132,19 +132,30 @@ class WatchSessionCoordinator private constructor(context: Context) {
   fun activeComplications(): List<String>? = synchronized(lock) { loadIfNeeded().complications }
 
   /**
-   * Throws if `json` isn't a snapshot the watch can read. `urgent` for what the user is waiting
-   * to see; anything else the Data Layer may batch to save battery.
+   * Decodes and stores `json` off the calling thread, recording any parse error for JS to report.
+   * `urgent` for what the user is waiting to see; anything else the Data Layer may batch to save
+   * battery.
    */
   fun setSnapshot(json: String, urgent: Boolean) {
-    val snapshot = WatchSnapshot.fromJson(JSONObject(json))
-    synchronized(lock) {
-      loadIfNeeded()
-      // Already stored and sent: launch and status pushes often repeat it.
-      if (inbox.snapshot?.let { sameContent(it, snapshot) } == true) return
-      inbox.snapshot = snapshot
-      persist()
+    worker.execute {
+      val snapshot =
+        try {
+          WatchSnapshot.fromJson(JSONObject(json))
+        } catch (error: Exception) {
+          recordError("setSnapshot", error)
+          return@execute
+        }
+      val changed =
+        synchronized(lock) {
+          loadIfNeeded()
+          // Already stored and sent: launch and status pushes often repeat it.
+          if (inbox.snapshot?.let { sameContent(it, snapshot) } == true) return@synchronized false
+          inbox.snapshot = snapshot
+          persist()
+          true
+        }
+      if (changed) publish(urgent)
     }
-    publishSoon(urgent)
   }
 
   /** Equal apart from when they were built, on the same day (`reportedToday` reads that day). */

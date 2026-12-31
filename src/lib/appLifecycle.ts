@@ -1,5 +1,6 @@
 import { AppState, Platform, type AppStateStatus } from 'react-native'
 import { refreshLocalTimeOffset } from '@/lib/deviceTimeZone'
+import { setPersistedAppActive } from '@/stores/persist'
 
 type Listener = () => void
 type Entry = { listener: Listener; minIntervalMs: number; lastRunAt: number }
@@ -12,6 +13,7 @@ let subscribed = false
 let lastForeground = Date.now()
 
 function onChange(state: AppStateStatus) {
+  setPersistedAppActive(state === 'active')
   if (state === 'background') {
     backgrounded = true
     background.forEach((listener) => listener())
@@ -34,6 +36,7 @@ function onChange(state: AppStateStatus) {
 function subscribe() {
   if (subscribed) return
   subscribed = true
+  setPersistedAppActive(AppState.currentState === 'active')
   AppState.addEventListener('change', onChange)
 }
 

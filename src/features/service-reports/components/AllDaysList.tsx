@@ -187,6 +187,7 @@ const DayRowItem = ({
   return (
     <ContextMenu
       actions={menu}
+      deferHost
       onPress={onPress}
       accessibilityLabel={row.accessibilityLabel}
       hoverRadius={plain ? 0 : cardStyle.borderRadius}

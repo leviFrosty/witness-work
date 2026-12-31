@@ -12,6 +12,7 @@ import {
 } from '@/lib/pointerHover'
 
 export type PointerEffect = 'highlight' | 'lift' | 'none'
+export type SimultaneousGesture = ReturnType<typeof Gesture.Manual>
 
 const EFFECTS = {
   highlight: HoverEffect.HIGHLIGHT,
@@ -28,6 +29,8 @@ type Props = {
   onFocusVisibleChange?: (focused: boolean) => void
 
   enabled?: boolean
+
+  gesture?: SimultaneousGesture
 }
 
 export default function PointerHover({
@@ -35,9 +38,16 @@ export default function PointerHover({
   effect = 'none',
   onHoverChange,
   enabled = true,
+  gesture,
 }: Props) {
   const hasEffect = supportsPointerEffects && effect !== 'none'
-  if (!supportsPointerHover || (!hasEffect && !onHoverChange)) return children
+  if (!supportsPointerHover || (!hasEffect && !onHoverChange)) {
+    return gesture ? (
+      <GestureDetector gesture={gesture}>{children}</GestureDetector>
+    ) : (
+      children
+    )
+  }
 
   const hover = Gesture.Hover()
     .runOnJS(true)
@@ -51,7 +61,9 @@ export default function PointerHover({
     })
     .onFinalize(() => onHoverChange?.(false))
 
-  return <GestureDetector gesture={hover}>{children}</GestureDetector>
+  const combined = gesture ? Gesture.Simultaneous(hover, gesture) : hover
+
+  return <GestureDetector gesture={combined}>{children}</GestureDetector>
 }
 
 export { default as HoverTint } from '@/components/ui/HoverTint'

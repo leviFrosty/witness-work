@@ -124,9 +124,15 @@ final class WatchSessionCoordinator: NSObject, WCSessionDelegate {
 
   // MARK: JS API
 
-  func setSnapshot(_ json: String) throws {
-    let snapshot = try JSONDecoder().decode(WatchSnapshot.self, from: Data(json.utf8))
+  func setSnapshot(_ json: String) {
     queue.async {
+      let snapshot: WatchSnapshot
+      do {
+        snapshot = try JSONDecoder().decode(WatchSnapshot.self, from: Data(json.utf8))
+      } catch {
+        self.recordError("setSnapshot: \(error)")
+        return
+      }
       self.loadIfNeeded()
       // Already stored: launch and status pushes often repeat it. Published
       // only if this launch hasn't yet, e.g. it began while storage was locked

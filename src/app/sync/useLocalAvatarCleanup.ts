@@ -88,24 +88,31 @@ export function useLocalAvatarCleanup(ready: boolean | undefined) {
         return
       const before = ownedContacts(previous)
       const after = ownedContacts(state)
-      const removed = before.filter(
-        (contact) =>
-          !after.some(
-            (next) =>
-              next.id === contact.id &&
-              pathWithoutQuery(next.avatar?.value ?? '') ===
-                pathWithoutQuery(contact.avatar?.value ?? '')
-          )
-      )
-      void remove(removed.flatMap(contactPaths))
-
-      void scanErasedOwners(
-        new Set(
-          before
-            .filter((contact) => !after.some((next) => next.id === contact.id))
-            .map((contact) => contact.id)
-        )
-      )
+      const afterById = new Map<string, Set<string>>()
+      for (const next of after) {
+        const avatarPath = pathWithoutQuery(next.avatar?.value ?? '')
+        let paths = afterById.get(next.id)
+        if (!paths) {
+          paths = new Set()
+          afterById.set(next.id, paths)
+        }
+        paths.add(avatarPath)
+      }
+      const removed: Contact[] = []
+      const erasedIds = new Set<string>()
+      for (const contact of before) {
+        const nextPaths = afterById.get(contact.id)
+        if (!nextPaths) {
+          removed.push(contact)
+          erasedIds.add(contact.id)
+          continue
+        }
+        if (!nextPaths.has(pathWithoutQuery(contact.avatar?.value ?? ''))) {
+          removed.push(contact)
+        }
+      }
+      if (removed.length > 0) void remove(removed.flatMap(contactPaths))
+      if (erasedIds.size > 0) void scanErasedOwners(erasedIds)
     })
     const profile = useProfile.subscribe((state, previous) => {
       if (
@@ -121,14 +128,11 @@ export function useLocalAvatarCleanup(ready: boolean | undefined) {
     })
 
     const current = useContacts.getState()
+    const activeIds = new Set(current.contacts.map((contact) => contact.id))
     void scanErasedOwners(
       new Set(
         current.deletedContacts
-          .filter(
-            (contact) =>
-              contact.redacted &&
-              !current.contacts.some((active) => active.id === contact.id)
-          )
+          .filter((contact) => contact.redacted && !activeIds.has(contact.id))
           .map((contact) => contact.id)
       )
     )

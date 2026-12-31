@@ -272,6 +272,7 @@ const TimeReportRow = ({ report, onPress, onNavigate }: TimeReportRowProps) => {
     >
       <ContextMenu
         actions={actions}
+        deferHost
         onPress={handlePress}
         hoverRadius={cardStyle.borderRadius}
         testID={isRollover ? 'rollover-row' : undefined}

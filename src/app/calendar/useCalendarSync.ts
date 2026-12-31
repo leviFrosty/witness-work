@@ -30,7 +30,10 @@ export function useCalendarSync(ready: boolean | undefined) {
     let stopped = false
     let running = false
     let pull = false
+    let forceRun = false
     let calendarChanged = false
+    let dataDirty = false
+    let lastFingerprint: string | undefined
     let retries = 0
     const retryDelays = [5_000, 20_000, 60_000]
     const fingerprint = () =>
@@ -63,10 +66,11 @@ export function useCalendarSync(ready: boolean | undefined) {
       ])
     const run = () => {
       if (stopped || running || AppState.currentState !== 'active') return
-      perf.count('calendar:run')
       const settings = useCalendarSettings.getState()
       const withPull = pull
+      const withForce = forceRun
       pull = false
+      forceRun = false
 
       if (
         !settings.enabled &&
@@ -76,9 +80,23 @@ export function useCalendarSync(ready: boolean | undefined) {
         return
 
       if (!settings.enabled && (!withPull || Platform.OS === 'android')) return
-      running = true
 
       const before = settings.enabled ? fingerprint() : undefined
+      if (
+        settings.enabled &&
+        !withPull &&
+        !withForce &&
+        !calendarChanged &&
+        dataDirty &&
+        before === lastFingerprint
+      ) {
+        dataDirty = false
+        return
+      }
+      dataDirty = false
+      perf.count('calendar:run')
+      running = true
+
       let failed = false
       void calendarAction(
         async () => {
@@ -100,6 +118,7 @@ export function useCalendarSync(ready: boolean | undefined) {
       )
         .then(() => {
           retries = 0
+          if (before !== undefined) lastFingerprint = before
         })
         .catch(() => {
           failed = true
@@ -113,17 +132,26 @@ export function useCalendarSync(ready: boolean | undefined) {
             pull ||
             calendarChanged
           ) {
+            const hadCalendarChange = calendarChanged
             calendarChanged = false
-            schedule({ withPull: failed && withPull })
+            schedule({
+              withPull: failed && withPull,
+              force: hadCalendarChange || (failed && withForce),
+            })
           } else if (failed && retries < retryDelays.length) {
             pull = withPull
+            forceRun = withForce
             timer = setTimeout(run, retryDelays[retries++])
           }
         })
     }
-    const schedule = ({ withPull = false }: { withPull?: boolean } = {}) => {
+    const schedule = ({
+      withPull = false,
+      force = false,
+    }: { withPull?: boolean; force?: boolean } = {}) => {
       retries = 0
       if (withPull) pull = true
+      if (force) forceRun = true
       if (running) return
       clearTimeout(timer)
       timer = setTimeout(run, 1500)
@@ -134,14 +162,13 @@ export function useCalendarSync(ready: boolean | undefined) {
       if (!useCalendarSettings.getState().enabled) {
         unwatchData?.()
         unwatchData = undefined
+        lastFingerprint = undefined
+        dataDirty = false
         return
       }
       if (unwatchData) return
-      let lastFingerprint = fingerprint()
       const onDataChange = () => {
-        const next = fingerprint()
-        if (next === lastFingerprint) return
-        lastFingerprint = next
+        dataDirty = true
         schedule()
       }
       const unsubscribes = [
@@ -179,7 +206,7 @@ export function useCalendarSync(ready: boolean | undefined) {
           state.enabled !== previous.enabled ||
           state.includeDetails !== previous.includeDetails
         )
-          schedule()
+          schedule({ force: true })
       }),
       useCalendarPublishing.subscribe((state, previous) => {
         if (state.state?.primary !== previous.state?.primary)
@@ -190,7 +217,7 @@ export function useCalendarSync(ready: boolean | undefined) {
     const calendarChanges = subscribeCalendarChanges(() => {
       noteCalendarChanged()
       calendarChanged = running
-      schedule()
+      schedule({ force: true })
     })
     const foreground = addForegroundListener(() => schedule({ withPull: true }))
     schedule({ withPull: true })

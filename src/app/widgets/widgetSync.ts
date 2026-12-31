@@ -1,7 +1,8 @@
 import { recurringInvitations } from '@/features/buddies/lib/recurringInvites'
 import type { Visit } from '@/types/visit'
 import { perf } from '@/lib/perf'
-import { Platform } from 'react-native'
+import { AppState, Platform } from 'react-native'
+import { whenIdle } from '@/lib/whenIdle'
 import * as BackgroundTask from 'expo-background-task'
 import * as TaskManager from 'expo-task-manager'
 import debounce from 'lodash/debounce'
@@ -202,14 +203,14 @@ async function pushSnapshotNow(reason: string): Promise<void> {
       perf.count('widget:skip')
       return
     }
-    WidgetBridge.writeSnapshot(JSON.stringify(snapshot))
+    await WidgetBridge.writeSnapshot(JSON.stringify(snapshot))
     try {
       mmkvStorage.set(SNAPSHOT_HASH_KEY, hash)
     } catch (e) {
       captureExceptionThrottled('widgetSync:hash', e)
     }
     perf.count('widget:reload')
-    WidgetBridge.reloadAllTimelines()
+    await WidgetBridge.reloadAllTimelines()
     await petWriter.written(pet)
   } catch (e) {
     logger.error(`[widgetSync] failed to push snapshot (${reason})`, e)
@@ -217,13 +218,38 @@ async function pushSnapshotNow(reason: string): Promise<void> {
   }
 }
 
-const debouncedPush = debounce(() => pushSnapshot('store-change'), 500, {
-  leading: false,
-  trailing: true,
-})
+let cancelIdlePush: (() => void) | undefined
+let pendingIdlePush = false
+
+const cancelScheduledPush = () => {
+  debouncedPush.cancel()
+  cancelIdlePush?.()
+  cancelIdlePush = undefined
+  pendingIdlePush = false
+}
+
+const debouncedPush = debounce(
+  () => {
+    cancelIdlePush?.()
+    pendingIdlePush = true
+    cancelIdlePush = whenIdle(
+      () => {
+        cancelIdlePush = undefined
+        pendingIdlePush = false
+        void pushSnapshot('store-change')
+      },
+      { timeout: 2000 }
+    )
+  },
+  500,
+  {
+    leading: false,
+    trailing: true,
+  }
+)
 
 export function flushWidgetSnapshot(reason = 'manual'): Promise<void> {
-  debouncedPush.cancel()
+  cancelScheduledPush()
   return pushSnapshot(reason)
 }
 
@@ -237,7 +263,7 @@ if (Platform.OS === 'ios' && !TaskManager.isTaskDefined(WIDGET_REFRESH_TASK)) {
     } catch (e) {
       logger.error('[widgetSync] iCloud sync in background task failed', e)
     } finally {
-      debouncedPush.cancel()
+      cancelScheduledPush()
       await pushSnapshot('background-fetch')
 
       flushWatchSnapshot('background-fetch')
@@ -295,6 +321,15 @@ export function installWidgetSync(): () => void {
   })
 
   const foregroundSub = addForegroundListener(() => pushSnapshot('foreground'))
+  const appStateSub = AppState.addEventListener('change', (state) => {
+    if (state !== 'active') {
+      debouncedPush.flush()
+      if (pendingIdlePush) {
+        cancelScheduledPush()
+        void pushSnapshot('background')
+      }
+    }
+  })
 
   pushSnapshot('cold-start')
 
@@ -313,8 +348,9 @@ export function installWidgetSync(): () => void {
     unsubBuddies()
     unsubPet()
     unsubAppLock()
-    debouncedPush.cancel()
+    cancelScheduledPush()
     foregroundSub.remove()
+    appStateSub.remove()
     BackgroundTask.unregisterTaskAsync(WIDGET_REFRESH_TASK).catch(() => {})
     installed = false
   }

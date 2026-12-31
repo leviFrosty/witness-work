@@ -88,6 +88,7 @@ const VisitTimelineCard = ({
 
   const body = (
     <ContextMenu
+      deferHost
       onPress={open}
       hoverRadius={radius}
       accessibilityLabel={visitCardAccessibilityLabel({

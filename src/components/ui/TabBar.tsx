@@ -11,7 +11,14 @@ import {
   Users as UsersIcon,
   Wrench as WrenchIcon,
 } from 'lucide-react-native'
-import { type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  startTransition,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import {
   BottomTabBarHeightCallbackContext,
@@ -100,7 +107,26 @@ const TabBar = ({
 }: Props) => {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [hoveredTab, setHoveredTab] = useState<string>()
+  const [pendingRouteKey, setPendingRouteKey] = useState<string>()
+  const pendingNavFrame = useRef<number | null>(null)
+  const activeRouteKey = state.routes[state.index]?.key
   const quickActionFocusRef = useRef<View>(null)
+
+  useEffect(() => {
+    setPendingRouteKey(undefined)
+  }, [activeRouteKey])
+
+  useEffect(
+    () => () => {
+      if (
+        pendingNavFrame.current !== null &&
+        typeof cancelAnimationFrame === 'function'
+      ) {
+        cancelAnimationFrame(pendingNavFrame.current)
+      }
+    },
+    []
+  )
   const rootNavigation = props.navigation as unknown as RootStackNavigation &
     HomeTabStackNavigation
   const theme = useTheme()
@@ -156,6 +182,7 @@ const TabBar = ({
           ? 'buddies_title'
           : (label as TranslationKey)
     const isFocused = state.index === index
+    const isSelected = (pendingRouteKey ?? activeRouteKey) === route.key
     const isSettings = label === 'Settings'
     const shortcut = shortcutHints?.[route.key]
 
@@ -166,7 +193,26 @@ const TabBar = ({
         canPreventDefault: true,
       })
       if (!isFocused && !event.defaultPrevented) {
-        props.navigation.navigate(route.name, route.params)
+        if (
+          pendingNavFrame.current !== null &&
+          typeof cancelAnimationFrame === 'function'
+        ) {
+          cancelAnimationFrame(pendingNavFrame.current)
+          pendingNavFrame.current = null
+        }
+        setPendingRouteKey(route.key)
+        const navigate = () => {
+          pendingNavFrame.current = null
+          startTransition(() => {
+            props.navigation.navigate(route.name, route.params)
+            setPendingRouteKey(undefined)
+          })
+        }
+        if (typeof requestAnimationFrame === 'function') {
+          pendingNavFrame.current = requestAnimationFrame(navigate)
+        } else {
+          navigate()
+        }
       }
     }
 
@@ -239,7 +285,7 @@ const TabBar = ({
           <Pressable
             {...(!hasSidebar ? webFocus('inset') : undefined)}
             accessibilityRole='button'
-            accessibilityState={isFocused ? { selected: true } : {}}
+            accessibilityState={isSelected ? { selected: true } : {}}
             accessibilityLabel={
               options.tabBarAccessibilityLabel ?? i18n.t(labelKey)
             }
@@ -281,7 +327,7 @@ const TabBar = ({
             })}
           >
             <TabSelectionBackground
-              selected={isFocused && !isSettings}
+              selected={isSelected && !isSettings}
               color={theme.colors.accentTranslucent}
               borderRadius={itemRadius}
             />
@@ -296,7 +342,7 @@ const TabBar = ({
                 size={hasSidebar || rail ? 22 : 18}
                 color={iconColorFor(false)}
                 selectedColor={iconColorFor(true)}
-                selected={isFocused}
+                selected={isSelected}
               />
               {options.tabBarBadge !== undefined && (
                 <View
@@ -329,7 +375,7 @@ const TabBar = ({
               {!sidebarCompact && !rail && (
                 <TabLabel
                   label={i18n.t(labelKey)}
-                  selected={isFocused}
+                  selected={isSelected}
                   look={{
                     color: colorFor(false),
                     fontFamily: theme.fonts.regular,

@@ -425,6 +425,7 @@ const ContactRow = ({
       >
         <ContextMenu
           actions={menu}
+          deferHost
           onPress={onPress}
           accessibilityLabel={accessibilityLabel}
           testID={`contact-row-${contact.id}`}

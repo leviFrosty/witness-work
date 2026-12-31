@@ -5,12 +5,13 @@ import {
   RNHostView,
 } from '@expo/ui/swift-ui'
 import { onAppear, onDisappear } from '@expo/ui/swift-ui/modifiers'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { type LayoutChangeEvent, Pressable, View } from 'react-native'
 import { usePreferences } from '@/stores/preferences'
 import { isRtlLayout } from '@/lib/direction'
 import PointerHover, { HoverTint } from '@/components/ui/PointerHover'
 import MenuItems from '@/components/ui/MenuItems.ios'
+import { scheduleDeferredHost } from '@/components/ui/deferredHostQueue'
 import { menuAccessibilityProps, menuGroups } from '@/components/ui/menuEntries'
 import type { ContextMenuProps } from '@/components/ui/ContextMenu.types'
 import { useInReorderableGhost } from '@/components/ui/reorderable/context'
@@ -31,6 +32,7 @@ export default function ContextMenu({
   hoverRadius,
   fitContent = false,
   hosted = false,
+  deferHost = false,
   style,
   testID,
 }: ContextMenuProps) {
@@ -48,10 +50,30 @@ export default function ContextMenu({
 
   const [armed, setArmed] = useState(false)
   const [hovered, setHovered] = useState(false)
+  const shouldDefer = deferHost && !hosted
+  const [hostMounted, setHostMounted] = useState(!shouldDefer)
+  const touchingRef = useRef(false)
+  const pendingMountRef = useRef(false)
   const tint = onPress && pointerEffect === 'tint'
 
   const ghost = useInReorderableGhost()
   const allGroups = ghost ? [] : menuGroups(actions)
+  const hasActions = allGroups.length > 0
+
+  useEffect(() => {
+    if (!shouldDefer) {
+      setHostMounted(true)
+      return
+    }
+    if (hostMounted || !hasActions) return
+    return scheduleDeferredHost(() => {
+      if (touchingRef.current) {
+        pendingMountRef.current = true
+      } else {
+        setHostMounted(true)
+      }
+    })
+  }, [shouldDefer, hostMounted, hasActions])
 
   const groups = disabled ? [] : allGroups
   const a11y = accessible
@@ -84,7 +106,7 @@ export default function ContextMenu({
   const triggerEffect =
     onPress && pointerEffect !== 'tint' ? pointerEffect : 'none'
 
-  if (!allGroups.length) {
+  if (!hasActions) {
     const content = (
       <PointerHover
         effect={triggerEffect}
@@ -99,26 +121,67 @@ export default function ContextMenu({
     return hosted ? <RNHostView matchContents>{content}</RNHostView> : content
   }
 
+  if (shouldDefer && !hostMounted) {
+    const handleDeferredLayout = (event: LayoutChangeEvent) => {
+      onLayout?.(event)
+      handleContentLayout(event)
+    }
+    const handleTouchEnd = () => {
+      touchingRef.current = false
+      if (pendingMountRef.current) {
+        pendingMountRef.current = false
+        setHostMounted(true)
+      }
+    }
+    return (
+      <PointerHover
+        effect={triggerEffect}
+        onHoverChange={(next) => {
+          if (next) {
+            if (!armed) setArmed(true)
+            setHostMounted(true)
+          }
+          if (tint) setHovered(next)
+        }}
+      >
+        <View
+          style={[style, { borderRadius: hoverRadius }]}
+          onLayout={handleDeferredLayout}
+          onTouchStart={() => {
+            touchingRef.current = true
+          }}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
+        >
+          {trigger}
+          <HoverTint visible={!!tint && hovered} borderRadius={hoverRadius} />
+        </View>
+      </PointerHover>
+    )
+  }
+
+  const arm = () => {
+    if (!armed) setArmed(true)
+  }
+
   const menu = (
     <SwiftContextMenu>
       <SwiftContextMenu.Items>
-        <MenuItems groups={groups} />
+        {armed ? <MenuItems groups={groups} /> : null}
       </SwiftContextMenu.Items>
       <SwiftContextMenu.Trigger>
         <RNHostView matchContents>
           <PointerHover
             effect={triggerEffect}
             onHoverChange={(next) => {
-              if (next && preview && !armed) setArmed(true)
+              if (next && !armed) setArmed(true)
               if (tint) setHovered(next)
             }}
           >
             <View
               style={{ width, borderRadius: hoverRadius }}
               onLayout={handleContentLayout}
-              onTouchStart={
-                preview && !armed ? () => setArmed(true) : undefined
-              }
+              onTouchStart={!armed ? arm : undefined}
             >
               {trigger}
               <HoverTint
@@ -129,9 +192,8 @@ export default function ContextMenu({
           </PointerHover>
         </RNHostView>
       </SwiftContextMenu.Trigger>
-      {preview && !disabled ? (
+      {armed && preview && !disabled ? (
         <SwiftContextMenu.Preview>
-          {}
           <Group
             modifiers={
               onOpenChange && [
@@ -140,7 +202,7 @@ export default function ContextMenu({
               ]
             }
           >
-            <RNHostView matchContents>{armed ? preview : <View />}</RNHostView>
+            <RNHostView matchContents>{preview}</RNHostView>
           </Group>
         </SwiftContextMenu.Preview>
       ) : null}
@@ -151,7 +213,6 @@ export default function ContextMenu({
 
   return (
     <View style={style} onLayout={onLayout}>
-      {}
       <Host
         key={isRtlLayout() || overflowed ? width : undefined}
         matchContents

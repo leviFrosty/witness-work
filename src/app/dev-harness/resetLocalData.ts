@@ -14,6 +14,7 @@ import useRoutine from '@/stores/routine'
 import { PREFERENCE_DEFAULTS, usePreferences } from '@/stores/preferences'
 import { useProfile, PROFILE_DEFAULTS } from '@/stores/profile'
 import { clearMmkvStorage } from '@/stores/mmkv'
+import { cancelPendingPersistedWrites } from '@/stores/persist'
 import { useBadgeSession } from '@/stores/badgeSession'
 import { useImportSession } from '@/stores/importSession'
 import { useCalendarPublishing, useCalendarSync } from '@/stores/calendarSync'
@@ -117,6 +118,7 @@ export const RESET_STORES: readonly ResettableStore[] = [
 ]
 
 export function resetLocalData() {
+  cancelPendingPersistedWrites()
   clearMmkvStorage()
   void AsyncStorage.clear()
   const setPreferences = usePreferences.getState().set

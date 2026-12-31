@@ -51,8 +51,10 @@ export interface ChallengeClaims {
   challenge: string
   /** `step-up` and `register`: the session it's for. */
   sessionId?: string
-  /** `register` and `signup`: the account (minted, for `signup`). */
+  /** `step-up`, `register`, and `signup`: the account (minted, for `signup`). */
   accountId?: string
+  /** `step-up`: the account's key epoch when the challenge was issued. */
+  keyEpoch?: number
   /** `register` and `signup`: the user handle in the options. */
   userHandle?: string
 }
@@ -171,6 +173,9 @@ const optionalId = (
 ): string | undefined | null =>
   value === undefined ? undefined : valid(value) ? value : null
 
+const isKeyEpoch = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
 export const issueChallengeToken = (
   env: PasskeyTokenEnv,
   claims: Omit<ChallengeClaims, 'id' | 'expiresAt'>,
@@ -189,6 +194,7 @@ export const issueChallengeToken = (
     challenge: full.challenge,
     sessionId: full.sessionId,
     accountId: full.accountId,
+    keyEpoch: full.keyEpoch,
     userHandle: full.userHandle,
   }).then((token) => ({ token, claims: full }))
 }
@@ -214,6 +220,13 @@ export const openChallengeToken = async (
   const sessionId = optionalId(body.sessionId)
   const accountId = optionalId(body.accountId, isAccountId)
   if (sessionId === null || accountId === null) return null
+  const keyEpoch =
+    body.keyEpoch === undefined
+      ? undefined
+      : isKeyEpoch(body.keyEpoch)
+        ? body.keyEpoch
+        : null
+  if (keyEpoch === null) return null
   if (body.userHandle !== undefined && typeof body.userHandle !== 'string')
     return null
   return {
@@ -224,6 +237,7 @@ export const openChallengeToken = async (
     challenge: body.challenge,
     ...(sessionId ? { sessionId } : {}),
     ...(accountId ? { accountId } : {}),
+    ...(keyEpoch !== undefined ? { keyEpoch } : {}),
     ...(typeof body.userHandle === 'string'
       ? { userHandle: body.userHandle }
       : {}),

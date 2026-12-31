@@ -16,19 +16,16 @@ import {
 } from "./contracts";
 import {
   readPlainJson,
-  type AccountAuth,
   type RequireAccountOptions,
 } from "./auth";
-import { refuseWithoutStepUp } from "./stepUp";
+import { authorizeDeletion } from "./deleteProof";
 import { recordActivity, recordBackupDownload } from "./activity";
 import { accountsDb } from "./store";
-import { claimNonce } from "./passkeyStore";
 import {
   accountCall,
   guarded,
   plainFields,
   refuseAtEdge,
-  signedForToken,
   verifiedBody,
   verifiedHeaders,
   type AccountCallRead,
@@ -294,27 +291,6 @@ const handleGet = guarded("backup/get", async (c) =>
 );
 
 /**
- * The bearer form of `backup/delete`: the envelope must verify and be signed
- * by the token's own account (`forbidden` otherwise), a web session needs a
- * passkey step-up in the last 5 minutes, and the envelope works once (409
- * `replay`): its nonce is recorded before anything is deleted, since R2
- * isn't in a D1 batch.
- */
-const stepUp = async (
-  c: AppContext,
-  account: AccountAuth,
-): Promise<BearerFields<"backup/delete">> => {
-  const signed = await signedForToken(c, "backup/delete", account);
-  if ("refusal" in signed) return signed;
-  const db = accountsDb(c.env.ACCOUNTS_DB!);
-  const stepUpRefusal = await refuseWithoutStepUp(db, account);
-  if (stepUpRefusal) return { refusal: stepUpRefusal };
-  return (await claimNonce(db, signed.nonce))
-    ? { fields: signed.fields }
-    : { refusal: buddiesErrorResponse("replay") };
-};
-
-/**
  * One slot, or every slot without `slotId`. Idempotent. A bearer caller whose
  * session has ended is 401 (`requireLiveSession`), even with the signature.
  */
@@ -323,7 +299,7 @@ const handleDelete = guarded("backup/delete", async (c) =>
     c,
     "inbox/sync",
     {
-      bearer: (account) => stepUp(c, account),
+      bearer: (account) => authorizeDeletion(c, "backup/delete", account),
       legacy: () => verifiedBody(c, "backup/delete"),
     },
     async (bucket, accountId, { slotId }) => {

@@ -90,6 +90,17 @@ export const accountProofEnvelope = z.union([
 export const accountProofDescription = (op: string) =>
   `Before migration, sign the decoded payload with the account key under \`ww-account/v1\\n${op}\\n\`. Once committed, send protocolVersion 2 with the account ID, current key epoch and proof generation. The ML-DSA-65 proof uses operation \`accounts/${op}\`, the account ID as subject, no peer, and the exact payload bytes. The original accountPub remains a lookup key. A refused proof never permits fallback.`;
 
+const deletionBody = (op: "account/delete" | "backup/delete", fields: z.ZodRawShape = {}) =>
+  jsonBody(
+    accountProofEnvelope,
+    `${accountProofDescription(op)} The proof must match the live bearer session. Use a fresh nonce for each attempt.\n\n**Decoded payload**\n\n${fieldTable(z.object({ ...keyPayloadShape, ...fields }))}`,
+  );
+
+const deletionErrors = {
+  413: errorResponse("The proof payload exceeds its limit.", ["too_large"]),
+  503: errorResponse("Storage or the required proof provider is unavailable.", ["disabled", "unavailable"]),
+};
+
 const keySignedBody = (op: string) => keySignedWith(op);
 
 const signatureErrors = {
@@ -261,7 +272,7 @@ export const accountDeleteDocs = describeRoute({
 
 ${readTier} Answers \`disabled\` on a worker without the accounts database.`,
   security: [{ bearerAuth: [] }],
-  requestBody: keySignedBody("account/delete"),
+  requestBody: deletionBody("account/delete"),
   responses: {
     ...upgradeRequired,
     200: okOnly,
@@ -274,7 +285,7 @@ ${readTier} Answers \`disabled\` on a worker without the accounts database.`,
     409: errorResponse("Envelope nonce already used.", ["replay"]),
     429: errorResponse("Over the per-caller rate.", ["rate_limited"]),
     ...internal,
-    503: errorResponse("Accounts are off on this worker.", ["disabled"]),
+    ...deletionErrors,
   },
 });
 
@@ -831,13 +842,13 @@ export const backupDeleteDocs = describeRoute({
   summary: "Delete backups",
   description: `Deletes one slot, or every slot of the account when \`slotId\` is left out (before Delete Buddies replaces the account key). Gone from storage at once; idempotent.
 
-A bearer request **and** a signed envelope: \`signature\` is the account key’s signature over \`ww-account/v1\\nbackup/delete\\n\` followed by the decoded \`payload\` bytes, and the key must be the token’s own account (\`forbidden\` otherwise), so a leaked token alone can’t delete backups. A web session must have passed a passkey step-up (or opened) in the last 5 minutes (\`step_up_required\`); phone sessions are exempt. Each bearer request’s envelope works once (409 \`replay\`; sign a new one to retry). ${ENDED_SESSION} **Legacy** (no \`Authorization\` header): the envelope alone, while the legacy switch is on.
+A bearer request requires the current account proof. Its key must belong to the bearer’s account (\`forbidden\` otherwise), so a leaked token alone can’t delete backups. A web session must have passed a passkey step-up (or opened) in the last 5 minutes (\`step_up_required\`); phone sessions are exempt. Each bearer request’s envelope works once (409 \`replay\`; sign a new one to retry). ${ENDED_SESSION} The pre-session form accepts a legacy envelope only while the legacy switch is on and the account has no committed minimum.
 
 ${readTier}
 
 ${ID_IN_BODY}`,
   security: bearerOrLegacy,
-  requestBody: keySignedWith("backup/delete", {
+  requestBody: deletionBody("backup/delete", {
     slotId: slotId.optional(),
   }),
   responses: {
@@ -856,7 +867,7 @@ ${ID_IN_BODY}`,
     ...upgradeRequired,
     429: errorResponse("Over the per-caller rate.", ["rate_limited"]),
     ...internal,
-    ...backupOff,
+    ...deletionErrors,
   },
 });
 

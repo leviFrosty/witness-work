@@ -3,7 +3,7 @@ import type { AppContext, Environment } from '../types'
 import { buddiesErrorResponse } from '../buddies/errorResponse'
 import { authenticateAccount } from './auth'
 import { backupPrefix } from './contracts'
-import { claimNonce } from './passkeyStore'
+import { authorizeDeletion } from './deleteProof'
 import {
   accountActivity,
   accountInboxes,
@@ -19,8 +19,7 @@ import {
   retiredAccountKeys,
   revenueCatCustomers,
 } from './schema'
-import { guarded, refuseAtEdge, signedForToken } from './signed'
-import { refuseWithoutStepUp } from './stepUp'
+import { guarded, refuseAtEdge } from './signed'
 import { accountsDb } from './store'
 
 /**
@@ -423,13 +422,8 @@ const handleDelete = guarded('account/delete', async (c: AppContext) => {
   const { account } = auth
   const db = accountsDb(d1)
 
-  const signed = await signedForToken(c, 'account/delete', account)
+  const signed = await authorizeDeletion(c, 'account/delete', account)
   if ('refusal' in signed) return signed.refusal
-  const stepUpRefusal = await refuseWithoutStepUp(db, account)
-  if (stepUpRefusal) return stepUpRefusal
-  if (!(await claimNonce(db, signed.nonce))) {
-    return buddiesErrorResponse('replay')
-  }
 
   const inboxRows = await db
     .select({ inboxId: accountInboxes.inboxId })

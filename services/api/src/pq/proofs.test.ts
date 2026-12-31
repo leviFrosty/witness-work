@@ -196,7 +196,7 @@ describe('services/api shared ML-DSA-65 proof integration', () => {
       reason: 'provider_unavailable',
     })
 
-    const realSubtle = globalThis.crypto.subtle as unknown as PqSubtleCrypto
+    const realSubtle = crypto.subtle as unknown as PqSubtleCrypto
     const noGetPublicKeySubtle: PqSubtleCrypto = {
       importKey: (...args) => realSubtle.importKey(...args),
       exportKey: (...args) => realSubtle.exportKey(...args),

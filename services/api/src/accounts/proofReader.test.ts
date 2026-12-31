@@ -18,6 +18,7 @@ import {
 import { PasskeyClient } from '../test/passkeys'
 import { SoftPasskey, fakeWrap } from '../test/webauthn'
 import { reserveProof } from '../test/proofGuard'
+import { backupObjectKey } from './contracts'
 import { issueTicket } from './passkeyTokens'
 import { createAccountsRoutes } from './route'
 import { accountProofs } from './schema'
@@ -436,4 +437,100 @@ describe('passkey writes under a committed proof', () => {
       expect(snapshot()).toEqual(before)
     }
   )
+})
+
+describe('signed deletion admission', () => {
+  const operations = ['backup/delete', 'account/delete'] as const
+  async function deletion(op: (typeof operations)[number], web = false) {
+    const { a, sign } = await fixture()
+    const ticket = web
+      ? (await issueTicket(h.env, { kind: 'recovery', accountId: a.accountId })).ticket
+      : undefined
+    const opened = await post('/sessions', await sign(ticket ? { ticket } : {}), web ? {} : dev)
+    expect(opened.status).toBe(201)
+    const { accessToken, sessionId } = opened.body as { accessToken: string; sessionId: string }
+    const slotId = randomId()
+    const key = backupObjectKey(a.accountId, slotId)
+    await h.env.ACCOUNT_BACKUPS!.put(key, new Uint8Array([1, 2, 3]))
+    const fields = op === 'backup/delete' ? { slotId } : {}
+    const send = (body: unknown) => op === 'backup/delete'
+      ? post('/backup/delete', body, bearer(accessToken))
+      : requestJson(app, h.env, 'DELETE', '/account', body, bearer(accessToken))
+    return {
+      a, sessionId, send, key,
+      legacy: await accountEnvelope(op, a.key, fields),
+      envelope: await sign(fields, op),
+    }
+  }
+
+  it.each(operations)('requires the current proof before %s and rejects mixed requests', async (op) => {
+    const { send, legacy, envelope, key, a } = await deletion(op)
+    expect((await send(legacy)).status).toBe(426)
+    expect((await send({ ...legacy, proof: envelope.proof })).status).toBe(400)
+    expect((await send({ ...envelope, keyGeneration: 2 })).status).toBe(401)
+    expect(await h.env.ACCOUNT_BACKUPS!.head(key)).not.toBeNull()
+    expect((await send(envelope)).status).toBe(200)
+    expect(await h.env.ACCOUNT_BACKUPS!.head(key)).toBeNull()
+    if (op === 'backup/delete') {
+      expect((await send(envelope)).status).toBe(409)
+    } else {
+      expect(h.accountsDb!.db.prepare('SELECT id FROM accounts WHERE id=?').get(a.accountId)).toBeUndefined()
+    }
+  })
+
+  it.each(operations)('retains the web step-up for %s', async (op) => {
+    const { send, sessionId, envelope, key } = await deletion(op, true)
+    h.accountsDb!.db.prepare('UPDATE account_sessions SET step_up_at=NULL WHERE id=?').run(sessionId)
+    expect(await send(envelope)).toMatchObject({ status: 403, body: { code: 'step_up_required' } })
+    expect(await h.env.ACCOUNT_BACKUPS!.head(key)).not.toBeNull()
+  })
+
+  it.each(operations)('rejects a simultaneous cutover before a legacy %s', async (op) => {
+    const { a, publicKey } = await fixture(false)
+    const slotId = randomId()
+    const object = backupObjectKey(a.accountId, slotId)
+    await h.env.ACCOUNT_BACKUPS!.put(object, new Uint8Array([1]))
+    reserveProof(h, a.accountId)()
+    const d1 = h.accountsDb!
+    const prepare = d1.prepare.bind(d1)
+    let committed = false
+    vi.spyOn(d1, 'prepare').mockImplementation((query: string) => {
+      if (!committed && /insert into "used_token_ids"/i.test(query)) {
+        committed = true
+        d1.db.prepare('INSERT INTO account_proofs VALUES (?, 2, ?, 3, 0, ?)')
+          .run(a.accountId, publicKey, Date.now())
+      }
+      return prepare(query)
+    })
+    const envelope = await accountEnvelope(op, a.key, op === 'backup/delete' ? { slotId } : {})
+    const headers = bearer(a.accessToken)
+    const result = op === 'backup/delete'
+      ? await post('/backup/delete', envelope, headers)
+      : await requestJson(app, h.env, 'DELETE', '/account', envelope, headers)
+    expect(committed).toBe(true)
+    expect(result).toMatchObject({ status: 426, body: { code: 'upgrade_required' } })
+    expect(await h.env.ACCOUNT_BACKUPS!.head(object)).not.toBeNull()
+    expect(d1.db.prepare('SELECT id FROM used_token_ids').all()).toEqual([])
+  })
+
+  it.each(operations)('rejects a generation change just before the %s claim without consuming the nonce', async (op) => {
+    const { send, envelope, key, a } = await deletion(op)
+    const d1 = h.accountsDb!
+    const used = () => d1.db.prepare('SELECT id FROM used_token_ids ORDER BY id').all()
+    const before = used()
+    const prepare = d1.prepare.bind(d1)
+    let changed = false
+    vi.spyOn(d1, 'prepare').mockImplementation((query: string) => {
+      if (!changed && /insert into "used_token_ids"/i.test(query)) {
+        changed = true
+        d1.db.prepare('UPDATE account_proofs SET generation=4 WHERE account_id=?').run(a.accountId)
+      }
+      return prepare(query)
+    })
+    expect((await send(envelope)).status).toBe(401)
+    expect(changed).toBe(true)
+    expect(used()).toEqual(before)
+    expect(await h.env.ACCOUNT_BACKUPS!.head(key)).not.toBeNull()
+    expect(d1.db.prepare('SELECT id FROM accounts WHERE id=?').get(a.accountId)).toBeTruthy()
+  })
 })

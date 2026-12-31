@@ -363,18 +363,6 @@ export const batchUsingToken = <T>(
   batch: () => Promise<T>
 ) => batchUsing(db, [id], batch)
 
-/**
- * Records a signed envelope's nonce on its own, for an action outside D1
- * (`backup/delete`, before R2). False when it was already used.
- */
-export const claimNonce = async (db: AccountsDb, nonce: UsedId): Promise<boolean> =>
-  changes(
-    await db
-      .insert(usedTokenIds)
-      .values({ id: nonce.id, expiresAt: new Date(nonce.expiresAt) })
-      .onConflictDoNothing()
-  ) === 1
-
 /** Deletes used ids whose tokens have expired. Run hourly by the cron. */
 export const pruneUsedTokens = async (
   db: AccountsDb,

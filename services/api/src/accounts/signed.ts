@@ -41,8 +41,7 @@ import {
   sessionDeviceTooLarge,
   webSignupTooLarge,
 } from './contracts'
-import { accountsDb, type AccountRecord } from './store'
-import { envelopeNonce, findUsedToken, type UsedId } from './passkeyStore'
+import type { AccountRecord } from './store'
 import {
   bearerOrLegacy,
   type AccountAuth,
@@ -142,32 +141,6 @@ export const accountForKey = async (
   const { minimum, ...account } = row
   if (minimum != null) return { refusal: buddiesErrorResponse('upgrade_required') }
   return { account }
-}
-
-/**
- * A signed op's fields from the JSON body of a bearer request, whose key
- * must be the token's own account (`forbidden` otherwise), and the
- * envelope's nonce, which must not have been used (409 `replay`). The caller
- * records `nonce` (`usedTokenInsert`) in the batch of what the envelope
- * signs, so each envelope works once.
- */
-export const signedForToken = async <K extends AccountsOp>(
-  c: AppContext,
-  op: K,
-  account: AccountAuth
-): Promise<
-  { fields: AccountFields<K>; nonce: UsedId } | { refusal: Response }
-> => {
-  const verified = await verifiedBody(c, op)
-  if ('refusal' in verified) return verified
-  const found = await accountForKey(c.env, verified.payload.accountPub)
-  if ('refusal' in found) return found
-  if (found.account.id !== account.accountId)
-    return { refusal: buddiesErrorResponse('forbidden') }
-  const nonce = await envelopeNonce(verified.payload)
-  if (await findUsedToken(accountsDb(c.env.ACCOUNTS_DB!), nonce.id))
-    return { refusal: buddiesErrorResponse('replay') }
-  return { fields: verified.fields, nonce }
 }
 
 /** A bearer request's fields for `op`, or its refusal. */

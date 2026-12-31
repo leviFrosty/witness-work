@@ -328,6 +328,7 @@ describe('committedAccountSigner', () => {
         expect(Object.isFrozen(signer)).toBe(true)
         expect(Object.keys(signer).sort()).toEqual([
           'accountId',
+          'assertCurrentCommitment',
           'keyEpoch',
           'keyGeneration',
           'sign',
@@ -2080,6 +2081,214 @@ describe('committedAccountSigner', () => {
       )
       expect(webSeedWipedBeforeSign).toBe(true)
       expect(backing).toEqual(backingBefore)
+    })
+  })
+
+  describe('live commitment guard, session/open retry binding, and backoff revalidation', () => {
+    it('enforces pinned revision and full scope synchronously and blocks stale or cross-incarnation session/open retries', async () => {
+      const { accountRoot, committed, currentState } =
+        await makeCommittedFixture(0xc1)
+      const other = await makeCommittedFixture(0xc2)
+      const webProvider = await loadRealWebProvider()
+      const secret = 'SECRET_COMMITMENT_STATE_7788'
+      let current: CurrentCommittedAccountState | null = { ...currentState }
+      let mode: 'state' | 'async' | 'throw' = 'state'
+
+      const makeSigner = () =>
+        createCommittedAccountSigner({
+          committed,
+          getAccountRoot: () => accountRoot,
+          getCurrentCommitment: () => {
+            if (mode === 'async') {
+              return Promise.resolve(
+                current
+              ) as unknown as CurrentCommittedAccountState
+            }
+            if (mode === 'throw') {
+              throw new Error(`store leaked ${secret}`)
+            }
+            return current
+          },
+          getProvider: async () => webProvider,
+        })
+
+      const signer = await makeSigner()
+      expect(signer.assertCurrentCommitment()).toBeUndefined()
+
+      const { options, requests, fetchImpl } = makeTransportFixture(
+        accountRoot,
+        signer
+      )
+      let saved: SignedRequest | undefined
+      await sendSignedAccountOp(
+        'session/open',
+        { ticket: 'exact-retry' },
+        options,
+        {
+          onSigned: (signed) => {
+            saved = signed
+          },
+        }
+      )
+      expect(saved).toBeDefined()
+      expect(Object.keys(saved!).sort()).toEqual([
+        'accountId',
+        'keyEpoch',
+        'keyGeneration',
+        'payload',
+        'proof',
+        'protocolVersion',
+      ])
+
+      await sendSignedAccountOp(
+        'session/open',
+        { ticket: 'exact-retry' },
+        options,
+        { signed: saved }
+      )
+      expect(requests[1]).toEqual(requests[0])
+
+      const freshSameRefSigner = await makeSigner()
+      await expect(
+        sendSignedAccountOp(
+          'session/open',
+          { ticket: 'exact-retry' },
+          { ...options, committedProof: freshSameRefSigner },
+          { signed: saved }
+        )
+      ).rejects.toThrow(TypeError)
+
+      current = {
+        ...currentState,
+        keyGeneration: currentState.keyGeneration + 1,
+      }
+      await expect(
+        sendSignedAccountOp(
+          'session/open',
+          { ticket: 'exact-retry' },
+          options,
+          { signed: saved }
+        )
+      ).rejects.toMatchObject({ code: 'stale_commitment' })
+
+      current = { ...currentState }
+      await expect(
+        sendSignedAccountOp(
+          'session/open',
+          { ticket: 'exact-retry' },
+          options,
+          { signed: saved }
+        )
+      ).rejects.toThrow(TypeError)
+
+      let savedForTransitions: SignedRequest | undefined
+      await sendSignedAccountOp(
+        'session/open',
+        { ticket: 'transitions' },
+        options,
+        {
+          onSigned: (signed) => {
+            savedForTransitions = signed
+          },
+        }
+      )
+
+      for (const nextState of [
+        null,
+        { ...currentState, publicKey: other.committed.publicKey },
+        { ...currentState, revision: 2 },
+      ]) {
+        current = nextState
+        expect(() => signer.assertCurrentCommitment()).toThrow(
+          CommittedAccountSignerError
+        )
+      }
+
+      current = { ...currentState, revision: 2 }
+      await expect(
+        sendSignedAccountOp(
+          'session/open',
+          { ticket: 'transitions' },
+          options,
+          { signed: savedForTransitions }
+        )
+      ).rejects.toMatchObject({ code: 'stale_commitment' })
+
+      mode = 'async'
+      await expect(
+        sendSignedAccountOp('session/open', { ticket: 'async-guard' }, options)
+      ).rejects.toMatchObject({ code: 'invalid_commitment_reader' })
+
+      mode = 'throw'
+      try {
+        await sendSignedAccountOp(
+          'session/open',
+          { ticket: 'throw-guard' },
+          options
+        )
+        throw new Error('Expected failure')
+      } catch (error) {
+        expect(error).toBeInstanceOf(CommittedAccountSignerError)
+        expect(classifyCommittedAccountSignerError(error)).toBe(
+          'stale_commitment'
+        )
+        expect((error as Error).cause).toBeUndefined()
+        expect((error as Error).message).not.toContain(secret)
+      }
+
+      expect(fetchImpl).toHaveBeenCalledTimes(3)
+    })
+
+    it('blocks committed idempotent retry when commitment is revoked during backoff without v1 fallback', async () => {
+      const { accountRoot, committed, currentState } =
+        await makeCommittedFixture(0xc3)
+      const webProvider = await loadRealWebProvider()
+      let current: CurrentCommittedAccountState | null = { ...currentState }
+
+      const signer = await createCommittedAccountSigner({
+        committed,
+        getAccountRoot: () => accountRoot,
+        getCurrentCommitment: () => current,
+        getProvider: async () => webProvider,
+      })
+
+      const { options, fetchImpl, requests } = makeTransportFixture(
+        accountRoot,
+        signer
+      )
+      vi.useFakeTimers()
+      try {
+        fetchImpl.mockImplementationOnce(async (_url, init) => {
+          requests.push(JSON.parse(String(init?.body)))
+          return new Response(JSON.stringify({ ok: false }), {
+            status: 503,
+            headers: { 'retry-after': '1' },
+          })
+        })
+        const pending = sendSignedAccountOp(
+          'session/open',
+          { ticket: 'revoked-backoff' },
+          options,
+          { idempotent: true }
+        )
+        const settled = pending.catch((error: unknown) => error)
+        await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1))
+        current = null
+        await vi.advanceTimersByTimeAsync(1000)
+        const error = await settled
+        expect(error).toBeInstanceOf(CommittedAccountSignerError)
+        expect(classifyCommittedAccountSignerError(error)).toBe(
+          'stale_commitment'
+        )
+        expect(fetchImpl).toHaveBeenCalledTimes(1)
+        expect(requests[0]).toMatchObject({
+          protocolVersion: 2,
+          accountId: committed.accountId,
+        })
+        expect(requests[0]).not.toHaveProperty('signature')
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 })

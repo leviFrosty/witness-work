@@ -202,6 +202,7 @@ it.runIf(process.env.WW_PQ_LOCAL_ROLLBACK === '1')(
             })
             const session = await open(url, token, recovered, {
               ...scope,
+              assertCurrentCommitment: () => {},
               sign: (context) => signAccountProof(recovered, scope, context),
             })
             expect(session.accountId === accountId).toBe(true)

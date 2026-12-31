@@ -41,6 +41,14 @@ import {
 } from '@/lib/serverAccount/accountProofProviderShared'
 import type { CommittedAccountSigner } from '@/lib/serverAccount/client'
 
+import { CommittedAccountSignerError } from './committedAccountSignerError'
+
+export {
+  CommittedAccountSignerError,
+  classifyCommittedAccountSignerError,
+  type CommittedAccountSignerErrorCode,
+} from './committedAccountSignerError'
+
 export type CommittedAccountRevision = string | number
 
 export type CommittedAccountProof = AccountProofReference & {
@@ -72,40 +80,6 @@ export type CreateCommittedAccountSignerOptions = {
   readonly getAccountRoot: AccountRootReader
   readonly getCurrentCommitment: CurrentAccountCommitmentReader
   readonly getProvider?: AccountProofProviderResolver
-}
-
-export type CommittedAccountSignerErrorCode =
-  | 'invalid_input'
-  | 'invalid_scope'
-  | 'invalid_generation'
-  | 'invalid_public_key'
-  | 'invalid_account_root'
-  | 'root_unavailable'
-  | 'public_key_mismatch'
-  | 'unsupported_provider'
-  | 'provider_unavailable'
-  | 'provider_failed'
-  | 'invalid_commitment_reader'
-  | 'stale_commitment'
-  | 'stale_account_root'
-  | 'invalid_context'
-  | 'context_mismatch'
-  | 'signing_failed'
-
-export class CommittedAccountSignerError extends Error {
-  readonly code: CommittedAccountSignerErrorCode
-
-  constructor(code: CommittedAccountSignerErrorCode, message: string) {
-    super(message)
-    this.name = 'CommittedAccountSignerError'
-    this.code = code
-  }
-}
-
-export function classifyCommittedAccountSignerError(
-  error: unknown
-): CommittedAccountSignerErrorCode | null {
-  return error instanceof CommittedAccountSignerError ? error.code : null
 }
 
 type ValidatedCommittedScope = {
@@ -961,18 +935,21 @@ export async function createCommittedAccountSigner(
     scope.expectedRevision,
     commitmentReader
   )
+  const assertCurrentCommitment = (): void => {
+    readCurrentCommitmentSync(scope, pinnedRevision, commitmentReader)
+  }
   const pinnedProvider = await resolvePinnedProvider(resolveProvider)
-  readCurrentCommitmentSync(scope, pinnedRevision, commitmentReader)
+  assertCurrentCommitment()
 
   const rootBefore = await snapshotAccountRoot(accountRootReader)
   let digestBefore: Uint8Array<ArrayBuffer> | null = null
   try {
     digestBefore = computeScopedRootDigest(scope.kdfInfo, rootBefore)
-    readCurrentCommitmentSync(scope, pinnedRevision, commitmentReader)
+    assertCurrentCommitment()
     await verifyDerivedPublicKey(rootBefore, scope, pinnedProvider)
-    readCurrentCommitmentSync(scope, pinnedRevision, commitmentReader)
+    assertCurrentCommitment()
     await assertAccountRootUnchanged(scope, accountRootReader, digestBefore)
-    readCurrentCommitmentSync(scope, pinnedRevision, commitmentReader)
+    assertCurrentCommitment()
   } finally {
     rootBefore.fill(0)
     digestBefore?.fill(0)
@@ -980,29 +957,27 @@ export async function createCommittedAccountSigner(
 
   const sign = async (context: PqProofContext): Promise<PqProof> => {
     const contextSnapshot = validateAndSnapshotContext(context, scope)
-    readCurrentCommitmentSync(scope, pinnedRevision, commitmentReader)
+    assertCurrentCommitment()
 
     const signRootBefore = await snapshotAccountRoot(accountRootReader)
     let signDigestBefore: Uint8Array<ArrayBuffer> | null = null
     try {
       signDigestBefore = computeScopedRootDigest(scope.kdfInfo, signRootBefore)
-      readCurrentCommitmentSync(scope, pinnedRevision, commitmentReader)
+      assertCurrentCommitment()
       const proof = await signWithPinnedProvider(
         signRootBefore,
         scope,
         contextSnapshot,
         pinnedProvider,
-        () => {
-          readCurrentCommitmentSync(scope, pinnedRevision, commitmentReader)
-        }
+        assertCurrentCommitment
       )
-      readCurrentCommitmentSync(scope, pinnedRevision, commitmentReader)
+      assertCurrentCommitment()
       await assertAccountRootUnchanged(
         scope,
         accountRootReader,
         signDigestBefore
       )
-      readCurrentCommitmentSync(scope, pinnedRevision, commitmentReader)
+      assertCurrentCommitment()
       return proof
     } finally {
       signRootBefore.fill(0)
@@ -1014,6 +989,7 @@ export async function createCommittedAccountSigner(
     accountId: scope.reference.accountId,
     keyEpoch: scope.reference.keyEpoch,
     keyGeneration: scope.reference.keyGeneration,
+    assertCurrentCommitment,
     sign,
   })
 }

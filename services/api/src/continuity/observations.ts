@@ -2711,12 +2711,35 @@ export const recordConfirmedIncident = async (
     let hadPriorData = input.hadPriorData ?? true
     let attemptId: string | null = input.attemptId ?? null
 
-    if (input.accountId && input.attemptId) {
-      const attempt = await loadAttemptContext(
-        db,
-        input.accountId,
-        input.attemptId
-      )
+    if (attemptId !== null) {
+      const attempt = await db
+        .select({
+          assignmentId: continuityAttempts.assignmentId,
+          cohortId: continuityAttempts.cohortId,
+          platform: continuityAttempts.platform,
+          appBuild: continuityAttempts.appBuild,
+          hadPriorData: continuityAttempts.hadPriorData,
+        })
+        .from(continuityAttempts)
+        .innerJoin(
+          continuityAssignments,
+          and(
+            eq(continuityAssignments.id, continuityAttempts.assignmentId),
+            eq(continuityAssignments.accountId, continuityAttempts.accountId),
+            eq(continuityAssignments.cohortId, continuityAttempts.cohortId),
+            eq(continuityAssignments.migrationVersion, CONTINUITY_MIGRATION_VERSION)
+          )
+        )
+        .where(
+          and(
+            eq(continuityAttempts.id, attemptId),
+            eq(continuityAttempts.migrationVersion, CONTINUITY_MIGRATION_VERSION),
+            input.accountId === undefined
+              ? undefined
+              : eq(continuityAttempts.accountId, input.accountId)
+          )
+        )
+        .get()
       if (attempt) {
         assignmentId = attempt.assignmentId
         cohortId = attempt.cohortId
@@ -2724,7 +2747,10 @@ export const recordConfirmedIncident = async (
         appBuild = attempt.appBuild
         hadPriorData = attempt.hadPriorData
       } else {
+        // Keep the global pause without attributing an unresolved attempt to
+        // a caller-supplied cohort or changing an unrelated assignment.
         attemptId = null
+        cohortId = 'unscoped'
       }
     } else if (input.accountId) {
       const assignment = await db

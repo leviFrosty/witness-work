@@ -1129,7 +1129,53 @@ describe('continuity recoveryGap bounded batch builder and pure validator', () =
       ).toEqual({ eligible: false, reason: 'skipped_attempt_not_eligible' })
     })
 
-    it.each(['post-timeout', 'account', 'clock-skew'] as const)(
+    it('pauses globally without changing an unrelated live attempt on account mismatch', async () => {
+      const { dest, now } = await createGuardedGapScenario(d1, env, {
+        seed: 190,
+        skippedCount: 1,
+      })
+      const current = () =>
+        d1.db
+          .prepare(
+            `SELECT a.status, a.failure_code, m.outcome, m.had_incident
+             FROM continuity_attempts a
+             JOIN continuity_assignments m ON a.assignment_id = m.id
+             WHERE a.id = ?`
+          )
+          .get(dest.attemptId)
+      const before = current()
+      expect(before).toMatchObject({ status: 'started' })
+      const input = {
+        migrationVersion: V2,
+        incidentClass: 'lockout',
+        summaryCode: 'confirmed_lockout',
+        dedupKey: 'ops-lockout-1',
+        accountId: syntheticId(0x21, 191),
+        attemptId: dest.attemptId,
+        cohortId: 'wrong-cohort',
+        now,
+      } as const
+      expect(await recordConfirmedIncident(env, input)).toMatchObject({
+        ok: true,
+        rolloutStatus: 'paused',
+        verificationAndRecoveryOpen: true,
+        alert: { cohortId: 'unscoped' },
+      })
+      expect(await recordConfirmedIncident(env, input)).toMatchObject({
+        ok: true,
+        deduplicated: true,
+        stickyIncidentTotal: 1,
+      })
+      expect(current()).toEqual(before)
+    })
+
+    it.each([
+      'post-timeout',
+      'account',
+      'clock-skew',
+      'attempt-only',
+      'wrong-account',
+    ] as const)(
       'keeps an opaque incident associated with a skipped attempt after remediation (%s)',
       async (kind) => {
         const accountId = syntheticId(0x26, 101)
@@ -1153,7 +1199,11 @@ describe('continuity recoveryGap bounded batch builder and pure validator', () =
           incidentClass: 'data_loss',
           summaryCode: 'confirmed_loss',
           dedupKey: 'ops-loss-1',
-          accountId,
+          ...(kind === 'attempt-only'
+            ? { cohortId: 'wrong-cohort' }
+            : kind === 'wrong-account'
+              ? { accountId: syntheticId(0x26, 102), cohortId: 'wrong-cohort' }
+              : { accountId }),
           ...(kind === 'account' ? {} : { attemptId: skipped.attemptId }),
           now: kind === 'clock-skew' ? start - 1 : kind === 'account' ? start : skipped.deadlineAt + 1,
         })
@@ -1187,6 +1237,16 @@ describe('continuity recoveryGap bounded batch builder and pure validator', () =
           eligible: false,
           reason: 'skipped_attempt_has_incident',
         })
+        const row = d1.db
+          .prepare(
+            'SELECT cohort_id, assignment_id FROM continuity_incidents WHERE id = ?'
+          )
+          .get(incident.incidentNumber)
+        expect(row).toMatchObject(
+          kind === 'wrong-account'
+            ? { cohort_id: 'unscoped', assignment_id: null }
+            : { cohort_id: 'stage-1', assignment_id: expect.any(Number) }
+        )
       }
     )
 

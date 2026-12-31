@@ -96,6 +96,7 @@ export default defineConfig((options) => {
           ...sharedSources,
           'google-services.json',
           'modules/*/android/src/main/AndroidManifest.xml',
+          'modules/*/android/src/main/assets/**/*',
           'modules/*/android/src/main/res/**/*',
           'modules/pixel-light/android/src/main/cpp/*.frag',
           'modules/pixel-light/shaders/**/*',

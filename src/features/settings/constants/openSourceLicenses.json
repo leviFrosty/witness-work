@@ -4053,6 +4053,13 @@
     "author": "Marijn Haverbeke"
   },
   {
+    "name": "org.bouncycastle:bcprov-jdk18on",
+    "version": "1.87",
+    "license": "MIT",
+    "author": "The Legion of the Bouncy Castle Inc.",
+    "url": "https://central.sonatype.com/artifact/org.bouncycastle/bcprov-jdk18on/1.87"
+  },
+  {
     "name": "p-limit",
     "version": "2.3.0",
     "license": "MIT",

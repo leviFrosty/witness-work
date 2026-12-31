@@ -214,7 +214,10 @@ export async function putSyncSlot(
 
 export async function listSyncSlots(
   options: BearerAccountOptions,
-  { readsChanges = false }: { readsChanges?: boolean } = {}
+  {
+    readsChanges = false,
+    strictInventory = false,
+  }: { readsChanges?: boolean; strictInventory?: boolean } = {}
 ): Promise<SyncListing> {
   const response = await sendBearerAccountOp<Record<string, unknown>>(
     'sync/list',
@@ -226,7 +229,12 @@ export async function listSyncSlots(
     }
   )
   const { ok, seq, slots } = response.data ?? {}
-  if (ok !== true || typeof seq !== 'number' || !Array.isArray(slots))
+  if (
+    ok !== true ||
+    typeof seq !== 'number' ||
+    !Array.isArray(slots) ||
+    (strictInventory && !slots.every(isSlot))
+  )
     throw unexpected(response.status)
 
   return {
@@ -304,18 +312,25 @@ export function parseSyncChange(value: unknown): SyncChange | null {
     : null
 }
 
-export function parseSyncCatchUp(value: unknown): SyncCatchUp | null {
+export function parseSyncCatchUp(
+  value: unknown,
+  strictInventory = false
+): SyncCatchUp | null {
   const data = value as Record<string, unknown> | null
   if (
     !data ||
     !isSequence(data.sequence) ||
     !Array.isArray(data.slots) ||
+    (strictInventory && typeof data.more !== 'boolean') ||
     !Array.isArray(data.changes)
   )
     return null
   const slots: SyncCatchUpSlot[] = []
   for (const slot of data.slots as unknown[]) {
-    if (!isSlot(slot)) continue
+    if (!isSlot(slot)) {
+      if (strictInventory) return null
+      continue
+    }
     const { floorSequence, changedAt } = slot as Partial<SyncCatchUpSlot>
     if (!isSequence(floorSequence)) return null
     slots.push({
@@ -350,7 +365,8 @@ export function parseSyncCatchUp(value: unknown): SyncCatchUp | null {
 export async function listSyncChanges(
   options: BearerAccountOptions,
   slotId: string,
-  afterSequence: number
+  afterSequence: number,
+  { strictInventory = false }: { strictInventory?: boolean } = {}
 ): Promise<SyncCatchUp> {
   const response = await sendBearerAccountOp<Record<string, unknown>>(
     'sync/changes/list',
@@ -359,7 +375,9 @@ export async function listSyncChanges(
     { idempotent: true }
   )
   const catchUp =
-    response.data?.ok === true ? parseSyncCatchUp(response.data) : null
+    response.data?.ok === true
+      ? parseSyncCatchUp(response.data, strictInventory)
+      : null
   if (!catchUp) throw unexpected(response.status)
   return catchUp
 }
@@ -537,7 +555,8 @@ export async function putSyncPhoto(
 
 export async function listSyncPhotos(
   options: BearerAccountOptions,
-  cursor: string | null = null
+  cursor: string | null = null,
+  { strictInventory = false }: { strictInventory?: boolean } = {}
 ): Promise<{
   photos: SyncPhoto[]
   cursor: string | null
@@ -550,7 +569,16 @@ export async function listSyncPhotos(
     { idempotent: true }
   )
   const data = response.data ?? {}
-  if (data.ok !== true || !Array.isArray(data.photos))
+  if (
+    data.ok !== true ||
+    !Array.isArray(data.photos) ||
+    (strictInventory &&
+      (!data.photos.every(isPhoto) ||
+        (data.cursor !== null &&
+          (typeof data.cursor !== 'string' ||
+            !data.cursor ||
+            data.cursor === cursor))))
+  )
     throw unexpected(response.status)
   return {
     photos: data.photos

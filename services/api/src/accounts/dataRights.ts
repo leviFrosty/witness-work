@@ -1,6 +1,7 @@
 import { desc, eq, notInArray } from 'drizzle-orm'
 import type { AppContext, Environment } from '../types'
 import { buddiesErrorResponse } from '../buddies/errorResponse'
+import { continuityProbes } from '../continuity/schema'
 import { authenticateAccount } from './auth'
 import { backupPrefix } from './contracts'
 import { authorizeDeletion } from './deleteProof'
@@ -29,10 +30,11 @@ import { accountsDb } from './store'
  *   account (sealed device/passkey labels stay as stored so the client can
  *   unseal them with its account key before saving the export).
  * - `DELETE /accounts/v1/account` (Art. 17): permanently deletes the account
- *   and every server resource tied to it — D1 rows, retired keys, unlinked
- *   RevenueCat rows, R2 backups, Cloud Sync snapshots and photos (bypassing
- *   the 30-day photo soft-delete window), Buddies inboxes and blobs, Scribe
- *   and route-planning meters, and legacy Notes Import indexes.
+ *   and its resources — D1 rows including probe blobs and receipts, retired
+ *   keys, unlinked RevenueCat rows, R2 backups, Cloud Sync snapshots and
+ *   photos (bypassing the 30-day soft-delete window), Buddies inboxes and
+ *   blobs, Scribe and route-planning meters, and legacy Notes Import indexes.
+ *   The frozen rollout ledger retains assignments and incident history.
  *
  * Privacy: nothing here logs or reports tokens, keys, account ids, or exports.
  */
@@ -426,6 +428,15 @@ const handleDelete = guarded('account/delete', async (c: AppContext) => {
   const { account } = auth
   const db = accountsDb(d1)
 
+  // Check migration 0015 before consuming the nonce or purging DO/R2 data.
+  // Always delete in the batch below, even if a probe arrives after this read.
+  await db
+    .select({ generation: continuityProbes.objectGeneration })
+    .from(continuityProbes)
+    .where(eq(continuityProbes.accountId, account.accountId))
+    .limit(1)
+    .get()
+
   const signed = await authorizeDeletion(c, 'account/delete', account)
   if ('refusal' in signed) return signed.refusal
 
@@ -443,13 +454,18 @@ const handleDelete = guarded('account/delete', async (c: AppContext) => {
     inboxRows.map((row) => row.inboxId)
   )
 
-  // Delete retired keys (no FK), the account row (cascading sessions, activity,
+  // Delete retired keys (no FK), continuity probe blobs and receipts (no FK to
+  // accounts; continuity ledger rows stay intact for frozen denominators and
+  // sticky aggregate history), the account row (cascading sessions, activity,
   // key history, status events, inboxes, successors, passkeys, wraps, RC links,
   // and RC locks), and any RevenueCat customer rows no other account links.
   await db.batch([
     db
       .delete(retiredAccountKeys)
       .where(eq(retiredAccountKeys.accountId, account.accountId)),
+    db
+      .delete(continuityProbes)
+      .where(eq(continuityProbes.accountId, account.accountId)),
     db.delete(accounts).where(eq(accounts.id, account.accountId)),
     db.delete(revenueCatCustomers).where(
       notInArray(

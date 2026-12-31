@@ -15,13 +15,16 @@ import {
   canStartMigration,
   CONTINUITY_CONFIRMATIONS,
   CONTINUITY_MIGRATION_VERSION,
+  CONTINUITY_PROBE_STORE_DEFAULTS,
   continuityDb,
   createDraftCohort,
+  deleteContinuityProbe,
   evaluateResumeGate,
   expandRolloutToCohort,
   freezeCohort,
   freezeMigrationPopulation,
   getContinuityDashboard,
+  getContinuityProbe,
   isUniqueConstraintError,
   observeCleanDeviceRecovery,
   observeFreshV2Login,
@@ -29,6 +32,8 @@ import {
   observeMembershipCheck,
   observeReadRevisions,
   pauseRollout,
+  putContinuityProbe,
+  readContinuityProbeReceipt,
   recordClientVerificationResult,
   recordConfirmedIncident,
   recordMigrationStartFailure,
@@ -43,6 +48,7 @@ import {
   type ContinuityPlatform,
   type SanitizedOwnerAlert,
 } from './index'
+import type { AccountAuth } from '../accounts/auth'
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }))
 
@@ -3607,9 +3613,9 @@ describe('preactivation pause ordering and unremediated recovery guards', () => 
     const migrationFiles = readdirSync(migrationsDir)
       .filter((name) => name.endsWith('.sql'))
       .sort()
-    const pre0014Files = migrationFiles.filter(
-      (name) => !name.startsWith('0014_')
-    )
+    const pre0014Files = migrationFiles.filter((name) => name < '0014_')
+    expect(pre0014Files.length).toBeGreaterThan(0)
+    expect(pre0014Files.every((name) => name < '0014_')).toBe(true)
     const mig0014File = migrationFiles.find((name) => name.startsWith('0014_'))
     if (!mig0014File) throw new Error('expected 0014 migration file')
     const mig0014Sql = readFileSync(join(migrationsDir, mig0014File), 'utf8')
@@ -4313,5 +4319,670 @@ describe('preactivation pause ordering and unremediated recovery guards', () => 
     expect(afterPrunedReplay.rollout.pauseFirstIncidentNumber).toBeNull()
     expect(afterPrunedReplay.rollout.pauseIncidentNumber).toBeNull()
     expect(afterPrunedReplay.rollout.stickyIncidentTotal).toBe(1)
+  })
+})
+
+describe('hourly probe cleanup maintenance', () => {
+  const pubKey = (seed: number) => {
+    const bytes = new Uint8Array(32)
+    bytes[0] = (seed >> 8) & 0xff
+    bytes[1] = seed & 0xff
+    bytes.fill(0x6b, 2)
+    return bytesToBase64Url(bytes)
+  }
+
+  const probeBlob = (seed: number) => {
+    const bytes = new Uint8Array(64)
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = (seed * 29 + i * 13 + 0x3a) & 0xff
+    }
+    return bytes
+  }
+
+  const seedV2AccountAndSessions = (seed: number, keyEpoch = 1) => {
+    const acct = accountId(seed)
+    d1.db
+      .prepare(
+        `INSERT INTO accounts (id, account_pub, status, created_at, key_epoch, created_via)
+         VALUES (?, ?, 'active', ?, ?, 'app')`
+      )
+      .run(acct, pubKey(seed), BASE_TIME, keyEpoch)
+    d1.db.exec('DROP TRIGGER IF EXISTS account_proof_commit_window')
+    d1.db
+      .prepare(
+        `INSERT INTO account_proofs (account_id, minimum_version, public_key, generation, key_epoch, committed_at)
+         VALUES (?, 2, ?, 1, ?, ?)`
+      )
+      .run(acct, pubKey(seed + 20_000), keyEpoch, BASE_TIME)
+
+    const makeSession = (offset: number): AccountAuth => {
+      const sid = accountId(seed + offset)
+      d1.db
+        .prepare(
+          `INSERT INTO account_sessions
+            (id, account_id, platform, refresh_hash, created_at, expires_at, revoked_at, method, key_epoch, proof_version)
+           VALUES (?, ?, 'ios', ?, ?, ?, NULL, 'attestation', ?, 2)`
+        )
+        .run(
+          sid,
+          acct,
+          pubKey(seed + offset + 40_000),
+          BASE_TIME,
+          BASE_TIME + 90 * 24 * 60 * 60 * 1000,
+          keyEpoch
+        )
+      return {
+        accountId: acct,
+        sessionId: sid,
+        platform: 'ios',
+        keyEpoch,
+        proofVersion: 2,
+      }
+    }
+
+    return {
+      accountId: acct,
+      writeAuth: makeSession(1_000),
+      readAuth: makeSession(2_000),
+    }
+  }
+
+  it('preserves disabled/default behavior and missing-DB no-op', async () => {
+    expect(await maintainContinuity({}, BASE_TIME)).toBeUndefined()
+
+    const result = await maintainContinuity(env, BASE_TIME)
+    expect(result).toEqual({
+      sweep: { ok: true, timedOutAttempts: 0, stalledAssignments: 0 },
+      delivery: null,
+      probes: {
+        ok: true,
+        expiredOrphansCleared: 0,
+        tombstonesPruned: 0,
+        hasMoreOrphans: false,
+        hasMoreTombstones: false,
+      },
+    })
+    expect(
+      d1.db.prepare('SELECT COUNT(*) AS n FROM continuity_rollout_state').get()
+    ).toEqual({ n: 0 })
+    expect(await canStartMigration(env, accountId(800))).toEqual({
+      allowed: false,
+      reason: 'rollout_disabled',
+    })
+  })
+
+  it('runs bounded probe cleanup while paused alongside attempt and alert sweeps without counting expiry as success, and prunes terminal tombstones idempotently', async () => {
+    const aTtl = seedV2AccountAndSessions(810)
+    const aTimedOut = seedV2AccountAndSessions(811)
+    const aLive = seedV2AccountAndSessions(812)
+    const aDeleted = seedV2AccountAndSessions(813)
+
+    await setupPopulationAndActiveCohort(
+      'maint-probes',
+      10,
+      [aTtl, aTimedOut, aLive, aDeleted].map((entry) => ({
+        accountId: entry.accountId,
+        priorData: true,
+        isCanary: true,
+        platform: 'ios' as const,
+        appBuild: '1.61.0+1',
+      }))
+    )
+
+    const stage = async (acct: string, timeoutMs: number, key: string) => {
+      const res = await stageMigrationStart(env, {
+        migrationVersion: V2,
+        accountId: acct,
+        idempotencyKey: key,
+        deviceMode: 'clean_device_restore',
+        targetKeyEpoch: 1,
+        attemptTimeoutMs: timeoutMs,
+        now: BASE_TIME + 10,
+      })
+      if (!res.ok) throw new Error(`stage failed: ${res.code}`)
+      return res
+    }
+
+    const attTtl = await stage(aTtl.accountId, 10 * 60_000, 'm-ttl')
+    const attTimedOut = await stage(aTimedOut.accountId, 60_000, 'm-to')
+    const attLive = await stage(aLive.accountId, 10 * 60_000, 'm-live')
+    const attDeleted = await stage(aDeleted.accountId, 60_000, 'm-del')
+
+    const putTtl = await putContinuityProbe(env, aTtl.writeAuth, {
+      migrationVersion: V2,
+      attemptId: attTtl.attemptId,
+      challenge: attTtl.challenge,
+      probeObjectToken: attTtl.probeObjectToken,
+      blob: probeBlob(1),
+      orphanTtlMs: 30_000,
+      now: BASE_TIME + 100,
+    })
+    const putTimedOut = await putContinuityProbe(env, aTimedOut.writeAuth, {
+      migrationVersion: V2,
+      attemptId: attTimedOut.attemptId,
+      challenge: attTimedOut.challenge,
+      probeObjectToken: attTimedOut.probeObjectToken,
+      blob: probeBlob(2),
+      now: BASE_TIME + 100,
+    })
+    const putLive = await putContinuityProbe(env, aLive.writeAuth, {
+      migrationVersion: V2,
+      attemptId: attLive.attemptId,
+      challenge: attLive.challenge,
+      probeObjectToken: attLive.probeObjectToken,
+      blob: probeBlob(3),
+      orphanTtlMs: 5 * 60_000,
+      now: BASE_TIME + 100,
+    })
+    const putDeleted = await putContinuityProbe(env, aDeleted.writeAuth, {
+      migrationVersion: V2,
+      attemptId: attDeleted.attemptId,
+      challenge: attDeleted.challenge,
+      probeObjectToken: attDeleted.probeObjectToken,
+      blob: probeBlob(4),
+      now: BASE_TIME + 100,
+    })
+    expect(putTtl.ok && putTimedOut.ok && putLive.ok && putDeleted.ok).toBe(true)
+    if (!putTtl.ok || !putDeleted.ok) throw new Error('expected ok')
+
+    expect(
+      await deleteContinuityProbe(env, aDeleted.writeAuth, {
+        migrationVersion: V2,
+        attemptId: attDeleted.attemptId,
+        challenge: attDeleted.challenge,
+        probeObjectToken: attDeleted.probeObjectToken,
+        objectGeneration: putDeleted.objectGeneration,
+        now: BASE_TIME + 150,
+      })
+    ).toMatchObject({ ok: true, deleted: true })
+
+    // Pause rollout via confirmed incident with retryable owner alert
+    let alertCalls = 0
+    const sink = async () => {
+      alertCalls++
+      if (alertCalls === 1) throw new Error('transient sink failure')
+    }
+    expect(
+      await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'accepted_downgrade',
+        summaryCode: 'maint_pause_test',
+        dedupKey: 'maint-pause-inc-1',
+        now: BASE_TIME + 200,
+        alertSink: sink,
+      })
+    ).toMatchObject({
+      ok: true,
+      rolloutStatus: 'paused',
+      alert: { deliveryStatus: 'retry_scheduled' },
+    })
+
+    // Run maintenance while paused after attTimedOut/attDeleted deadlines and attTtl's orphan TTL,
+    // while attLive is still active and within TTL.
+    const sweepTime = attTimedOut.deadlineAt + 1_000
+    const res1 = await maintainContinuity(env, sweepTime, sink)
+    expect(res1).toEqual({
+      sweep: { ok: true, timedOutAttempts: 2, stalledAssignments: 2 },
+      delivery: {
+        ok: true,
+        processed: 1,
+        delivered: 1,
+        retryScheduled: 0,
+        failed: 0,
+        pending: 0,
+      },
+      probes: {
+        ok: true,
+        expiredOrphansCleared: 2,
+        tombstonesPruned: 0,
+        hasMoreOrphans: false,
+        hasMoreTombstones: false,
+      },
+    })
+
+    // Rollout stays paused; committed floor untouched; no migration started
+    expect((await getContinuityDashboard(env, { now: sweepTime })).rollout.status).toBe('paused')
+    expect(await canStartMigration(env, aLive.accountId)).toMatchObject({ allowed: false })
+    expect(
+      d1.db
+        .prepare('SELECT minimum_version FROM account_proofs WHERE account_id = ?')
+        .get(aTtl.accountId)
+    ).toEqual({ minimum_version: 2 })
+
+    // Expired probes have ciphertext wiped and NEVER record a delete receipt or verification success
+    const ttlReceipt = await readContinuityProbeReceipt(env, aTtl.writeAuth, {
+      migrationVersion: V2,
+      attemptId: attTtl.attemptId,
+      challenge: attTtl.challenge,
+      probeObjectToken: attTtl.probeObjectToken,
+      now: sweepTime + 10,
+    })
+    expect(ttlReceipt).toMatchObject({
+      ok: true,
+      receipt: {
+        state: 'expired',
+        deletedObserved: false,
+        deletedAt: null,
+        postDeleteAbsenceConfirmed: false,
+        expiredAt: sweepTime,
+      },
+    })
+    expect(
+      await getContinuityProbe(env, aTtl.readAuth, {
+        migrationVersion: V2,
+        attemptId: attTtl.attemptId,
+        challenge: attTtl.challenge,
+        probeObjectToken: attTtl.probeObjectToken,
+        objectGeneration: putTtl.objectGeneration,
+        now: sweepTime + 20,
+      })
+    ).toEqual({ ok: false, code: 'probe_expired' })
+    expect(
+      await deleteContinuityProbe(env, aTtl.writeAuth, {
+        migrationVersion: V2,
+        attemptId: attTtl.attemptId,
+        challenge: attTtl.challenge,
+        probeObjectToken: attTtl.probeObjectToken,
+        objectGeneration: putTtl.objectGeneration,
+        now: sweepTime + 20,
+      })
+    ).toEqual({ ok: false, code: 'probe_expired' })
+    expect(
+      await putContinuityProbe(env, aTtl.writeAuth, {
+        migrationVersion: V2,
+        attemptId: attTtl.attemptId,
+        challenge: attTtl.challenge,
+        probeObjectToken: attTtl.probeObjectToken,
+        blob: probeBlob(1),
+        now: sweepTime + 20,
+      })
+    ).toEqual({ ok: false, code: 'probe_already_deleted' })
+
+    // Attempt & assignment statuses never become verified from probe expiry
+    expect(
+      d1.db
+        .prepare('SELECT status, probe_delete_status FROM continuity_attempts WHERE id = ?')
+        .get(attTtl.attemptId)
+    ).toEqual({ status: 'started', probe_delete_status: 'pending' })
+    expect(
+      d1.db
+        .prepare('SELECT status, probe_delete_status FROM continuity_attempts WHERE id = ?')
+        .get(attTimedOut.attemptId)
+    ).toEqual({ status: 'timed_out', probe_delete_status: 'pending' })
+    expect(
+      d1.db
+        .prepare('SELECT outcome FROM continuity_assignments WHERE account_id = ?')
+        .get(aTtl.accountId)
+    ).toEqual({ outcome: 'in_progress' })
+    expect(
+      d1.db
+        .prepare('SELECT outcome FROM continuity_assignments WHERE account_id = ?')
+        .get(aTimedOut.accountId)
+    ).toEqual({ outcome: 'stalled' })
+
+    // Live active probe remains untouched
+    expect(
+      d1.db
+        .prepare('SELECT state, blob_size FROM continuity_probes WHERE attempt_id = ?')
+        .get(attLive.attemptId)
+    ).toEqual({ state: 'active', blob_size: 64 })
+
+    // Idempotent repeat right away changes nothing
+    expect(await maintainContinuity(env, sweepTime + 50, sink)).toEqual({
+      sweep: { ok: true, timedOutAttempts: 0, stalledAssignments: 0 },
+      delivery: {
+        ok: true,
+        processed: 0,
+        delivered: 0,
+        retryScheduled: 0,
+        failed: 0,
+        pending: 0,
+      },
+      probes: {
+        ok: true,
+        expiredOrphansCleared: 0,
+        tombstonesPruned: 0,
+        hasMoreOrphans: false,
+        hasMoreTombstones: false,
+      },
+    })
+
+    // After default 7-day tombstone retention, terminal tombstones are pruned (and live probe expires),
+    // and repeating is idempotent with monotonic object_generation preserved.
+    const afterRetention =
+      sweepTime + CONTINUITY_PROBE_STORE_DEFAULTS.defaultTombstoneRetentionMs + 1_000
+    const prunePass1 = await maintainContinuity(env, afterRetention, sink)
+    expect(prunePass1).toEqual({
+      sweep: { ok: true, timedOutAttempts: 2, stalledAssignments: 2 },
+      delivery: {
+        ok: true,
+        processed: 0,
+        delivered: 0,
+        retryScheduled: 0,
+        failed: 0,
+        pending: 0,
+      },
+      probes: {
+        ok: true,
+        expiredOrphansCleared: 1,
+        tombstonesPruned: 3,
+        hasMoreOrphans: false,
+        hasMoreTombstones: false,
+      },
+    })
+    // Remaining row is attLive's newly-expired tombstone (not yet past 7d retention)
+    expect(
+      d1.db.prepare('SELECT attempt_id, state, blob_b64 FROM continuity_probes').all()
+    ).toEqual([{ attempt_id: attLive.attemptId, state: 'expired', blob_b64: null }])
+
+    const afterSecondRetention =
+      afterRetention + CONTINUITY_PROBE_STORE_DEFAULTS.defaultTombstoneRetentionMs + 1_000
+    expect(await maintainContinuity(env, afterSecondRetention, sink)).toMatchObject({
+      probes: {
+        ok: true,
+        expiredOrphansCleared: 0,
+        tombstonesPruned: 1,
+        hasMoreOrphans: false,
+        hasMoreTombstones: false,
+      },
+    })
+    expect(
+      d1.db.prepare('SELECT COUNT(*) AS n FROM continuity_probes').get()
+    ).toEqual({ n: 0 })
+    // Repeat is idempotent
+    expect(await maintainContinuity(env, afterSecondRetention + 100, sink)).toMatchObject({
+      probes: {
+        ok: true,
+        expiredOrphansCleared: 0,
+        tombstonesPruned: 0,
+        hasMoreOrphans: false,
+        hasMoreTombstones: false,
+      },
+    })
+
+    // Confirm AUTOINCREMENT sequence stays strictly monotonic after full pruning
+    const recovery = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aLive.accountId,
+      idempotencyKey: 'post-prune-recovery',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.61.0+1',
+      now: afterSecondRetention + 200,
+    })
+    if (!recovery.ok) throw new Error(`recovery failed: ${recovery.code}`)
+    const postPrunePut = await putContinuityProbe(env, aLive.writeAuth, {
+      migrationVersion: V2,
+      attemptId: recovery.attemptId,
+      challenge: recovery.challenge,
+      probeObjectToken: recovery.probeObjectToken,
+      blob: probeBlob(99),
+      now: afterSecondRetention + 300,
+    })
+    expect(postPrunePut).toMatchObject({ ok: true })
+    if (postPrunePut.ok) {
+      expect(postPrunePut.objectGeneration).toBeGreaterThan(4)
+    }
+  })
+
+  it('enforces one bounded sweep limit (100 rows per hourly tick) for both orphan expiry and tombstone pruning', async () => {
+    const count = CONTINUITY_PROBE_STORE_DEFAULTS.defaultCleanupLimit + 5
+    const seeded = Array.from({ length: count }, (_, i) =>
+      seedV2AccountAndSessions(1_000 + i)
+    )
+    await setupPopulationAndActiveCohort(
+      'maint-limit',
+      count + 10,
+      seeded.map((entry) => ({
+        accountId: entry.accountId,
+        priorData: true,
+        isCanary: true,
+        platform: 'ios' as const,
+        appBuild: '1.61.0+1',
+      })),
+      { eligibleWithDataPopulation: count + 10 }
+    )
+
+    let maxDeadline = 0
+    for (let i = 0; i < seeded.length; i++) {
+      const staged = await stageMigrationStart(env, {
+        migrationVersion: V2,
+        accountId: seeded[i].accountId,
+        idempotencyKey: `lim-${i}`,
+        deviceMode: 'clean_device_restore',
+        targetKeyEpoch: 1,
+        attemptTimeoutMs: 60_000,
+        now: BASE_TIME + 10,
+      })
+      if (!staged.ok) throw new Error(`stage ${i} failed: ${staged.code}`)
+      maxDeadline = Math.max(maxDeadline, staged.deadlineAt)
+      const put = await putContinuityProbe(env, seeded[i].writeAuth, {
+        migrationVersion: V2,
+        attemptId: staged.attemptId,
+        challenge: staged.challenge,
+        probeObjectToken: staged.probeObjectToken,
+        blob: probeBlob(i + 1),
+        now: BASE_TIME + 100,
+      })
+      if (!put.ok) throw new Error(`put ${i} failed: ${put.code}`)
+    }
+
+    const expireAt = maxDeadline + 1_000
+    const tick1 = await maintainContinuity(env, expireAt)
+    expect(tick1?.sweep).toEqual({
+      ok: true,
+      timedOutAttempts: count,
+      stalledAssignments: count,
+    })
+    expect(tick1?.probes).toEqual({
+      ok: true,
+      expiredOrphansCleared: CONTINUITY_PROBE_STORE_DEFAULTS.defaultCleanupLimit,
+      tombstonesPruned: 0,
+      hasMoreOrphans: true,
+      hasMoreTombstones: false,
+    })
+    expect(
+      d1.db
+        .prepare("SELECT COUNT(*) AS n FROM continuity_probes WHERE state = 'active'")
+        .get()
+    ).toEqual({ n: 5 })
+
+    const tick2 = await maintainContinuity(env, expireAt + 1)
+    expect(tick2?.probes).toEqual({
+      ok: true,
+      expiredOrphansCleared: 5,
+      tombstonesPruned: 0,
+      hasMoreOrphans: false,
+      hasMoreTombstones: false,
+    })
+
+    const pruneAt =
+      expireAt + CONTINUITY_PROBE_STORE_DEFAULTS.defaultTombstoneRetentionMs + 100
+    const pruneTick1 = await maintainContinuity(env, pruneAt)
+    expect(pruneTick1?.probes).toEqual({
+      ok: true,
+      expiredOrphansCleared: 0,
+      tombstonesPruned: CONTINUITY_PROBE_STORE_DEFAULTS.defaultCleanupLimit,
+      hasMoreOrphans: false,
+      hasMoreTombstones: true,
+    })
+    const pruneTick2 = await maintainContinuity(env, pruneAt + 1)
+    expect(pruneTick2?.probes).toEqual({
+      ok: true,
+      expiredOrphansCleared: 0,
+      tombstonesPruned: 5,
+      hasMoreOrphans: false,
+      hasMoreTombstones: false,
+    })
+    expect(
+      d1.db.prepare('SELECT COUNT(*) AS n FROM continuity_probes').get()
+    ).toEqual({ n: 0 })
+  })
+
+  it('handles concurrent maintenance calls safely and isolates probe cleanup failures from attempt and alert sweeps', async () => {
+    const a1 = seedV2AccountAndSessions(950)
+    const a2 = seedV2AccountAndSessions(951)
+    await setupPopulationAndActiveCohort('maint-conc', 10, [
+      {
+        accountId: a1.accountId,
+        priorData: true,
+        isCanary: true,
+        platform: 'ios',
+        appBuild: '1.61.0+1',
+      },
+      {
+        accountId: a2.accountId,
+        priorData: true,
+        isCanary: true,
+        platform: 'ios',
+        appBuild: '1.61.0+1',
+      },
+    ])
+
+    const att1 = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: a1.accountId,
+      idempotencyKey: 'conc-1',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      attemptTimeoutMs: 60_000,
+      now: BASE_TIME + 10,
+    })
+    const att2 = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: a2.accountId,
+      idempotencyKey: 'conc-2',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      attemptTimeoutMs: 60_000,
+      now: BASE_TIME + 10,
+    })
+    if (!att1.ok || !att2.ok) throw new Error('stage failed')
+    expect(
+      (
+        await putContinuityProbe(env, a1.writeAuth, {
+          migrationVersion: V2,
+          attemptId: att1.attemptId,
+          challenge: att1.challenge,
+          probeObjectToken: att1.probeObjectToken,
+          blob: probeBlob(10),
+          now: BASE_TIME + 50,
+        })
+      ).ok
+    ).toBe(true)
+    expect(
+      (
+        await putContinuityProbe(env, a2.writeAuth, {
+          migrationVersion: V2,
+          attemptId: att2.attemptId,
+          challenge: att2.challenge,
+          probeObjectToken: att2.probeObjectToken,
+          blob: probeBlob(11),
+          now: BASE_TIME + 50,
+        })
+      ).ok
+    ).toBe(true)
+
+    let deliveredAlerts = 0
+    const sink = async () => {
+      deliveredAlerts++
+    }
+    await recordConfirmedIncident(env, {
+      migrationVersion: V2,
+      incidentClass: 'lockout',
+      summaryCode: 'conc_alert',
+      dedupKey: 'conc-alert-1',
+      now: BASE_TIME + 100,
+    })
+
+    // Concurrent calls do not double-expire probes, double-timeout attempts, or double-deliver alerts
+    const [r1, r2] = await Promise.all([
+      maintainContinuity(env, att1.deadlineAt + 1_000, sink),
+      maintainContinuity(env, att1.deadlineAt + 1_000, sink),
+    ])
+    expect(r1?.sweep.ok && r2?.sweep.ok).toBe(true)
+    expect(r1?.probes.ok && r2?.probes.ok).toBe(true)
+    expect(r1?.delivery?.ok && r2?.delivery?.ok).toBe(true)
+    if (
+      r1?.sweep.ok &&
+      r2?.sweep.ok &&
+      r1?.probes.ok &&
+      r2?.probes.ok &&
+      r1?.delivery?.ok &&
+      r2?.delivery?.ok
+    ) {
+      expect(r1.sweep.timedOutAttempts + r2.sweep.timedOutAttempts).toBe(2)
+      expect(
+        r1.probes.expiredOrphansCleared + r2.probes.expiredOrphansCleared
+      ).toBe(2)
+      expect(r1.delivery.delivered + r2.delivery.delivered).toBe(1)
+    }
+    expect(deliveredAlerts).toBe(1)
+
+    // Fault isolation: probe table D1 failure must NOT break attempt sweep or alert delivery
+    const att3 = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: a1.accountId,
+      idempotencyKey: 'conc-3',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.61.0+1',
+      attemptTimeoutMs: 60_000,
+      now: att1.deadlineAt + 2_000,
+    })
+    if (!att3.ok) throw new Error(`recovery failed: ${att3.code}`)
+    await recordConfirmedIncident(env, {
+      migrationVersion: V2,
+      incidentClass: 'data_loss',
+      summaryCode: 'fault_iso_alert',
+      dedupKey: 'fault-iso-alert-2',
+      now: att1.deadlineAt + 2_100,
+    })
+
+    const failProbes = failQueries(d1, /continuity_probes/i)
+    const isolated = await maintainContinuity(env, att3.deadlineAt + 1_000, sink)
+    failProbes.mockRestore()
+    expect(isolated).toEqual({
+      sweep: { ok: true, timedOutAttempts: 1, stalledAssignments: 1 },
+      delivery: {
+        ok: true,
+        processed: 1,
+        delivered: 1,
+        retryScheduled: 0,
+        failed: 0,
+        pending: 0,
+      },
+      probes: { ok: false, code: 'guard_error' },
+    })
+    expect(deliveredAlerts).toBe(2)
+
+    const att4 = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: a2.accountId,
+      idempotencyKey: 'conc-4',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.61.0+1',
+      attemptTimeoutMs: 60_000,
+      now: att3.deadlineAt + 2_000,
+    })
+    if (!att4.ok) throw new Error(`recovery failed: ${att4.code}`)
+    const put = await putContinuityProbe(env, a2.writeAuth, {
+      migrationVersion: V2,
+      attemptId: att4.attemptId,
+      challenge: att4.challenge,
+      probeObjectToken: att4.probeObjectToken,
+      blob: probeBlob(12),
+      now: att3.deadlineAt + 2_100,
+    })
+    expect(put.ok).toBe(true)
+    const failAlerts = failQueries(d1, /continuity_owner_alerts/i)
+    const noAlerts = await maintainContinuity(env, att4.deadlineAt + 1_000, sink)
+    failAlerts.mockRestore()
+    expect(noAlerts).toMatchObject({
+      sweep: { ok: true, timedOutAttempts: 1 },
+      delivery: { ok: false },
+      probes: { ok: true, expiredOrphansCleared: 1 },
+    })
   })
 })

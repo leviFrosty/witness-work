@@ -53,13 +53,16 @@ import {
  *   `objectGeneration`. Records only objective server-observed write, read,
  *   delete, and post-delete absence receipts; NEVER infers device plaintext
  *   decryption/match or marks continuity verification passed.
- * - Final post-delete `GET` via the original write session (or authorized
- *   interruption cleanup session) confirms absence (`found: false`).
+ * - Final post-delete `GET` confirms absence (`found: false`) for the
+ *   original write or delete session (with or without `objectGeneration`), or
+ *   for a fresh authorized live v2 replacement session after a crash when
+ *   omitting `objectGeneration`.
  * - Remains open while rollout is paused and permits authorized cleanup after
  *   interruption on a live attempt (even before any GET or from a fresh live
  *   v2 session without `objectGeneration`). Orphan expiry is strictly bounded
- *   and swept by a separate bounded `cleanupExpiredContinuityProbes` primitive
- *   (not scheduled in cron yet) without recording a delete receipt.
+ *   and swept by one bounded `cleanupExpiredContinuityProbes` call in hourly
+ *   `maintainContinuity` (even while paused) without recording a delete
+ *   receipt.
  * - Never logs or surfaces ciphertext, tokens, challenges, keys, fingerprints,
  *   or identifiers in errors or receipts.
  */
@@ -141,7 +144,7 @@ export interface ContinuityProbeReceipt {
   /** Objective receipt: authorized DELETE cleared an active probe (never set by orphan expiry). */
   deletedObserved: boolean
   deletedAt: number | null
-  /** Objective receipt: post-delete GET via original write or delete session confirmed absence. */
+  /** Objective receipt: post-delete GET via original write/delete session (or a generationless authorized replacement session after a crash) confirmed absence. */
   postDeleteAbsenceConfirmed: boolean
   postDeleteAbsenceConfirmedAt: number | null
   expiresAt: number
@@ -1321,8 +1324,8 @@ export const readContinuityProbeReceipt = async (
 }
 
 /**
- * Separate bounded orphan-expiry cleanup primitive (intentionally not wired
- * into cron scheduling yet).
+ * Bounded orphan-expiry and tombstone cleanup primitive, invoked once per
+ * hourly `maintainContinuity` run (even while paused).
  *
  * 1. Sweeps up to `limit` active probes whose `expires_at <= now` OR whose
  *    attempt is no longer live/current (`status NOT IN ('started', 'verifying')`,

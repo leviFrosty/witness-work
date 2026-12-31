@@ -508,7 +508,7 @@ export const continuityProbes = sqliteTable(
     /** Live v2 session observed performing authorized DELETE on an active probe. */
     deleteSessionId: text('delete_session_id'),
     deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
-    /** Post-delete GET confirmation by original write or authorized delete session. */
+    /** Post-delete GET by the writer, deleter, or authorized replacement omitting the generation. */
     postDeleteAbsenceConfirmedAt: integer('post_delete_absence_confirmed_at', {
       mode: 'timestamp_ms',
     }),

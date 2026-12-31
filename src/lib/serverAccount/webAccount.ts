@@ -1,5 +1,10 @@
 import { sameBytes } from '@/lib/bytes'
 import type { SignedRequest } from '@/lib/serverAccount/client'
+import {
+  createCommitmentGateHelper,
+  type AccountCommitmentLifecycleGate,
+  type AccountCommitmentTransitionHandle,
+} from '@/lib/serverAccount/committedAccountLifecycleGate'
 import type { OpenedSession } from '@/lib/serverAccount/sessionClient'
 import {
   type AccountSessions,
@@ -29,6 +34,7 @@ export type WebAccountState =
 export class WebSignInError extends Error {
   constructor(
     readonly reason:
+      | 'cancelled'
       | 'wrongAccount'
       | 'otherAccount'
       | 'storage'
@@ -107,6 +113,8 @@ export type WebAccountDeps = {
   onKeyRetired?: (accountPub: string, changedAt: number | null) => Promise<void>
 
   onSignedIn?: (accountKey: Uint8Array, accountId: string) => void
+
+  commitmentLifecycle?: AccountCommitmentLifecycleGate
   now?: () => number
 
   closeWaitMs?: number
@@ -133,6 +141,7 @@ export function createWebAccount(deps: WebAccountDeps) {
   const closeWaitMs = deps.closeWaitMs ?? WEB_CLOSE_WAIT_MS
   const flushWaitMs = deps.flushWaitMs ?? WEB_SIGN_OUT_FLUSH_MS
   const signOutHooks = new Set<() => Promise<unknown>>()
+  const commitmentGate = createCommitmentGateHelper(deps.commitmentLifecycle)
 
   let lastOpen: {
     ticket: string
@@ -140,6 +149,27 @@ export function createWebAccount(deps: WebAccountDeps) {
     signed: SignedRequest
     until: number
   } | null = null
+  let openGeneration = 0
+  let identityGeneration = 0
+
+  const clearLastOpen = () => {
+    openGeneration += 1
+    if (lastOpen) {
+      lastOpen.accountKey.fill(0)
+      lastOpen = null
+    }
+  }
+
+  const cancelPendingOpens = () => {
+    identityGeneration += 1
+    clearLastOpen()
+  }
+
+  const requireCurrentOpen = (generation: number, opened: OpenedSession) => {
+    if (generation === identityGeneration && !wiping) return
+    void deps.closeOpened(opened.accessToken).catch(() => undefined)
+    throw new WebSignInError('cancelled')
+  }
 
   const set = (next: WebAccountState) => {
     state = next
@@ -149,6 +179,8 @@ export function createWebAccount(deps: WebAccountDeps) {
   }
 
   function wipeAndReload(): Promise<void> {
+    cancelPendingOpens()
+    commitmentGate.disposeTeardown()
     wiping ??= (async () => {
       writeSignedInHint(false)
       deps.accountKey.forget()
@@ -180,8 +212,14 @@ export function createWebAccount(deps: WebAccountDeps) {
     reason: SessionEndReason,
     ending: { accountPub: string; changedAt: number | null }
   ): Promise<void> {
-    if (reason === 'key_changed') await deps.keyRetiredPending.write(ending)
-    else if (sessionEndWipes(reason)) await deps.markWipePending()
+    cancelPendingOpens()
+    const transition = commitmentGate.beginTeardownTransition()
+    try {
+      if (reason === 'key_changed') await deps.keyRetiredPending.write(ending)
+      else if (sessionEndWipes(reason)) await deps.markWipePending()
+    } finally {
+      commitmentGate.finishTransitionSafe(transition)
+    }
   }
 
   async function forgetRetiredKey(
@@ -211,58 +249,98 @@ export function createWebAccount(deps: WebAccountDeps) {
   }
 
   async function keyChanged(): Promise<void> {
-    const pending = await deps.keyRetiredPending.read()
-    const outcome = pending ? await forgetRetiredKey(pending) : 'wipe'
-    if (outcome !== 'kept') {
-      if (wiping) return wiping
-      deps.onEnded?.('key_changed', 'wiped', { fromTab: false })
-      return wipeAndReload()
+    cancelPendingOpens()
+    const transition = commitmentGate.beginTeardownTransition()
+    try {
+      const pending = await deps.keyRetiredPending.read()
+      const outcome = pending ? await forgetRetiredKey(pending) : 'wipe'
+      if (outcome !== 'kept') {
+        if (wiping) return wiping
+        deps.onEnded?.('key_changed', 'wiped', { fromTab: false })
+        return wipeAndReload()
+      }
+      deps.tabs.publish({ type: 'keyRetired' })
+      await signedOut('key_changed', pending?.changedAt)
+      deps.onEnded?.('key_changed', 'keyChanged', { fromTab: false })
+    } finally {
+      commitmentGate.finishTransitionSafe(transition)
     }
-    deps.tabs.publish({ type: 'keyRetired' })
-    await signedOut('key_changed', pending?.changedAt)
-    deps.onEnded?.('key_changed', 'keyChanged', { fromTab: false })
   }
 
   function ended(reason: SessionEndReason, { fromTab }: { fromTab: boolean }) {
+    cancelPendingOpens()
     if (reason === 'key_changed') {
-      if (fromTab) void signedOut(reason)
-      else
-        void keyChanged().catch(() => {
-          if (wiping) return
-          deps.onEnded?.('key_changed', 'wiped', { fromTab: false })
-          return wipeAndReload()
+      if (fromTab) {
+        const transition = commitmentGate.beginTeardownTransition()
+        void signedOut(reason).finally(() => {
+          commitmentGate.finishTransitionSafe(transition)
         })
+      } else {
+        const transition = commitmentGate.beginTeardownTransition()
+        void keyChanged()
+          .catch(() => {
+            if (wiping) return
+            deps.onEnded?.('key_changed', 'wiped', { fromTab: false })
+            return wipeAndReload()
+          })
+          .finally(() => {
+            commitmentGate.finishTransitionSafe(transition)
+          })
+      }
       return
     }
     if (sessionEndWipes(reason)) {
+      commitmentGate.disposeTeardown()
       deps.onEnded?.(reason, 'wiped', { fromTab })
 
       void wipeAndReload()
       return
     }
+    const transition = commitmentGate.beginTeardownTransition()
     deps.onEnded?.(reason, 'signIn', { fromTab })
-    void signedOut(reason)
+    void signedOut(reason).finally(() => {
+      commitmentGate.finishTransitionSafe(transition)
+    })
   }
 
   function receive(message: WebTabMessage) {
     switch (message.type) {
       case 'tokens':
+        deps.sessions.receive(message)
+        return
       case 'ended':
+        clearLastOpen()
+        commitmentGate.invalidateTeardown()
         deps.sessions.receive(message)
         return
       case 'wiped':
+        cancelPendingOpens()
+        commitmentGate.disposeTeardown()
         deps.accountKey.forget()
         deps.reload()
         return
-      case 'signedIn':
-        if (state.status !== 'signedIn' || deps.sessions.snapshot() === null)
+      case 'signedIn': {
+        const shouldReload =
+          state.status !== 'signedIn' || deps.sessions.snapshot() === null
+        if (shouldReload) {
+          cancelPendingOpens()
+          commitmentGate.disposeTeardown()
           deps.reload()
+        } else {
+          clearLastOpen()
+          commitmentGate.invalidateTeardown()
+        }
         return
+      }
       case 'keyRetired':
+        cancelPendingOpens()
+        commitmentGate.disposeTeardown()
         deps.accountKey.forget()
         deps.reload()
         return
       case 'rekeyed':
+        cancelPendingOpens()
+        commitmentGate.disposeTeardown()
         deps.reload()
     }
   }
@@ -284,7 +362,8 @@ export function createWebAccount(deps: WebAccountDeps) {
     onStored?: () => Promise<void>,
     keepData = false
   ): Promise<WebSignIn> {
-    lastOpen = null
+    const generation = identityGeneration
+    clearLastOpen()
     let held: 'signUpPending' | 'keyHeld' | null
     try {
       held = (await deps.signUpKeyHeld?.(accountKey)) ?? null
@@ -297,6 +376,7 @@ export function createWebAccount(deps: WebAccountDeps) {
       throw new WebSignInError(held)
     }
     const switching = await othersData(opened.accountId)
+    requireCurrentOpen(generation, opened)
     if (keepData && switching) {
       void deps.closeOpened(opened.accessToken).catch(() => undefined)
       throw new WebSignInError('otherAccount')
@@ -304,111 +384,140 @@ export function createWebAccount(deps: WebAccountDeps) {
 
     const replacing =
       !switching && deps.sessions.snapshot()?.accountId === opened.accountId
+    let transition: AccountCommitmentTransitionHandle | null
+    try {
+      transition = commitmentGate.beginForwardTransition()
+    } catch (error) {
+      void deps.closeOpened(opened.accessToken).catch(() => undefined)
+      throw error
+    }
     let wiped = false
 
     let before: { owner: string | null } | null = null
     try {
-      if (switching) {
-        await deps.sessions.close({ waitMs: closeWaitMs })
-        deps.accountKey.forget()
-        await deps.markWipePending()
-        await deps.wipe()
-        wiped = true
-        await deps.afterSignInWipe?.()
+      try {
+        if (switching) {
+          await deps.sessions.close({ waitMs: closeWaitMs })
+          deps.accountKey.forget()
+          await deps.markWipePending()
+          await deps.wipe()
+          wiped = true
+          await deps.afterSignInWipe?.()
+        }
+
+        const owner = wiped ? null : await deps.owner.read()
+        await deps.owner.write(opened.accountId)
+        before = { owner }
+
+        if (switching) await deps.accountKey.seal(accountKey)
+        else await deps.accountKey.save(accountKey)
+        const adopted = await deps.sessions.adopt(
+          accountKey,
+          opened,
+          replacing ? { replace: { waitMs: closeWaitMs } } : undefined
+        )
+        if (adopted === 'failed')
+          throw new Error('The session could not be saved')
+
+        await deps.keyRetiredPending.write(null).catch(() => undefined)
+      } catch (error) {
+        void deps.closeOpened(opened.accessToken).catch(() => undefined)
+
+        if (before) await deps.owner.write(before.owner).catch(() => undefined)
+        if (wiped) {
+          commitmentGate.disposeTeardown()
+          deps.tabs.publish({ type: 'wiped' })
+          deps.reload()
+        }
+        throw new WebSignInError('storage', { cause: error })
       }
-
-      const owner = wiped ? null : await deps.owner.read()
-      await deps.owner.write(opened.accountId)
-      before = { owner }
-
-      if (switching) await deps.accountKey.seal(accountKey)
-      else await deps.accountKey.save(accountKey)
-      const adopted = await deps.sessions.adopt(
-        accountKey,
-        opened,
-        replacing ? { replace: { waitMs: closeWaitMs } } : undefined
-      )
-      if (adopted === 'failed')
-        throw new Error('The session could not be saved')
-
-      await deps.keyRetiredPending.write(null).catch(() => undefined)
-    } catch (error) {
-      void deps.closeOpened(opened.accessToken).catch(() => undefined)
-
-      if (before) await deps.owner.write(before.owner).catch(() => undefined)
-      if (wiped) {
+      if (onStored) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([
+          onStored().catch(() => undefined),
+          new Promise((resolve) => (timer = setTimeout(resolve, closeWaitMs))),
+        ])
+        clearTimeout(timer)
+      }
+      const signedIn = {
+        accountId: opened.accountId,
+        sessionId: opened.sessionId,
+        reload: switching,
+      }
+      if (switching) {
+        commitmentGate.disposeTeardown()
+        set({ status: 'loading' })
         deps.tabs.publish({ type: 'wiped' })
         deps.reload()
+        return signedIn
       }
-      throw new WebSignInError('storage', { cause: error })
-    }
-    if (onStored) {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      await Promise.race([
-        onStored().catch(() => undefined),
-        new Promise((resolve) => (timer = setTimeout(resolve, closeWaitMs))),
-      ])
-      clearTimeout(timer)
-    }
-    const signedIn = {
-      accountId: opened.accountId,
-      sessionId: opened.sessionId,
-      reload: switching,
-    }
-    if (switching) {
-      set({ status: 'loading' })
-      deps.tabs.publish({ type: 'wiped' })
-      deps.reload()
+      commitmentGate.finishTransitionForward(transition)
+      transition = null
+      deps.tabs.publish({ type: 'signedIn', sessionId: opened.sessionId })
+      set({ status: 'signedIn', accountId: opened.accountId })
+      deps.onSignedIn?.(accountKey, opened.accountId)
       return signedIn
+    } finally {
+      commitmentGate.finishTransitionSafe(transition)
     }
-    deps.tabs.publish({ type: 'signedIn', sessionId: opened.sessionId })
-    set({ status: 'signedIn', accountId: opened.accountId })
-    deps.onSignedIn?.(accountKey, opened.accountId)
-    return signedIn
   }
 
   return {
     async start(): Promise<WebAccountState> {
       if (started) return started
+      clearLastOpen()
+      const transition = commitmentGate.beginTeardownTransition()
       started = (async () => {
-        deps.tabs.subscribe(receive)
-        const [, , pendingResult] = await Promise.all([
-          deps.accountKey.load(),
-          deps.sessions.ready(),
-          deps.keyRetiredPending.read().then(
-            (value) => ({ ok: true as const, value }),
-            () => ({ ok: false as const })
-          ),
-        ])
+        try {
+          deps.tabs.subscribe(receive)
+          const [, , pendingResult] = await Promise.all([
+            deps.accountKey.load(),
+            deps.sessions.ready(),
+            deps.keyRetiredPending.read().then(
+              (value) => ({ ok: true as const, value }),
+              () => ({ ok: false as const })
+            ),
+          ])
 
-        if (!pendingResult.ok) {
-          await signedOut(null)
+          if (!pendingResult.ok) {
+            clearLastOpen()
+            commitmentGate.invalidateTeardown()
+            await signedOut(null)
+            return state
+          }
+          const pending = pendingResult.value
+          if (pending) {
+            clearLastOpen()
+            commitmentGate.invalidateTeardown()
+            const outcome = await forgetRetiredKey(pending, {
+              atLaunch: true,
+            }).catch(() => 'wipe' as const)
+            if (outcome === 'wipe') {
+              if (!wiping)
+                deps.onEnded?.('key_changed', 'wiped', { fromTab: false })
+              void wipeAndReload()
+              return state
+            }
+            if (outcome === 'stale')
+              await deps.keyRetiredPending.write(null).catch(() => undefined)
+            if (outcome === 'kept') {
+              deps.sessions.forget()
+              await signedOut('key_changed', pending.changedAt)
+              return state
+            }
+          }
+          const session = deps.sessions.snapshot()
+          if (session && (await deps.accountKey.peek()))
+            set({ status: 'signedIn', accountId: session.accountId })
+          else {
+            clearLastOpen()
+            commitmentGate.invalidateTeardown()
+            await signedOut(null)
+          }
           return state
+        } finally {
+          commitmentGate.finishTransitionSafe(transition)
         }
-        const pending = pendingResult.value
-        if (pending) {
-          const outcome = await forgetRetiredKey(pending, {
-            atLaunch: true,
-          }).catch(() => 'wipe' as const)
-          if (outcome === 'wipe') {
-            if (!wiping)
-              deps.onEnded?.('key_changed', 'wiped', { fromTab: false })
-            void wipeAndReload()
-            return state
-          }
-          if (outcome === 'stale')
-            await deps.keyRetiredPending.write(null).catch(() => undefined)
-          if (outcome === 'kept') {
-            deps.sessions.forget()
-            await signedOut('key_changed', pending.changedAt)
-            return state
-          }
-        }
-        const session = deps.sessions.snapshot()
-        if (session && (await deps.accountKey.peek()))
-          set({ status: 'signedIn', accountId: session.accountId })
-        else await signedOut(null)
-        return state
       })()
       return started
     },
@@ -432,9 +541,17 @@ export function createWebAccount(deps: WebAccountDeps) {
         now() < lastOpen.until
           ? lastOpen.signed
           : undefined
+      const generation = identityGeneration
+      const attemptGeneration = ++openGeneration
+      if (lastOpen && retry === undefined) {
+        lastOpen.accountKey.fill(0)
+        lastOpen = null
+      }
       const opened = await deps.open(ticket, accountKey, {
         signed: retry,
         onSigned: (signed) => {
+          if (openGeneration !== attemptGeneration) return
+          if (lastOpen) lastOpen.accountKey.fill(0)
           lastOpen = {
             ticket,
             accountKey: new Uint8Array(accountKey),
@@ -443,7 +560,10 @@ export function createWebAccount(deps: WebAccountDeps) {
           }
         },
       })
-      lastOpen = null
+      requireCurrentOpen(generation, opened)
+      if (openGeneration === attemptGeneration) {
+        clearLastOpen()
+      }
       if (expectAccountId && opened.accountId !== expectAccountId) {
         void deps.closeOpened(opened.accessToken).catch(() => undefined)
         throw new WebSignInError('wrongAccount')
@@ -457,20 +577,32 @@ export function createWebAccount(deps: WebAccountDeps) {
     ): Promise<WebSignIn> => keep(accountKey, opened),
 
     async signOut(): Promise<void> {
-      await deps.markWipePending().catch(() => undefined)
-      let timer: ReturnType<typeof setTimeout> | undefined
-      await Promise.race([
-        Promise.allSettled([...signOutHooks].map((hook) => hook())),
-        new Promise((resolve) => (timer = setTimeout(resolve, flushWaitMs))),
-      ])
-      clearTimeout(timer)
-      await deps.sessions.close({ waitMs: closeWaitMs })
-      await wipeAndReload()
+      cancelPendingOpens()
+      const transition = commitmentGate.beginTeardownTransition()
+      try {
+        await deps.markWipePending().catch(() => undefined)
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([
+          Promise.allSettled([...signOutHooks].map((hook) => hook())),
+          new Promise((resolve) => (timer = setTimeout(resolve, flushWaitMs))),
+        ])
+        clearTimeout(timer)
+        await deps.sessions.close({ waitMs: closeWaitMs })
+        await wipeAndReload()
+      } finally {
+        commitmentGate.finishTransitionSafe(transition)
+      }
     },
 
     async wipeAfterDeletion(): Promise<void> {
-      await deps.markWipePending().catch(() => undefined)
-      await wipeAndReload()
+      cancelPendingOpens()
+      const transition = commitmentGate.beginTeardownTransition()
+      try {
+        await deps.markWipePending().catch(() => undefined)
+        await wipeAndReload()
+      } finally {
+        commitmentGate.finishTransitionSafe(transition)
+      }
     },
     decide,
 
@@ -483,7 +615,12 @@ export function createWebAccount(deps: WebAccountDeps) {
     ended,
 
     rekeyed(): void {
-      deps.tabs.publish({ type: 'rekeyed' })
+      cancelPendingOpens()
+      try {
+        commitmentGate.invalidateForward()
+      } finally {
+        deps.tabs.publish({ type: 'rekeyed' })
+      }
     },
     state: (): WebAccountState => state,
     subscribe(listener: () => void): () => void {

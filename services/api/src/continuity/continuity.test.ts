@@ -1,3 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configuredOwnerAlertSink } from './alerts'
 import { maintainContinuity } from './maintenance'
@@ -13,6 +17,7 @@ import {
   CONTINUITY_MIGRATION_VERSION,
   continuityDb,
   createDraftCohort,
+  evaluateResumeGate,
   expandRolloutToCohort,
   freezeCohort,
   freezeMigrationPopulation,
@@ -2607,5 +2612,1706 @@ describe('incident delivery and maintenance', () => {
     expect(errorLogs.join(' ')).not.toContain('synthetic-token')
     expect(errorLogs.join(' ')).not.toContain('internal_code')
     expect(await canStartMigration(env,account)).toMatchObject({allowed:false})
+  })
+})
+
+describe('preactivation pause ordering and unremediated recovery guards', () => {
+  it('keeps clean_device_restore recovery open for already-started unverified Stage 1 canaries without admitting fresh migrations, verified reruns, or counting as post-remediation canary', async () => {
+    const db = continuityDb(d1)
+    const aInFlight = accountId(701)
+    const aUnstarted = accountId(702)
+    const aVerifiedReturning = accountId(703)
+    const aVerifiedClean = accountId(704)
+    const aUnstartedNoData = accountId(705)
+
+    // Always default off before activation.
+    expect(await canStartMigration(env, aInFlight)).toEqual({
+      allowed: false,
+      reason: 'rollout_disabled',
+    })
+    const initialDash = await getContinuityDashboard(env, { now: BASE_TIME })
+    expect(initialDash.rollout.status).toBe('disabled')
+    expect(initialDash.rollout.pauseFirstIncidentNumber).toBeNull()
+    expect(initialDash.rollout.pauseIncidentNumber).toBeNull()
+
+    await setupPopulationAndActiveCohort(
+      'stage1-canary',
+      10,
+      [
+        {
+          accountId: aInFlight,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.56.0+1',
+        },
+        {
+          accountId: aUnstarted,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.56.0+1',
+        },
+        {
+          accountId: aVerifiedReturning,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.56.0+1',
+        },
+        {
+          accountId: aVerifiedClean,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.56.0+1',
+        },
+        {
+          accountId: aUnstartedNoData,
+          priorData: false,
+          isCanary: true,
+          platform: 'web',
+          appBuild: '1.56.0+1',
+        },
+      ],
+      { eligibleWithDataPopulation: 20, eligibleNoDataPopulation: 5 }
+    )
+
+    // Start aInFlight and fail its first attempt (already-started, unverified).
+    const sInFlight = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: aInFlight,
+      idempotencyKey: 's1-inflight-1',
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 1,
+      now: BASE_TIME + 100,
+    })
+    if (!sInFlight.ok) throw new Error('expected ok')
+    expect(
+      await recordClientVerificationResult(env, {
+        migrationVersion: V2,
+        accountId: aInFlight,
+        attemptId: sInFlight.attemptId,
+        challenge: sInFlight.challenge,
+        dedupKey: 's1-inflight-fail',
+        observedKeyEpoch: 1,
+        outcome: 'failed',
+        failureCode: 'transient_client_err',
+        now: BASE_TIME + 110,
+      })
+    ).toMatchObject({ ok: true, assignmentOutcome: 'failed', verified: false })
+
+    // Verify aVerifiedReturning on returning_device and aVerifiedClean on clean_device_restore.
+    const sRet = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: aVerifiedReturning,
+      idempotencyKey: 's1-ret-1',
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 1,
+      now: BASE_TIME + 120,
+    })
+    if (!sRet.ok) throw new Error('expected ok')
+    await completeAllVerifications(aVerifiedReturning, sRet, {
+      priorData: true,
+      now: BASE_TIME + 125,
+      tag: 's1ret',
+    })
+
+    const sClean = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: aVerifiedClean,
+      idempotencyKey: 's1-clean-1',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      now: BASE_TIME + 130,
+    })
+    if (!sClean.ok) throw new Error('expected ok')
+    await completeAllVerifications(aVerifiedClean, sClean, {
+      priorData: true,
+      now: BASE_TIME + 135,
+      tag: 's1clean',
+    })
+
+    // Trigger confirmed incident pausing rollout (unremediated).
+    const inc = await recordConfirmedIncident(env, {
+      migrationVersion: V2,
+      incidentClass: 'checksum_mismatch',
+      summaryCode: 'stage1_checksum_err',
+      dedupKey: 'stage1-inc-1',
+      cohortId: 'stage1-canary',
+      platform: 'ios',
+      appBuild: '1.56.0+1',
+      hadPriorData: true,
+      now: BASE_TIME + 200,
+    })
+    expect(inc).toMatchObject({
+      ok: true,
+      incidentNumber: 1,
+      rolloutStatus: 'paused',
+      stickyIncidentTotal: 1,
+    })
+
+    // Fresh starts are denied while paused.
+    expect(await canStartMigration(env, aUnstarted)).toEqual({
+      allowed: false,
+      reason: 'rollout_paused',
+    })
+    expect(
+      await stageMigrationStart(env, {
+        migrationVersion: V2,
+        accountId: aUnstarted,
+        idempotencyKey: 's1-paused-start',
+        deviceMode: 'clean_device_restore',
+        targetKeyEpoch: 1,
+        now: BASE_TIME + 210,
+      })
+    ).toEqual({ ok: false, code: 'rollout_paused' })
+
+    // Unstarted new canaries and already-verified reruns STILL require remediation.
+    expect(
+      await beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: aUnstarted,
+        idempotencyKey: 's1-unstarted-canary-rec',
+        deviceMode: 'clean_device_restore',
+        targetKeyEpoch: 1,
+        now: BASE_TIME + 215,
+      })
+    ).toEqual({ ok: false, code: 'not_remediated_canary' })
+    expect(
+      await beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: aUnstartedNoData,
+        idempotencyKey: 's1-unstarted-nodata-rec',
+        deviceMode: 'returning_device',
+        targetKeyEpoch: 1,
+        now: BASE_TIME + 216,
+      })
+    ).toEqual({ ok: false, code: 'not_previously_started' })
+    expect(
+      await beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: aVerifiedReturning,
+        idempotencyKey: 's1-verified-ret-rec',
+        deviceMode: 'clean_device_restore',
+        targetKeyEpoch: 1,
+        now: BASE_TIME + 217,
+      })
+    ).toEqual({ ok: false, code: 'not_remediated_canary' })
+    expect(
+      await beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: aVerifiedClean,
+        idempotencyKey: 's1-verified-clean-rec',
+        deviceMode: 'clean_device_restore',
+        targetKeyEpoch: 1,
+        now: BASE_TIME + 218,
+      })
+    ).toEqual({ ok: false, code: 'not_remediated_canary' })
+
+    // Already-started unverified Stage 1 prior-data canary CAN recover via clean_device_restore BEFORE remediation!
+    const unremediatedRecovery = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aInFlight,
+      idempotencyKey: 's1-inflight-clean-rec',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.56.0+1',
+      now: BASE_TIME + 220,
+    })
+    expect(unremediatedRecovery).toMatchObject({
+      ok: true,
+      deviceMode: 'clean_device_restore',
+      rolloutStatus: 'paused',
+      verificationAndRecoveryOpen: true,
+    })
+    if (!unremediatedRecovery.ok) throw new Error('expected recovery ok')
+
+    await completeAllVerifications(aInFlight, unremediatedRecovery, {
+      priorData: true,
+      now: BASE_TIME + 225,
+      tag: 's1unrem',
+    })
+
+    // Once verified, aInFlight can no longer start another clean_device_restore rerun before remediation!
+    expect(
+      await beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: aInFlight,
+        idempotencyKey: 's1-inflight-second-before-rem',
+        deviceMode: 'clean_device_restore',
+        targetKeyEpoch: 1,
+        now: BASE_TIME + 230,
+      })
+    ).toEqual({ ok: false, code: 'not_remediated_canary' })
+
+    // Acknowledge and remediate even at the SAME timestamp and SAME build as the unremediated recovery:
+    // durable remediationWatermark guarantees the pre-remediation clean recovery NEVER counts as
+    // a post-remediation canary rerun or post-remediation group verification!
+    await acknowledgeIncident(db, {
+      incidentNumber: 1,
+      acknowledgedCode: 'ack_stage1_1',
+      confirm: CONTINUITY_CONFIRMATIONS.acknowledgeIncident,
+      now: BASE_TIME + 220,
+    })
+    await recordRemediation(db, {
+      incidentNumber: 1,
+      remediationCode: 'server_fix_same_build',
+      fixedAppBuild: '1.56.0+1',
+      confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+      now: BASE_TIME + 220,
+    })
+
+    const gateBeforePostRemCanary = await evaluateResumeGate(db)
+    expect(gateBeforePostRemCanary.canResume).toBe(false)
+    expect(gateBeforePostRemCanary.freshCleanDeviceCanaryVerified).toBe(false)
+    expect(gateBeforePostRemCanary.affectedGroupsUnverified).toBe(1)
+    expect(gateBeforePostRemCanary.blockedReasons).toContain(
+      'clean_device_canary_rerun_required'
+    )
+
+    const dashBefore = await getContinuityDashboard(env, {
+      now: BASE_TIME + 240,
+    })
+    expect(
+      await resumeRollout(db, {
+        expectedStateVersion: dashBefore.rollout.stateVersion,
+        expectedPauseIncidentNumber: 1,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'must_not_count_unremediated_recovery',
+        now: BASE_TIME + 245,
+      })
+    ).toMatchObject({ ok: false })
+
+    // Fresh post-remediation canary rerun NOW succeeds and unlocks resume.
+    const postRemCanary = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aInFlight,
+      idempotencyKey: 's1-post-rem-canary',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.56.0+1',
+      now: BASE_TIME + 250,
+    })
+    if (!postRemCanary.ok)
+      throw new Error(`expected post-rem canary ok, got ${postRemCanary.code}`)
+    await completeAllVerifications(aInFlight, postRemCanary, {
+      priorData: true,
+      now: BASE_TIME + 255,
+      tag: 's1postrem',
+    })
+
+    expect(
+      await resumeRollout(db, {
+        expectedStateVersion: dashBefore.rollout.stateVersion,
+        expectedPauseIncidentNumber: 1,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'fresh_post_remediation_canary_verified',
+        now: BASE_TIME + 320,
+      })
+    ).toEqual({
+      ok: true,
+      rollout: {
+        status: 'active',
+        stateVersion: dashBefore.rollout.stateVersion + 1,
+        activeCohortId: 'stage1-canary',
+        minAppBuild: '1.56.0+1',
+        stickyIncidentTotal: 1,
+      },
+    })
+  })
+
+  it('retains a clock-skewed middle incident across three incidents via monotonic pause_first_incident_id across guard, dashboard, remediation, group re-verification, replay, and resume', async () => {
+    const db = continuityDb(d1)
+    const aCanary = accountId(711)
+    const aIos = accountId(712)
+    const aAndroidAffected = accountId(713)
+    const aAndroidPeerFailed = accountId(714)
+    const aWeb = accountId(715)
+
+    // Stage 1 canary cohort -> verify -> expand to Stage 2 mixed cohort across ios, android, web.
+    await setupPopulationAndActiveCohort(
+      'skew-s1',
+      5,
+      [
+        {
+          accountId: aCanary,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.58.0+1',
+        },
+      ],
+      { eligibleWithDataPopulation: 30 }
+    )
+    const sCan = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: aCanary,
+      idempotencyKey: 'skew-can-1',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      now: BASE_TIME + 10,
+    })
+    if (!sCan.ok) throw new Error('expected ok')
+    await completeAllVerifications(aCanary, sCan, {
+      priorData: true,
+      now: BASE_TIME + 20,
+      tag: 'skewcan1',
+    })
+
+    await createDraftCohort(db, {
+      cohortId: 'skew-s2',
+      plannedMemberCount: 10,
+      now: BASE_TIME + 90,
+    })
+    await addDraftCohortMembers(db, {
+      cohortId: 'skew-s2',
+      members: [
+        {
+          accountId: aIos,
+          priorData: true,
+          platform: 'ios',
+          appBuild: '1.58.0+1',
+        },
+        {
+          accountId: aAndroidAffected,
+          priorData: true,
+          platform: 'android',
+          appBuild: '1.58.0+1',
+        },
+        {
+          accountId: aAndroidPeerFailed,
+          priorData: true,
+          platform: 'android',
+          appBuild: '1.58.0+1',
+        },
+        {
+          accountId: aWeb,
+          priorData: true,
+          platform: 'web',
+          appBuild: '1.58.0+1',
+        },
+      ],
+      now: BASE_TIME + 91,
+    })
+    await freezeCohort(db, { cohortId: 'skew-s2', now: BASE_TIME + 92 })
+    const dashBeforeExpand = await getContinuityDashboard(env, {
+      now: BASE_TIME + 95,
+    })
+    expect(
+      await expandRolloutToCohort(db, {
+        cohortId: 'skew-s2',
+        expectedStateVersion: dashBeforeExpand.rollout.stateVersion,
+        confirm: CONTINUITY_CONFIRMATIONS.expandRollout,
+        now: BASE_TIME + 100,
+      })
+    ).toMatchObject({ ok: true })
+
+    // Put aAndroidPeerFailed into failed outcome so we also prove group re-verification on skewed incident #2.
+    const sPeer = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: aAndroidPeerFailed,
+      idempotencyKey: 'skew-peer-1',
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 1,
+      now: BASE_TIME + 110,
+    })
+    if (!sPeer.ok) throw new Error('expected ok')
+    await recordClientVerificationResult(env, {
+      migrationVersion: V2,
+      accountId: aAndroidPeerFailed,
+      attemptId: sPeer.attemptId,
+      challenge: sPeer.challenge,
+      dedupKey: 'skew-peer-fail',
+      observedKeyEpoch: 1,
+      outcome: 'failed',
+      now: BASE_TIME + 115,
+    })
+
+    // Three incidents with Worker clock skew:
+    // #1 at T+1000 sets paused_at=T+1000 and latches pause_first_incident_id=1.
+    // #2 commits AFTER #1 with skewed timestamp T+500 (< paused_at!) affecting aAndroidAffected & (skew-s2, android).
+    // #3 commits AFTER #2 at T+1500 advancing pause_incident_id to 3 while pause_first_incident_id stays 1.
+    const inc1 = await recordConfirmedIncident(env, {
+      migrationVersion: V2,
+      incidentClass: 'data_loss',
+      summaryCode: 'skew_inc_1',
+      dedupKey: 'skew-inc-1',
+      accountId: aIos,
+      cohortId: 'skew-s2',
+      platform: 'ios',
+      appBuild: '1.58.0+1',
+      now: BASE_TIME + 1_000,
+    })
+    const inc2 = await recordConfirmedIncident(env, {
+      migrationVersion: V2,
+      incidentClass: 'checksum_mismatch',
+      summaryCode: 'skew_inc_2_before_paused_at',
+      dedupKey: 'skew-inc-2',
+      accountId: aAndroidAffected,
+      cohortId: 'skew-s2',
+      platform: 'android',
+      appBuild: '1.58.0+1',
+      now: BASE_TIME + 500,
+    })
+    const inc3 = await recordConfirmedIncident(env, {
+      migrationVersion: V2,
+      incidentClass: 'permission_regression',
+      summaryCode: 'skew_inc_3',
+      dedupKey: 'skew-inc-3',
+      accountId: aWeb,
+      cohortId: 'skew-s2',
+      platform: 'web',
+      appBuild: '1.58.0+1',
+      now: BASE_TIME + 1_500,
+    })
+    expect(inc1).toMatchObject({ ok: true, incidentNumber: 1 })
+    expect(inc2).toMatchObject({ ok: true, incidentNumber: 2 })
+    expect(inc3).toMatchObject({ ok: true, incidentNumber: 3 })
+
+    const pausedDash = await getContinuityDashboard(env, {
+      now: BASE_TIME + 1_600,
+    })
+    expect(pausedDash.rollout.pauseFirstIncidentNumber).toBe(1)
+    expect(pausedDash.rollout.pauseIncidentNumber).toBe(3)
+    expect(pausedDash.rollout.stickyIncidentTotal).toBe(3)
+    expect(pausedDash.rollout.resumeGate.unremediatedIncidents).toBe(3)
+
+    // Acknowledge and remediate ONLY #1 and #3, leaving skewed #2 unremediated (and ack #2 without remediation).
+    for (const num of [1, 2, 3]) {
+      await acknowledgeIncident(db, {
+        incidentNumber: num,
+        acknowledgedCode: `ack_skew_${num}`,
+        confirm: CONTINUITY_CONFIRMATIONS.acknowledgeIncident,
+        now: BASE_TIME + 1_700 + num,
+      })
+    }
+    await recordRemediation(db, {
+      incidentNumber: 1,
+      remediationCode: 'fix_skew_1',
+      fixedAppBuild: '1.58.1+1',
+      confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+      now: BASE_TIME + 1_800,
+    })
+    await recordRemediation(db, {
+      incidentNumber: 3,
+      remediationCode: 'fix_skew_3',
+      fixedAppBuild: '1.58.1+1',
+      confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+      now: BASE_TIME + 1_810,
+    })
+
+    // Skewed #2 MUST still be recognized as unremediated by guard, dashboard, and resume!
+    expect(
+      await beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: aCanary,
+        idempotencyKey: 'skew-canary-while-2-unrem',
+        deviceMode: 'clean_device_restore',
+        targetKeyEpoch: 1,
+        appBuild: '1.58.1+1',
+        now: BASE_TIME + 1_820,
+      })
+    ).toEqual({ ok: false, code: 'not_remediated_canary' })
+
+    const partialDash = await getContinuityDashboard(env, {
+      now: BASE_TIME + 1_830,
+    })
+    expect(partialDash.rollout.resumeGate.unremediatedIncidents).toBe(1)
+    expect(partialDash.rollout.resumeGate.canResume).toBe(false)
+    expect(
+      await resumeRollout(db, {
+        expectedStateVersion: partialDash.rollout.stateVersion,
+        expectedPauseIncidentNumber: 3,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'missing_skewed_inc_2_remediation',
+        now: BASE_TIME + 1_840,
+      })
+    ).toMatchObject({ ok: false, code: 'remediation_required' })
+
+    // Now remediate skewed #2 (raising minAppBuild to 1.58.2+1).
+    await recordRemediation(db, {
+      incidentNumber: 2,
+      remediationCode: 'fix_skew_2',
+      fixedAppBuild: '1.58.2+1',
+      confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+      now: BASE_TIME + 1_900,
+    })
+
+    // Reverify ONLY #1's account (aIos), #3's account (aWeb), and fresh canary (aCanary) — skip skewed #2's android group!
+    for (const [acct, key, mode] of [
+      [aIos, 'skew-rev-ios', 'returning_device'],
+      [aWeb, 'skew-rev-web', 'returning_device'],
+      [aCanary, 'skew-rev-can', 'clean_device_restore'],
+    ] as const) {
+      const rec = await beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: acct,
+        idempotencyKey: key,
+        deviceMode: mode,
+        targetKeyEpoch: 1,
+        appBuild: '1.58.2+1',
+        now: BASE_TIME + 1_950,
+      })
+      if (!rec.ok) throw new Error(`expected recovery ok for ${key}: ${rec.code}`)
+      await completeAllVerifications(acct, rec, {
+        priorData: true,
+        now: BASE_TIME + 1_960,
+        tag: key,
+      })
+    }
+
+    // Skewed #2's affected account and affected (skew-s2, android) group MUST still block resume!
+    const missingSkewedVerifyDash = await getContinuityDashboard(env, {
+      now: BASE_TIME + 2_050,
+    })
+    expect(
+      missingSkewedVerifyDash.rollout.resumeGate.affectedAccountsUnverified
+    ).toBe(1)
+    expect(
+      missingSkewedVerifyDash.rollout.resumeGate.affectedGroupsUnverified
+    ).toBe(1)
+    expect(
+      missingSkewedVerifyDash.rollout.resumeGate.blockedReasons
+    ).toContain('affected_accounts_not_reverified')
+    expect(
+      missingSkewedVerifyDash.rollout.resumeGate.blockedReasons
+    ).toContain('affected_groups_not_reverified')
+    expect(
+      await resumeRollout(db, {
+        expectedStateVersion: missingSkewedVerifyDash.rollout.stateVersion,
+        expectedPauseIncidentNumber: 3,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'missing_skewed_account_and_group',
+        now: BASE_TIME + 2_060,
+      })
+    ).toMatchObject({ ok: false, code: 'affected_accounts_not_reverified' })
+
+    // guard.ts recognizes previously-unstarted aAndroidAffected via pause_first_incident_id!
+    const recAndroid = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aAndroidAffected,
+      idempotencyKey: 'skew-rev-android-aff',
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 1,
+      appBuild: '1.58.2+1',
+      now: BASE_TIME + 2_100,
+    })
+    if (!recAndroid.ok)
+      throw new Error(`expected skewed affected recovery ok: ${recAndroid.code}`)
+    await completeAllVerifications(aAndroidAffected, recAndroid, {
+      priorData: true,
+      now: BASE_TIME + 2_110,
+      tag: 'skewandaff',
+    })
+
+    // Affected account is now verified, but peer aAndroidPeerFailed in (skew-s2, android) is STILL failed ->
+    // group re-verification check for skewed #2 STILL blocks resume!
+    const peerFailedDash = await getContinuityDashboard(env, {
+      now: BASE_TIME + 2_200,
+    })
+    expect(peerFailedDash.rollout.resumeGate.affectedAccountsUnverified).toBe(0)
+    expect(peerFailedDash.rollout.resumeGate.affectedGroupsUnverified).toBe(1)
+    expect(
+      await resumeRollout(db, {
+        expectedStateVersion: peerFailedDash.rollout.stateVersion,
+        expectedPauseIncidentNumber: 3,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'skewed_group_still_has_failed_peer',
+        now: BASE_TIME + 2_210,
+      })
+    ).toMatchObject({ ok: false, code: 'affected_groups_not_reverified' })
+
+    // Recover peer in (skew-s2, android) on fixed build -> resume now succeeds!
+    const recPeer = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aAndroidPeerFailed,
+      idempotencyKey: 'skew-rev-android-peer',
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 1,
+      appBuild: '1.58.2+1',
+      now: BASE_TIME + 2_250,
+    })
+    if (!recPeer.ok) throw new Error(`expected peer ok: ${recPeer.code}`)
+    await completeAllVerifications(aAndroidPeerFailed, recPeer, {
+      priorData: true,
+      now: BASE_TIME + 2_260,
+      tag: 'skewandpeer',
+    })
+
+    expect(
+      await resumeRollout(db, {
+        expectedStateVersion: peerFailedDash.rollout.stateVersion,
+        expectedPauseIncidentNumber: 3,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'all_three_incidents_remediated_and_reverified',
+        now: BASE_TIME + 2_350,
+      })
+    ).toEqual({
+      ok: true,
+      rollout: {
+        status: 'active',
+        stateVersion: peerFailedDash.rollout.stateVersion + 1,
+        activeCohortId: 'skew-s2',
+        minAppBuild: '1.58.2+1',
+        stickyIncidentTotal: 3,
+      },
+    })
+
+    // Late dedup replays of all three resolved incidents MUST NOT re-pause or corrupt pause bounds!
+    for (const [cls, code, key, acct, plat] of [
+      ['data_loss', 'skew_inc_1', 'skew-inc-1', aIos, 'ios'],
+      [
+        'checksum_mismatch',
+        'skew_inc_2_before_paused_at',
+        'skew-inc-2',
+        aAndroidAffected,
+        'android',
+      ],
+      ['permission_regression', 'skew_inc_3', 'skew-inc-3', aWeb, 'web'],
+    ] as const) {
+      const replay = await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: cls,
+        summaryCode: code,
+        dedupKey: key,
+        accountId: acct,
+        cohortId: 'skew-s2',
+        platform: plat,
+        appBuild: '1.58.0+1',
+        now: BASE_TIME + 2_400,
+      })
+      expect(replay).toMatchObject({ ok: true, deduplicated: true })
+    }
+
+    const postReplayDash = await getContinuityDashboard(env, {
+      now: BASE_TIME + 2_450,
+    })
+    expect(postReplayDash.rollout.status).toBe('active')
+    expect(postReplayDash.rollout.pauseFirstIncidentNumber).toBeNull()
+    expect(postReplayDash.rollout.pauseIncidentNumber).toBeNull()
+    expect(postReplayDash.rollout.stickyIncidentTotal).toBe(3)
+  })
+
+  it('handles concurrent clock-skewed incidents, lockout-threshold latching, concurrent recovery races, and excludes previous pause window on a second pause', async () => {
+    const db = continuityDb(d1)
+    const aCanaryAndroid = accountId(721)
+    const aIos = accountId(722)
+    const aWeb = accountId(723)
+
+    await setupPopulationAndActiveCohort(
+      'conc-s1',
+      10,
+      [
+        {
+          accountId: aCanaryAndroid,
+          priorData: true,
+          isCanary: true,
+          platform: 'android',
+          appBuild: '1.59.0+1',
+        },
+        {
+          accountId: aIos,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.59.0+1',
+        },
+        {
+          accountId: aWeb,
+          priorData: true,
+          isCanary: true,
+          platform: 'web',
+          appBuild: '1.59.0+1',
+        },
+      ],
+      { eligibleWithDataPopulation: 20 }
+    )
+
+    // Start aWeb so we can trigger a lockout-threshold incident later in Pause Window 2.
+    const sWeb = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: aWeb,
+      idempotencyKey: 'conc-web-1',
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 1,
+      now: BASE_TIME + 100,
+    })
+    if (!sWeb.ok) throw new Error('expected ok')
+
+    // Pause Window 1: 3 concurrent incidents with out-of-order / future-skewed timestamps.
+    // Incident #3 has a far-future skewed timestamp (BASE_TIME + 50_000) on (conc-s1, ios).
+    const [c1, c2, c3] = await Promise.all([
+      recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'data_loss',
+        summaryCode: 'conc_1',
+        dedupKey: 'conc-inc-1',
+        accountId: aIos,
+        cohortId: 'conc-s1',
+        platform: 'ios',
+        appBuild: '1.59.0+1',
+        now: BASE_TIME + 1_000,
+      }),
+      recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'checksum_mismatch',
+        summaryCode: 'conc_2_skewed_early',
+        dedupKey: 'conc-inc-2',
+        accountId: aIos,
+        cohortId: 'conc-s1',
+        platform: 'ios',
+        appBuild: '1.59.0+1',
+        now: BASE_TIME + 500,
+      }),
+      recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'permission_regression',
+        summaryCode: 'conc_3_skewed_future',
+        dedupKey: 'conc-inc-3',
+        accountId: aIos,
+        cohortId: 'conc-s1',
+        platform: 'ios',
+        appBuild: '1.59.0+1',
+        now: BASE_TIME + 50_000,
+      }),
+    ])
+    expect(c1.ok && c2.ok && c3.ok).toBe(true)
+
+    const p1Dash = await getContinuityDashboard(env, { now: BASE_TIME + 2_000 })
+    expect(p1Dash.rollout.pauseFirstIncidentNumber).toBe(1)
+    expect(p1Dash.rollout.pauseIncidentNumber).toBe(3)
+    expect(p1Dash.rollout.stickyIncidentTotal).toBe(3)
+    expect(p1Dash.rollout.resumeGate.unremediatedIncidents).toBe(3)
+
+    // Acknowledge and remediate Pause Window 1 incidents.
+    for (const num of [1, 2, 3]) {
+      await acknowledgeIncident(db, {
+        incidentNumber: num,
+        acknowledgedCode: `ack_conc_${num}`,
+        confirm: CONTINUITY_CONFIRMATIONS.acknowledgeIncident,
+        now: BASE_TIME + 51_000 + num,
+      })
+      await recordRemediation(db, {
+        incidentNumber: num,
+        remediationCode: `fix_conc_${num}`,
+        fixedAppBuild: '1.59.1+1',
+        confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+        now: BASE_TIME + 51_100 + num,
+      })
+    }
+
+    // Concurrent recovery attempts on the same account with distinct idempotency keys: exactly one wins!
+    const [rIosA, rIosB] = await Promise.all([
+      beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: aIos,
+        idempotencyKey: 'conc-rec-ios-a',
+        deviceMode: 'returning_device',
+        targetKeyEpoch: 1,
+        appBuild: '1.59.1+1',
+        now: BASE_TIME + 51_200,
+      }),
+      beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: aIos,
+        idempotencyKey: 'conc-rec-ios-b',
+        deviceMode: 'returning_device',
+        targetKeyEpoch: 1,
+        appBuild: '1.59.1+1',
+        now: BASE_TIME + 51_200,
+      }),
+    ])
+    const winningIos = rIosA.ok ? rIosA : rIosB
+    const losingIos = rIosA.ok ? rIosB : rIosA
+    expect(winningIos.ok).toBe(true)
+    expect(losingIos).toEqual({ ok: false, code: 'attempt_in_progress' })
+    if (!winningIos.ok) throw new Error('expected winner')
+    await completeAllVerifications(aIos, winningIos, {
+      priorData: true,
+      now: BASE_TIME + 51_210,
+      tag: 'concios1',
+    })
+
+    const rCan1 = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aCanaryAndroid,
+      idempotencyKey: 'conc-rec-can-1',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.59.1+1',
+      now: BASE_TIME + 51_220,
+    })
+    if (!rCan1.ok) throw new Error('expected ok')
+    await completeAllVerifications(aCanaryAndroid, rCan1, {
+      priorData: true,
+      now: BASE_TIME + 51_230,
+      tag: 'conccan1',
+    })
+
+    const beforeP1Resume = await getContinuityDashboard(env, {
+      now: BASE_TIME + 51_300,
+    })
+    expect(
+      await resumeRollout(db, {
+        expectedStateVersion: beforeP1Resume.rollout.stateVersion,
+        expectedPauseIncidentNumber: 3,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'pause_1_resolved',
+        now: BASE_TIME + 51_310,
+      })
+    ).toMatchObject({
+      ok: true,
+      rollout: { status: 'active', stickyIncidentTotal: 3 },
+    })
+
+    // Pause Window 2: Triggered via lockout threshold (5 failed logins) on aWeb at BASE_TIME + 10_000
+    // (EARLIER than Pause Window 1's skewed Incident #3 at BASE_TIME + 50_000!).
+    for (let i = 1; i <= 5; i++) {
+      const login = await observeFreshV2Login(env, {
+        migrationVersion: V2,
+        accountId: aWeb,
+        attemptId: sWeb.attemptId,
+        dedupKey: `conc-lockout-${i}`,
+        outcome: 'failed',
+        observedProtocolVersion: 2,
+        observedKeyEpoch: 1,
+        freshSignIn: true,
+        now: BASE_TIME + 10_000 + i,
+      })
+      expect(login.ok).toBe(true)
+      if (i === 5) {
+        expect(login).toMatchObject({
+          ok: true,
+          incidentTriggered: true,
+          incidentNumber: 4,
+          rolloutPaused: true,
+        })
+      }
+    }
+
+    // Late dedup replay of Pause Window 1 incident #1 during Pause Window 2 MUST NOT lower pauseFirstIncidentNumber!
+    expect(
+      await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'data_loss',
+        summaryCode: 'conc_1',
+        dedupKey: 'conc-inc-1',
+        accountId: aIos,
+        cohortId: 'conc-s1',
+        platform: 'ios',
+        appBuild: '1.59.0+1',
+        now: BASE_TIME + 10_100,
+      })
+    ).toMatchObject({ ok: true, deduplicated: true, incidentNumber: 1 })
+
+    const p2Dash = await getContinuityDashboard(env, {
+      now: BASE_TIME + 10_200,
+    })
+    expect(p2Dash.rollout.pauseFirstIncidentNumber).toBe(4)
+    expect(p2Dash.rollout.pauseIncidentNumber).toBe(4)
+    expect(p2Dash.rollout.stickyIncidentTotal).toBe(4)
+    expect(p2Dash.rollout.resumeGate.unremediatedIncidents).toBe(1)
+
+    // Acknowledge and remediate ONLY Incident #4.
+    await acknowledgeIncident(db, {
+      incidentNumber: 4,
+      acknowledgedCode: 'ack_p2_4',
+      confirm: CONTINUITY_CONFIRMATIONS.acknowledgeIncident,
+      now: BASE_TIME + 10_300,
+    })
+    await recordRemediation(db, {
+      incidentNumber: 4,
+      remediationCode: 'fix_p2_4',
+      fixedAppBuild: '1.59.2+1',
+      confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+      now: BASE_TIME + 10_400,
+    })
+
+    // Previous-window affected account aIos MUST NOT be treated as affected by Pause Window 2!
+    expect(
+      await beginRecoveryVerificationAttempt(env, {
+        migrationVersion: V2,
+        accountId: aIos,
+        idempotencyKey: 'conc-p2-prev-window-ios',
+        deviceMode: 'returning_device',
+        targetKeyEpoch: 1,
+        appBuild: '1.59.2+1',
+        now: BASE_TIME + 10_450,
+      })
+    ).toEqual({ ok: false, code: 'already_verified' })
+
+    // Reverify ONLY Pause Window 2's affected account (aWeb) + fresh android canary (NOT aIos / ios group!).
+    const rWeb2 = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aWeb,
+      idempotencyKey: 'conc-p2-web',
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 1,
+      appBuild: '1.59.2+1',
+      now: BASE_TIME + 10_500,
+    })
+    if (!rWeb2.ok) throw new Error(`expected web ok: ${rWeb2.code}`)
+    await completeAllVerifications(aWeb, rWeb2, {
+      priorData: true,
+      now: BASE_TIME + 10_510,
+      tag: 'concweb2',
+    })
+
+    const rCan2 = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aCanaryAndroid,
+      idempotencyKey: 'conc-p2-can',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.59.2+1',
+      now: BASE_TIME + 10_520,
+    })
+    if (!rCan2.ok) throw new Error(`expected can ok: ${rCan2.code}`)
+    await completeAllVerifications(aCanaryAndroid, rCan2, {
+      priorData: true,
+      now: BASE_TIME + 10_530,
+      tag: 'conccan2',
+    })
+
+    // Pause Window 2 resumes cleanly without requiring aIos / (conc-s1, ios) from Pause Window 1,
+    // and stickyIncidentTotal remains 4!
+    const beforeP2Resume = await getContinuityDashboard(env, {
+      now: BASE_TIME + 10_600,
+    })
+    expect(beforeP2Resume.rollout.resumeGate.canResume).toBe(true)
+    expect(
+      await resumeRollout(db, {
+        expectedStateVersion: beforeP2Resume.rollout.stateVersion,
+        expectedPauseIncidentNumber: 4,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'pause_2_excludes_previous_window',
+        now: BASE_TIME + 10_610,
+      })
+    ).toEqual({
+      ok: true,
+      rollout: {
+        status: 'active',
+        stateVersion: beforeP2Resume.rollout.stateVersion + 1,
+        activeCohortId: 'conc-s1',
+        minAppBuild: '1.59.2+1',
+        stickyIncidentTotal: 4,
+      },
+    })
+  })
+
+  it('preserves safety of existing pauses without timestamp backfill across migration 0014 (equal-ms ties, forward clock skew, manual-pause skewed remediated incidents, active unverified legacy attempts, and conservative bound preservation)', async () => {
+    const migrationsDir = fileURLToPath(
+      new URL('../../migrations/accounts', import.meta.url)
+    )
+    const migrationFiles = readdirSync(migrationsDir)
+      .filter((name) => name.endsWith('.sql'))
+      .sort()
+    const pre0014Files = migrationFiles.filter(
+      (name) => !name.startsWith('0014_')
+    )
+    const mig0014File = migrationFiles.find((name) => name.startsWith('0014_'))
+    if (!mig0014File) throw new Error('expected 0014 migration file')
+    const mig0014Sql = readFileSync(join(migrationsDir, mig0014File), 'utf8')
+
+    const makePre0014Db = () => {
+      const rawDb = new DatabaseSync(':memory:')
+      rawDb.exec('PRAGMA foreign_keys = ON')
+      for (const file of pre0014Files) {
+        rawDb.exec(readFileSync(join(migrationsDir, file), 'utf8'))
+      }
+      return rawDb
+    }
+
+    const wrapRawDb = (rawDb: DatabaseSync): MemoryD1 & D1Database => {
+      const mem = makeMemoryD1()
+      ;(mem as unknown as { db: DatabaseSync }).db.close()
+      ;(mem as unknown as { db: DatabaseSync }).db = rawDb
+      return mem
+    }
+
+    // 1. Default-off DB stays disabled with NULL pause_first_incident_id across upgrade.
+    const defaultDb = makePre0014Db()
+    defaultDb.exec(
+      `INSERT INTO continuity_rollout_state (id, migration_version, status, state_version, stage_order, sticky_incident_total, updated_at)
+       VALUES (1, 2, 'disabled', 0, 0, 0, ${BASE_TIME})`
+    )
+    defaultDb.exec(mig0014Sql)
+    expect(
+      defaultDb
+        .prepare(
+          'SELECT status, pause_first_incident_id, pause_incident_id FROM continuity_rollout_state WHERE id = 1'
+        )
+        .get()
+    ).toEqual({
+      status: 'disabled',
+      pause_first_incident_id: null,
+      pause_incident_id: null,
+    })
+    defaultDb.close()
+
+    // 2. Real pre-0014 fixture with equal-ms tie (started_at === remediated_at) and forward-skewed
+    //    (started_at > remediated_at) verified attempts: migration 0014 performs NO timestamp backfill,
+    //    keeping all legacy attempts at remediation_watermark = 0 while preserving historical counts
+    //    and blocking resume until genuinely rechecked post-upgrade!
+    const tieDb = makePre0014Db()
+    const aTieCanary = accountId(751)
+    const aSkewCanary = accountId(752)
+    tieDb.exec(`
+      INSERT INTO continuity_rollout_state (
+        id, migration_version, status, state_version, active_cohort_id, stage_order,
+        eligible_with_data_population, eligible_no_data_population, population_frozen_at,
+        min_app_build, min_app_build_sort_key,
+        pause_reason, paused_at, pause_incident_id, sticky_incident_total, updated_at
+      ) VALUES (
+        1, 2, 'paused', 4, 'legacy-tie', 1, 10, 0, ${BASE_TIME},
+        '1.50.1+1', '000001.000050.000001+000000001',
+        'incident_checksum_mismatch', ${BASE_TIME + 1_000}, 1, 1, ${BASE_TIME + 1_200}
+      );
+      INSERT INTO continuity_cohorts (cohort_id, migration_version, status, stage_order, planned_member_count, frozen_member_count, created_at, frozen_at, activated_at)
+      VALUES ('legacy-tie', 2, 'active', 1, 5, 2, ${BASE_TIME}, ${BASE_TIME + 1}, ${BASE_TIME + 2});
+      INSERT INTO continuity_assignments (id, cohort_id, account_id, migration_version, prior_data, is_canary, platform, app_build, current_app_build, verified_app_build, outcome, verified_device_mode, verified_after_retry, current_attempt_id, attempt_count, had_incident, assigned_at, first_started_at, last_activity_at, verified_at, updated_at)
+      VALUES
+        (1, 'legacy-tie', '${aTieCanary}', 2, 1, 1, 'ios', '1.50.0+1', '1.50.1+1', '1.50.1+1', 'verified', 'clean_device_restore', 1, 'legacy_tie_attempt_0001', 2, 1, ${BASE_TIME}, ${BASE_TIME + 100}, ${BASE_TIME + 1_200}, ${BASE_TIME + 1_200}, ${BASE_TIME + 1_200}),
+        (2, 'legacy-tie', '${aSkewCanary}', 2, 1, 1, 'ios', '1.50.0+1', '1.50.1+1', '1.50.1+1', 'verified', 'clean_device_restore', 0, 'legacy_skew_attempt_002', 1, 0, ${BASE_TIME}, ${BASE_TIME + 1_500}, ${BASE_TIME + 1_550}, ${BASE_TIME + 1_550}, ${BASE_TIME + 1_550});
+      INSERT INTO continuity_attempts (
+        id, assignment_id, account_id, cohort_id, migration_version, attempt_number, is_retry, is_recovery,
+        device_mode, target_key_epoch, had_prior_data, platform, app_build, app_build_sort_key,
+        idempotency_key, challenge, probe_object_token, status,
+        fresh_v2_login_status, clean_recovery_proof_status, clean_recovery_method,
+        read_revisions_status, probe_write_status, probe_read_status, probe_delete_status,
+        membership_status, client_result_status, started_at, deadline_at, last_observed_at, completed_at
+      ) VALUES
+        ('legacy_tie_attempt_0001', 1, '${aTieCanary}', 'legacy-tie', 2, 2, 1, 1, 'clean_device_restore', 1, 1, 'ios', '1.50.1+1', '000001.000050.000001+000000001', 'idem-tie-1', 'challenge_tie_0123456789abcdef', 'probe_tie_0123456789', 'verified', 'passed', 'passed', 'recovery_key', 'passed', 'passed', 'passed', 'passed', 'passed', 'passed', ${BASE_TIME + 1_200}, ${BASE_TIME + 60_000}, ${BASE_TIME + 1_200}, ${BASE_TIME + 1_200}),
+        ('legacy_skew_attempt_002', 2, '${aSkewCanary}', 'legacy-tie', 2, 1, 0, 1, 'clean_device_restore', 1, 1, 'ios', '1.50.1+1', '000001.000050.000001+000000001', 'idem-skew-2', 'challenge_skew_0123456789abcde', 'probe_skew_012345678', 'verified', 'passed', 'passed', 'recovery_key', 'passed', 'passed', 'passed', 'passed', 'passed', 'passed', ${BASE_TIME + 1_500}, ${BASE_TIME + 60_000}, ${BASE_TIME + 1_550}, ${BASE_TIME + 1_550});
+      INSERT INTO continuity_incidents (id, incident_class, summary_code, cohort_id, assignment_id, migration_version, platform, app_build, had_prior_data, dedup_key, triggered_pause, created_at, acknowledged_at, acknowledged_code)
+      VALUES (1, 'checksum_mismatch', 'leg_cs', 'legacy-tie', 1, 2, 'ios', '1.50.0+1', 1, 'leg-tie-1', 1, ${BASE_TIME + 1_000}, ${BASE_TIME + 1_100}, 'ack1');
+      INSERT INTO continuity_remediations (id, incident_id, remediation_code, fixed_app_build, fixed_app_build_sort_key, remediated_at)
+      VALUES (1, 1, 'rem_tie', '1.50.1+1', '000001.000050.000001+000000001', ${BASE_TIME + 1_200});
+    `)
+    tieDb.exec(mig0014Sql)
+
+    // Both equal-ms tie AND forward-skewed pre-0014 attempts MUST remain at remediation_watermark = 0!
+    const watermarks = tieDb
+      .prepare('SELECT id, remediation_watermark FROM continuity_attempts ORDER BY id')
+      .all() as { id: string; remediation_watermark: number }[]
+    expect(watermarks).toEqual([
+      { id: 'legacy_skew_attempt_002', remediation_watermark: 0 },
+      { id: 'legacy_tie_attempt_0001', remediation_watermark: 0 },
+    ])
+
+    const tieD1 = wrapRawDb(tieDb)
+    const tieEnv: ContinuityEnv = { ACCOUNTS_DB: tieD1 }
+    const tieDash = await getContinuityDashboard(tieEnv, {
+      now: BASE_TIME + 2_000,
+    })
+    // Historical verified counts stay intact!
+    expect(tieDash.totals.verifiedTotal).toBe(2)
+    expect(tieDash.totals.verifiedWithData).toBe(2)
+    expect(tieDash.totals.cleanDeviceRestoreVerifiedWithDataCount).toBe(2)
+    // Resume gate fails closed until a genuine post-upgrade recheck runs!
+    expect(tieDash.rollout.pauseFirstIncidentNumber).toBe(1)
+    expect(tieDash.rollout.resumeGate.canResume).toBe(false)
+    expect(tieDash.rollout.resumeGate.freshCleanDeviceCanaryVerified).toBe(false)
+    expect(tieDash.rollout.resumeGate.affectedAccountsUnverified).toBe(1)
+    expect(tieDash.rollout.resumeGate.affectedGroupsUnverified).toBe(1)
+    expect(
+      await resumeRollout(continuityDb(tieD1), {
+        expectedStateVersion: 4,
+        expectedPauseIncidentNumber: 1,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'legacy_tie_must_not_pass',
+        now: BASE_TIME + 2_010,
+      })
+    ).toMatchObject({ ok: false })
+
+    // Genuine post-upgrade recheck on fixed build gets remediation_watermark = 1 and unlocks resume.
+    const postUpgradeRec = await beginRecoveryVerificationAttempt(tieEnv, {
+      migrationVersion: V2,
+      accountId: aTieCanary,
+      idempotencyKey: 'post-0014-recheck',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.50.1+1',
+      now: BASE_TIME + 2_020,
+    })
+    if (!postUpgradeRec.ok)
+      throw new Error(`expected post-upgrade recheck ok: ${postUpgradeRec.code}`)
+    const prevEnv = env
+    env = tieEnv
+    try {
+      await completeAllVerifications(aTieCanary, postUpgradeRec, {
+        priorData: true,
+        now: BASE_TIME + 2_030,
+        tag: 'post0014',
+      })
+    } finally {
+      env = prevEnv
+    }
+    expect(
+      await resumeRollout(continuityDb(tieD1), {
+        expectedStateVersion: 4,
+        expectedPauseIncidentNumber: 1,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'post_upgrade_recheck_verified',
+        now: BASE_TIME + 2_100,
+      })
+    ).toMatchObject({ ok: true, rollout: { status: 'active' } })
+    tieDb.close()
+
+    // 3. Real pre-0014 manual pause (paused_at = T+2000) followed by backward-skewed ALREADY-acked
+    //    and ALREADY-remediated Incident #2 (created_at = T+1500, reverification pending) and
+    //    Incident #3 (created_at = T+2500, pause_incident_id = 3): migration 0014 latches
+    //    pause_first_incident_id conservatively to MIN(id) = 2 (NEVER 3!), preserving #2's
+    //    affected account & group gates, AND a new Incident #4 cannot narrow that bound!
+    const manualSkewDb = makePre0014Db()
+    const aManualSkewed = accountId(753)
+    const aManualLatest = accountId(754)
+    manualSkewDb.exec(`
+      INSERT INTO continuity_rollout_state (
+        id, migration_version, status, state_version, active_cohort_id, stage_order,
+        eligible_with_data_population, eligible_no_data_population, population_frozen_at,
+        min_app_build, min_app_build_sort_key,
+        pause_reason, paused_at, pause_incident_id, sticky_incident_total, updated_at
+      ) VALUES (
+        1, 2, 'paused', 7, 'legacy-man', 1, 10, 0, ${BASE_TIME},
+        '1.51.1+1', '000001.000051.000001+000000001',
+        'incident_permission_regression', ${BASE_TIME + 2_000}, 3, 2, ${BASE_TIME + 2_600}
+      );
+      INSERT INTO continuity_cohorts (cohort_id, migration_version, status, stage_order, planned_member_count, frozen_member_count, created_at, frozen_at, activated_at)
+      VALUES ('legacy-man', 2, 'active', 1, 5, 2, ${BASE_TIME}, ${BASE_TIME + 1}, ${BASE_TIME + 2});
+      INSERT INTO continuity_assignments (id, cohort_id, account_id, migration_version, prior_data, is_canary, platform, app_build, current_app_build, outcome, had_incident, assigned_at, first_started_at, updated_at)
+      VALUES
+        (1, 'legacy-man', '${aManualSkewed}', 2, 1, 1, 'android', '1.51.0+1', '1.51.0+1', 'failed', 1, ${BASE_TIME}, ${BASE_TIME + 10}, ${BASE_TIME + 1_500}),
+        (2, 'legacy-man', '${aManualLatest}', 2, 1, 1, 'web', '1.51.0+1', '1.51.0+1', 'failed', 1, ${BASE_TIME}, ${BASE_TIME + 20}, ${BASE_TIME + 2_500});
+      INSERT INTO continuity_incidents (id, incident_class, summary_code, cohort_id, assignment_id, migration_version, platform, app_build, had_prior_data, dedup_key, triggered_pause, created_at, acknowledged_at, acknowledged_code)
+      VALUES
+        (2, 'checksum_mismatch', 'man_skewed_2', 'legacy-man', 1, 2, 'android', '1.51.0+1', 1, 'man-2', 1, ${BASE_TIME + 1_500}, ${BASE_TIME + 2_100}, 'ack2'),
+        (3, 'permission_regression', 'man_latest_3', 'legacy-man', 2, 2, 'web', '1.51.0+1', 1, 'man-3', 1, ${BASE_TIME + 2_500}, ${BASE_TIME + 2_550}, 'ack3');
+      INSERT INTO continuity_remediations (id, incident_id, remediation_code, fixed_app_build, fixed_app_build_sort_key, remediated_at)
+      VALUES
+        (1, 2, 'rem_man_2', '1.51.1+1', '000001.000051.000001+000000001', ${BASE_TIME + 2_200}),
+        (2, 3, 'rem_man_3', '1.51.1+1', '000001.000051.000001+000000001', ${BASE_TIME + 2_600});
+    `)
+    manualSkewDb.exec(mig0014Sql)
+
+    expect(
+      manualSkewDb
+        .prepare(
+          'SELECT pause_first_incident_id, pause_incident_id FROM continuity_rollout_state WHERE id = 1'
+        )
+        .get()
+    ).toEqual({ pause_first_incident_id: 2, pause_incident_id: 3 })
+
+    const manualSkewD1 = wrapRawDb(manualSkewDb)
+    const manualSkewEnv: ContinuityEnv = { ACCOUNTS_DB: manualSkewD1 }
+    const manGate = await evaluateResumeGate(continuityDb(manualSkewD1))
+    expect(manGate.canResume).toBe(false)
+    // Both #2 (android) and #3 (web) MUST be tracked!
+    expect(manGate.affectedAccountsUnverified).toBe(2)
+    expect(manGate.affectedGroupsUnverified).toBe(2)
+
+    // New incident #4 arriving during the upgraded legacy pause MUST NOT narrow pause_first_incident_id!
+    expect(
+      await recordConfirmedIncident(manualSkewEnv, {
+        migrationVersion: V2,
+        incidentClass: 'data_loss',
+        summaryCode: 'man_new_4',
+        dedupKey: 'man-4',
+        cohortId: 'legacy-man',
+        platform: 'ios',
+        appBuild: '1.51.1+1',
+        now: BASE_TIME + 2_700,
+      })
+    ).toMatchObject({ ok: true, incidentNumber: 4 })
+    expect(
+      manualSkewDb
+        .prepare(
+          'SELECT pause_first_incident_id, pause_incident_id FROM continuity_rollout_state WHERE id = 1'
+        )
+        .get()
+    ).toEqual({ pause_first_incident_id: 2, pause_incident_id: 4 })
+
+    // Even if an unbackfilled legacy pause row (pause_incident_id != NULL, pause_first_incident_id IS NULL)
+    // receives a new incident before backfill (via either recordConfirmedIncident or lockout threshold),
+    // observations.ts MUST latch pause_first_incident_id = 1 (NEVER narrowing the conservative bound to 5!).
+    manualSkewDb.exec(
+      `UPDATE continuity_rollout_state SET pause_first_incident_id = NULL WHERE id = 1`
+    )
+    expect(
+      await recordConfirmedIncident(manualSkewEnv, {
+        migrationVersion: V2,
+        incidentClass: 'lockout',
+        summaryCode: 'man_unbackfilled_5',
+        dedupKey: 'man-5',
+        cohortId: 'legacy-man',
+        platform: 'ios',
+        appBuild: '1.51.1+1',
+        now: BASE_TIME + 2_800,
+      })
+    ).toMatchObject({ ok: true, incidentNumber: 5 })
+    expect(
+      manualSkewDb
+        .prepare(
+          'SELECT pause_first_incident_id, pause_incident_id FROM continuity_rollout_state WHERE id = 1'
+        )
+        .get()
+    ).toEqual({ pause_first_incident_id: 1, pause_incident_id: 5 })
+    manualSkewDb.close()
+
+    // 4. Active unverified legacy attempts (both a live in-progress attempt and an already-started
+    //    failed Stage 1 prior-data canary) remain recoverable during an unremediated pause after
+    //    migration 0014, stay at remediation_watermark = 0, and still require a post-remediation canary.
+    const activeLegacyDb = makePre0014Db()
+    const aLiveLegacy = accountId(755)
+    const aFailedLegacy = accountId(756)
+    const liveChallenge = 'legacy_live_challenge_0123456789'
+    const liveProbeToken = 'legacy_live_probe_012345'
+    activeLegacyDb.exec(`
+      INSERT INTO continuity_rollout_state (
+        id, migration_version, status, state_version, active_cohort_id, stage_order,
+        eligible_with_data_population, eligible_no_data_population, population_frozen_at,
+        pause_reason, paused_at, pause_incident_id, sticky_incident_total, updated_at
+      ) VALUES (
+        1, 2, 'paused', 3, 'legacy-act', 1, 10, 0, ${BASE_TIME},
+        'incident_data_loss', ${BASE_TIME + 1_000}, 1, 1, ${BASE_TIME + 1_000}
+      );
+      INSERT INTO continuity_cohorts (cohort_id, migration_version, status, stage_order, planned_member_count, frozen_member_count, created_at, frozen_at, activated_at)
+      VALUES ('legacy-act', 2, 'active', 1, 5, 2, ${BASE_TIME}, ${BASE_TIME + 1}, ${BASE_TIME + 2});
+      INSERT INTO continuity_assignments (id, cohort_id, account_id, migration_version, prior_data, is_canary, platform, app_build, current_app_build, outcome, current_attempt_id, attempt_count, assigned_at, first_started_at, updated_at)
+      VALUES
+        (1, 'legacy-act', '${aLiveLegacy}', 2, 1, 1, 'ios', '1.52.0+1', '1.52.0+1', 'in_progress', 'legacy_live_attempt_0001', 1, ${BASE_TIME}, ${BASE_TIME + 500}, ${BASE_TIME + 500}),
+        (2, 'legacy-act', '${aFailedLegacy}', 2, 1, 1, 'ios', '1.52.0+1', '1.52.0+1', 'failed', 'legacy_fail_attempt_0002', 1, ${BASE_TIME}, ${BASE_TIME + 600}, ${BASE_TIME + 700});
+      INSERT INTO continuity_attempts (
+        id, assignment_id, account_id, cohort_id, migration_version, attempt_number, is_retry, is_recovery,
+        device_mode, target_key_epoch, had_prior_data, platform, app_build, app_build_sort_key,
+        idempotency_key, challenge, probe_object_token, status,
+        clean_recovery_proof_status, started_at, deadline_at
+      ) VALUES
+        ('legacy_live_attempt_0001', 1, '${aLiveLegacy}', 'legacy-act', 2, 1, 0, 0, 'clean_device_restore', 1, 1, 'ios', '1.52.0+1', '000001.000052.000000+000000001', 'leg-live-1', '${liveChallenge}', '${liveProbeToken}', 'started', 'pending', ${BASE_TIME + 500}, ${BASE_TIME + 900_000}),
+        ('legacy_fail_attempt_0002', 2, '${aFailedLegacy}', 'legacy-act', 2, 1, 0, 0, 'returning_device', 1, 1, 'ios', '1.52.0+1', '000001.000052.000000+000000001', 'leg-fail-2', 'legacy_fail_challenge_0123456789', 'legacy_fail_probe_012345', 'failed', 'not_required', ${BASE_TIME + 600}, ${BASE_TIME + 900_000});
+      INSERT INTO continuity_incidents (id, incident_class, summary_code, cohort_id, assignment_id, migration_version, platform, app_build, had_prior_data, dedup_key, triggered_pause, created_at)
+      VALUES (1, 'data_loss', 'leg_act_1', 'legacy-act', NULL, 2, 'ios', '1.52.0+1', 1, 'leg-act-1', 1, ${BASE_TIME + 1_000});
+    `)
+    activeLegacyDb.exec(mig0014Sql)
+
+    const activeLegacyD1 = wrapRawDb(activeLegacyDb)
+    const activeLegacyEnv: ContinuityEnv = { ACCOUNTS_DB: activeLegacyD1 }
+    const savedEnv = env
+    env = activeLegacyEnv
+    try {
+      // Live pre-0014 attempt completes verification during unremediated pause!
+      await completeAllVerifications(
+        aLiveLegacy,
+        {
+          attemptId: 'legacy_live_attempt_0001',
+          challenge: liveChallenge,
+          probeObjectToken: liveProbeToken,
+          deviceMode: 'clean_device_restore',
+          targetKeyEpoch: 1,
+        },
+        { priorData: true, now: BASE_TIME + 1_100, tag: 'leglive' }
+      )
+
+      // Failed pre-0014 Stage 1 prior-data canary opens clean_device_restore recovery BEFORE remediation!
+      const failedLegRec = await beginRecoveryVerificationAttempt(
+        activeLegacyEnv,
+        {
+          migrationVersion: V2,
+          accountId: aFailedLegacy,
+          idempotencyKey: 'leg-fail-clean-rec',
+          deviceMode: 'clean_device_restore',
+          targetKeyEpoch: 1,
+          appBuild: '1.52.0+1',
+          now: BASE_TIME + 1_200,
+        }
+      )
+      expect(failedLegRec).toMatchObject({
+        ok: true,
+        deviceMode: 'clean_device_restore',
+        rolloutStatus: 'paused',
+        verificationAndRecoveryOpen: true,
+      })
+      if (!failedLegRec.ok) throw new Error('expected legacy failed recovery ok')
+      await completeAllVerifications(aFailedLegacy, failedLegRec, {
+        priorData: true,
+        now: BASE_TIME + 1_210,
+        tag: 'legfailrec',
+      })
+    } finally {
+      env = savedEnv
+    }
+
+    // Both recovered legacy attempts have remediation_watermark = 0 -> neither satisfies resume after remediation!
+    await acknowledgeIncident(continuityDb(activeLegacyD1), {
+      incidentNumber: 1,
+      acknowledgedCode: 'ack_leg_act_1',
+      confirm: CONTINUITY_CONFIRMATIONS.acknowledgeIncident,
+      now: BASE_TIME + 1_300,
+    })
+    await recordRemediation(continuityDb(activeLegacyD1), {
+      incidentNumber: 1,
+      remediationCode: 'fix_leg_act_1',
+      fixedAppBuild: '1.52.0+1',
+      confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+      now: BASE_TIME + 1_310,
+    })
+    const activeLegGate = await evaluateResumeGate(continuityDb(activeLegacyD1))
+    expect(activeLegGate.canResume).toBe(false)
+    expect(activeLegGate.freshCleanDeviceCanaryVerified).toBe(false)
+    activeLegacyDb.close()
+  })
+
+  it('allows genuine post-remediation verification and resume despite forward Worker clock skew on incident/remediation while still blocking pre-remediation attempts', async () => {
+    const db = continuityDb(d1)
+    const aCanary = accountId(761)
+    const aAffected = accountId(762)
+
+    await setupPopulationAndActiveCohort(
+      'fwd-skew',
+      10,
+      [
+        {
+          accountId: aCanary,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.60.0+1',
+        },
+        {
+          accountId: aAffected,
+          priorData: true,
+          isCanary: true,
+          platform: 'android',
+          appBuild: '1.60.0+1',
+        },
+      ],
+      { eligibleWithDataPopulation: 20 }
+    )
+
+    // Start aCanary and fail it so we can run a pre-remediation clean recovery with forward-skewed clock.
+    const sCan = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: aCanary,
+      idempotencyKey: 'fwd-can-1',
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 1,
+      now: BASE_TIME + 100,
+    })
+    if (!sCan.ok) throw new Error('expected ok')
+    await recordClientVerificationResult(env, {
+      migrationVersion: V2,
+      accountId: aCanary,
+      attemptId: sCan.attemptId,
+      challenge: sCan.challenge,
+      dedupKey: 'fwd-can-fail',
+      observedKeyEpoch: 1,
+      outcome: 'failed',
+      now: BASE_TIME + 110,
+    })
+
+    // Forward-skewed Worker records incident at BASE_TIME + 120_000 (2 min ahead!).
+    expect(
+      await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'checksum_mismatch',
+        summaryCode: 'fwd_skew_inc',
+        dedupKey: 'fwd-skew-inc-1',
+        accountId: aAffected,
+        cohortId: 'fwd-skew',
+        platform: 'android',
+        appBuild: '1.60.0+1',
+        now: BASE_TIME + 120_000,
+      })
+    ).toMatchObject({ ok: true, incidentNumber: 1 })
+
+    // Pre-remediation clean recovery on an EVEN MORE forward-skewed Worker (BASE_TIME + 150_000)
+    // gets remediation_watermark = 0 and MUST NOT satisfy post-remediation resume gates!
+    const preRemSkewed = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aCanary,
+      idempotencyKey: 'fwd-pre-rem-skewed',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.60.1+1',
+      now: BASE_TIME + 150_000,
+    })
+    if (!preRemSkewed.ok) throw new Error('expected pre-rem recovery ok')
+    await completeAllVerifications(aCanary, preRemSkewed, {
+      priorData: true,
+      now: BASE_TIME + 150_010,
+      tag: 'fwdprerem',
+    })
+
+    // Acknowledge and remediate (remediatedAt clamped >= incident.createdAt = BASE_TIME + 120_000).
+    await acknowledgeIncident(db, {
+      incidentNumber: 1,
+      acknowledgedCode: 'ack_fwd_1',
+      confirm: CONTINUITY_CONFIRMATIONS.acknowledgeIncident,
+      now: BASE_TIME + 1_000,
+    })
+    const rem = await recordRemediation(db, {
+      incidentNumber: 1,
+      remediationCode: 'fix_fwd_1',
+      fixedAppBuild: '1.60.1+1',
+      confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+      now: BASE_TIME + 1_000,
+    })
+    expect(rem).toMatchObject({
+      ok: true,
+      remediation: { remediatedAt: BASE_TIME + 120_000 },
+    })
+
+    // Even though preRemSkewed had started_at = BASE_TIME + 150_000 > remediatedAt, its
+    // remediation_watermark is 0 < 1 -> resume stays BLOCKED!
+    const gatePre = await evaluateResumeGate(db)
+    expect(gatePre.canResume).toBe(false)
+    expect(gatePre.freshCleanDeviceCanaryVerified).toBe(false)
+
+    // Now accurate-clock Workers at BASE_TIME + 1_100 (118.9s EARLIER than remediatedAt!)
+    // run genuine post-remediation verifications -> stamped with remediation_watermark = 1 ->
+    // BOTH evaluateResumeGate AND resumeRollout SUCCEED without wall-clock false blocking!
+    const postAff = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aAffected,
+      idempotencyKey: 'fwd-post-aff',
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 1,
+      appBuild: '1.60.1+1',
+      now: BASE_TIME + 1_100,
+    })
+    if (!postAff.ok) throw new Error(`expected postAff ok: ${postAff.code}`)
+    await completeAllVerifications(aAffected, postAff, {
+      priorData: true,
+      now: BASE_TIME + 1_110,
+      tag: 'fwdpostaff',
+    })
+
+    const postCan = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aCanary,
+      idempotencyKey: 'fwd-post-can',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.60.1+1',
+      now: BASE_TIME + 1_120,
+    })
+    if (!postCan.ok) throw new Error(`expected postCan ok: ${postCan.code}`)
+    await completeAllVerifications(aCanary, postCan, {
+      priorData: true,
+      now: BASE_TIME + 1_130,
+      tag: 'fwdpostcan',
+    })
+
+    const gatePost = await evaluateResumeGate(db)
+    expect(gatePost.canResume).toBe(true)
+    expect(gatePost.freshCleanDeviceCanaryVerified).toBe(true)
+    expect(gatePost.affectedAccountsUnverified).toBe(0)
+    expect(gatePost.affectedGroupsUnverified).toBe(0)
+
+    const dash = await getContinuityDashboard(env, { now: BASE_TIME + 1_200 })
+    expect(
+      await resumeRollout(db, {
+        expectedStateVersion: dash.rollout.stateVersion,
+        expectedPauseIncidentNumber: 1,
+        confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+        reason: 'causal_watermark_beats_clock_skew',
+        now: BASE_TIME + 1_210,
+      })
+    ).toMatchObject({
+      ok: true,
+      rollout: { status: 'active', stickyIncidentTotal: 1 },
+    })
+  })
+
+  it('closes concurrent returning-device canary incident race, concurrent resume error classification, and alert-pruned active replay defense-in-depth', async () => {
+    const db = continuityDb(d1)
+    const aRetCanary = accountId(771)
+    const aUnstartedCanary = accountId(772)
+    const aVerifiedClean = accountId(773)
+
+    await setupPopulationAndActiveCohort(
+      'race-hard',
+      10,
+      [
+        {
+          accountId: aRetCanary,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.61.0+1',
+        },
+        {
+          accountId: aUnstartedCanary,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.61.0+1',
+        },
+        {
+          accountId: aVerifiedClean,
+          priorData: true,
+          isCanary: true,
+          platform: 'ios',
+          appBuild: '1.61.0+1',
+        },
+      ],
+      { eligibleWithDataPopulation: 20 }
+    )
+
+    // Verify aRetCanary on returning_device and aVerifiedClean on clean_device_restore.
+    const sRet = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: aRetCanary,
+      idempotencyKey: 'race-ret-1',
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 1,
+      now: BASE_TIME + 10,
+    })
+    if (!sRet.ok) throw new Error('expected ok')
+    await completeAllVerifications(aRetCanary, sRet, {
+      priorData: true,
+      now: BASE_TIME + 20,
+      tag: 'raceret1',
+    })
+
+    const sClean = await stageMigrationStart(env, {
+      migrationVersion: V2,
+      accountId: aVerifiedClean,
+      idempotencyKey: 'race-clean-1',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      now: BASE_TIME + 30,
+    })
+    if (!sClean.ok) throw new Error('expected ok')
+    await completeAllVerifications(aVerifiedClean, sClean, {
+      priorData: true,
+      now: BASE_TIME + 40,
+      tag: 'raceclean1',
+    })
+
+    // 1. Finding #4: Inject an incident pause BETWEEN preflight and db.batch of
+    //    beginRecoveryVerificationAttempt for verified returning-device canary aRetCanary!
+    const origBatch = d1.batch.bind(d1)
+    let injectedIncident = false
+    const batchSpy = vi.spyOn(d1, 'batch').mockImplementation(async (stmts) => {
+      if (!injectedIncident) {
+        injectedIncident = true
+        // Temporarily restore batch to commit the concurrent incident before aRetCanary's batch!
+        batchSpy.mockImplementation(origBatch)
+        await recordConfirmedIncident(env, {
+          migrationVersion: V2,
+          incidentClass: 'data_loss',
+          summaryCode: 'race_inc_1',
+          dedupKey: 'race-inc-1',
+          cohortId: 'race-hard',
+          platform: 'ios',
+          appBuild: '1.61.0+1',
+          now: BASE_TIME + 200,
+        })
+      }
+      return origBatch(stmts)
+    })
+
+    const racedReturning = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aRetCanary,
+      idempotencyKey: 'race-ret-clean-recheck',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.61.0+1',
+      now: BASE_TIME + 205,
+    })
+    batchSpy.mockRestore()
+    expect(racedReturning).toEqual({ ok: false, code: 'not_remediated_canary' })
+
+    // 2. Acknowledge, remediate, and verify post-remediation canary so rollout is ready to resume.
+    await acknowledgeIncident(db, {
+      incidentNumber: 1,
+      acknowledgedCode: 'ack_race_1',
+      confirm: CONTINUITY_CONFIRMATIONS.acknowledgeIncident,
+      now: BASE_TIME + 210,
+    })
+    await recordRemediation(db, {
+      incidentNumber: 1,
+      remediationCode: 'fix_race_1',
+      fixedAppBuild: '1.61.1+1',
+      confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+      now: BASE_TIME + 220,
+    })
+    const postCan = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aVerifiedClean,
+      idempotencyKey: 'race-post-can',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.61.1+1',
+      now: BASE_TIME + 230,
+    })
+    if (!postCan.ok) throw new Error('expected ok')
+    await completeAllVerifications(aVerifiedClean, postCan, {
+      priorData: true,
+      now: BASE_TIME + 240,
+      tag: 'racepostcan',
+    })
+
+    // Finding #5: Inject concurrent resumeRollout BETWEEN preflight and db.batch of
+    // beginRecoveryVerificationAttempt for unstarted canary aUnstartedCanary -> must report
+    // `not_previously_started` (NOT `attempt_in_progress`)!
+    const preResumeDash = await getContinuityDashboard(env, {
+      now: BASE_TIME + 250,
+    })
+    let injectedResume = false
+    const resumeRaceSpy = vi
+      .spyOn(d1, 'batch')
+      .mockImplementation(async (stmts) => {
+        if (!injectedResume) {
+          injectedResume = true
+          resumeRaceSpy.mockImplementation(origBatch)
+          const resumed = await resumeRollout(db, {
+            expectedStateVersion: preResumeDash.rollout.stateVersion,
+            expectedPauseIncidentNumber: 1,
+            confirm: CONTINUITY_CONFIRMATIONS.resumeStarts,
+            reason: 'concurrent_resume_race',
+            now: BASE_TIME + 260,
+          })
+          expect(resumed).toMatchObject({ ok: true, rollout: { status: 'active' } })
+        }
+        return origBatch(stmts)
+      })
+    const racedUnstarted = await beginRecoveryVerificationAttempt(env, {
+      migrationVersion: V2,
+      accountId: aUnstartedCanary,
+      idempotencyKey: 'race-unstarted-during-resume',
+      deviceMode: 'clean_device_restore',
+      targetKeyEpoch: 1,
+      appBuild: '1.61.1+1',
+      now: BASE_TIME + 265,
+    })
+    resumeRaceSpy.mockRestore()
+    expect(racedUnstarted).toEqual({ ok: false, code: 'not_previously_started' })
+
+    // 3. Finding #6: Even if continuity_owner_alerts rows were purged after resume, a late dedup
+    //    replay of resolved incident #1 while rollout is 'active' MUST NOT write pause bounds!
+    d1.db.exec('DELETE FROM continuity_owner_alerts')
+    expect(
+      await recordConfirmedIncident(env, {
+        migrationVersion: V2,
+        incidentClass: 'data_loss',
+        summaryCode: 'race_inc_1',
+        dedupKey: 'race-inc-1',
+        cohortId: 'race-hard',
+        platform: 'ios',
+        appBuild: '1.61.0+1',
+        now: BASE_TIME + 300,
+      })
+    ).toMatchObject({ ok: true, deduplicated: true, incidentNumber: 1 })
+    const afterPrunedReplay = await getContinuityDashboard(env, {
+      now: BASE_TIME + 310,
+    })
+    expect(afterPrunedReplay.rollout.status).toBe('active')
+    expect(afterPrunedReplay.rollout.pauseFirstIncidentNumber).toBeNull()
+    expect(afterPrunedReplay.rollout.pauseIncidentNumber).toBeNull()
+    expect(afterPrunedReplay.rollout.stickyIncidentTotal).toBe(1)
   })
 })

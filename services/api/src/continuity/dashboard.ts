@@ -91,6 +91,7 @@ export interface VerifiedAttemptSummaryRow {
   cleanRecoveryProofPassed: boolean
   startedAt: number
   completedAt: number
+  remediationWatermark: number
 }
 
 export interface IncidentAggregateRow {
@@ -106,6 +107,7 @@ export interface IncidentAggregateRow {
   createdAt: number
   acknowledgedAt: number | null
   acknowledgedCode: string | null
+  remediationId: number | null
   remediatedAt: number | null
   remediationCode: string | null
   fixedAppBuild: string | null
@@ -371,6 +373,7 @@ export const loadDashboardInputs = async (db: ContinuityDb) => {
         cleanRecoveryProofStatus: continuityAttempts.cleanRecoveryProofStatus,
         startedAt: continuityAttempts.startedAt,
         completedAt: continuityAttempts.completedAt,
+        remediationWatermark: continuityAttempts.remediationWatermark,
       })
       .from(continuityAttempts)
       .innerJoin(
@@ -462,6 +465,7 @@ export const loadDashboardInputs = async (db: ContinuityDb) => {
       cleanRecoveryProofPassed: row.cleanRecoveryProofStatus === 'passed',
       startedAt: row.startedAt.getTime(),
       completedAt: row.completedAt!.getTime(),
+      remediationWatermark: row.remediationWatermark,
     }))
 
   const incidents: IncidentAggregateRow[] = incidentRows.map((row) => {
@@ -479,6 +483,7 @@ export const loadDashboardInputs = async (db: ContinuityDb) => {
       createdAt: row.createdAt.getTime(),
       acknowledgedAt: row.acknowledgedAt?.getTime() ?? null,
       acknowledgedCode: row.acknowledgedCode ?? null,
+      remediationId: remediation?.id ?? null,
       remediatedAt: remediation?.remediatedAt.getTime() ?? null,
       remediationCode: remediation?.remediationCode ?? null,
       fixedAppBuild: remediation?.fixedAppBuild ?? null,
@@ -596,7 +601,7 @@ export const evaluateResumeGateFromData = (
   state: {
     status: ContinuityRolloutStatus
     activeCohortId: string | null
-    pausedAt: number | null
+    pauseFirstIncidentId: number | null
     pauseIncidentId: number | null
     minAppBuildSortKey: string | null
   },
@@ -621,14 +626,13 @@ export const evaluateResumeGateFromData = (
     }
   }
 
-  const pauseCutoff = state.pausedAt ?? 0
+  // Durable monotonic incident ID window (`id >= pauseFirstIncidentId`),
+  // immune to Worker clock skew (no timestamp-only membership).
+  const pauseFirstIncidentId =
+    state.pauseIncidentId != null ? (state.pauseFirstIncidentId ?? 1) : null
   const pauseIncidents =
-    state.pauseIncidentId != null
-      ? incidents.filter(
-          (incident) =>
-            incident.id === state.pauseIncidentId ||
-            incident.createdAt >= pauseCutoff
-        )
+    pauseFirstIncidentId != null
+      ? incidents.filter((incident) => incident.id >= pauseFirstIncidentId)
       : []
 
   const unremediatedIncidents = pauseIncidents.filter(
@@ -639,6 +643,13 @@ export const evaluateResumeGateFromData = (
     pauseIncidents.length > 0 && unremediatedIncidents === 0
       ? Math.max(
           ...pauseIncidents.map((incident) => incident.remediatedAt ?? 0)
+        )
+      : null
+
+  const latestRemediationId =
+    pauseIncidents.length > 0 && unremediatedIncidents === 0
+      ? Math.max(
+          ...pauseIncidents.map((incident) => incident.remediationId ?? 0)
         )
       : null
 
@@ -690,14 +701,14 @@ export const evaluateResumeGateFromData = (
       }
       const hasPostRemediationAccountVerify =
         assignment.outcome === 'verified' &&
-        latestRemediatedAt != null &&
+        latestRemediationId != null &&
+        latestRemediationId > 0 &&
         verifiedAttempts.some(
           (attempt) =>
             attempt.assignmentId === assignmentId &&
             (attempt.cohortStatus === 'active' ||
               attempt.cohortStatus === 'completed') &&
-            attempt.startedAt >= latestRemediatedAt &&
-            attempt.completedAt >= latestRemediatedAt &&
+            attempt.remediationWatermark >= latestRemediationId &&
             (!requiredBuildSortKey ||
               attempt.appBuildSortKey >= requiredBuildSortKey)
         )
@@ -717,15 +728,15 @@ export const evaluateResumeGateFromData = (
       if (groupAssignments.length === 0) continue
       const hasFailed = groupAssignments.some((row) => row.outcome === 'failed')
       const hasPostRemediationVerification =
-        latestRemediatedAt != null &&
+        latestRemediationId != null &&
+        latestRemediationId > 0 &&
         verifiedAttempts.some(
           (attempt) =>
             (attempt.cohortStatus === 'active' ||
               attempt.cohortStatus === 'completed') &&
             attempt.cohortId === cohortId &&
             attempt.platform === platform &&
-            attempt.startedAt >= latestRemediatedAt &&
-            attempt.completedAt >= latestRemediatedAt &&
+            attempt.remediationWatermark >= latestRemediationId &&
             (!requiredBuildSortKey ||
               attempt.appBuildSortKey >= requiredBuildSortKey)
         )
@@ -735,7 +746,8 @@ export const evaluateResumeGateFromData = (
     }
 
     freshCleanDeviceCanaryVerified =
-      latestRemediatedAt != null &&
+      latestRemediationId != null &&
+      latestRemediationId > 0 &&
       verifiedAttempts.some(
         (attempt) =>
           attempt.isCanary &&
@@ -744,8 +756,7 @@ export const evaluateResumeGateFromData = (
           attempt.deviceMode === 'clean_device_restore' &&
           attempt.hadPriorData &&
           attempt.cleanRecoveryProofPassed &&
-          attempt.startedAt >= latestRemediatedAt &&
-          attempt.completedAt >= latestRemediatedAt &&
+          attempt.remediationWatermark >= latestRemediationId &&
           (!requiredBuildSortKey ||
             attempt.appBuildSortKey >= requiredBuildSortKey)
       )
@@ -809,7 +820,7 @@ export const evaluateResumeGate = async (
     {
       status: stateRow?.status ?? 'disabled',
       activeCohortId: stateRow?.activeCohortId ?? null,
-      pausedAt: stateRow?.pausedAt?.getTime() ?? null,
+      pauseFirstIncidentId: stateRow?.pauseFirstIncidentId ?? null,
       pauseIncidentId: stateRow?.pauseIncidentId ?? null,
       minAppBuildSortKey: stateRow?.minAppBuildSortKey ?? null,
     },
@@ -872,7 +883,7 @@ export const getContinuityDashboard = async (
     {
       status: rolloutStatus,
       activeCohortId: stateRow?.activeCohortId ?? null,
-      pausedAt: stateRow?.pausedAt?.getTime() ?? null,
+      pauseFirstIncidentId: stateRow?.pauseFirstIncidentId ?? null,
       pauseIncidentId: stateRow?.pauseIncidentId ?? null,
       minAppBuildSortKey: stateRow?.minAppBuildSortKey ?? null,
     },
@@ -1108,6 +1119,7 @@ export const getContinuityDashboard = async (
       verificationAndRecoveryOpen: true,
       pauseReason: (stateRow?.pauseReason ?? null) as ContinuityPauseReason | null,
       pausedAt: stateRow?.pausedAt?.getTime() ?? null,
+      pauseFirstIncidentNumber: stateRow?.pauseFirstIncidentId ?? null,
       pauseIncidentNumber: stateRow?.pauseIncidentId ?? null,
       unacknowledgedIncidentCount:
         expansionGate.blockingCounts.unacknowledgedIncidents,

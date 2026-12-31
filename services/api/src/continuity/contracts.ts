@@ -663,6 +663,7 @@ export interface ContinuityDashboard {
     verificationAndRecoveryOpen: true
     pauseReason: ContinuityPauseReason | null
     pausedAt: number | null
+    pauseFirstIncidentNumber: number | null
     pauseIncidentNumber: number | null
     unacknowledgedIncidentCount: number
     pendingOwnerAlertCount: number

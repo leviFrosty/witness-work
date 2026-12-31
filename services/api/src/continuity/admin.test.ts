@@ -434,6 +434,17 @@ describe('/admin/continuity protected HTTP routes', () => {
     })
     expect(finalDash.status).toBe(200)
     expect(finalDash.cacheControl).toBe('no-store')
+    expect(finalDash.body).toMatchObject({
+      ok: true,
+      dashboard: {
+        rollout: {
+          status: 'active',
+          pauseFirstIncidentNumber: null,
+          pauseIncidentNumber: null,
+          stickyIncidentTotal: 1,
+        },
+      },
+    })
     const raw = JSON.stringify(finalDash.body)
     expect(raw).not.toContain(a1)
     expect(raw).not.toContain(a2)

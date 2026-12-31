@@ -70,6 +70,12 @@ export const continuityRolloutState = sqliteTable('continuity_rollout_state', {
   /** Lifetime sticky confirmed incident counter; never reset on resume. */
   stickyIncidentTotal: integer('sticky_incident_total').notNull().default(0),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  /**
+   * First confirmed incident id atomically latched for the active pause window
+   * and cleared only on explicit resume. Establishes durable monotonic incident
+   * membership (`id >= pause_first_incident_id`) immune to Worker clock skew.
+   */
+  pauseFirstIncidentId: integer('pause_first_incident_id'),
 })
 
 /**
@@ -287,6 +293,13 @@ export const continuityAttempts = sqliteTable(
     deadlineAt: integer('deadline_at', { mode: 'timestamp_ms' }).notNull(),
     lastObservedAt: integer('last_observed_at', { mode: 'timestamp_ms' }),
     completedAt: integer('completed_at', { mode: 'timestamp_ms' }),
+    /**
+     * Durable `MAX(continuity_remediations.id)` latched when this attempt was
+     * inserted. Ensures pre-remediation recovery attempts can never count as
+     * post-remediation verifications or canary reruns even under clock skew or
+     * same-millisecond timestamps.
+     */
+    remediationWatermark: integer('remediation_watermark').notNull().default(0),
   },
   (t) => [
     uniqueIndex('continuity_attempts_idempotency_uniq').on(

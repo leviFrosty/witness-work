@@ -240,6 +240,7 @@ export const continuityDashboardDocs = describeRoute({
             verificationAndRecoveryOpen: z.literal(true),
             pauseReason: z.enum(CONTINUITY_PAUSE_REASONS).nullable(),
             pausedAt: z.number().int().nullable(),
+            pauseFirstIncidentNumber: z.number().int().nullable(),
             pauseIncidentNumber: z.number().int().nullable(),
             unacknowledgedIncidentCount: z.number().int(),
             pendingOwnerAlertCount: z.number().int(),

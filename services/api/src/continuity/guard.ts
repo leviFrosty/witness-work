@@ -1,4 +1,4 @@
-import { and, eq, inArray, lte, sql } from 'drizzle-orm'
+import { and, eq, inArray, lte, sql, type SQL } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import { bytesToBase64Url } from '../crypto'
 import { captureFailure } from '../sentry'
@@ -380,7 +380,8 @@ const attemptInsertSelect = (
 const expireOverdueForAssignment = (
   db: ContinuityDb,
   assignmentId: number,
-  now: number
+  now: number,
+  guardSql?: SQL
 ) =>
   [
     db
@@ -396,6 +397,7 @@ const expireOverdueForAssignment = (
       .where(
         and(
           eq(continuityAssignments.id, assignmentId),
+          guardSql,
           sql`EXISTS (
             SELECT 1 FROM ${continuityAttempts}
             WHERE assignment_id = ${assignmentId}
@@ -414,6 +416,7 @@ const expireOverdueForAssignment = (
       .where(
         and(
           eq(continuityAttempts.assignmentId, assignmentId),
+          guardSql,
           inArray(continuityAttempts.status, ['started', 'verifying']),
           lte(continuityAttempts.deadlineAt, new Date(now))
         )
@@ -421,16 +424,28 @@ const expireOverdueForAssignment = (
   ] as const
 
 /**
+ * Narrow internal options for `stageMigrationStart`, allowing enrollment
+ * callers to bind an additional SQL eligibility predicate inside the staging
+ * transaction without duplicating `stageMigrationStart` SQL or changing
+ * ordinary recovery/verification semantics.
+ */
+export interface StageMigrationStartOptions {
+  additionalEligibilitySql?: SQL
+}
+
+/**
  * Fail-closed durable guard for atomic migration staging.
  *
  * Rechecks frozen population, active rollout, frozen active cohort, AND
- * `min_app_build_sort_key` floor INSIDE the atomic D1 batch transaction.
- * Supports designated prior-data canaries first verified on `returning_device`
- * to stage a `clean_device_restore` verification recheck.
+ * `min_app_build_sort_key` floor (plus any internal `additionalEligibilitySql`)
+ * INSIDE the atomic D1 batch transaction on both first staging and deduplicated
+ * retries. Supports designated prior-data canaries first verified on
+ * `returning_device` to stage a `clean_device_restore` verification recheck.
  */
 export const stageMigrationStart = async (
   env: ContinuityEnv,
-  input: StageMigrationStartInput
+  input: StageMigrationStartInput,
+  options?: StageMigrationStartOptions
 ): Promise<StageMigrationStartResult> => {
   if (!env.ACCOUNTS_DB) return { ok: false, code: 'db_unavailable' }
   if (!isMigrationVersionV2(input.migrationVersion))
@@ -466,12 +481,154 @@ export const stageMigrationStart = async (
     const parsedBuild = parseAppBuild(eligibility.appBuild)
     if (!parsedBuild) return { ok: false, code: 'invalid_input' }
 
-    const rolloutFloorRow = await db
-      .select({ minAppBuildSortKey: continuityRolloutState.minAppBuildSortKey })
-      .from(continuityRolloutState)
-      .where(eq(continuityRolloutState.id, CONTINUITY_ROLLOUT_STATE_ID))
-      .get()
-    const minBuildSortKey = rolloutFloorRow?.minAppBuildSortKey ?? null
+    const rolloutGuard = activeRolloutGuardSql(
+      eligibility.cohortId,
+      parsedBuild.sortKey
+    )
+    const extraWhere = options?.additionalEligibilitySql
+      ? sql`(${rolloutGuard} AND (${options.additionalEligibilitySql}))`
+      : rolloutGuard
+
+    const assignmentOutcomeEligible = sql`(
+      ${continuityAssignments.outcome} NOT IN ('verified', 'pre_existing_issue')
+      OR (
+        ${continuityAssignments.outcome} = 'verified'
+        AND ${continuityAssignments.isCanary} = 1
+        AND ${continuityAssignments.priorData} = 1
+        AND COALESCE(${continuityAssignments.verifiedDeviceMode}, '') != 'clean_device_restore'
+        AND ${input.deviceMode} = 'clean_device_restore'
+      )
+    )`
+
+    const selectGuardedAttempt = () =>
+      db
+        .select({
+          id: continuityAttempts.id,
+          challenge: continuityAttempts.challenge,
+          probeObjectToken: continuityAttempts.probeObjectToken,
+          attemptNumber: continuityAttempts.attemptNumber,
+          isRecovery: continuityAttempts.isRecovery,
+          status: continuityAttempts.status,
+          cohortId: continuityAttempts.cohortId,
+          deviceMode: continuityAttempts.deviceMode,
+          targetKeyEpoch: continuityAttempts.targetKeyEpoch,
+          hadPriorData: continuityAttempts.hadPriorData,
+          platform: continuityAttempts.platform,
+          appBuild: continuityAttempts.appBuild,
+          appBuildSortKey: continuityAttempts.appBuildSortKey,
+          deadlineAt: continuityAttempts.deadlineAt,
+        })
+        .from(continuityAttempts)
+        .innerJoin(
+          continuityAssignments,
+          eq(continuityAssignments.id, continuityAttempts.assignmentId)
+        )
+        .where(
+          and(
+            eq(continuityAttempts.accountId, input.accountId),
+            eq(
+              continuityAttempts.migrationVersion,
+              CONTINUITY_MIGRATION_VERSION
+            ),
+            eq(continuityAttempts.idempotencyKey, input.idempotencyKey),
+            eq(continuityAttempts.isRecovery, false),
+            eq(continuityAttempts.deviceMode, input.deviceMode),
+            eq(continuityAttempts.targetKeyEpoch, input.targetKeyEpoch),
+            eq(continuityAttempts.cohortId, eligibility.cohortId),
+            inArray(continuityAttempts.status, ['started', 'verifying']),
+            sql`${continuityAttempts.deadlineAt} > ${now}`,
+            eq(continuityAssignments.accountId, input.accountId),
+            eq(
+              continuityAssignments.migrationVersion,
+              CONTINUITY_MIGRATION_VERSION
+            ),
+            eq(continuityAssignments.cohortId, eligibility.cohortId),
+            eq(continuityAssignments.currentAttemptId, continuityAttempts.id),
+            assignmentOutcomeEligible,
+            input.platform !== undefined
+              ? eq(continuityAttempts.platform, input.platform)
+              : undefined,
+            input.appBuild !== undefined
+              ? eq(continuityAttempts.appBuild, parsedBuild.raw)
+              : undefined,
+            sql`EXISTS (
+              SELECT 1 FROM ${continuityRolloutState}
+              WHERE ${continuityRolloutState.id} = ${CONTINUITY_ROLLOUT_STATE_ID}
+                AND (
+                  ${continuityRolloutState.minAppBuildSortKey} IS NULL
+                  OR ${continuityAttempts.appBuildSortKey} >= ${continuityRolloutState.minAppBuildSortKey}
+                )
+            )`,
+            extraWhere
+          )
+        )
+
+    const formatSuccess = (
+      row: Awaited<ReturnType<typeof selectGuardedAttempt>>[number],
+      deduplicated: boolean
+    ): StageMigrationStartResult => ({
+      ok: true,
+      deduplicated,
+      attemptId: row.id,
+      challenge: row.challenge,
+      probeObjectToken: row.probeObjectToken,
+      attemptNumber: row.attemptNumber,
+      cohortId: row.cohortId,
+      migrationVersion: CONTINUITY_MIGRATION_VERSION,
+      deviceMode: row.deviceMode,
+      targetKeyEpoch: row.targetKeyEpoch,
+      priorData: row.hadPriorData,
+      platform: row.platform,
+      appBuild: row.appBuild,
+      assignmentAppBuild: eligibility.assignmentAppBuild,
+      deadlineAt: row.deadlineAt.getTime(),
+    })
+
+    const classifyExistingRefusal = async (): Promise<StageMigrationStartResult> => {
+      const recheck = await canStartMigration(env, input.accountId, {
+        appBuild: input.appBuild,
+        deviceMode: input.deviceMode,
+      })
+      if (!recheck.allowed) return { ok: false, code: recheck.reason }
+
+      const [{ rollout, assignment }, latestExisting] = await Promise.all([
+        lookupRolloutAndAssignment(db, input.accountId),
+        findAttemptByIdempotencyKey(db, input.accountId, input.idempotencyKey),
+      ])
+      if (!latestExisting) return { ok: false, code: 'rollout_state_changed' }
+
+      if (
+        latestExisting.isRecovery ||
+        latestExisting.deviceMode !== input.deviceMode ||
+        latestExisting.targetKeyEpoch !== input.targetKeyEpoch ||
+        latestExisting.cohortId !== recheck.cohortId ||
+        (input.platform !== undefined &&
+          latestExisting.platform !== input.platform)
+      ) {
+        return { ok: false, code: 'invalid_input' }
+      }
+      if (
+        (latestExisting.status !== 'started' &&
+          latestExisting.status !== 'verifying') ||
+        latestExisting.deadlineAt.getTime() <= now ||
+        assignment?.currentAttemptId !== latestExisting.id
+      ) {
+        return { ok: false, code: 'attempt_terminal' }
+      }
+      if (
+        rollout?.minAppBuildSortKey &&
+        latestExisting.appBuildSortKey < rollout.minAppBuildSortKey
+      ) {
+        return { ok: false, code: 'build_below_minimum' }
+      }
+      if (
+        input.appBuild !== undefined &&
+        latestExisting.appBuild !== parsedBuild.raw
+      ) {
+        return { ok: false, code: 'invalid_input' }
+      }
+      return { ok: false, code: 'rollout_state_changed' }
+    }
 
     const existing = await findAttemptByIdempotencyKey(
       db,
@@ -479,40 +636,12 @@ export const stageMigrationStart = async (
       input.idempotencyKey
     )
     if (existing) {
-      if (
-        existing.isRecovery ||
-        existing.deviceMode !== input.deviceMode ||
-        existing.targetKeyEpoch !== input.targetKeyEpoch ||
-        existing.cohortId !== eligibility.cohortId
-      ) {
-        return { ok: false, code: 'invalid_input' }
+      const [eligibleRows] = await db.batch([selectGuardedAttempt()])
+      const eligibleExisting = eligibleRows[0]
+      if (eligibleExisting) {
+        return formatSuccess(eligibleExisting, true)
       }
-      if (
-        (existing.status !== 'started' && existing.status !== 'verifying') ||
-        existing.deadlineAt.getTime() <= now
-      ) {
-        return { ok: false, code: 'attempt_terminal' }
-      }
-      if (minBuildSortKey && existing.appBuildSortKey < minBuildSortKey) {
-        return { ok: false, code: 'build_below_minimum' }
-      }
-      return {
-        ok: true,
-        deduplicated: true,
-        attemptId: existing.id,
-        challenge: existing.challenge,
-        probeObjectToken: existing.probeObjectToken,
-        attemptNumber: existing.attemptNumber,
-        cohortId: existing.cohortId,
-        migrationVersion: CONTINUITY_MIGRATION_VERSION,
-        deviceMode: existing.deviceMode,
-        targetKeyEpoch: existing.targetKeyEpoch,
-        priorData: existing.hadPriorData,
-        platform: existing.platform,
-        appBuild: existing.appBuild,
-        assignmentAppBuild: eligibility.assignmentAppBuild,
-        deadlineAt: existing.deadlineAt.getTime(),
-      }
+      return classifyExistingRefusal()
     }
 
     const platform = input.platform ?? eligibility.platform
@@ -521,13 +650,41 @@ export const stageMigrationStart = async (
     const probeObjectToken = newProbeObjectToken()
     const deadlineAt = now + timeoutMs
 
+    const expireGuardSql = sql`(${extraWhere} AND EXISTS (
+      SELECT 1 FROM continuity_assignments AS a_exp
+      WHERE a_exp.id = ${eligibility.assignmentId}
+        AND a_exp.account_id = ${input.accountId}
+        AND a_exp.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+        AND (
+          a_exp.outcome NOT IN ('verified', 'pre_existing_issue')
+          OR (
+            a_exp.outcome = 'verified'
+            AND a_exp.is_canary = 1
+            AND a_exp.prior_data = 1
+            AND COALESCE(a_exp.verified_device_mode, '') != 'clean_device_restore'
+            AND ${input.deviceMode} = 'clean_device_restore'
+          )
+        )
+    ) AND NOT EXISTS (
+      SELECT 1 FROM continuity_attempts AS dup
+      WHERE dup.account_id = ${input.accountId}
+        AND dup.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+        AND dup.idempotency_key = ${input.idempotencyKey}
+    ) AND NOT EXISTS (
+      SELECT 1 FROM continuity_attempts AS live
+      WHERE live.assignment_id = ${eligibility.assignmentId}
+        AND live.status IN ('started', 'verifying')
+        AND live.deadline_at > ${now}
+    ))`
+
     const [bumpExpiredCount, markExpired] = expireOverdueForAssignment(
       db,
       eligibility.assignmentId,
-      now
+      now,
+      expireGuardSql
     )
 
-    await db.batch([
+    const [, , , , eligibleRows] = await db.batch([
       bumpExpiredCount,
       markExpired,
       attemptInsertSelect(db, {
@@ -546,10 +703,7 @@ export const stageMigrationStart = async (
         now,
         deadlineAt,
         allowReturningCanaryCleanRecheck: true,
-        extraWhere: activeRolloutGuardSql(
-          eligibility.cohortId,
-          parsedBuild.sortKey
-        ),
+        extraWhere,
       }),
       db
         .update(continuityAssignments)
@@ -568,53 +722,21 @@ export const stageMigrationStart = async (
             sql`EXISTS (SELECT 1 FROM ${continuityAttempts} WHERE id = ${attemptId})`
           )
         ),
+      selectGuardedAttempt(),
     ])
 
-    const persisted = await findAttemptByIdempotencyKey(
+    const persisted = eligibleRows[0]
+    if (persisted) {
+      return formatSuccess(persisted, persisted.id !== attemptId)
+    }
+
+    const existingAfterBatch = await findAttemptByIdempotencyKey(
       db,
       input.accountId,
       input.idempotencyKey
     )
-    if (persisted) {
-      if (
-        persisted.isRecovery ||
-        persisted.deviceMode !== input.deviceMode ||
-        persisted.targetKeyEpoch !== input.targetKeyEpoch ||
-        persisted.cohortId !== eligibility.cohortId
-      ) {
-        return { ok: false, code: 'invalid_input' }
-      }
-      if (
-        persisted.id !== attemptId &&
-        ((persisted.status !== 'started' && persisted.status !== 'verifying') ||
-          persisted.deadlineAt.getTime() <= now)
-      ) {
-        return { ok: false, code: 'attempt_terminal' }
-      }
-      if (
-        persisted.id !== attemptId &&
-        minBuildSortKey &&
-        persisted.appBuildSortKey < minBuildSortKey
-      ) {
-        return { ok: false, code: 'build_below_minimum' }
-      }
-      return {
-        ok: true,
-        deduplicated: persisted.id !== attemptId,
-        attemptId: persisted.id,
-        challenge: persisted.challenge,
-        probeObjectToken: persisted.probeObjectToken,
-        attemptNumber: persisted.attemptNumber,
-        cohortId: persisted.cohortId,
-        migrationVersion: CONTINUITY_MIGRATION_VERSION,
-        deviceMode: persisted.deviceMode,
-        targetKeyEpoch: persisted.targetKeyEpoch,
-        priorData: persisted.hadPriorData,
-        platform: persisted.platform,
-        appBuild: persisted.appBuild,
-        assignmentAppBuild: eligibility.assignmentAppBuild,
-        deadlineAt: persisted.deadlineAt.getTime(),
-      }
+    if (existingAfterBatch) {
+      return classifyExistingRefusal()
     }
 
     const recheck = await canStartMigration(env, input.accountId, {
@@ -622,6 +744,25 @@ export const stageMigrationStart = async (
       deviceMode: input.deviceMode,
     })
     if (!recheck.allowed) return { ok: false, code: recheck.reason }
+
+    if (options?.additionalEligibilitySql) {
+      const liveAttempt = await db
+        .select({ id: continuityAttempts.id })
+        .from(continuityAttempts)
+        .where(
+          and(
+            eq(continuityAttempts.assignmentId, eligibility.assignmentId),
+            inArray(continuityAttempts.status, ['started', 'verifying']),
+            sql`${continuityAttempts.deadlineAt} > ${now}`
+          )
+        )
+        .get()
+      return {
+        ok: false,
+        code: liveAttempt ? 'attempt_in_progress' : 'rollout_state_changed',
+      }
+    }
+
     return { ok: false, code: 'attempt_in_progress' }
   } catch (error) {
     captureFailure(error, 'continuity/stageMigrationStart')

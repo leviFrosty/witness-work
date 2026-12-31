@@ -1072,65 +1072,49 @@ describe('authorizeRecoveryBaselineHandoff', () => {
   })
 
   describe('returning_device only and no clean-device or pre_existing_issue shortcuts', () => {
-    it('disallows clean_device_restore on request, destination, or source', async () => {
-      const { accountId, auth, source, destination, request } =
+    it('disallows clean_device_restore in the request or either persisted attempt', async () => {
+      const { accountId, auth, destination, request } =
         await setupStandardHandoff({ seed: 40 })
-      const now = BASE_TIME + 110_000
-
+      const denied = { authorized: false, code: 'clean_device_disallowed' }
       expect(
         await authorizeRecoveryBaselineHandoff(
           env,
           auth,
           { ...request, deviceMode: 'clean_device_restore' },
-          { now }
+          { now: BASE_TIME + 110_000 }
         )
-      ).toEqual({ authorized: false, code: 'clean_device_disallowed' })
+      ).toEqual(denied)
 
-      // Source was clean_device_restore -> disallowed even if destination is returning_device
-      d1.db
-        .prepare(
-          `UPDATE continuity_attempts SET device_mode = 'clean_device_restore' WHERE id = ?`
-        )
-        .run(source.attemptId)
-      expect(
-        await authorizeRecoveryBaselineHandoff(env, auth, request, { now })
-      ).toEqual({ authorized: false, code: 'clean_device_disallowed' })
-      d1.db
-        .prepare(
-          `UPDATE continuity_attempts SET device_mode = 'returning_device' WHERE id = ?`
-        )
-        .run(source.attemptId)
-
-      // Destination is clean_device_restore -> disallowed even if request claims returning_device
-      d1.db
-        .prepare(
-          `UPDATE continuity_attempts SET device_mode = 'clean_device_restore' WHERE id = ?`
-        )
-        .run(destination.attemptId)
-      expect(
-        await authorizeRecoveryBaselineHandoff(env, auth, request, { now })
-      ).toEqual({ authorized: false, code: 'clean_device_disallowed' })
-
-      // Real clean_device_restore recovery via guard.ts is also disallowed
-      const cleanDest = await openRecovery({
+      const clean = await openRecovery({
         accountId,
         deviceMode: 'clean_device_restore',
         idempotencyKey: 'rec-clean-3',
         now: BASE_TIME + 200_000,
       })
+      for (const deviceMode of ['returning_device', 'clean_device_restore'] as const) {
+        expect(
+          await authorizeRecoveryBaselineHandoff(
+            env,
+            auth,
+            makeRequest({ auth, source: destination, destination: clean, deviceMode }),
+            { now: BASE_TIME + 210_000 }
+          )
+        ).toEqual(denied)
+      }
+
+      const next = await openRecovery({
+        accountId,
+        idempotencyKey: 'rec-returning-4',
+        now: BASE_TIME + 300_000,
+      })
       expect(
         await authorizeRecoveryBaselineHandoff(
           env,
           auth,
-          makeRequest({
-            auth,
-            source: destination,
-            destination: cleanDest,
-            deviceMode: 'clean_device_restore',
-          }),
-          { now: BASE_TIME + 210_000 }
+          makeRequest({ auth, source: clean, destination: next }),
+          { now: BASE_TIME + 310_000 }
         )
-      ).toEqual({ authorized: false, code: 'clean_device_disallowed' })
+      ).toEqual(denied)
     })
 
     it('blocks pre_existing_issue assignments and refuses handing off from a pre_existing_issue source even after reopen', async () => {
@@ -1294,21 +1278,28 @@ describe('authorizeRecoveryBaselineHandoff', () => {
       ).toEqual({ authorized: false, code: 'stale_attempt' })
     })
 
-    it('rejects non-recovery destination, non-terminal predecessor, and verified assignment outside incident pause', async () => {
-      const { accountId, auth, source, destination, request } =
+    it('rejects a fresh non-recovery destination even when it follows a terminal attempt', async () => {
+      const { accountId, auth, destination: previous } =
+        await setupStandardHandoff({ seed: 54 })
+      const next = await stageReturning({
+        accountId,
+        idempotencyKey: 'stage-54-3',
+        now: BASE_TIME + 200_000,
+      })
+      expect(
+        await authorizeRecoveryBaselineHandoff(
+          env,
+          auth,
+          makeRequest({ auth, source: previous, destination: next }),
+          { now: BASE_TIME + 210_000 }
+        )
+      ).toEqual({ authorized: false, code: 'not_recovery_attempt' })
+    })
+
+    it('rejects a non-terminal predecessor and verified assignment outside incident pause', async () => {
+      const { accountId, auth, source, request } =
         await setupStandardHandoff({ seed: 55 })
       const now = BASE_TIME + 110_000
-
-      // Destination is not a recovery attempt (is_recovery = 0)
-      d1.db
-        .prepare('UPDATE continuity_attempts SET is_recovery = 0 WHERE id = ?')
-        .run(destination.attemptId)
-      expect(
-        await authorizeRecoveryBaselineHandoff(env, auth, request, { now })
-      ).toEqual({ authorized: false, code: 'not_recovery_attempt' })
-      d1.db
-        .prepare('UPDATE continuity_attempts SET is_recovery = 1 WHERE id = ?')
-        .run(destination.attemptId)
 
       // Source predecessor still active ('started' or 'verifying')
       d1.db

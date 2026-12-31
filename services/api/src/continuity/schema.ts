@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm'
 import {
+  check,
   index,
   integer,
   sqliteTable,
@@ -521,5 +523,44 @@ export const continuityProbes = sqliteTable(
     uniqueIndex('continuity_probes_attempt_uniq').on(t.attemptId),
     index('continuity_probes_account_idx').on(t.accountId, t.migrationVersion),
     index('continuity_probes_state_expires_idx').on(t.state, t.expiresAt),
+  ]
+)
+
+/**
+ * Durable per-attempt evidence for post-0016 v2 returning-device recovery
+ * attempts (`continuity_attempts` with `migration_version = 2`,
+ * `is_recovery = 1`, `device_mode = 'returning_device'`).
+ *
+ * Rows are created automatically by SQLite migration triggers on newly
+ * inserted matching attempts (never backfilled for pre-0016 attempts, whose
+ * missing evidence remains unknown) and latch `probe_created = 1` atomically
+ * when a `continuity_probes` row is inserted, surviving probe deletion,
+ * expiry, and tombstone pruning. `verification_started` is reserved for a
+ * future atomic pre-verification claim.
+ *
+ * Holds only an opaque `attempt_id` foreign key (`ON DELETE CASCADE`) and two
+ * monotonic 0/1 flags — no account identifiers, secrets, dates, or payloads.
+ */
+export const continuityRecoveryEvidence = sqliteTable(
+  'continuity_recovery_evidence',
+  {
+    /** Opaque attempt id referencing a tracked post-0016 returning-device recovery attempt. */
+    attemptId: text('attempt_id')
+      .primaryKey()
+      .references(() => continuityAttempts.id, { onDelete: 'cascade' }),
+    /** Monotonic 0 -> 1 flag set atomically by trigger when a probe is created. */
+    probeCreated: integer('probe_created').notNull().default(0),
+    /** Monotonic 0 -> 1 flag reserved for future atomic pre-verification claim. */
+    verificationStarted: integer('verification_started').notNull().default(0),
+  },
+  (t) => [
+    check(
+      'continuity_recovery_evidence_probe_created_check',
+      sql`${t.probeCreated} IN (0, 1)`
+    ),
+    check(
+      'continuity_recovery_evidence_verification_started_check',
+      sql`${t.verificationStarted} IN (0, 1)`
+    ),
   ]
 )

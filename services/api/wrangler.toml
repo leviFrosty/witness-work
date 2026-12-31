@@ -3,7 +3,9 @@ main = "src/index.ts"
 compatibility_date = "2024-11-27"
 # `enable_request_signal`: `request.signal` aborts when the client leaves, so a
 # Scribe AI step or page read stops its model call (protocol: Metering).
-compatibility_flags = ["nodejs_compat", "enable_request_signal"]
+# `webcrypto_modern_algorithms`: opt into workerd WebCrypto modern algorithms
+# (ML-DSA-65 / ML-KEM) while preserving the existing compatibility date.
+compatibility_flags = ["nodejs_compat", "enable_request_signal", "webcrypto_modern_algorithms"]
 workers_dev = false
 preview_urls = false
 # Generate source maps on deploy (and upload them to Cloudflare for mapped

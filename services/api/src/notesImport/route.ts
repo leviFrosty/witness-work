@@ -186,6 +186,11 @@ const ACCOUNT_REFUSALS: Record<
   AccountAuthError,
   { status: number; message: string; code: string; retryAfter?: number }
 > = {
+  upgrade_required: {
+    status: UPGRADE_REQUIRED,
+    message: 'Update required',
+    code: 'upgrade_required',
+  },
   unauthorized: {
     status: HTTP_STATUS.UNAUTHORIZED,
     message: 'The access token is missing, expired, or invalid',

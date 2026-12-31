@@ -1,4 +1,5 @@
 import type { AppContext, Environment } from '../types'
+import { accountWithProof, hasCommittedProof } from './proofPolicy'
 import { captureFailure } from '../sentry'
 import { bytesToBase64Url, sha256Bytes } from '../crypto'
 import {
@@ -40,7 +41,7 @@ import {
   sessionDeviceTooLarge,
   webSignupTooLarge,
 } from './contracts'
-import { accountsDb, findAccountByPub, type AccountRecord } from './store'
+import { accountsDb, type AccountRecord } from './store'
 import { envelopeNonce, findUsedToken, type UsedId } from './passkeyStore'
 import {
   bearerOrLegacy,
@@ -76,6 +77,8 @@ export const verifyEnvelope = async <K extends AccountsOp>(
   op: K,
   envelope: Envelope | null
 ): Promise<Verified<K>> => {
+  if (envelope && ('protocolVersion' in envelope.payload || 'proof' in envelope.payload))
+    return { refusal: buddiesErrorResponse('bad_request') }
   if (envelope && TOO_LARGE[op]?.(envelope.payload))
     return { refusal: buddiesErrorResponse('too_large') }
   const payload = envelope ? parseAccountKeyPayload(envelope.payload) : null
@@ -104,7 +107,13 @@ export const verifiedBody = async <K extends AccountsOp>(
   op: K
 ): Promise<Verified<K>> => {
   const text = await readEnvelopeText(c.req.raw)
-  return verifyEnvelope(op, text == null ? null : parseEnvelope(text))
+  const call = await verifyEnvelope(op, text == null ? null : parseEnvelope(text))
+  if ('refusal' in call) return call
+  // Other operations use accountForKey, which reads the account and policy together.
+  if (['session/open', 'account/register', 'account/info', 'web/signup', 'web/recovery'].includes(op)
+    && c.env.ACCOUNTS_DB && await hasCommittedProof(c.env.ACCOUNTS_DB, call.payload.accountPub))
+    return { refusal: buddiesErrorResponse('upgrade_required') }
+  return call
 }
 
 /** A self-signed op whose envelope rides in `x-ww-payload` and `x-ww-signature`. */
@@ -128,10 +137,11 @@ export const accountForKey = async (
 ): Promise<{ account: AccountRecord } | { refusal: Response }> => {
   const db = env.ACCOUNTS_DB
   if (!db) return { refusal: buddiesErrorResponse('disabled') }
-  const account = await findAccountByPub(accountsDb(db), accountPub)
-  return account
-    ? { account }
-    : { refusal: buddiesErrorResponse('unknown_account') }
+  const row = await accountWithProof(db, accountPub)
+  if (!row) return { refusal: buddiesErrorResponse('unknown_account') }
+  const { minimum, ...account } = row
+  if (minimum != null) return { refusal: buddiesErrorResponse('upgrade_required') }
+  return { account }
 }
 
 /**

@@ -142,9 +142,9 @@ const keyRetiredSchema = apiErrorSchema.extend({
 const KEY_RETIRED =
   "The account key was retired by a key change (`key_retired`, with `changedAt`): it never opens a session or makes an account again; sign in with the new key.";
 
-const upgradeRequired = {
+export const upgradeRequired = {
   426: errorResponse(
-    "A legacy request after the legacy switch (KV `auth:legacy`) was turned off. Update the app; there’s no `Retry-After`.",
+    "This proof or session is below the account minimum, or pre-session authentication is off. Update the app.",
     ["upgrade_required"],
   ),
 };
@@ -199,6 +199,7 @@ export const accountDocs = describeRoute({
 Limits: the Buddies read tier (600 a minute per caller IP). Answers \`disabled\` on a worker without the accounts database.`,
   security: [{ bearerAuth: [] }],
   responses: {
+    ...upgradeRequired,
     200: jsonResponse("The token’s account.", accountInfoSchema),
     401: errorResponse(
       `Missing, expired, or invalid token (\`WWW-Authenticate: Bearer error="invalid_token"\`; refresh once and retry). ${ENDED_SESSION}`,
@@ -219,6 +220,7 @@ export const accountExportDocs = describeRoute({
 ${readTier} Answers \`disabled\` on a worker without the accounts database.`,
   security: [{ bearerAuth: [] }],
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The account’s server-side data export.",
       z.object({
@@ -246,6 +248,7 @@ ${readTier} Answers \`disabled\` on a worker without the accounts database.`,
   security: [{ bearerAuth: [] }],
   requestBody: keySignedBody("account/delete"),
   responses: {
+    ...upgradeRequired,
     200: okOnly,
     ...bearerErrors,
     403: errorResponse(
@@ -994,6 +997,7 @@ ${fieldTable(appAttestSessionAttestation)}
 ${fieldTable(playIntegritySessionAttestation)}`,
   ),
   responses: {
+    ...upgradeRequired,
     201: {
       ...jsonResponse(
         "The session.",
@@ -1102,6 +1106,7 @@ Limits: 3 changes per account a rolling day and 10 a rolling 30 days, and the Bu
 ${fieldTable(z.object({ ...keyPayloadShape, ...rekeyPayload }))}`,
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The key changed.",
       z.object({
@@ -1157,6 +1162,7 @@ export const accountKeyHistoryDocs = describeRoute({
 ${readTier}`,
   security: [{ bearerAuth: [] }],
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The key history.",
       z.object({
@@ -1203,6 +1209,7 @@ ${readTier}`,
     }),
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "New tokens.",
       z.object({ ok: z.literal(true), ...tokenPair }),
@@ -1238,6 +1245,7 @@ export const sessionCloseDocs = describeRoute({
 ${readTier}`,
   security: [{ bearerAuth: [] }],
   responses: {
+    ...upgradeRequired,
     200: okOnly,
     401: errorResponse("Missing, expired, or invalid token.", ["unauthorized"]),
     429: errorResponse("Over the per-caller rate.", ["rate_limited"]),
@@ -1310,6 +1318,7 @@ It also answers the server’s \`now\` and \`stepUpUntil\`, so a browser can tel
 Works for a suspended account. ${readTier}`,
   security: [{ bearerAuth: [] }],
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The live sessions.",
       z.object({
@@ -1342,6 +1351,7 @@ Works for a suspended account. ${readTier}`,
     z.object({ sessionId: buddiesId("The session to end") }),
   ),
   responses: {
+    ...upgradeRequired,
     200: okOnly,
     400: errorResponse("Missing or malformed `sessionId`.", ["bad_request"]),
     404: errorResponse("The account has no such session.", ["not_found"]),
@@ -1435,6 +1445,7 @@ Works for a suspended account. ${readTier}`,
     },
   ],
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "One page of entries.",
       z.object({
@@ -1503,6 +1514,7 @@ Works for a suspended account. ${readTier} Each link also reads RevenueCat, so i
     }),
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The account’s Supporter status after linking.",
       z.object(supporterFields),
@@ -1526,6 +1538,7 @@ export const supporterStatusDocs = describeRoute({
 Works for a suspended account. ${readTier}`,
   security: [{ bearerAuth: [] }],
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The account’s Supporter status.",
       z.object({
@@ -1639,6 +1652,7 @@ export const syncStatusDocs = describeRoute({
 ${readTier}`,
   security: [{ bearerAuth: [] }],
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The account’s Cloud Sync status.",
       z.object({
@@ -1707,6 +1721,7 @@ ${readTier}`,
     "Set (signed) or withdraw.",
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The request as it stands now.",
       z.object({ ok: z.literal(true), requestedAt: syncRequestedAt }),
@@ -1802,6 +1817,7 @@ ${ID_IN_BODY}`,
   ],
   requestBody: { required: true, ...binary("The encrypted snapshot.") },
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "Stored. Also sent as `ETag`.",
       z.object({
@@ -1860,6 +1876,7 @@ ${ID_IN_BODY}`,
   security: [{ bearerAuth: [] }],
   requestBody: jsonBody(z.object({}), "An empty JSON object."),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The account’s slots.",
       z.object({
@@ -1906,6 +1923,7 @@ ${ID_IN_BODY}`,
   security: [{ bearerAuth: [] }],
   requestBody: jsonBody(z.object({ slotId: syncSlotId }), "The slot to read."),
   responses: {
+    ...upgradeRequired,
     200: {
       ...binary("The encrypted snapshot."),
       headers: {
@@ -1950,6 +1968,7 @@ ${ID_IN_BODY}`,
     "One slot, or `{}` for every slot.",
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "Deleted (or already gone).",
       z.object({ ok: z.literal(true), seq: syncSeq }),
@@ -2028,6 +2047,7 @@ ${ID_IN_BODY}`,
     "The change.",
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "Stored (or already stored under this `changeId`).",
       z.object({
@@ -2089,6 +2109,7 @@ ${ID_IN_BODY}`,
     "The device’s slot and cursor.",
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "What the device missed.",
       z.object({
@@ -2155,6 +2176,7 @@ ${ID_IN_BODY}`,
     "The change, and its bytes under the new key.",
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "Re-sealed.",
       z.object({ ok: z.literal(true), sequence: syncSequence }),
@@ -2253,7 +2275,7 @@ ${readTier}`,
       "Browsers only: a socket opened with this ticket is still open. Mint another; a copied ticket never opens a second socket.",
       ["conflict"],
     ),
-    426: errorResponse("Not a WebSocket upgrade. No `Retry-After`.", [
+    426: errorResponse("Missing WebSocket upgrade or session below the account proof minimum. No `Retry-After`.", [
       "upgrade_required",
     ]),
     429: bearerReadErrors[429],
@@ -2288,6 +2310,7 @@ ${readTier}`,
     "The socket and its id.",
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The ticket.",
       z.object({
@@ -2407,6 +2430,7 @@ Limits: 25 MiB a blob, 20,000 live photos (new names only), one put a name at a 
   ],
   requestBody: { required: true, ...binary("The encrypted photo.") },
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "Stored, or already there (`existed`).",
       z.object({
@@ -2465,6 +2489,7 @@ ${readTier}`,
     "`{}` for the first page.",
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "A page of live photos.",
       z.object({
@@ -2509,6 +2534,7 @@ Limits: 50,000 gets an account a rolling day (\`rate_limited\`, with \`Retry-Aft
   security: [{ bearerAuth: [] }],
   requestBody: jsonBody(z.object({ name: photoName }), "The photo to read."),
   responses: {
+    ...upgradeRequired,
     200: {
       ...binary("The encrypted photo."),
       headers: {
@@ -2560,6 +2586,7 @@ ${readTier}`,
     "Either `names` or `all: true`.",
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "Deleted (or already gone).",
       z.object({ ok: z.literal(true), usage: photoUsage }),
@@ -2582,6 +2609,7 @@ export const syncPhotoUsageDocs = describeRoute({
 ${readTier}`,
   security: [{ bearerAuth: [] }],
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       "The usage.",
       z.object({ ok: z.literal(true), usage: photoUsage }),

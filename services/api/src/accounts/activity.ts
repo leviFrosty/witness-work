@@ -240,3 +240,16 @@ export const sessionIsLive = (
       AND ${accountSessions.accountId} = ${accountId}
       AND ${accountSessions.revokedAt} IS NULL
       AND ${accountSessions.expiresAt} > ${now})`
+
+/** An obsolete session can still be revoked, but can no longer act on others. */
+export const sessionMayAct = (
+  accountId: string,
+  sessionId: string,
+  now: number
+): SQL =>
+  sql`EXISTS (SELECT 1 FROM account_sessions AS actor
+    LEFT JOIN account_proofs AS proof ON proof.account_id = actor.account_id
+    WHERE actor.id = ${sessionId} AND actor.account_id = ${accountId}
+      AND actor.revoked_at IS NULL AND actor.expires_at > ${now}
+      AND ((proof.account_id IS NULL AND actor.proof_version = 1)
+        OR (proof.minimum_version = 2 AND actor.proof_version = 2)))`

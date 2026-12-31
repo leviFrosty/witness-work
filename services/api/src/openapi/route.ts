@@ -146,7 +146,7 @@ const DOCUMENTATION = {
         scheme: 'bearer',
         bearerFormat: 'JWT',
         description:
-          'An access token from `POST /accounts/v1/sessions` or `POST /accounts/v1/sessions/refresh` (a JWT, 15 minutes). A missing, expired, or invalid one is 401 `unauthorized` with `WWW-Authenticate: Bearer error="invalid_token"`; refresh once and retry.',
+          'An access token from `POST /accounts/v1/sessions` or `POST /accounts/v1/sessions/refresh` (a JWT, 15 minutes). A missing, expired, or invalid one is 401 `unauthorized` with `WWW-Authenticate: Bearer error="invalid_token"`. Refresh once and retry. An outdated proof is 426 `upgrade_required`.',
       },
     },
   },

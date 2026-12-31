@@ -61,6 +61,8 @@ export type TokenEnv = Pick<
 
 /** Who a verified access token says is calling. */
 export interface AccessTokenClaims {
+  proofVersion?: 2
+  proofGuard?: true
   accountId: string
   sessionId: string
   platform: SessionPlatform
@@ -280,6 +282,8 @@ export const signAccessToken = async (
      * after a key change, a write with it is refused.
      */
     keyEpoch?: number
+    proofVersion?: 2
+    proofGuard?: boolean
     /** The session's capabilities (`cap`); left out when not known here. */
     capabilities?: readonly SessionCapability[] | null
     sessionExpiresAt?: number
@@ -301,6 +305,8 @@ export const signAccessToken = async (
     sid: session.sessionId,
     platform: session.platform,
     kep: session.keyEpoch ?? 0,
+    ...(session.proofGuard && { pg: true }),
+    ...(session.proofVersion === 2 && { pv: 2 }),
     ...(session.capabilities == null ? {} : { cap: [...session.capabilities] }),
     iat,
     exp,
@@ -383,12 +389,16 @@ export const verifyAccessToken = async (
   if (typeof sid !== 'string' || !BUDDIES_ID_PATTERN.test(sid)) return null
   if (!isPlatform(platform)) return null
   if (!isKeyEpoch(kep)) return null
+  if (claims.pg !== undefined && claims.pg !== true) return null
+  if (claims.pv !== undefined && claims.pv !== 2) return null
   if (platform === 'dev' && keys.issuer === 'ww-api/production') return null
   return {
     accountId: sub,
     sessionId: sid,
     platform,
     keyEpoch: kep,
+    ...(claims.pg === true && { proofGuard: true as const }),
+    ...(claims.pv === 2 && { proofVersion: 2 as const }),
     ...(claims.cap === undefined
       ? {}
       : { capabilities: readCapabilities(claims.cap) ?? [] }),

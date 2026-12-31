@@ -122,7 +122,8 @@ export const parseEnvelope = (text: string): Envelope | null => {
     // Never surface the parser message: V8 quotes the offending input.
     return null
   }
-  return isPlainObject(body)
+  // Never reinterpret a versioned proof as a legacy signature.
+  return isPlainObject(body) && !('protocolVersion' in body || 'proof' in body)
     ? envelopeFromParts(body.payload ?? body.p, body.signature ?? body.s)
     : null
 }

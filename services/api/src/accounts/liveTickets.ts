@@ -3,6 +3,7 @@ import { bytesToBase64Url, sha256Bytes } from '../crypto'
 import { BUDDIES_ID_PATTERN, decodeB64u, isPlainObject } from '../buddies/contracts'
 import { buddiesErrorResponse } from '../buddies/errorResponse'
 import { authenticateAccount, readPlainJson, type AccountAuth } from './auth'
+import { sessionProofRefusal } from './proofPolicy'
 import { isAccountId } from './contracts'
 import { SESSION_PLATFORMS, type SessionPlatform } from './schema'
 import { guarded, refuseAtEdge } from './signed'
@@ -209,6 +210,8 @@ export const mintLiveTicket = async (
     sub: grant.account.accountId,
     sid: grant.account.sessionId,
     platform: grant.account.platform,
+    ...(grant.account.proofGuard && { pg: true }),
+    ...(grant.account.proofVersion === 2 && { pv: 2 }),
     ...(grant.account.keyEpoch != null ? { kep: grant.account.keyEpoch } : {}),
     socket: grant.socket,
     id: grant.id,
@@ -294,6 +297,8 @@ export const verifyLiveTicket = async (
   if (!isPlatform(platform)) return null
   if (platform === 'dev' && key.issuer === 'ww-api/production') return null
   if (!isSocketId(socket, id)) return null
+  if (claims.pg !== undefined && claims.pg !== true) return null
+  if (claims.pv !== undefined && claims.pv !== 2) return null
   if (
     kep !== undefined &&
     (typeof kep !== 'number' || !Number.isSafeInteger(kep) || kep < 0)
@@ -303,6 +308,8 @@ export const verifyLiveTicket = async (
     account: {
       accountId: sub,
       sessionId: sid,
+      ...(claims.pg === true && { proofGuard: true as const }),
+      ...(claims.pv === 2 && { proofVersion: 2 as const }),
       platform,
       ...(kep !== undefined ? { keyEpoch: kep } : {}),
     },
@@ -326,9 +333,13 @@ export const admitLiveTicket = async (
   const key = await liveTicketKey(env)
   if (!key) return { ok: false, response: buddiesErrorResponse('disabled') }
   const claims = ticket ? await verifyLiveTicket(key, ticket, socket) : null
-  return claims
-    ? { ok: true, claims }
-    : { ok: false, response: buddiesErrorResponse('unauthorized') }
+  if (!claims) return { ok: false, response: buddiesErrorResponse('unauthorized') }
+  if (claims.account.proofGuard || claims.account.proofVersion === 2) {
+    if (!env.ACCOUNTS_DB) return { ok: false, response: buddiesErrorResponse('disabled') }
+    const refusal = await sessionProofRefusal(env.ACCOUNTS_DB, claims.account)
+    if (refusal) return { ok: false, response: buddiesErrorResponse(refusal) }
+  }
+  return { ok: true, claims }
 }
 
 /**

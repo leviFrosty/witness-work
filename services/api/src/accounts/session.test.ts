@@ -130,6 +130,7 @@ describe('POST /sessions with the dev bypass', () => {
         'method',
         'platform',
         'previous_refresh_hash',
+        'proof_version',
         'refresh_hash',
         'revoked_at',
         'rotated_at',

@@ -85,7 +85,7 @@ On a local development worker only, a \`dev\` session (bearer) or \`x-ww-dev-byp
     413: error('Body too large.', ['payload_too_large']),
     422: error('No driving route connects these stops.', ['no_route']),
     426: error(
-      'A legacy request after the legacy switch was turned off. Update the app; no `Retry-After`.',
+      'The session is below the account proof minimum or pre-session authentication is off. No `Retry-After`.',
       ['upgrade_required']
     ),
     429: error(

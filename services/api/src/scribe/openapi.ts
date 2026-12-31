@@ -236,7 +236,7 @@ Model: \`${DEFAULT_SCRIBE_MODEL.model}\` through OpenRouter, pinned to the Weste
       '`too_large`: the body or context over its byte cap. `context_full`: the estimate is over `maxInputTokens`.',
       ['too_large', 'context_full']
     ),
-    426: scribeError('`protocol` below KV `scribe:protocol-min`.', ['upgrade_required']),
+    426: scribeError('`protocol` below KV `scribe:protocol-min` or session below the account proof minimum.', ['upgrade_required']),
     429: scribeError(
       '`rate_limited`: the per-IP family limit (`Retry-After: 60`). `active_cap`: the account already has its running steps (`Retry-After: 5`).',
       ['rate_limited', 'active_cap']
@@ -277,7 +277,7 @@ export const scribeTranscribeDocs = describeRoute({
     402: scribeError('A usage window is full; `usage` is the snapshot.', ['limit_reached']),
     403: scribeError('The account is suspended.', ['suspended']),
     413: scribeError('The image is over its byte cap.', ['too_large']),
-    426: scribeError('`protocol` below KV `scribe:protocol-min`.', ['upgrade_required']),
+    426: scribeError('`protocol` below KV `scribe:protocol-min` or session below the account proof minimum.', ['upgrade_required']),
     429: scribeError(
       '`rate_limited` (per IP) or `transcribe_limit` (the day’s pages; `Retry-After` until the oldest ages out).',
       ['rate_limited', 'transcribe_limit']
@@ -348,7 +348,7 @@ export const scribeTerritoryNotesDocs = describeRoute({
     402: scribeError('A usage window is full; `usage` is the snapshot.', ['limit_reached']),
     403: scribeError('The account is suspended.', ['suspended']),
     413: scribeError('The notes or streets are over their caps.', ['too_large']),
-    426: scribeError('`protocol` below KV `scribe:protocol-min`.', ['upgrade_required']),
+    426: scribeError('`protocol` below KV `scribe:protocol-min` or session below the account proof minimum.', ['upgrade_required']),
     429: scribeError('`rate_limited` (per IP).', ['rate_limited']),
     502: scribeError(
       'The model failed, timed out, or answered malformed JSON; `usage` is present when it was charged.',
@@ -393,7 +393,7 @@ export const scribeSuggestionsDocs = describeRoute({
     ]),
     ...authResponses,
     403: scribeError('The account is suspended.', ['suspended']),
-    426: scribeError('`protocol` below KV `scribe:protocol-min`.', [
+    426: scribeError('`protocol` below KV `scribe:protocol-min` or session below the account proof minimum.', [
       'upgrade_required',
     ]),
     429: scribeError('`rate_limited` (per IP).', ['rate_limited']),

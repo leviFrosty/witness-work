@@ -13,6 +13,7 @@ import {
   accountId,
   epochMs,
   internal,
+  upgradeRequired,
   keySignedWith,
   sessionPlatformOf,
   tokenPair,
@@ -108,6 +109,7 @@ The kill switch applies as for \`web/signup/options\`. ${capsText} The account k
     ' The key is the new account’s, and the envelope works once (409 `replay`).'
   ),
   responses: {
+    ...upgradeRequired,
     201: {
       ...jsonResponse(
         'The account and its first web session.',
@@ -151,6 +153,7 @@ ${registerTier}`,
     ' The envelope works once (409 `replay`).'
   ),
   responses: {
+    ...upgradeRequired,
     200: jsonResponse(
       'The ticket.',
       z.object({

@@ -20,7 +20,8 @@ import {
   isRetiredKey,
   type AccountsDb,
 } from './store'
-import { activityInsert, sessionIsLive } from './activity'
+import { activityInsert, sessionMayAct } from './activity'
+import { sessionProofRefusal, signSessionAccess } from './proofPolicy'
 import {
   batchUsingToken,
   envelopeNonce,
@@ -37,7 +38,7 @@ import {
   retiredAccountKeys,
 } from './schema'
 import { STEP_UP_EXEMPT } from './stepUp'
-import { accessTokenKeys, signAccessToken } from './tokens'
+import { accessTokenKeys } from './tokens'
 import { sessionEndedReason } from './sessionStore'
 import { parseCredentialId } from './webauthn'
 import { syncIndex } from './sync'
@@ -159,6 +160,8 @@ const handleRekey = guarded('account/rekey', async (c) => {
   const auth = await authenticateAccount(c, { requireLiveSession: true })
   if (!auth.ok) return auth.response
   const db = accountsDb(d1)
+  // The legacy rekey transaction cannot replace a committed credential.
+  if (auth.account.proofVersion === 2) return buddiesErrorResponse('upgrade_required')
   const { accountId, sessionId, platform } = auth.account
   const now = Date.now()
 
@@ -271,7 +274,7 @@ const handleRekey = guarded('account/rekey', async (c) => {
             eq(accounts.accountPub, payload.accountPub),
             eq(accounts.keyEpoch, oldEpoch),
             sql`NOT ${isRetiredKey(newAccountPub)}`,
-            sessionIsLive(accountId, sessionId, now),
+            sessionMayAct(accountId, sessionId, now),
             underLimits(accountId, now)
           )
         ),
@@ -365,6 +368,8 @@ const handleRekey = guarded('account/rekey', async (c) => {
     if (!current) return buddiesErrorResponse('unauthorized')
     if (current.accountPub !== payload.accountPub || current.keyEpoch !== oldEpoch)
       return conflict(current.keyEpoch)
+    const refusal = await sessionProofRefusal(d1, auth.account)
+    if (refusal) return buddiesErrorResponse(refusal)
     const ended = await sessionEndedReason(db, accountId, sessionId, Date.now())
     if (ended)
       return buddiesErrorResponse('unauthorized', { extras: { reason: ended } })
@@ -387,7 +392,7 @@ const handleRekey = guarded('account/rekey', async (c) => {
   }
   await closeBuddySocketsForKeyChange(c.env, accountId, newEpoch)
 
-  const access = await signAccessToken(keys, {
+  const access = await signSessionAccess(d1, keys, {
     accountId,
     sessionId,
     platform,

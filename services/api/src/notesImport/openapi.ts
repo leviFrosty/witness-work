@@ -103,7 +103,7 @@ const LEGACY_FORM =
   '**Legacy** (no `Authorization` header; app versions before sessions): the attested forms, metered by `accountId` or `uuid`. They work while the legacy switch (KV `auth:legacy`) is on and are 426 `upgrade_required` once it’s off.'
 
 const upgradeRequired = niError(
-  'A legacy request (no `Authorization` header) after the legacy switch was turned off. No `Retry-After`: only updating the app helps.',
+  'The session is below the account proof minimum or pre-session authentication is off. No `Retry-After`.',
   ['upgrade_required']
 )
 

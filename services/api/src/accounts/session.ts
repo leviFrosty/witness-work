@@ -1,3 +1,5 @@
+import { sql } from 'drizzle-orm'
+import { hasCommittedProof, signSessionAccess } from './proofPolicy'
 import type { AppContext } from '../types'
 import { BUDDIES_ID_PATTERN, isPlainObject } from '../buddies/contracts'
 import { buddiesErrorResponse } from '../buddies/errorResponse'
@@ -57,7 +59,6 @@ import {
 import {
   accessTokenKeys,
   refreshKeys,
-  signAccessToken,
   type AccessTokenKeys,
 } from './tokens'
 import type { AccountStatus, SessionPlatform } from './schema'
@@ -102,22 +103,25 @@ const ready = async (c: AppContext): Promise<Ready> => {
 
 /** The tokens opening and refreshing a session hand back. */
 const issueTokens = async (
+  d1: D1Database,
   keys: AccessTokenKeys,
   session: {
     id: string
     accountId: string
     platform: SessionPlatform
     keyEpoch: number
+    proofVersion?: 2
     capabilities?: SessionCapability[]
     expiresAt: number
   },
   refreshToken: string
 ) => {
-  const access = await signAccessToken(keys, {
+  const access = await signSessionAccess(d1, keys, {
     accountId: session.accountId,
     sessionId: session.id,
     platform: session.platform,
     keyEpoch: session.keyEpoch,
+    proofVersion: session.proofVersion,
     capabilities: session.capabilities,
     sessionExpiresAt: session.expiresAt,
   })
@@ -207,6 +211,8 @@ const handleOpen = guarded('session/open', async (c) => {
     capabilities: fields.capabilities,
     renews: renewal?.sessionId ?? null,
   })
+  if (!issued && await hasCommittedProof(setup.db, accountPub))
+    return buddiesErrorResponse('upgrade_required')
   if (!issued)
     return (
       (await refuseRetiredKey(db, accountPub)) ??
@@ -261,7 +267,7 @@ export const opened = async (
       status: account.status,
       sessionId: issued.session.id,
       platform: issued.session.platform,
-      ...(await issueTokens(keys, issued.session, issued.refreshToken)),
+      ...(await issueTokens(c.env.ACCOUNTS_DB!, keys, issued.session, issued.refreshToken)),
       ...extras,
     },
     201,
@@ -312,6 +318,8 @@ const openWithTicket = async (
       accountId: account.id,
       sessionId: used.sessionId,
     })
+    if (!issued && await hasCommittedProof(setup.db, payload.accountPub))
+      return buddiesErrorResponse('upgrade_required')
     return issued ? opened(c, setup.keys, account, issued) : invalid()
   }
   if (await findUsedToken(db, claims.id)) return repeat()
@@ -348,18 +356,20 @@ const openWithTicket = async (
   })
   const result = await batchUsingToken(db, claims.id, () =>
     db.batch([
+      ...statements,
       usedTokenInsert(db, {
         id: claims.id,
         expiresAt: claims.expiresAt,
         sessionId: issued.session.id,
         requestHash,
-      }),
-      ...statements,
+      }, sql`EXISTS (SELECT 1 FROM account_sessions WHERE id = ${issued.session.id})`),
     ])
   )
   if ('used' in result) return repeat()
   // The account's key changed between the read and the batch.
-  if (changes(result.result[1]) !== 1)
+  if (changes(result.result[0]) !== 1 && await hasCommittedProof(setup.db, payload.accountPub))
+    return buddiesErrorResponse('upgrade_required')
+  if (changes(result.result[0]) !== 1)
     return (
       (await refuseRetiredKey(db, payload.accountPub)) ?? invalid()
     )
@@ -402,11 +412,12 @@ const handleRefresh = guarded('session/refresh', async (c) => {
     Date.now(),
     { appVersion, capabilities }
   )
+  if ('upgradeRequired' in outcome) return buddiesErrorResponse('upgrade_required')
   if ('refused' in outcome) return refusedRefresh(outcome.refused, outcome.changedAt)
   const { issued } = outcome
   return c.json({
     ok: true,
-    ...(await issueTokens(setup.keys, issued.session, issued.refreshToken)),
+    ...(await issueTokens(setup.db, setup.keys, issued.session, issued.refreshToken)),
   })
 })
 

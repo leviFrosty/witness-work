@@ -82,9 +82,6 @@ targets/*/Assets.xcassets/**/Contents.json
 # Agentic tools
 .cursor
 .codex
-.claude/*
-# ...but track the workspace skills (a symlink → .agents/skills, which is itself tracked)
-!.claude/skills
 
 credentials.json
 .pnpm-store

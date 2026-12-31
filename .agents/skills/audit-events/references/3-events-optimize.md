@@ -41,7 +41,7 @@ Emit before dispatching:
 
 Make **three `Agent` tool calls in a single message** so they run concurrently. Wait for all three to return, then continue to `4-report.md`. Do not run any other tools between dispatch and the next step.
 
-The bundled `cutting-costs.md` reference holds PostHog's authoritative cost-reduction guidance. It's typically at `.claude/skills/audit-events/references/cutting-costs.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-events/references/cutting-costs.md`. Each subagent reads it once before judging.
+The bundled `cutting-costs.md` reference holds PostHog's authoritative cost-reduction guidance. It's typically at `.agents/skills/audit-events/references/cutting-costs.md`; if that path doesn't exist, discover it with `Glob` `**/skills/audit-events/references/cutting-costs.md`. Each subagent reads it once before judging.
 
 ### Task A — `event-usage-coverage`
 
@@ -52,7 +52,7 @@ The bundled `cutting-costs.md` reference holds PostHog's authoritative cost-redu
 ```
 You are an audit subagent. Resolve exactly one rule and return: event-usage-coverage.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-events/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-events/references/cutting-costs.md`).
+Read this skill's bundled `cutting-costs.md` reference once (typically `.agents/skills/audit-events/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-events/references/cutting-costs.md`).
 
 This check needs PostHog MCP access to query the operator's tenant. If the MCP server is unavailable, auth fails, or any call errors after one retry: resolve with `suggestion` and `details: "PostHog MCP unavailable — could not measure event usage in tenant"`. Do not block the audit.
 
@@ -101,7 +101,7 @@ Return when the call completes. Do not write the audit report.
 ````
 You are an audit subagent. Resolve exactly one rule and return: events-pageview-defaults.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-events/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-events/references/cutting-costs.md`). Focus on the pageview / pageleave section — PostHog automatically captures `$pageview` and `$pageleave` events on web. On high-traffic SPAs this can dominate event volume. Operators who don't actively use pageview funnels can disable these by setting `capture_pageview: false` and `capture_pageleave: false` in the init config, and capture only the pageviews they need manually.
+Read this skill's bundled `cutting-costs.md` reference once (typically `.agents/skills/audit-events/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-events/references/cutting-costs.md`). Focus on the pageview / pageleave section — PostHog automatically captures `$pageview` and `$pageleave` events on web. On high-traffic SPAs this can dominate event volume. Operators who don't actively use pageview funnels can disable these by setting `capture_pageview: false` and `capture_pageleave: false` in the init config, and capture only the pageviews they need manually.
 
 Step 1 — codebase pass:
 Run **two** Greps in parallel:
@@ -171,7 +171,7 @@ You are an audit subagent. Resolve exactly one rule and return: events-env-pollu
 
 This check requires PostHog MCP access. If the MCP server is unavailable, auth fails, or any call errors after one retry: resolve with `suggestion` and `details: "PostHog MCP unavailable — could not measure environment pollution"`. Do not block the audit.
 
-Read this skill's bundled `cutting-costs.md` reference once (typically `.claude/skills/audit-events/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-events/references/cutting-costs.md`). Dev/staging events leaking into the production project inflate event volume, pollute funnels, and skew dashboards. They typically come from local dev environments where the prod token was used, or from preview / staging deploys that share the same project key.
+Read this skill's bundled `cutting-costs.md` reference once (typically `.agents/skills/audit-events/references/cutting-costs.md`; otherwise discover with `Glob` `**/skills/audit-events/references/cutting-costs.md`). Dev/staging events leaking into the production project inflate event volume, pollute funnels, and skew dashboards. They typically come from local dev environments where the prod token was used, or from preview / staging deploys that share the same project key.
 
 Procedure:
 

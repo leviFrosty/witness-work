@@ -2,7 +2,7 @@
 
 _Generated {{timestamp}}_
 
-This audit lists every event your code captures, where it fires, and how often PostHog has seen it in the last 30 days. Use the suggested follow-ups at the end to ask Claude focused questions about the events listed here.
+This audit lists every event your code captures, where it fires, and how often PostHog has seen it in the last 30 days. Use the suggested follow-ups at the end to ask focused questions about the events listed here.
 
 {{mcp_disclaimer}}
 
@@ -48,7 +48,7 @@ Events grouped by codebase area, sorted by area volume.
 
 ## Suggested follow-ups
 
-You can ask Claude any of these about the events in this report:
+You can ask any of these follow-up questions about the events in this report:
 
 - Which of these events fire on `<flow you care about>`? (e.g. signup, checkout, onboarding)
 - Which events have inconsistent property naming or types?

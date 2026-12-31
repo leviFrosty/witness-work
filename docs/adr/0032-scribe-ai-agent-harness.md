@@ -100,7 +100,7 @@ ww-api meters every model call (steps, and page transcription) in **usage
 units**, a cost-weighted sum of the provider's reported token usage:
 uncached input, cache writes (billed above plain input on this model), cached
 input, and output including reasoning, each with a configurable weight.
-Limits are windows, like Claude's:
+Limits are rolling windows:
 
 - Supporter: a 5-hour session window and a 7-day weekly window, sized to be
   generous.

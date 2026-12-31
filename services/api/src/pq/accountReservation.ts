@@ -1,7 +1,7 @@
-import { and, eq, isNull, gt, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
 import { sessionMayAct } from '../accounts/activity'
 import type { AccountAuth } from '../accounts/auth'
-import { isAccountId } from '../accounts/contracts'
+import { ACCOUNT_LIMITS, isAccountId } from '../accounts/contracts'
 import { liveSessionProofRefusal } from '../accounts/proofPolicy'
 import {
   SESSION_PLATFORMS,
@@ -11,6 +11,7 @@ import {
   type SessionPlatform,
 } from '../accounts/schema'
 import { liveSessionPolicy } from '../accounts/sessionStore'
+import { STEP_UP_EXEMPT } from '../accounts/stepUp'
 import { accountsDb, changes } from '../accounts/store'
 import { ACCESS_TOKEN_SECONDS, IAT_SKEW_SECONDS } from '../accounts/tokens'
 import { isPlainObject } from '../buddies/contracts'
@@ -20,13 +21,20 @@ import {
   CONTINUITY_ROLLOUT_STATE_ID,
   isAttemptId,
   isChallengeToken,
+  isDedupKey,
+  isDeviceMode,
   isKeyEpoch,
   isValidAccountId,
   parseAppBuild,
+  type ContinuityDeviceMode,
   type ParsedAppBuild,
-  type StageMigrationStartInput,
+  type StageMigrationStartResult,
 } from '../continuity/contracts'
-import { activeRolloutGuardSql, continuityDb, stageMigrationStart } from '../continuity/guard'
+import {
+  activeRolloutGuardSql,
+  continuityDb,
+  stageMigrationStart,
+} from '../continuity/guard'
 import {
   continuityAssignments,
   continuityAttempts,
@@ -38,29 +46,67 @@ import { captureFailure } from '../sentry'
 import type { Environment } from '../types'
 
 /**
- * Dormant internal D1 account reservation primitive for post-quantum (v2)
- * enrollment staging.
+ * Dormant internal D1 enrollment staging and account proof-guard reservation
+ * boundary for post-quantum (v2) enrollment.
  *
- * Preconditions owned by the future verified enrollment coordinator (NOT
- * implemented here):
- * - Fresh step-up authorization where required for the caller's session.
- * - Verified dual ownership proofs binding the existing v1 account key and the
- *   candidate v2 ML-DSA-65 proof key to the same account, epoch, and challenge.
+ * Unresolved prerequisites owned by the future verified enrollment coordinator
+ * and protocol layers (NOT implemented here):
+ * 1. Dual ownership proofs: Neither staging nor reservation verifies
+ *    cryptographic ownership proofs. Before committing `account_proofs`, the
+ *    future coordinator must verify dual ownership proofs binding both the
+ *    existing v1 Ed25519 account key and the candidate v2 ML-DSA-65 proof key
+ *    to the same account, key epoch, attempt id, and server-issued challenge.
+ * 2. Recovery enrollment semantics: Recovery-only continuity attempts
+ *    (`att.is_recovery = 1`) are strictly rejected on both enrollment staging
+ *    and proof-guard reservation (including retries, even when rollout is
+ *    active). Post-incident or recovery-path enrollment/re-enrollment behavior
+ *    remains unresolved and intentionally outside this boundary; ordinary
+ *    `beginRecoveryVerificationAttempt` recovery/verification is preserved.
+ * 3. Attested phone freshness: Per `src/accounts/stepUp.ts` (`STEP_UP_EXEMPT`),
+ *    attested phone sessions (`ios`, `android`) and `dev` bypass are exempt
+ *    from the 5-minute web `step_up_at` check because phones attest at session
+ *    open and perform on-device biometrics. Server-verified recent phone
+ *    biometric or re-attestation freshness beyond live session validity and
+ *    `sessionMayAct` is NOT enforced here and remains an unresolved
+ *    prerequisite for final enrollment authorization.
+ * 4. Final commit reauthorization: Readiness polling on an existing guard row
+ *    after the 1021-second drain deliberately does not require fresh web
+ *    step-up on every poll (since 1021s exceeds the 300s web step-up window).
+ *    The guard belongs to the account. An abandoned attempt can leave it
+ *    ready before a later attempt even starts. Readiness only establishes
+ *    that the token drain elapsed. It says nothing about who staged the
+ *    current attempt or when the caller last authenticated.
+ *    The future final commit step MUST independently reauthorize the live v1
+ *    caller (including fresh web step-up / required caller freshness, active
+ *    account and matching epoch, `sessionMayAct`, active rollout and attempt
+ *    state, verified dual ownership proofs, and DB-clock drain readiness
+ *    `reserved_at + 1020 < unixepoch()`).
  *
  * Security invariants enforced here:
  * - Fail closed by default (disabled/missing rollout, unassigned account,
  *   unfrozen/inactive cohort, paused rollout, build below floor, ended/revoked/
- *   rekeyed session, committed proof, or stale/expired/wrong attempt write
- *   nothing).
- * - Enforces all eligibility predicates atomically inside a single D1 batch
- *   transaction for both first insertion (`INSERT ... SELECT ... ON CONFLICT DO
- *   NOTHING`) and duplicate retries (guarded `SELECT` in the same transaction).
+ *   rekeyed/suspended session, committed proof, missing/future/stale web
+ *   step-up, recovery-only attempt, or stale/expired/wrong/drifted attempt
+ *   write nothing).
+ * - Enrollment staging derives `accountId`, `platform`, and `targetKeyEpoch`
+ *   exclusively from a trusted live v1 `AccountAuth`, binds the fixed 1921s
+ *   enrollment attempt window, and rechecks all session, account, step-up,
+ *   rollout, cohort, build, platform, and current-attempt predicates
+ *   atomically inside the D1 batch transaction on both first staging and
+ *   deduplicated retry before returning challenges.
+ * - Proof-guard reservation enforces all predicates atomically inside a single
+ *   D1 batch transaction for both first insertion (`INSERT ... SELECT ... ON
+ *   CONFLICT DO NOTHING`, requiring fresh web step-up) and duplicate readiness
+ *   polls (guarded `SELECT` in the same transaction, without requiring fresh
+ *   web step-up on polls after the guard row exists), while rejecting
+ *   `att.is_recovery = 1` on both first insert and retries.
  * - Reuses migration 0012's immutable `account_proof_guards` table and DB clock
  *   (`unixepoch()`); never restarts `reserved_at` on retry (`NO INSERT OR
- *   REPLACE`), and reports readiness strictly at `reserved_at + 1020 < unixepoch()`
- *   (draining with `retryAfterSeconds: 1` at 1020s, ready at 1021s).
- * - Reservation alone never writes `account_proofs`, never raises
- *   `minimum_version`, and never commits or authorizes a v2 credential.
+ *   REPLACE`), and reports readiness strictly at
+ *   `reserved_at + 1020 < unixepoch()` (draining with `retryAfterSeconds: 1`
+ *   at 1020s, ready at 1021s).
+ * - Staging and reservation never write `account_proofs`, never raise
+ *   `minimum_version`, and never commit or authorize a v2 credential.
  *
  * Privacy: never logs account ids, session ids, attempt ids, or challenges.
  */
@@ -72,24 +118,72 @@ import type { Environment } from '../types'
 export const ACCOUNT_PROOF_DRAIN_SECONDS =
   ACCESS_TOKEN_SECONDS + 2 * IAT_SKEW_SECONDS
 
+/**
+ * Fixed 1921-second enrollment attempt window: 1021s strict token drain plus
+ * the ordinary 900s verification budget. Never extends an existing attempt,
+ * bearer token, or web step-up window.
+ */
+export const ACCOUNT_ENROLLMENT_ATTEMPT_TIMEOUT_MS =
+  (ACCOUNT_PROOF_DRAIN_SECONDS + 1) * 1_000 +
+  CONTINUITY_DEFAULTS.attemptTimeoutMs
+
 export type AccountReservationEnv = Pick<Environment, 'ACCOUNTS_DB'>
 
-/**
- * The ordinary 15-minute attempt would expire during the initial token drain.
- * Allow the normal verification budget in addition to the strict drain. This
- * never extends the deadline of an existing attempt, bearer or step-up proof.
- */
-export const stageAccountEnrollmentAttempt = (
-  env: AccountReservationEnv,
-  input: Omit<StageMigrationStartInput, 'attemptTimeoutMs'> &
-    Required<Pick<StageMigrationStartInput, 'platform' | 'appBuild'>>
-) =>
-  stageMigrationStart(env, {
-    ...input,
-    attemptTimeoutMs:
-      (ACCOUNT_PROOF_DRAIN_SECONDS + 1) * 1_000 +
-      CONTINUITY_DEFAULTS.attemptTimeoutMs,
-  })
+export interface StageAccountEnrollmentAttemptInput {
+  /**
+   * Verified v1 caller identity from `AccountAuth`. Must carry a live v1
+   * session id, platform, and `keyEpoch` (live tickets without `keyEpoch` and
+   * v2 sessions are refused). `accountId`, `platform`, and `targetKeyEpoch`
+   * are derived exclusively from this trusted `AccountAuth`.
+   */
+  auth: AccountAuth
+  /** Caller-provided idempotency key so retried stage calls deduplicate cleanly. */
+  idempotencyKey: string
+  /** Authenticated device mode for this enrollment attempt. */
+  deviceMode: ContinuityDeviceMode
+  /** Authenticated, server-trusted app build (`major.minor.patch[+build]`). */
+  appBuild: string
+  /**
+   * Optional epoch-ms clock for session expiry, web step-up freshness, and
+   * attempt deadline checks (defaults to `Date.now()`).
+   */
+  now?: number
+}
+
+export type StageAccountEnrollmentDenyCode =
+  | 'db_unavailable'
+  | 'invalid_input'
+  | 'unauthorized'
+  | 'account_suspended'
+  | 'key_changed'
+  | 'already_committed'
+  | 'step_up_required'
+  | 'rollout_disabled'
+  | 'rollout_paused'
+  | 'population_not_frozen'
+  | 'rollout_inactive'
+  | 'not_assigned'
+  | 'cohort_not_active'
+  | 'already_verified'
+  | 'pre_existing_issue'
+  | 'build_below_minimum'
+  | 'attempt_in_progress'
+  | 'recovery_attempt_not_allowed'
+  | 'stale_attempt'
+  | 'attempt_timed_out'
+  | 'attempt_terminal'
+  | 'platform_mismatch'
+  | 'build_mismatch'
+  | 'epoch_mismatch'
+  | 'enrollment_ineligible'
+  | 'guard_error'
+
+export type StageAccountEnrollmentAttemptResult =
+  | Extract<StageMigrationStartResult, { ok: true }>
+  | {
+      ok: false
+      code: StageAccountEnrollmentDenyCode
+    }
 
 export interface ReserveAccountProofGuardInput {
   /**
@@ -100,14 +194,14 @@ export interface ReserveAccountProofGuardInput {
   auth: AccountAuth
   /** Authenticated, server-trusted app build (`major.minor.patch[+build]`). */
   appBuild: string
-  /** Current running migration v2 continuity attempt id. */
+  /** Current running migration v2 enrollment continuity attempt id. */
   attemptId: string
   /** Server-issued challenge nonce bound to `attemptId`. */
   challenge: string
   /**
-   * Optional epoch-ms clock for session expiry and attempt deadline checks
-   * (defaults to `Date.now()`). Reservation timestamps and drain readiness
-   * always come from D1's `unixepoch()` clock.
+   * Optional epoch-ms clock for session expiry, web step-up freshness, and
+   * attempt deadline checks (defaults to `Date.now()`). Reservation timestamps
+   * and drain readiness always come from D1's `unixepoch()` clock.
    */
   now?: number
 }
@@ -119,6 +213,7 @@ export type AccountReservationDenyCode =
   | 'account_suspended'
   | 'key_changed'
   | 'already_committed'
+  | 'step_up_required'
   | 'rollout_disabled'
   | 'rollout_paused'
   | 'population_not_frozen'
@@ -129,6 +224,7 @@ export type AccountReservationDenyCode =
   | 'pre_existing_issue'
   | 'build_below_minimum'
   | 'attempt_not_found'
+  | 'recovery_attempt_not_allowed'
   | 'stale_attempt'
   | 'attempt_timed_out'
   | 'attempt_terminal'
@@ -171,19 +267,27 @@ const isSessionPlatform = (value: unknown): value is SessionPlatform =>
   typeof value === 'string' &&
   (SESSION_PLATFORMS as readonly string[]).includes(value)
 
-interface ValidatedInput {
-  auth: AccountAuth & { keyEpoch: number }
+type ValidatedAuth = AccountAuth & { keyEpoch: number }
+
+interface ValidatedStageInput {
+  auth: ValidatedAuth
+  idempotencyKey: string
+  deviceMode: ContinuityDeviceMode
+  parsedBuild: ParsedAppBuild
+  now: number
+}
+
+interface ValidatedReserveInput {
+  auth: ValidatedAuth
   parsedBuild: ParsedAppBuild
   attemptId: string
   challenge: string
   now: number
 }
 
-const validateInput = (
-  input: ReserveAccountProofGuardInput
-): ValidatedInput | null => {
-  if (!isPlainObject(input) || !isPlainObject(input.auth)) return null
-  const auth = input.auth as AccountAuth
+const validateAuth = (value: unknown): ValidatedAuth | null => {
+  if (!isPlainObject(value)) return null
+  const auth = value as unknown as AccountAuth
   if (
     !isValidAccountId(auth.accountId) ||
     !isAccountId(auth.sessionId) ||
@@ -195,36 +299,140 @@ const validateInput = (
   }
   if (auth.proofVersion !== undefined && auth.proofVersion !== 2) return null
   if (auth.proofGuard !== undefined && auth.proofGuard !== true) return null
+  return { ...auth, keyEpoch: auth.keyEpoch }
+}
+
+const validateNow = (value: unknown): number | null => {
+  if (value === undefined) return Date.now()
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+    return null
+  }
+  return value
+}
+
+const validateStageInput = (
+  input: StageAccountEnrollmentAttemptInput
+): ValidatedStageInput | null => {
+  if (!isPlainObject(input)) return null
+  const auth = validateAuth(input.auth)
+  if (!auth) return null
+  if (!isDedupKey(input.idempotencyKey) || !isDeviceMode(input.deviceMode)) {
+    return null
+  }
+  const parsedBuild = parseAppBuild(input.appBuild)
+  if (!parsedBuild) return null
+  const now = validateNow(input.now)
+  if (now === null) return null
+  return {
+    auth,
+    idempotencyKey: input.idempotencyKey,
+    deviceMode: input.deviceMode,
+    parsedBuild,
+    now,
+  }
+}
+
+const validateReserveInput = (
+  input: ReserveAccountProofGuardInput
+): ValidatedReserveInput | null => {
+  if (!isPlainObject(input)) return null
+  const auth = validateAuth(input.auth)
+  if (!auth) return null
   if (!isAttemptId(input.attemptId) || !isChallengeToken(input.challenge)) {
     return null
   }
   const parsedBuild = parseAppBuild(input.appBuild)
   if (!parsedBuild) return null
-  if (
-    input.now !== undefined &&
-    (typeof input.now !== 'number' ||
-      !Number.isSafeInteger(input.now) ||
-      input.now <= 0)
-  ) {
-    return null
-  }
+  const now = validateNow(input.now)
+  if (now === null) return null
   return {
-    auth: { ...auth, keyEpoch: auth.keyEpoch },
+    auth,
     parsedBuild,
     attemptId: input.attemptId,
     challenge: input.challenge,
-    now: input.now ?? Date.now(),
+    now,
   }
 }
 
 /**
+ * Web step-up 5-minute freshness policy matching `src/accounts/stepUp.ts`,
+ * additionally rejecting null or future `step_up_at` timestamps. Attested
+ * phone platforms (`ios`, `android`) and `dev` are exempt via `STEP_UP_EXEMPT`.
+ */
+const hasFreshWebStepUp = (
+  platform: SessionPlatform,
+  stepUpAtMs: number | null | undefined,
+  now: number
+): boolean => {
+  if (STEP_UP_EXEMPT.includes(platform)) return true
+  return (
+    stepUpAtMs != null &&
+    Number.isSafeInteger(stepUpAtMs) &&
+    stepUpAtMs <= now &&
+    now - stepUpAtMs <= ACCOUNT_LIMITS.stepUpMs
+  )
+}
+
+const stepUpGuardSql = (
+  platform: SessionPlatform,
+  now: number,
+  requireFreshStepUp: boolean
+) =>
+  !requireFreshStepUp || STEP_UP_EXEMPT.includes(platform)
+    ? sql`1`
+    : sql`(
+        sess.step_up_at IS NOT NULL
+        AND sess.step_up_at <= ${now}
+        AND sess.step_up_at >= ${now - ACCOUNT_LIMITS.stepUpMs}
+      )`
+
+/**
+ * Authoritative SQLite caller-authority predicate passed into
+ * `stageMigrationStart` so enrollment staging atomically requires a trusted
+ * live v1 session, matching active account/platform/epoch, `sessionMayAct`,
+ * no committed proof, non-verified/non-pre-existing assignment outcome, and
+ * fresh web step-up (exempting `STEP_UP_EXEMPT`).
+ */
+const enrollmentStageEligibilitySql = (
+  auth: ValidatedAuth,
+  now: number
+) => sql`EXISTS (
+  SELECT 1
+  FROM accounts AS acct
+  INNER JOIN account_sessions AS sess
+    ON sess.account_id = acct.id
+  INNER JOIN continuity_assignments AS enr_assign
+    ON enr_assign.account_id = acct.id
+  WHERE acct.id = ${auth.accountId}
+    AND acct.status = 'active'
+    AND acct.key_epoch = ${auth.keyEpoch}
+    AND sess.id = ${auth.sessionId}
+    AND sess.platform = ${auth.platform}
+    AND sess.revoked_at IS NULL
+    AND sess.expires_at > ${now}
+    AND sess.proof_version = 1
+    AND sess.key_epoch = ${auth.keyEpoch}
+    AND ${sessionMayAct(auth.accountId, auth.sessionId, now)}
+    AND ${stepUpGuardSql(auth.platform, now, true)}
+    AND NOT EXISTS (
+      SELECT 1 FROM account_proofs AS proof
+      WHERE proof.account_id = acct.id
+    )
+    AND enr_assign.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+    AND enr_assign.outcome NOT IN ('verified', 'pre_existing_issue')
+)`
+
+/**
  * Authoritative SQLite eligibility predicate evaluated inside the atomic D1
  * batch transaction for both the guarded `INSERT ... ON CONFLICT DO NOTHING`
- * and the guarded duplicate-retry `SELECT`.
+ * (`requireFreshStepUp: true`) and the guarded readiness `SELECT`
+ * (`requireFreshStepUp: false`). Rejects recovery-only attempts
+ * (`att.is_recovery = 0`) on both first insert and retries.
  */
 const reservationEligibleSql = (
-  validated: ValidatedInput,
-  cohortId: string
+  validated: ValidatedReserveInput,
+  cohortId: string,
+  options: { requireFreshStepUp: boolean }
 ) => {
   const { auth, parsedBuild, attemptId, challenge, now } = validated
   return sql`EXISTS (
@@ -246,6 +454,7 @@ const reservationEligibleSql = (
       AND sess.proof_version = 1
       AND sess.key_epoch = ${auth.keyEpoch}
       AND ${sessionMayAct(auth.accountId, auth.sessionId, now)}
+      AND ${stepUpGuardSql(auth.platform, now, options.requireFreshStepUp)}
       AND NOT EXISTS (
         SELECT 1 FROM account_proofs AS proof
         WHERE proof.account_id = acct.id
@@ -258,6 +467,7 @@ const reservationEligibleSql = (
       AND att.account_id = acct.id
       AND att.cohort_id = ${cohortId}
       AND att.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+      AND att.is_recovery = 0
       AND att.status IN ('started', 'verifying')
       AND att.deadline_at > ${now}
       AND att.target_key_epoch = ${auth.keyEpoch}
@@ -275,20 +485,57 @@ const reservationEligibleSql = (
   )`
 }
 
+type SharedCallerRolloutDenyCode =
+  | 'unauthorized'
+  | 'account_suspended'
+  | 'key_changed'
+  | 'already_committed'
+  | 'step_up_required'
+  | 'rollout_disabled'
+  | 'rollout_paused'
+  | 'population_not_frozen'
+  | 'rollout_inactive'
+  | 'not_assigned'
+  | 'cohort_not_active'
+  | 'already_verified'
+  | 'pre_existing_issue'
+  | 'build_below_minimum'
+
+interface DiagnosedRolloutContext {
+  rollout: {
+    minAppBuildSortKey: string | null
+  }
+  assignment: {
+    id: number
+    cohortId: string
+    outcome: string
+    currentAttemptId: string | null
+  }
+}
+
 /**
- * Read-only refusal classifier executed only when the atomic reservation
- * transaction did not authorize. Orders account/session authentication ahead
- * of rollout and attempt details so ended/revoked callers cannot probe state.
+ * Shared read-only refusal classifier ordering account/session/proof/epoch/
+ * status/step-up checks ahead of rollout and assignment details so ended,
+ * revoked, or unstepped callers cannot probe rollout or cohort state.
  */
-const diagnoseRefusal = async (
+const diagnoseCallerAndRollout = async (
   d1: D1Database,
-  validated: ValidatedInput
-): Promise<AccountReservationDenyCode> => {
-  const { auth, parsedBuild, attemptId, challenge, now } = validated
+  params: {
+    auth: ValidatedAuth
+    parsedBuild: ParsedAppBuild
+    now: number
+    requireFreshStepUpWhenGuardAbsent: boolean
+    alwaysRequireFreshStepUp: boolean
+  }
+): Promise<
+  | { code: SharedCallerRolloutDenyCode }
+  | { code: null; context: DiagnosedRolloutContext }
+> => {
+  const { auth, parsedBuild, now } = params
   const acctDb = accountsDb(d1)
   const contDb = continuityDb(d1)
 
-  const [account, liveSession, sessionRow, rollout, assignment, attempt] =
+  const [account, liveSession, sessionRow, guardRow, rollout, assignment] =
     await Promise.all([
       acctDb
         .select({
@@ -300,7 +547,10 @@ const diagnoseRefusal = async (
         .get(),
       liveSessionPolicy(acctDb, auth.accountId, auth.sessionId, now),
       acctDb
-        .select({ platform: accountSessions.platform })
+        .select({
+          platform: accountSessions.platform,
+          stepUpAt: accountSessions.stepUpAt,
+        })
         .from(accountSessions)
         .where(
           and(
@@ -311,6 +561,13 @@ const diagnoseRefusal = async (
           )
         )
         .get(),
+      params.requireFreshStepUpWhenGuardAbsent
+        ? acctDb
+            .select({ accountId: accountProofGuards.accountId })
+            .from(accountProofGuards)
+            .where(eq(accountProofGuards.accountId, auth.accountId))
+            .get()
+        : Promise.resolve(undefined),
       contDb
         .select({
           status: continuityRolloutState.status,
@@ -325,6 +582,7 @@ const diagnoseRefusal = async (
         .get(),
       contDb
         .select({
+          id: continuityAssignments.id,
           cohortId: continuityAssignments.cohortId,
           cohortStatus: continuityCohorts.status,
           cohortFrozenAt: continuityCohorts.frozenAt,
@@ -346,82 +604,213 @@ const diagnoseRefusal = async (
           )
         )
         .get(),
-      contDb
-        .select({
-          id: continuityAttempts.id,
-          cohortId: continuityAttempts.cohortId,
-          status: continuityAttempts.status,
-          deadlineAt: continuityAttempts.deadlineAt,
-          targetKeyEpoch: continuityAttempts.targetKeyEpoch,
-          platform: continuityAttempts.platform,
-          appBuildSortKey: continuityAttempts.appBuildSortKey,
-          challenge: continuityAttempts.challenge,
-        })
-        .from(continuityAttempts)
-        .where(
-          and(
-            eq(continuityAttempts.id, attemptId),
-            eq(continuityAttempts.accountId, auth.accountId),
-            eq(
-              continuityAttempts.migrationVersion,
-              CONTINUITY_MIGRATION_VERSION
-            )
-          )
-        )
-        .get(),
     ])
 
-  if (!account) return 'unauthorized'
+  if (!account) return { code: 'unauthorized' }
   if (!liveSession || !sessionRow || sessionRow.platform !== auth.platform) {
-    return 'unauthorized'
+    return { code: 'unauthorized' }
   }
 
   const tokenProofVersion: 1 | 2 = auth.proofVersion === 2 ? 2 : 1
   const proofRefusal = liveSessionProofRefusal(liveSession, tokenProofVersion)
-  if (proofRefusal === 'unauthorized') return 'unauthorized'
+  if (proofRefusal === 'unauthorized') return { code: 'unauthorized' }
   if (proofRefusal === 'upgrade_required' || liveSession.minimumVersion != null) {
-    return 'already_committed'
+    return { code: 'already_committed' }
   }
   if (tokenProofVersion !== 1 || liveSession.proofVersion !== 1) {
-    return 'unauthorized'
+    return { code: 'unauthorized' }
   }
   if (
     auth.keyEpoch !== liveSession.keyEpoch ||
     auth.keyEpoch !== account.keyEpoch
   ) {
-    return 'key_changed'
+    return { code: 'key_changed' }
   }
 
-  if (account.status !== 'active') return 'account_suspended'
-  if (!rollout || rollout.status === 'disabled') return 'rollout_disabled'
-  if (rollout.status === 'paused') return 'rollout_paused'
+  if (account.status !== 'active') return { code: 'account_suspended' }
+
+  const needsStepUp =
+    params.alwaysRequireFreshStepUp ||
+    (params.requireFreshStepUpWhenGuardAbsent && !guardRow)
+  if (
+    needsStepUp &&
+    !hasFreshWebStepUp(
+      auth.platform,
+      sessionRow.stepUpAt?.getTime() ?? null,
+      now
+    )
+  ) {
+    return { code: 'step_up_required' }
+  }
+
+  if (!rollout || rollout.status === 'disabled') {
+    return { code: 'rollout_disabled' }
+  }
+  if (rollout.status === 'paused') return { code: 'rollout_paused' }
   if (
     rollout.populationFrozenAt == null ||
     (rollout.eligibleWithDataPopulation ?? 0) <= 0
   ) {
-    return 'population_not_frozen'
+    return { code: 'population_not_frozen' }
   }
   if (rollout.status !== 'active' || !rollout.activeCohortId) {
-    return 'rollout_inactive'
+    return { code: 'rollout_inactive' }
   }
-  if (!assignment) return 'not_assigned'
+  if (!assignment) return { code: 'not_assigned' }
   if (
     assignment.cohortStatus !== 'active' ||
     assignment.cohortFrozenAt == null ||
     assignment.cohortId !== rollout.activeCohortId
   ) {
-    return 'cohort_not_active'
+    return { code: 'cohort_not_active' }
   }
-  if (assignment.outcome === 'verified') return 'already_verified'
-  if (assignment.outcome === 'pre_existing_issue') return 'pre_existing_issue'
+  if (assignment.outcome === 'verified') return { code: 'already_verified' }
+  if (assignment.outcome === 'pre_existing_issue') {
+    return { code: 'pre_existing_issue' }
+  }
   if (
     rollout.minAppBuildSortKey &&
     parsedBuild.sortKey < rollout.minAppBuildSortKey
   ) {
-    return 'build_below_minimum'
+    return { code: 'build_below_minimum' }
   }
 
+  return {
+    code: null,
+    context: {
+      rollout: { minAppBuildSortKey: rollout.minAppBuildSortKey },
+      assignment: {
+        id: assignment.id,
+        cohortId: assignment.cohortId,
+        outcome: assignment.outcome,
+        currentAttemptId: assignment.currentAttemptId,
+      },
+    },
+  }
+}
+
+const diagnoseStageRefusal = async (
+  d1: D1Database,
+  validated: ValidatedStageInput
+): Promise<StageAccountEnrollmentDenyCode> => {
+  const { auth, idempotencyKey, deviceMode, parsedBuild, now } = validated
+  const prefix = await diagnoseCallerAndRollout(d1, {
+    auth,
+    parsedBuild,
+    now,
+    requireFreshStepUpWhenGuardAbsent: false,
+    alwaysRequireFreshStepUp: true,
+  })
+  if (prefix.code !== null) return prefix.code
+
+  const { rollout, assignment } = prefix.context
+  const contDb = continuityDb(d1)
+  const [attempt, liveAttempt] = await Promise.all([
+    contDb
+      .select({
+        id: continuityAttempts.id,
+        cohortId: continuityAttempts.cohortId,
+        isRecovery: continuityAttempts.isRecovery,
+        deviceMode: continuityAttempts.deviceMode,
+        status: continuityAttempts.status,
+        deadlineAt: continuityAttempts.deadlineAt,
+        targetKeyEpoch: continuityAttempts.targetKeyEpoch,
+        platform: continuityAttempts.platform,
+        appBuild: continuityAttempts.appBuild,
+        appBuildSortKey: continuityAttempts.appBuildSortKey,
+      })
+      .from(continuityAttempts)
+      .where(
+        and(
+          eq(continuityAttempts.accountId, auth.accountId),
+          eq(continuityAttempts.migrationVersion, CONTINUITY_MIGRATION_VERSION),
+          eq(continuityAttempts.idempotencyKey, idempotencyKey)
+        )
+      )
+      .get(),
+    contDb
+      .select({ id: continuityAttempts.id })
+      .from(continuityAttempts)
+      .where(
+        and(
+          eq(continuityAttempts.assignmentId, assignment.id),
+          inArray(continuityAttempts.status, ['started', 'verifying']),
+          sql`${continuityAttempts.deadlineAt} > ${now}`
+        )
+      )
+      .get(),
+  ])
+
+  if (attempt) {
+    if (attempt.isRecovery) return 'recovery_attempt_not_allowed'
+    if (
+      attempt.cohortId !== assignment.cohortId ||
+      assignment.currentAttemptId !== attempt.id
+    ) {
+      return 'stale_attempt'
+    }
+    if (attempt.status === 'timed_out') return 'attempt_timed_out'
+    if (attempt.status !== 'started' && attempt.status !== 'verifying') {
+      return 'attempt_terminal'
+    }
+    if (attempt.deadlineAt.getTime() <= now) return 'attempt_timed_out'
+    if (attempt.platform !== auth.platform) return 'platform_mismatch'
+    if (attempt.targetKeyEpoch !== auth.keyEpoch) return 'epoch_mismatch'
+    if (
+      rollout.minAppBuildSortKey &&
+      attempt.appBuildSortKey < rollout.minAppBuildSortKey
+    ) {
+      return 'build_below_minimum'
+    }
+    if (attempt.appBuild !== parsedBuild.raw) return 'build_mismatch'
+    if (attempt.deviceMode !== deviceMode) return 'invalid_input'
+    return 'enrollment_ineligible'
+  }
+
+  if (liveAttempt) return 'attempt_in_progress'
+  return 'enrollment_ineligible'
+}
+
+const diagnoseReservationRefusal = async (
+  d1: D1Database,
+  validated: ValidatedReserveInput
+): Promise<AccountReservationDenyCode> => {
+  const { auth, parsedBuild, attemptId, challenge, now } = validated
+  const prefix = await diagnoseCallerAndRollout(d1, {
+    auth,
+    parsedBuild,
+    now,
+    requireFreshStepUpWhenGuardAbsent: true,
+    alwaysRequireFreshStepUp: false,
+  })
+  if (prefix.code !== null) return prefix.code
+
+  const { rollout, assignment } = prefix.context
+  const contDb = continuityDb(d1)
+  const attempt = await contDb
+    .select({
+      id: continuityAttempts.id,
+      cohortId: continuityAttempts.cohortId,
+      isRecovery: continuityAttempts.isRecovery,
+      status: continuityAttempts.status,
+      deadlineAt: continuityAttempts.deadlineAt,
+      targetKeyEpoch: continuityAttempts.targetKeyEpoch,
+      platform: continuityAttempts.platform,
+      appBuildSortKey: continuityAttempts.appBuildSortKey,
+      challenge: continuityAttempts.challenge,
+    })
+    .from(continuityAttempts)
+    .where(
+      and(
+        eq(continuityAttempts.id, attemptId),
+        eq(continuityAttempts.accountId, auth.accountId),
+        eq(continuityAttempts.migrationVersion, CONTINUITY_MIGRATION_VERSION)
+      )
+    )
+    .get()
+
   if (!attempt) return 'attempt_not_found'
+  if (attempt.isRecovery) return 'recovery_attempt_not_allowed'
   if (
     attempt.cohortId !== assignment.cohortId ||
     assignment.currentAttemptId !== attempt.id
@@ -448,16 +837,78 @@ const diagnoseRefusal = async (
 }
 
 /**
+ * Atomically stages a migration v2 enrollment attempt for a trusted live v1
+ * `AccountAuth` using the fixed 1921s enrollment window (1021s token drain +
+ * 900s verification budget).
+ *
+ * Delegates attempt creation and deduplication to `stageMigrationStart` with a
+ * narrow internal SQL eligibility predicate so all session, account, epoch,
+ * platform, proof, web step-up, rollout, cohort, build, and current-attempt
+ * checks run atomically inside the D1 batch transaction on both first staging
+ * and deduplicated retries before returning any challenge or probe token.
+ */
+export const stageAccountEnrollmentAttempt = async (
+  env: AccountReservationEnv,
+  input: StageAccountEnrollmentAttemptInput
+): Promise<StageAccountEnrollmentAttemptResult> => {
+  if (!env.ACCOUNTS_DB) return { ok: false, code: 'db_unavailable' }
+  const validated = validateStageInput(input)
+  if (!validated) return { ok: false, code: 'invalid_input' }
+
+  const d1 = env.ACCOUNTS_DB
+
+  try {
+    if (validated.auth.proofVersion === undefined) {
+      const staged = await stageMigrationStart(
+        env,
+        {
+          migrationVersion: CONTINUITY_MIGRATION_VERSION,
+          accountId: validated.auth.accountId,
+          idempotencyKey: validated.idempotencyKey,
+          deviceMode: validated.deviceMode,
+          targetKeyEpoch: validated.auth.keyEpoch,
+          platform: validated.auth.platform,
+          appBuild: validated.parsedBuild.raw,
+          attemptTimeoutMs: ACCOUNT_ENROLLMENT_ATTEMPT_TIMEOUT_MS,
+          now: validated.now,
+        },
+        {
+          additionalEligibilitySql: enrollmentStageEligibilitySql(
+            validated.auth,
+            validated.now
+          ),
+        }
+      )
+      if (staged.ok) return staged
+      if (staged.code === 'guard_error' || staged.code === 'db_unavailable') {
+        return { ok: false, code: staged.code }
+      }
+    }
+
+    const code = await diagnoseStageRefusal(d1, validated)
+    return { ok: false, code }
+  } catch (error) {
+    captureFailure(error, 'pq/stageAccountEnrollmentAttempt')
+    return { ok: false, code: 'guard_error' }
+  }
+}
+
+/**
  * Atomically reserves an eligible v1 account in `account_proof_guards` (or
  * checks an existing immutable reservation without restarting its drain clock)
  * and reports DB-clock drain status and retry delay.
+ *
+ * Requires fresh web step-up (5-minute policy, exempting `STEP_UP_EXEMPT`) at
+ * first guard creation, avoids requiring fresh web step-up on readiness polls
+ * once the guard row exists, and rejects recovery-only attempts
+ * (`att.is_recovery = 1`) on both first insertion and retries.
  */
 export const reserveAccountProofGuard = async (
   env: AccountReservationEnv,
   input: ReserveAccountProofGuardInput
 ): Promise<ReserveAccountProofGuardResult> => {
   if (!env.ACCOUNTS_DB) return { ok: false, code: 'db_unavailable' }
-  const validated = validateInput(input)
+  const validated = validateReserveInput(input)
   if (!validated) return { ok: false, code: 'invalid_input' }
 
   const d1 = env.ACCOUNTS_DB
@@ -493,18 +944,28 @@ export const reserveAccountProofGuard = async (
       challengeMatches &&
       validated.auth.proofVersion === undefined
     ) {
-      const eligible = reservationEligibleSql(validated, attemptTarget.cohortId)
+      const insertEligible = reservationEligibleSql(
+        validated,
+        attemptTarget.cohortId,
+        { requireFreshStepUp: true }
+      )
+      const readEligible = reservationEligibleSql(
+        validated,
+        attemptTarget.cohortId,
+        { requireFreshStepUp: false }
+      )
       const [insertResult, guardRows] = await acctDb.batch([
         // Columns in schema order: account_id, reserved_at.
         // Never use INSERT OR REPLACE: retries keep the original reserved_at.
+        // First guard creation enforces fresh web step-up (or exempt phone/dev).
         acctDb.insert(accountProofGuards).select(
           sql`SELECT ${validated.auth.accountId}, unixepoch()
-            WHERE ${eligible}
+            WHERE ${insertEligible}
             ON CONFLICT (account_id) DO NOTHING`
         ),
-        // Re-check the full eligibility predicate inside the same transaction
-        // so duplicate retries also fail closed if rollout paused, session
-        // ended, account rekeyed, proof committed, or attempt went stale.
+        // Re-check the full live-session, rollout, build, and non-recovery
+        // attempt predicate inside the same transaction without requiring fresh
+        // web step-up on readiness polls after the guard row already exists.
         acctDb
           .select({
             reservedAt: accountProofGuards.reservedAt,
@@ -514,7 +975,7 @@ export const reserveAccountProofGuard = async (
           .where(
             and(
               eq(accountProofGuards.accountId, validated.auth.accountId),
-              eligible
+              readEligible
             )
           ),
       ])
@@ -548,7 +1009,7 @@ export const reserveAccountProofGuard = async (
       }
     }
 
-    const code = await diagnoseRefusal(d1, validated)
+    const code = await diagnoseReservationRefusal(d1, validated)
     return { ok: false, code }
   } catch (error) {
     captureFailure(error, 'pq/reserveAccountProofGuard')

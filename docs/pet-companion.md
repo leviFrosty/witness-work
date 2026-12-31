@@ -71,20 +71,24 @@ Room items and hats are bought in the **Shop** with one currency, gold **coins**
 hearts, they're **replayed from synced records** since the adoption day and never stored; only
 purchases are (`lib/currency.ts`).
 
-- **Coins**, since adoption (`petEarned`), a rule a line:
-  - **1** for each **day out** (`COINS_PER_DAY`): a local day with a Time Entry (a 0-minute
+- **Coins**, since adoption (`petEarned`), in the ×10 scale (`COIN_SCALE = 10`, ADR 0057), a rule a line:
+  - **10** for each **day out** (`COINS_PER_DAY = 10`): a local day with a Time Entry (a 0-minute
     "shared" checkbox entry counts, a rollover doesn't) or a Visit the User logged (not one that came
     with a shared Contact). Plans don't count: they're forecast, not service.
-  - **1 more** for each **planned day kept** (`COINS_PER_PLAN_KEPT`): a day with a Plan and time
+  - **10 more** for each **planned day kept** (`COINS_PER_PLAN_KEPT = 10`): a day with a Plan and time
     logged, by the Service Streak's rule (`streakHistory().kept` in `src/lib/serviceStreak.ts`).
-  - **10** for each **Service Streak milestone** (`COINS_PER_MILESTONE`, `isStreakMilestone`), only
+  - **100** for each **Service Streak milestone** (`COINS_PER_MILESTONE = 100`, `isStreakMilestone`), only
     while streaks show. `streakHistory().milestones` replays them forward, each as the streak stood
     the day it was reached (the day before can still be kept then), so a later miss doesn't take it
     back; a streak that ends and starts over reaches its milestones again, as it celebrates them.
-  - A monthly-pace month (ADR 0031) with a Time Entry pays its days out at least **8**
-    (`SHARED_MONTH_COINS`), so a Kingdom Publisher's one "shared" check earns about what a day out
+  - A monthly-pace month (ADR 0031) with a Time Entry pays its days out at least **80**
+    (`SHARED_MONTH_COINS = 80`), so a Kingdom Publisher's one "shared" check earns about what a day out
     each week with its Plan does. In the adoption month, a check made before the adoption day counts
     for that.
+  - **Spiritual Routine** (`src/lib/routine/coins.ts`): `ROUTINE_COINS` awards **4** per Bible reading
+    (`bibleReading`) or personal study (`personalStudy`) entry and **5** per midweek prep
+    (`midweekPrep`), weekend prep (`weekendPrep`), or family worship (`worship`) entry, plus **500**
+    for each finished Bible reading plan (`PLAN_FINISHED_COINS = 500`).
   - Hearts earn nothing on their own: they already show how the pet is kept.
 - **Wallet** = earned − spent (`walletOf`), never below 0. Two devices buying offline can overspend;
   then it reads 0 until earnings catch up. `Earned` keeps what earned it by kind, so a gain can say
@@ -94,8 +98,8 @@ purchases are (`lib/currency.ts`).
   (`src/lib/actionRewards.ts`: Add Time, a visit, the "shared" checkbox on Home, the onboarding
   checklist and the widget); the pet registers `petRewardProbe` at launch (`PetRewardChip.tsx`),
   which reads `petEarningsNow()` before and after and, when the wallet really rose, starts the stack
-  with one line per kind (`rewardLines`): "+1 Time added" (or Visit added, Month shared), "+1
-  Planned day kept", "+10 Streak milestone · 10". Each line
+  with one line per kind (`rewardLines`): "+10 Time added" (or Visit added, Month shared), "+10
+  Planned day kept", "+100 Streak milestone · 10". Each line
   stomps in above the save's toast (in from 2.9×, overshooting as it hits), with sparks, a shake, a
   haptic (light, medium from 4, heavy for a milestone) and a hit that climbs 1.5 semitones a line;
   gaps shorten as the combo builds (520 → 180 ms), three lines show at once and older ones fold
@@ -114,7 +118,9 @@ purchases are (`lib/currency.ts`).
   or `off`; each previews when picked, and a retired or unknown set plays the default), both synced,
   and a sample. Sounds are clips in `src/assets/audio/reward/`, made from the MIT-licensed Hex app's
   feedback sounds by `scripts/reward-sounds/generate.py`, played by `playRewardSound`
-  (`src/lib/audio.ts`, pitch with rate), only while Audio & Haptics allows sounds. A screen reader hears "Earned 12
+  (`src/lib/audio.ts`, pitch with rate), only while Audio & Haptics allows reward sounds (master
+  `audioEnabled` and `audioVolume`, plus the per-feature volume sliders in `soundVolumes`, specifically
+  `soundVolumes.rewards`). A screen reader hears "Earned 12
   coins" instead, and Reduce Motion skips the stack.
 - **Changes made elsewhere play when seen** (`usePetReveal`, `stores/petSeen.ts`). Each device keeps
   the hearts and wallet it last showed, and what had earned them (`petSeen`, device-local, never
@@ -123,7 +129,7 @@ purchases are (`lib/currency.ts`).
   (`useRevealVisible`), or the pet's details or the Shop is in front. Then it plays the change and marks
   it seen, so it plays once: each half heart pops in or crumbles (and the pet's mood and lamp follow
   on Home, cheering once full), then on Home the reward stack over the pet's room, dimmed, totalled
-  by kind ("+3 Days out", "+2 Planned days kept", "+10 Streak milestone · 15"), dropping into the
+  by kind ("+30 Days out", "+20 Planned days kept", "+100 Streak milestone · 15"), dropping into the
   card's coin count. Without what had earned them (seen before the stack), with the stack off, or in
   the pet's details and the Shop, the coins count to now under a "+N" that rises on a pill of the
   surface's colour, with coins flying from the pet on Home (`revealTier`). Losses
@@ -252,30 +258,30 @@ it. Tapping it goes back to the pattern itself.
 
   | Item                    | Coins | Moves                                        | Reads                 | Pat                              | New coins                           |
   | ----------------------- | ----- | -------------------------------------------- | --------------------- | -------------------------------- | ----------------------------------- |
-  | `shelf:hourglass`       | 620   | Sand runs for 16 s, then it turns over       |                       |                                  |                                     |
-  | `shelf:tea`             | 660   | Steam from the pot and both cups             |                       |                                  |                                     |
-  | `study:rocker`          | 700   | The chair rocks, settles, then swings again  |                       |                                  |                                     |
-  | `wallPattern:clouds`    | 720   | Clouds drift across the wall                 | Wall color            |                                  |                                     |
-  | `study:typewriter`      | 760   | Carriage steps and returns, paper feeds      |                       |                                  |                                     |
-  | `floor:grass`           | 780   | Tufts sway in a breeze                       |                       |                                  |                                     |
-  | `bed:leafpile`          | 820   | Leaves drift down onto the pile              |                       |                                  |                                     |
-  | `wallPattern:leaves`    | 840   | Leaves sway down the wall                    | Wall color            |                                  |                                     |
-  | `lamp:stove`            | 880   | Fire behind the door, glow on the floor      | Hearts (lamp level)   |                                  |                                     |
-  | `floor:shore`           | 920   | A wave washes in and out                     |                       |                                  |                                     |
-  | `bed:pool`              | 960   | Ripples, a toy boat bobs                     |                       |                                  |                                     |
-  | `lamp:streetlamp`       | 1,000 | A moth circles the light                     | Hearts (lamp level)   |                                  |                                     |
-  | `shelf:gramophone`      | 1,300 | Record turns, notes drift along the wall     | Wall color            | A flurry of notes                | Gold notes, the horn shines         |
-  | `study:lampdesk`        | 1,400 | A page turns; light on the desk and wall     | Dusk or night: bright | Lamp brightens, pages flutter    | Lamp flashes, gold glints           |
-  | `shelf:volcano`         | 1,600 | Smoke; a glow on the wall after dusk         | Dusk or night: glow   | Shakes, puffs a smoke ring       | Erupts with gold sparks             |
-  | `wallPattern:mountains` | 1,700 | Clouds, gliding birds, sun or moon and stars | Time of day, color    | A flock takes off                | Gold ring, sparkles along the ridge |
-  | `bed:hotspring`         | 1,800 | Ripples, steam rising up the wall            |                       | A splash, droplets, more steam   | Gold bubbles rise and pop           |
-  | `study:fort`            | 1,900 | Glows from inside onto the floor             | Dusk or night: bright | Flap lifts, the light swells     | Gold sparkles at the opening        |
-  | `lamp:shadows`          | 2,000 | Bird shadows glide across the walls          | Hearts (lamp level)   | The birds race one lap           | Gold flecks sweep the wall          |
-  | `floor:koi`             | 2,200 | Koi swim, ripples, water light on the wall   | Dusk or night: light  | Koi dart, rings spread           | A golden koi leaps                  |
-  | `bed:flowerbed`         | 2,400 | Butterflies fly around the room              |                       | They scatter; more burst out     | Buds bloom, gold pollen             |
-  | `wallPattern:aurora`    | 2,500 | Ribbons of light flow across the wall        | Dusk or night: dims   | Flares; runs the show by day     | A gold shimmer passes through       |
-  | `floor:forest`          | 2,600 | Fireflies; after dusk they fill the room     | Dusk or night: dims   | They swirl; runs the show by day | They gather and flash gold          |
-  | `lamp:campfire`         | 2,800 | Flames, sparks rising through the room       | Hearts (lamp level)   | Flares up, a burst of sparks     | A fountain of gold sparks           |
+  | `shelf:hourglass`       | 190   | Sand runs for 16 s, then it turns over       |                       |                                  |                                     |
+  | `shelf:tea`             | 200   | Steam from the pot and both cups             |                       |                                  |                                     |
+  | `study:rocker`          | 210   | The chair rocks, settles, then swings again  |                       |                                  |                                     |
+  | `wallPattern:clouds`    | 220   | Clouds drift across the wall                 | Wall color            |                                  |                                     |
+  | `study:typewriter`      | 230   | Carriage steps and returns, paper feeds      |                       |                                  |                                     |
+  | `floor:grass`           | 230   | Tufts sway in a breeze                       |                       |                                  |                                     |
+  | `bed:leafpile`          | 250   | Leaves drift down onto the pile              |                       |                                  |                                     |
+  | `wallPattern:leaves`    | 250   | Leaves sway down the wall                    | Wall color            |                                  |                                     |
+  | `lamp:stove`            | 260   | Fire behind the door, glow on the floor      | Hearts (lamp level)   |                                  |                                     |
+  | `floor:shore`           | 280   | A wave washes in and out                     |                       |                                  |                                     |
+  | `bed:pool`              | 290   | Ripples, a toy boat bobs                     |                       |                                  |                                     |
+  | `lamp:streetlamp`       | 300   | A moth circles the light                     | Hearts (lamp level)   |                                  |                                     |
+  | `shelf:gramophone`      | 390   | Record turns, notes drift along the wall     | Wall color            | A flurry of notes                | Gold notes, the horn shines         |
+  | `study:lampdesk`        | 420   | A page turns; light on the desk and wall     | Dusk or night: bright | Lamp brightens, pages flutter    | Lamp flashes, gold glints           |
+  | `shelf:volcano`         | 480   | Smoke; a glow on the wall after dusk         | Dusk or night: glow   | Shakes, puffs a smoke ring       | Erupts with gold sparks             |
+  | `wallPattern:mountains` | 510   | Clouds, gliding birds, sun or moon and stars | Time of day, color    | A flock takes off                | Gold ring, sparkles along the ridge |
+  | `bed:hotspring`         | 540   | Ripples, steam rising up the wall            |                       | A splash, droplets, more steam   | Gold bubbles rise and pop           |
+  | `study:fort`            | 570   | Glows from inside onto the floor             | Dusk or night: bright | Flap lifts, the light swells     | Gold sparkles at the opening        |
+  | `lamp:shadows`          | 600   | Bird shadows glide across the walls          | Hearts (lamp level)   | The birds race one lap           | Gold flecks sweep the wall          |
+  | `floor:koi`             | 660   | Koi swim, ripples, water light on the wall   | Dusk or night: light  | Koi dart, rings spread           | A golden koi leaps                  |
+  | `bed:flowerbed`         | 720   | Butterflies fly around the room              |                       | They scatter; more burst out     | Buds bloom, gold pollen             |
+  | `wallPattern:aurora`    | 750   | Ribbons of light flow across the wall        | Dusk or night: dims   | Flares; runs the show by day     | A gold shimmer passes through       |
+  | `floor:forest`          | 780   | Fireflies; after dusk they fill the room     | Dusk or night: dims   | They swirl; runs the show by day | They gather and flash gold          |
+  | `lamp:campfire`         | 840   | Flames, sparks rising through the room       | Hearts (lamp level)   | Flares up, a burst of sparks     | A fountain of gold sparks           |
 
   They draw in a **live layer** over the cached room base (`art/roomLive.ts`, one `RoomLive` an item
   in `art/room/<part>Live.ts`), each a pure function of `RoomMoment` (the scene clock, time of day,
@@ -500,13 +506,13 @@ interface PetRecord {
   coat: string // must be a coat of the species; unknown values fall back to the default coat
   name?: string
   adoptedOn: string // YYYY-MM-DD local day key
-  seed?: number // random at adoption; picks the gift days
+  seed?: string // random at adoption; picks the gift days
   wakes: string[] // day keys of wake taps; old ones trimmed only past 120 and 400 days (ADR 0054)
   keepsakes: { kind: GiftKind; on: string }[] // collected gifts, newest 20 kept
   earnedRoomItems?: string[] // found secrets, and items opened before the Shop; absent = none
   purchases?: {
     item: string
-    price: number // in coins
+    price: number // stored in 1/10th coin units (`storedPrice`, scaled by `COIN_SCALE` when charged)
     on: string
   }[] // Shop buys, one per item; absent = none
   updatedAt: number
@@ -523,6 +529,7 @@ interface PetRoomRecord {
   lamp: LampId
   sign: SignId
   hat?: HatId // absent on rooms from before hats: none
+  study?: StudyId // absent on rooms from before study items: none
   updatedAt: number
 }
 ```

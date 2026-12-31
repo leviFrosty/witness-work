@@ -207,7 +207,7 @@ whose body is raw bytes, or that have no body (`blob/put`, `backup/put`, the
 live WebSocket), send the same two values in `x-buddies-payload` /
 `x-buddies-signature` or `x-ww-payload` / `x-ww-signature`. Each op in `/docs`
 lists its decoded `payload` fields. The wire contract is
-[`docs/buddies-protocol.md`](docs/buddies-protocol.md).
+[`../../docs/buddies-protocol.md`](../../docs/buddies-protocol.md).
 
 App versions with account sessions sign far less: they sign only to open a
 session (and to delete backups), and call every other accounts route with
@@ -235,13 +235,15 @@ WitnessWork once per session and then calls with short-lived bearer tokens:
 - Handoff (`/accounts/v1/handoff/*`) and backup (`/accounts/v1/backup/*`)
   take the bearer token too, as `POST /{op}` with ids in bodies.
 - **Cloud Sync** (`GET /accounts/v1/sync`, `POST /accounts/v1/sync/put|list|get|delete|request`,
+  `POST /accounts/v1/sync/changes/put|list|reseal`,
   `POST /accounts/v1/sync/photos/put|list|get|delete`, `GET /accounts/v1/sync/photos/usage`,
   and the `GET /accounts/v1/sync/live` WebSocket): each device's end-to-end
-  encrypted snapshot in a slot, the account's encrypted photos (2 GB),
-  changes streamed to the account's other devices, and the web's request
-  that the account's phones turn it on. Free
-  for everyone (witness-work ADR 0040); behind KV `sync:enabled` and
-  `sync:entitlement`; see `wrangler.toml` and [`docs/operations.md`](docs/operations.md).
+  encrypted snapshot and incremental record changes in a slot, the account's
+  encrypted photos (200 MB free / 5 GB Supporter), changes streamed to the
+  account's other devices, and the web's request that the account's phones turn
+  it on. Free for everyone (witness-work ADR 0040); behind KV `sync:enabled`,
+  `sync:entitlement`, `sync:changes`, and `sync:photos`; see `wrangler.toml`
+  and [`docs/operations.md`](docs/operations.md).
 - **Browsers** (the web app) call from an exact allow-list of origins
   (`WEB_APP_ORIGINS`) with CORS, and open the live sockets (`sync/live`,
   Buddies' `inbox/live`) with a 30-second ticket from
@@ -298,21 +300,28 @@ no sooner than three hours or `Expires`, whichever comes later, using
 
 ### Shared Spaces (`/spaces/v1/*`)
 
-The server half of Shared Cars (witness-work ADR 0037): one Durable Object
-per shared space holding sealed records, members by token hash and X25519
-public key (each `memberId` commits to its key), wrapped keys, and invites,
-for up to 10 members. Every op is `POST /spaces/v1/{op}` (`create`, `sync`,
-`put`, `invite/create`, `invite/delete`, `join`, `leave`, `member/remove`,
-`rekey`, `delete`) with `Authorization: Bearer <accessToken>`; ids and
-member tokens travel in the body, never the URL. `GET /spaces/v1/live` is a
-WebSocket (ids in `x-ww-space-auth`, the member token in `x-ww-space-token`) that
-says `hello`, then `changed`. Behind KV `spaces:enabled`; free. The wire
-contract is [`../../docs/shared-cars-protocol.md`](../../docs/shared-cars-protocol.md); KV switches are in
-`wrangler.toml`.
+The server half of Shared Cars (witness-work ADR 0056) and Shared Territories
+(witness-work ADR 0047): one Durable Object per shared space holding sealed
+records, members by token hash and X25519 public key (each `memberId` commits
+to its key), wrapped keys, scopes, handoffs, guest links, transfers, and
+invites, for up to 10 members (by default). Every op is `POST /spaces/v1/{op}`
+(`create`, `sync`, `put`, `invite/create`, `invite/delete`, `join`, `leave`,
+`member/remove`, `member/rotate`, `member/scopes`, `rekey`, `delete`,
+`handoff/create`, `handoff/end`, `link/create`, `link/end`, `link/expiry`,
+`transfer/create`, `transfer/cancel`, `transfer/claim`) with
+`Authorization: Bearer <accessToken>`; public guest ops (`guest/sync`,
+`guest/put`, behind KV `spaces:guests`) authenticate with the guest link's
+token in the body. Ids and tokens travel in the body, never the URL.
+`GET /spaces/v1/live` is a WebSocket (ids in `x-ww-space-auth`, the member
+token in `x-ww-space-token`) that says `hello`, then `changed`. Behind KV
+`spaces:enabled`; free. The wire contracts are
+[`../../docs/shared-cars-protocol.md`](../../docs/shared-cars-protocol.md) and
+[`../../docs/territories-protocol.md`](../../docs/territories-protocol.md); KV
+switches are in `wrangler.toml`.
 
 ### `/autocomplete`
 
-Proxies to HERE Autocomplete API.
+Proxies to HERE Autocomplete API with a strict query parameter allowlist.
 
 **Example request:**
 
@@ -320,18 +329,24 @@ Proxies to HERE Autocomplete API.
 curl "https://api.witnesswork.app/autocomplete?q=Seattle&limit=5"
 ```
 
-**Query parameters:**
+**Query parameters (strict allowlist):**
 
-- `q`: Search query (required)
-- `limit`: Max number of suggestions
+- `q` / `qq`: Search query (at least one required, max 200 chars)
+- `limit`: Max number of suggestions (1–10)
 - `in`: Geographic filter (e.g., `circle:47.6,-122.3;r=50000`)
-- All other [HERE Autocomplete API parameters and docs](https://www.here.com/docs/bundle/geocoding-and-search-api-developer-guide/page/topics/endpoint-autocomplete-brief.html)
+- `at`, `lang`, `types`: Optional HERE filters (max 128 chars each)
 
-**Note:** The `apiKey` parameter is automatically injected by the proxy. Any `apiKey` sent by the client will be removed.
+Any other query parameter is rejected (`400 bad_request`). The `apiKey`
+parameter is automatically injected by the proxy (any client-sent `apiKey` is
+dropped). Optional KV gate `places:require-auth` requires a Bearer account
+session when enabled.
 
 ### `/geocode`
 
-Proxies to HERE Geocode API.
+Proxies to HERE Geocode API with the same strict parameter allowlist (`q`,
+`qq`, `limit`, `in`, `at`, `lang`, `types`) and optional `places:require-auth`
+KV gate. Successful `200` responses are cached at the edge for 30 days under a
+privacy-preserving SHA-256 key (clients still receive `Cache-Control: no-store`).
 
 **Example request:**
 
@@ -339,30 +354,34 @@ Proxies to HERE Geocode API.
 curl "https://api.witnesswork.app/geocode?q=1600+Amphitheatre+Parkway"
 ```
 
-**Query parameters:**
+### `/places/v1/search` and `/places/v1/reverse-geocode`
 
-- `q`: Address to geocode (required)
-- All other [HERE Geocode API parameters and docs](https://www.here.com/docs/bundle/geocoding-and-search-api-developer-guide/page/topics-api/code-geocode-address.html)
-
-**Note:** The `apiKey` parameter is automatically injected by the proxy. Any `apiKey` sent by the client will be removed.
-
-### `/places/v1/search`
-
-Points of interest and addresses near a coordinate, from HERE Discover, for
-the web app's place field. Unlike the two proxies above it reads only `q`,
-`at`, `limit` (1–20, default 5), and `lang`, and answers a trimmed shape
-(`{ ok, items: [{ id, name?, category?, address, latitude, longitude,
-distanceMeters? }] }`). Public, in the `places` per-IP bucket.
+- **`GET /places/v1/search`**: Points of interest and addresses near a
+  coordinate, from HERE Discover, for the web app's place field. Reads only
+  `q`, `at`, `limit` (1–20, default 5), and `lang`, and answers a trimmed
+  shape (`{ ok, items: [{ id, name?, category?, address, latitude, longitude,
+  distanceMeters? }] }`). Uncached; per-IP `places` bucket (plus optional
+  `places:require-auth` KV gate).
+- **`GET /places/v1/reverse-geocode`**: Nearest postal address for a
+  coordinate (`at`, optional `lang`), from HERE Reverse Geocode. Cached at
+  the edge for 30 days under a SHA-256 key; per-IP `places` bucket (plus
+  optional `places:require-auth` KV gate).
 
 ```bash
 curl "https://api.witnesswork.app/places/v1/search?q=coffee&at=39.1031,-84.5120&limit=3"
 ```
 
-### `/maps/v1/mapkit-tokens`
+### `/maps/v1/mapkit-tokens` and `/maps/v1/addresses`
 
-`POST` with `Authorization: Bearer <accessToken>`: a 30-minute MapKit JS token
-for the web app's map frame. 503 `maps_unconfigured` until the MapKit JS key
-is set. Both routes are documented in [`docs/maps.md`](docs/maps.md).
+- **`POST /maps/v1/mapkit-tokens`** (`Authorization: Bearer <accessToken>`): a
+  30-minute MapKit JS token for the web app's map frame. 503
+  `maps_unconfigured` until the MapKit JS key is set.
+- **`POST /maps/v1/addresses`** (`Authorization: Bearer <accessToken>`):
+  OpenStreetMap house-number address points inside a territory polygon outline
+  (via Overpass), edge-cached for 7 days under a SHA-256 of the normalized
+  outline (6/min, 60/day per account).
+
+All maps and places routes are documented in [`docs/maps.md`](docs/maps.md).
 
 ### `/.well-known/apple-app-site-association`
 
@@ -387,7 +406,7 @@ Store CTA and "Continue on the web" (the web app's `/contacts` with the same
 fragment). `/c` serves the same page for links older app versions shared.
 
 The page, accessibility labels, and Open Graph/Twitter preview strings support
-the same 18 locales as the app's `../../src/lib/locales.ts`. Pass `?lang=pt-pt`
+the same 19 locales as the app's `../../src/lib/locales.ts`. Pass `?lang=pt-pt`
 before the fragment (`/contacts?lang=pt-pt#<payload>`) to choose a language explicitly;
 otherwise the worker uses `Accept-Language` preferences, including quality
 weights, and defaults to English (`en-us`). Unsupported or malformed `lang`
@@ -437,14 +456,11 @@ Each protected route verifies an assertion signed for its own `purpose`
 Play Integrity. Purposes are signed by installed apps, so a shipped one is
 never renamed.
 
-The old paths `POST /notes-import/challenge`, `/notes-import/attest`, and
-`/notes-import/verify` run the same handlers for deployed apps while the
-Notes Import legacy switch is on (426 otherwise; see
-[Notes Import](#notes-import-legacy-notes-import)), adding
-`Deprecation: @1792022400` (2026-10-15) and
-`Link: </attestation/v1/…>; rel="successor-version"`. Each hit logs
-`deprecated path: <old> -> <new>` (route names only). Remove them once the
-minimum app version uses the new paths and those logs go quiet.
+The old `/notes-import/challenge`, `/notes-import/attest`, and
+`/notes-import/verify` paths are retired and return `426 upgrade_required`.
+`GET /notes-import/status` remains as a compatibility probe so v1.42–1.44.1
+clients can still read attestation capabilities (see
+[Notes Import](#notes-import-retired-notes-import)).
 
 ### Scribe AI (`/scribe/v1/*`)
 
@@ -461,8 +477,10 @@ contract is the app's
 | --- | --- | --- |
 | `GET /scribe/v1/status` | none | `{ enabled, reason, protocol: { min, max }, minAppVersion, disabledTools, limits }`, the same for everyone, reused per isolate for 30 s |
 | `GET /scribe/v1/usage` | bearer | the account's usage snapshot (windows, `limited`, `resetsAt`); read-only |
+| `GET /scribe/v1/suggestions` | bearer | globally cached starter prompt templates for a canonical locale (`NOTES_KV`, 36 h fresh / 72 h stale-while-revalidate; no user data sent) |
 | `POST /scribe/v1/step` | bearer | one model step as SSE: `start`, then `text` / `tool_call`, then exactly one `done` or `error` |
 | `POST /scribe/v1/transcribe` | bearer | Import from Paper: one page image to text, metered like a step |
+| `POST /scribe/v1/territory-notes` | bearer | reads publisher territory notes into structured door results, metered like a step |
 | `POST /admin/scribe/reset` | `x-ww-admin-token` | sets an account's windows back to unused (404 without the token) |
 
 - **One step per request.** The app sends the whole conversation, its tool
@@ -470,21 +488,22 @@ contract is the app's
   shape and size, adds its static system prompt, and streams the model's text
   and tool calls back. Tools have no server-side `execute`. Write tools only
   propose: nothing changes until the User taps Add in the app.
-- **Metering** is in units, `ceil(uncached input + 0.1 × cached input + 5 ×
-  output)`, charged per step to a per-account `ScribeMeter` Durable Object.
-  Free accounts have a weekly window, with a larger limit in an account's
-  first week; Supporters a 5-hour session window and a weekly window. A turn
-  admitted at step 0 may finish over the limit within
-  the turn grace. Admission also checks the step's idempotency key and the
-  active-step cap.
+- **Metering** is in units, `ceil(uncached input + 0.1 × cached input + 1.25 ×
+  cacheWrite + 5 × output)`, charged per step to a per-account `ScribeMeter`
+  Durable Object. Free accounts have a weekly window, with a larger limit in
+  an account's first week; Supporters a 5-hour session window and a weekly
+  window. A turn admitted at step 0 may finish over the limit within the turn
+  grace. Admission also checks the step's idempotency key and the active-step
+  cap.
 - **Model**: `openai/gpt-6-luna` on Azure through OpenRouter, ZDR-only
   (`zdr: true`, `data_collection: 'deny'`, the provider allowlist, fail closed;
   ADR 0008). Status needs an allowlisted host whose metadata lists `tools`;
   KV `scribe:model` can name a fallback.
-- **Privacy**: logs, Sentry, and the `api_scribe_step` / `api_scribe_transcribe`
-  analytics events carry structure only (tool names, counts, tokens, units,
-  timings, finish), never messages, arguments, results, context, tool
-  descriptions, or provider error bodies.
+- **Privacy**: logs, Sentry, and the `api_scribe_step`, `api_scribe_transcribe`,
+  `api_scribe_territory_notes`, and `api_scribe_suggestions` analytics events
+  carry structure only (tool names, counts, tokens, units, timings, finish),
+  never messages, arguments, results, context, tool descriptions, or provider
+  error bodies.
 - **Configuration**: every limit and switch resolves KV → `SCRIBE_*`
   environment variable → default. The KV keys and the Notes Import cutover
   runbook are in [`docs/scribe-ai-operations.md`](docs/scribe-ai-operations.md).
@@ -514,23 +533,24 @@ pnpm run admin:reset-usage --beta <accountId>   # Beta
 
 It sets every Scribe AI window of the account back to unused, and its paper
 pages for the day. Find an account id from a Buddies inbox with
-`POST /admin/accounts/lookup`. `--notes-import` resets the old Notes Import
-meter instead (`POST /admin/notes-import/reset`), which answers only while the
-legacy switch below is on. Missing configuration or bad auth returns 404.
+`POST /admin/accounts/lookup`. Missing configuration or bad auth returns 404.
 Never reuse `NOTES_IMPORT_DEV_BYPASS_TOKEN` as the admin secret.
 
-### Notes Import (legacy, `/notes-import*`)
+### Notes Import (retired, `/notes-import*`)
 
-Scribe AI replaced Notes Import. Every `/notes-import/*` route except
-`GET /notes-import/status` answers 426 `upgrade_required` (no `Retry-After`)
-unless KV `scribe:legacy-notes-import` is `on`, before its rate limit, auth,
-or kill switch (`src/scribe/legacy.ts`); `GET /notes-import/usage` is 404, as
-before the route, so opening an older composer doesn't put the whole app
-behind Update Required. `GET /notes-import/status` stays,
-because older app versions read attestation capabilities from it to open
-account sessions; newer ones read `GET /attestation/v1/status`. The code stays,
-unreachable while the switch is off, until a follow-up deletes it. Its
-contract is in `/docs` and this file's git history.
+Scribe AI replaced Notes Import, and the legacy Notes Import implementation and
+its `NotesImportRun` / `NotesImportIndex` Durable Objects have been removed.
+A lightweight compatibility layer (`src/scribe/legacy.ts`) remains for
+v1.42–1.44.1 clients:
+
+- `GET /notes-import/status` returns `200` (`Cache-Control: no-store`) with
+  `{ available: false, reason: "upgrade_required", capabilities }` so older
+  apps can still read attestation providers when opening account sessions
+  (newer apps read `GET /attestation/v1/status`).
+- `GET /notes-import/usage` returns `404 not_found` so older composers don't
+  cover the whole app with Update Required on open.
+- Every other `/notes-import` and `/notes-import/*` request returns `426
+  upgrade_required` (no `Retry-After`) before rate limits or auth.
 
 ### Supporter status on the account
 
@@ -558,8 +578,8 @@ RevenueCat's webhook. Who counts is ADR 0014's rule (`src/revenuecat.ts`).
   one is read again first, as is a Supporter whose expiry passed since it was
   read (one read tells a renewal from a lapse). Each RevenueCat read gives up
   after 5 seconds. RevenueCat unreachable then: route planning answers
-  503 `supporter_check_failed`; Scribe AI (and Notes Import) count the User
-  as free, with `supporterCheckFailed: true`.
+  503 `supporter_check_failed`; Scribe AI counts the User as free, with
+  `supporterCheckFailed: true`.
 
 ### `POST /route-planning/optimize`
 
@@ -657,6 +677,7 @@ Health check endpoint, and the clock clients calibrate against: it sends
   "timestamp": "2024-11-27T12:34:56.789Z",
   "serverTime": 1732710896789,
   "versionId": "…",
+  "versionTag": "…",
   "deployedAt": "…"
 }
 ```
@@ -670,14 +691,13 @@ Every JSON route answers errors with one envelope (`src/errors.ts`):
 ```
 
 - `code` is always the stable, machine-readable code; read it first.
-- `error` is the same code everywhere except attestation, Notes Import,
-  Scribe AI, and route planning, where it's a human-readable message.
+- `error` is the same code everywhere except attestation, Scribe AI, and route
+  planning, where it's a human-readable message.
 - Every 429 and 503 sends `Retry-After` (seconds) and repeats it as
-  `retryAfter`, except quotas no wait can free (Notes Import's
-  `limit_reached` and `refinement_limit`, Buddies' `limit`). Scribe AI's 402
-  `limit_reached` sends it too, until the full window resets.
-- Routes add their own fields beside these (`reason`, `action`, `credits`,
-  `serverTime`, HERE's own error fields on the place-search proxy).
+  `retryAfter`, except quotas no wait can free (Buddies' `limit`). Scribe AI's
+  402 `limit_reached` sends it too, until the full window resets.
+- Routes add their own fields beside these (`reason`, `action`, `serverTime`,
+  HERE's own error fields on the place-search proxy).
 - A bearer route's missing, expired, or invalid token is 401 `unauthorized`
   with `WWW-Authenticate: Bearer error="invalid_token"`: refresh once and
   retry. A request authenticated the pre-session way after the legacy switch
@@ -694,32 +714,22 @@ Every JSON route answers errors with one envelope (`src/errors.ts`):
 
 Per-IP limits (`RATE_LIMITER`, 60/min) count each route family in its own
 bucket: `places` (`/geocode`, `/autocomplete`, `/places/v1/*`),
-`notes-import`, `scribe` (`/scribe/v1/step`, `/scribe/v1/transcribe`),
+`notes-import` (`GET /notes-import/status`), `scribe` (`/scribe/v1/step`,
+`/scribe/v1/suggestions`, `/scribe/v1/transcribe`, `/scribe/v1/territory-notes`),
 `attestation`, `route-planning`, `maps` (`/maps/v1/*`), `admin`, and `app`
 (`/app/v1/*`)
-(`src/rateLimit.ts`). The old `/notes-import/*` attestation paths still
-count in `notes-import`. Refusals are 429 `rate_limited` with
+(`src/rateLimit.ts`). Refusals are 429 `rate_limited` with
 `Retry-After: 60`. Buddies and accounts have their own per-caller tiers.
 
 Unexpected errors are 500 `server_error` and are reported to Sentry.
 
 ## Architecture
 
-```
-Client Request
-    ↓
-Cloudflare Workers (Global Edge)
-    ↓
-Hono Router
-    ↓
-API Key Injection & Sanitization
-    ↓
-HERE API
-    ↓
-Response to Client
+See the full system architecture diagram in [`../../readme.md#architecture`](../../readme.md#architecture).
+At a glance, `ww-api` is a single Cloudflare Worker running Hono with:
 
-(Sentry monitors all errors)
-```
+- **Edge & storage**: Workers KV (`NOTES_KV`), D1 (`ACCOUNTS_DB`), R2 (`BUDDY_BLOBS`, `ACCOUNT_BACKUPS`, `ACCOUNT_SYNC`, `ACCOUNT_PHOTOS`), and SQLite Durable Objects (attestation, Buddies inboxes/invites, Cloud Sync, Shared Spaces, Scribe AI metering, quotas, approvals, regional weather).
+- **Upstreams**: OpenRouter/Azure ZDR (Scribe AI), HERE API (places, geocoding, routing), Overpass/OSM (territory addresses), Apple (App Attest, MapKit JS, APNs), Google (Play Integrity, FCM), RevenueCat, Cloudflare Turnstile, MET Norway, Sentry, and PostHog.
 
 ## Stack
 
@@ -728,7 +738,7 @@ Response to Client
 - **Language**: TypeScript
 - **Package Manager**: pnpm
 - **Monitoring**: Sentry
-- **Wrangler**: v4.42.2
+- **Wrangler**: v4.103.0 (`^4.103.0` in `package.json`)
 
 ## App OTA updates
 

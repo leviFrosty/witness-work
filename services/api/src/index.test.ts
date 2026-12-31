@@ -118,7 +118,7 @@ describe('per-IP rate limits', () => {
     expect((await call(env, '/geocode?q=Main')).status).toBe(429)
 
     // Address search used up its bucket; the admin family still has its own.
-    const admin = await call(env, '/admin/notes-import/reset', {
+    const admin = await call(env, '/admin/scribe/reset', {
       method: 'POST',
     })
     expect(admin.status).toBe(404)

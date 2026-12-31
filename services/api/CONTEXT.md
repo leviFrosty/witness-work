@@ -169,14 +169,16 @@ A Turn after any tool result carried text a person wrote (`untrusted_text`,
 such as a Visit note). It loses `destructive` Tools for its remaining Steps.
 
 **Usage unit**:
-The meter's unit: `ceil(uncached input + 0.1 × cached input + 5 × output)`
+The meter's unit: `ceil(uncached input + 0.1 × cached input + 1.25 × cacheWrite + 5 × output)`
 tokens by default. Distinct from Notes Import's **Import Credit**.
 _Avoid_: credit, token (tokens are the model's own count).
 
 **Usage window**:
 A period with a unit limit: `session` (5 h) and `weekly` (7 d) for
-Supporters, `monthly` (30 d) for everyone else. A window starts at the first
-charge after the previous one ended.
+Supporters; `weekly` (7 d, 25,000 units, or 150,000 `welcome` in the
+account's first week) for free accounts (`monthly` is only echoed in
+responses for older clients). A window starts at the first charge after the
+previous one ended.
 
 **Turn grace**:
 Steps after Step 0 of a Turn admitted under the limit keep being admitted for

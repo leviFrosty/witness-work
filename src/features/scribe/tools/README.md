@@ -57,7 +57,7 @@ Refs the tools take and return: `c` Contact, `n` pending new Contact, `p` Day Pl
    - Add the tool's valid call to `VALID` in `tools.test.ts`, plus its own cases.
    - `registry.test.ts` fails until the tool is registered once and its schema passes the protocol's rules.
    - Update the payload snapshot: `pnpm exec vitest run src/features/scribe/tools -u`.
-   - The whole payload has to stay under 14,200 bytes, because it is sent on every step.
+   - The whole payload has to stay under 18,000 bytes (matching `registry.test.ts`; the wire limit is 32,768), because it is sent on every step.
 8. **Check it on the real model.** Add the messages it should handle to `../evals/scenarios.ts` and run the eval (below). When the model's calls are right, copy one into `../evals/goldens.test.ts` so the app's side of it stays pinned.
 
 ## Evals

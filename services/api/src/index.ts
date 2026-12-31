@@ -45,8 +45,6 @@ async function pruneAccountSessions(environment: Environment): Promise<void> {
 
 // Durable Object classes must be re-exported from the entry module so Wrangler
 // can bind them (see wrangler.toml [[durable_objects.bindings]] + migrations).
-export { NotesImportRun } from "./notesImport/runDO";
-export { NotesImportIndex } from "./notesImport/indexDO";
 export { AppAttestIdentity } from "./appAttest/identityDO";
 export { PlayIntegrityChallenges } from "./playIntegrity/challengeDO";
 export { BuddyInbox } from "./buddies/inboxDO";

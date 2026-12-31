@@ -27,7 +27,7 @@ export default function BuddiesEntryRow({
   stacked = false,
   style,
 }: {
-  source: 'schedule_row' | 'profile'
+  source: 'profile'
 
   onBeforeNavigate?: () => void
 

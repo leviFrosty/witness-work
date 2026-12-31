@@ -121,7 +121,7 @@ Settings screens, sheets and onboarding steps open with high-level switches; tur
 
 ## Screenshots of UI changes
 
-Reviewers check UI changes by looking at them. Whenever a change adds or alters something users see, show it. Capture screens as described in [`docs/ios-simulator-testing.md`](./docs/ios-simulator-testing.md#collect-evidence).
+Reviewers check UI changes by looking at them. Whenever a change adds or alters something users see, show it. Capture screens as described in [`verify-witnesswork`](./.agents/skills/verify-witnesswork/SKILL.md).
 
 - **Capture BEFORE first,** before you edit, on the iPhone simulator. Use the same simulator, data, and scroll position for AFTER so the pair compares directly. If you missed it, run the base commit from a separate worktree only when it can reuse a cached native build (a JS-only diff); otherwise post AFTER only and say so. Add Android, iPad or Duo pairs only for devices you verified anyway, and only where the change looks different there.
 - **Cover the primary changes only:** about 3–4 pairs, the screens a reviewer most needs to see, all in dark mode (light mode only when the user explicitly asks about it). A brand-new screen has no before; label it "New screen".

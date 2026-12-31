@@ -10,7 +10,7 @@ Shared contacts (`/contacts#<payload>`), buddy invites (`/buddies/invite#1<secre
 - `contact-legacy` makes `/c/<payload>` render an `href="witnesswork://import-contact/<payload>"` that never appears in a meta tag, and escapes non-base64url payloads.
 - `invite-page` serves `/buddies/invite` (and `/b`) with a strict CSP (`default-src 'none'`), `X-Robots-Tag: noindex, nofollow`, and `Referrer-Policy: no-referrer`.
 - `continue-web` puts a hidden `#continue-web` link (`data-base` = `WEB_APP_ORIGIN` + `/contacts` or `/buddies/invite`) on the contact and invite pages.
-- `apex` serves the website apex (`witnesswork.app`, `dev.witnesswork.app`): an AASA with only the three full-word components, and `#open-app` links to the old host's `/b` and `/h` on the invite and handoff pages. Contract: `docs/link-pages.md`.
+- `apex` serves the website apex (`witnesswork.app`, `beta.witnesswork.app`): an AASA with only the three full-word components, and `#open-app` links to the old host's `/b` and `/h` on the invite and handoff pages. Contract: `docs/link-pages.md`.
 
 ## How to get to it (user POV)
 

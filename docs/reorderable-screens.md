@@ -1,7 +1,8 @@
 # Rearrangeable screens (jiggle mode)
 
-Home and Progress → Month let people rearrange their screen the way the iOS
-Home Screen does. Holding a card (or choosing Edit) starts edit mode. Items
+Home, all three Progress tabs (`month`, `year`, `allTime`), and Schedule's month
+overview (`useScheduleCardEditing`) let people rearrange their screen the way the
+iOS Home Screen does. Holding a card (or choosing Edit) starts edit mode. Items
 jiggle, holding one lifts it to drag, a gray minus at the top leading corner
 removes it, and a curved handle at the bottom trailing corner resizes it. Done
 or tapping empty space ends edit mode. The pieces live in
@@ -49,8 +50,8 @@ worklets, so a touch on a badge or handle reaches that control.
    should. Pass `onBackgroundPress={finish}`.
 5. Give each item its remove and accessibility actions (move earlier and
    later, sizes, remove): VoiceOver and TalkBack can't drag.
-6. Add Undo for removing (`showUndoToast`), an analytics event for the editing
-   session, and a FAQ entry.
+6. Add Undo for removing (`toast.undo(...)` from `@/stores/toasts`), an
+   analytics event for the editing session, and a FAQ entry.
 
 ## Resizing
 

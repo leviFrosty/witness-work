@@ -6,7 +6,9 @@ import {
   isAppAttestUuid,
   type AppAttestAssertionPurpose,
 } from '../appAttest/protocol'
-import { isValidMeterId } from '../notesImport/admin'
+
+const isValidMeterId = (value: string): boolean =>
+  /^[A-Za-z0-9_-]{8,64}$/.test(value)
 
 /**
  * Wire protocol for Android's Play Integrity path (witness-work ADR 0017).

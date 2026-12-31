@@ -10,7 +10,8 @@ services/marketing  content/help/<locale>/<category>/<slug>.mdx  (one file per q
    └─► /llms.txt, /llms-full.txt, <page>.md
 services/help-search  Worker ww-help-search (help-search.witnesswork.app,
                       and help-search.leviwilkerson.com for shipped builds)
-   ├─ cron: pulls the bundle manifest, embeds changed answers (Workers AI) into
+   ├─ POST /v1/admin/sync on deploy + daily 04:00 UTC cron safety net: pulls
+   │        the bundle manifest, embeds changed answers (Workers AI) into
    │        per-locale indexes in KV, next to its own BM25 keyword index
    └─ GET /v1/search → hybrid (vector + BM25) search in memory, retrieval only
 App: bundled snapshot → cached bundle → background refresh; Fuse.js offline,
@@ -19,7 +20,7 @@ App: bundled snapshot → cached bundle → background refresh; Fuse.js offline,
 
 Hosts: production is `witnesswork.app` with `help-search.witnesswork.app`; the Beta site is `beta.witnesswork.app` (never indexed) with `help-search-beta.witnesswork.app`, and development builds use Beta's. The old `leviwilkerson.com/witness-work/…` URLs, including the bundles, 301 to the matching `witnesswork.app` page (ADR 0042 §5), so shipped app versions keep working.
 
-Publishing: answers ship in the same pull request as the app change they describe. `services.yml` (Website deploy) deploys the site and the search Worker on merge to `main`, to both Beta (`beta.witnesswork.app`) and production; pull requests are only checked and built, by `tests.yml` (Checks). Starting that workflow by hand on `main` redeploys Beta only (see [`services/README.md`](../services/README.md#deploying)). The app picks up the new bundle the next time someone opens the Help Center, and search catches up on its own: the `ww-help-search` Worker pulls the manifest every 15 minutes and re-embeds only changed answers, which are searchable within about 20 minutes of the deploy. No Worker deploy is needed for content changes.
+Publishing: answers ship in the same pull request as the app change they describe. `.github/workflows/services.yml` (Website deploy) deploys the site and the search Worker on merge to `main`, to both Beta (`beta.witnesswork.app`) and production, and triggers `POST /v1/admin/sync` right after deploy so changed answers are re-embedded and searchable immediately; pull requests are only checked and built, by `tests.yml` (Checks). Starting that workflow by hand on `main` redeploys Beta only (see [`services/README.md`](../services/README.md#deploying)). The app picks up the new bundle the next time someone opens the Help Center. `ww-help-search` also runs a daily `0 4 * * *` (04:00 UTC) cron (`services/help-search/wrangler.jsonc`) as a safety net to catch any missed sync. No Worker deploy is needed for content changes.
 
 ## Contract (v1)
 
@@ -37,7 +38,7 @@ The app's locale codes, used verbatim: `en-US` (default), `ar`, `bem-ZM`, `de-DE
 
 - `id`: the stable camelCase id the app has always used (`timeRollover`). Never changes; analytics and app code key on it.
 - `slug`: kebab-case of `id` (`time-rollover`). Used in URLs.
-- Category ids are stable and referenced by app code (`streaks`, `supporter`, …): `time`, `contacts`, `plans`, `notes`, `scribe`, `streaks`, `buddies`, `badges`, `mileage`, `pet`, `map`, `customization`, `backups`, `account`, `supporter`, `general`.
+- Category ids are stable and referenced by app code (`streaks`, `supporter`, …): `time`, `contacts`, `territories`, `plans`, `routine`, `notes`, `scribe`, `streaks`, `buddies`, `badges`, `mileage`, `pet`, `map`, `customization`, `backups`, `account`, `supporter`, `general`.
 
 ### Front matter (per question, English file)
 

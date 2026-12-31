@@ -1,5 +1,4 @@
-import type { MiddlewareHandler } from 'hono'
-import type { AppContext, Environment } from '../types'
+import type { AppContext } from '../types'
 import { HTTP_STATUS } from '../config'
 import { Sentry } from '../sentry'
 import { matchesDevBypass, resolveDevBypassToken } from '../devBypass'
@@ -46,9 +45,6 @@ import {
  * iOS and Play Integrity on Android. A device gets a challenge here, registers
  * its App Attest key here, and can prove the whole path with `verify`; each
  * protected route then checks its own assertion (src/attestation/http.ts).
- *
- * These lived under `/notes-import/` until 2026-10. The old paths still serve
- * the same handlers for deployed apps, marked with `deprecatedPath`.
  */
 
 export const ATTESTATION_BASE_PATH = '/attestation/v1'
@@ -317,23 +313,3 @@ export function handleAttestationStatusRequest(ctx: AppContext) {
     'Cache-Control': 'no-store',
   })
 }
-
-/** When the `/notes-import/*` attestation paths were deprecated (RFC 9745). */
-const DEPRECATED_AT = `@${Date.UTC(2026, 9, 15) / 1000}`
-
-/**
- * Marks an old path that serves the same handler as its successor: adds
- * `Deprecation` (RFC 9745) and a `successor-version` link, and logs the hit
- * (route names only) so Workers Logs shows when old clients stop calling it.
- */
-export const deprecatedPath =
-  (
-    path: string,
-    successor: string
-  ): MiddlewareHandler<{ Bindings: Environment }> =>
-  async (ctx, next) => {
-    console.log(`deprecated path: ${path} -> ${successor}`)
-    await next()
-    ctx.res.headers.set('Deprecation', DEPRECATED_AT)
-    ctx.res.headers.append('Link', `<${successor}>; rel="successor-version"`)
-  }

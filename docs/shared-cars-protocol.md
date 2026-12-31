@@ -35,18 +35,22 @@ Success: HTTP 200 with `{ "ok": true, ... }`. Failure: `{ "ok": false, "error": 
 
 ## Operations
 
-| Op              | Who                      | Body (beyond the member fields where noted)                                                                     | Response                       |
-| --------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `create`        | any session              | `spaceId`, `memberId`, `dhPub`, `tokenHash`, `wrap`                                                             | `{ ok, seq, joinedAt }`        |
-| `sync`          | member                   | `since` (int ≥ 0), `limit?` (≤ 1,000)                                                                           | see below                      |
-| `put`           | member                   | `records`: 1–100 of `{ recordId, epoch, stamp, deleted?, blob }`                                                | `{ ok, seq, results }`         |
-| `invite/create` | member                   | `inviteId`, `joinVerifier`, `expiresAt`, `epoch`                                                                | `{ ok }`                       |
-| `invite/delete` | the inviter or the owner | `inviteId`                                                                                                      | `{ ok }`                       |
-| `join`          | any session              | `spaceId`, `inviteId`, `joinSecret`, `epoch`, `memberId`, `dhPub`, `tokenHash`, `wrap`                          | `{ ok, seq, epoch, joinedAt }` |
-| `leave`         | member                   | none                                                                                                            | `{ ok }`                       |
-| `member/remove` | owner                    | `removeId`                                                                                                      | `{ ok }`                       |
-| `rekey`         | owner                    | `epoch` (current + 1), `wraps`: `{ memberId, wrap }` for exactly the current members, `link`: `{ stamp, blob }` | `{ ok, seq }`                  |
-| `delete`        | owner                    | none                                                                                                            | `{ ok }`                       |
+| Op                | Who                      | Body (beyond the member fields where noted)                                                                     | Response                       |
+| ----------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `create`          | any session              | `spaceId`, `memberId`, `dhPub`, `tokenHash`, `wrap`                                                             | `{ ok, seq, joinedAt }`        |
+| `sync`            | member                   | `since` (int ≥ 0), `limit?` (≤ 1,000)                                                                           | see below                      |
+| `put`             | member                   | `records`: 1–100 of `{ recordId, epoch, stamp, deleted?, blob }`                                                | `{ ok, seq, results }`         |
+| `invite/create`   | member                   | `inviteId`, `joinVerifier`, `expiresAt`, `epoch`                                                                | `{ ok }`                       |
+| `invite/delete`   | the inviter or the owner | `inviteId`                                                                                                      | `{ ok }`                       |
+| `join`            | any session              | `spaceId`, `inviteId`, `joinSecret`, `epoch`, `memberId`, `dhPub`, `tokenHash`, `wrap`                          | `{ ok, seq, epoch, joinedAt }` |
+| `leave`           | member                   | none                                                                                                            | `{ ok }`                       |
+| `member/remove`   | owner                    | `removeId`                                                                                                      | `{ ok }`                       |
+| `member/rotate`   | member                   | `newMemberId`, `newDhPub`, `newTokenHash`, `newWrap`                                                            | `{ ok, seq, epoch }`           |
+| `rekey`           | owner                    | `epoch` (current + 1), `wraps`: `{ memberId, wrap }` for exactly the current members, `link`: `{ stamp, blob }` | `{ ok, seq }`                  |
+| `transfer/create` | owner                    | `transferId`, `targetMemberId?`, `inviteId?`, `expiresAt`                                                       | `{ ok, seq, transfer }`        |
+| `transfer/cancel` | owner or target member   | `transferId?`                                                                                                   | `{ ok, seq, cancelled }`       |
+| `transfer/claim`  | target member            | `transferId`                                                                                                    | `{ ok, seq, ownerId }`         |
+| `delete`          | owner                    | none                                                                                                            | `{ ok }`                       |
 
 When several refusals apply, `put` answers `forbidden` before `stale_key`, `invite/create` answers `stale_key` before `conflict` (an identical retry after a rekey is `stale_key`; its id never opens again either way), and `join` checks the secret, then whether the caller is already a member, then the epoch, then the cap.
 
@@ -81,6 +85,8 @@ Every change to a space advances its `seq`: stored records, joins, leaves, remov
   - **Retries:** an identical retry (same `joinSecret`, `memberId`, `dhPub`, and `tokenHash`, whatever its `epoch`) from someone still on the space gets `{ ok }` with its original `joinedAt` and the current `epoch`. Any other join by a current member is `conflict`.
 - **`leave`** deletes the caller's token hash and wraps, and closes the invites the caller made that nobody has used. When the owner leaves, the member who joined first becomes owner. When no member is left, the space is deleted.
 - **`member/remove`** does the same to `removeId`, and closes every open invite, not only theirs: otherwise the removed person could rejoin through another member's invitation before the rekey. Inviters send them again after the rekey that follows. The owner can't remove themselves (`bad_request`); they leave or delete instead. An unknown `removeId` is `ok`.
+- **`member/rotate`** swaps the caller's `memberId`, `dhPub`, `tokenHash`, and `wrap` in place when the account key changes ([account-key-change.md](./account-key-change.md)); `newMemberId` must commit to `newDhPub`, and if the caller is the owner, `ownerId` moves to `newMemberId`.
+- **`transfer/create`**, **`transfer/cancel`**, and **`transfer/claim`** implement consented ownership transfer on unscoped spaces: the owner offers a transfer to an existing `targetMemberId` or pending `inviteId`, either side may cancel it, and the target claims ownership with `transfer/claim` (or atomically via `join` with `claimTransfer: true`).
 - **`rekey`** checks its epoch and its wraps:
   - **Epoch:** below 2 is `bad_request`. Any other epoch but current + 1 is `stale_key`.
   - **Wraps:** they must name exactly the current members. Naming a member twice is `bad_request`. Missing a member, or naming someone who isn't on the space, is `conflict`: membership changed, so sync and try again.
@@ -141,7 +147,7 @@ The app keeps one socket per shared car while in the foreground and reconnects w
 
 ### Suspension
 
-When the session's account is suspended (checked as for Buddies, cached up to 30 s), `create`, `put`, `invite/create`, and `join` answer `403 suspended`. The other ops still work. A suspended person can still read their cars, leave them, and protect the others (`member/remove`, `rekey`, `delete`).
+When the session's account is suspended (checked as for Buddies, cached up to 30 s), `create`, `put`, `invite/create`, `join`, `transfer/create`, and `transfer/claim` answer `403 suspended`. The other ops still work. A suspended person can still read their cars, leave them, cancel a pending transfer (`transfer/cancel`), rotate their member identity (`member/rotate`), and protect the others (`member/remove`, `rekey`, `delete`).
 
 ## Limits and retention
 
@@ -167,7 +173,7 @@ These limits leave room to seed a car's whole history in one go. Deletions are k
 
 ## Kill switch
 
-Shared Spaces runs when KV `spaces:enabled` is `"true"`. When that key is absent, the `SPACES_ENABLED` var decides (dev `"true"`, prod `"false"`). While it's off, every op answers `disabled` except `leave`, `member/remove`, and `delete`, so people can always leave. New live sockets are refused, but open ones stay open. There's no Supporter check: Shared Cars is free.
+Shared Spaces runs when KV `spaces:enabled` is `"true"`. When that key is absent, the `SPACES_ENABLED` var decides (dev `"true"`, prod `"false"`). While it's off, every op answers `disabled` except `leave`, `member/remove`, `delete`, and `transfer/cancel` (plus scoped `handoff/end` and `link/end`), so people can always leave and cancel commitments. New live sockets are refused, but open ones stay open. There's no Supporter check: Shared Cars is free.
 
 ## Client cryptography (app only)
 
@@ -256,7 +262,7 @@ These events go through the Buddies relay's ordinary `event/put`, sealed with th
 - **Expiry:** a receiver keeps an invitation no longer than 7 days and 5 minutes after it arrives, whatever its `expiresAt` says.
 - **Event ids:** `eventId` is `SHA-256("ww-spaces/v1/car-event|" + kind + "|" + senderInboxId + "|" + recipientInboxId + "|" + inviteId)[0..16]`, so a resend is the same event.
 - **Before sending:** a `car.invite` is sent only while its invite is still open on the car. A device that finds it closed drops it.
-- **Named alerts** ([Buddies](./buddies-protocol.md#named-alerts)): `car.invite` reads "Anna shared a car with you" / "Open Mileage to join." `car.reply` with `joined` reads "Joe joined a shared car" / "Open Mileage to see it." Like every Buddies Alert, they never include the car's name or other free text. Both kinds take the relay's template count from 16 to 18 of 32. `car.invite` is one of the relay's immediate kinds.
+- **Named alerts** ([Buddies](./buddies-protocol.md#named-alerts)): `car.invite` reads "Anna shared a car with you" / "Open Mileage to join." `car.reply` with `joined` reads "Joe joined a shared car" / "Open Mileage to see it." Like every Buddies Alert, they never include the car's name or other free text. Both kinds count toward the relay's 96-template cap (`BUDDIES_LIMITS.templates = 96`). `car.invite` is one of the relay's immediate kinds.
 - **Bell entry:** "Anna shared Mazda CX-5 with you", with Join and Decline. It stays until it's answered, canceled, or expired, like a pending Plan invitation. An invitation to a car the User is already on reads as joined, and its Decline is gone.
 
 ## Lifecycle

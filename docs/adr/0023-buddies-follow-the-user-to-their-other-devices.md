@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0040, 0046]
 ---
 
 # Buddies follow the User to their other devices through the roster, started by iCloud Sync
+
+> Partly superseded by [ADR 0040](./0040-sync-is-free-and-cloud-sync-carries-photos.md) and [ADR 0046](./0046-fifty-buddies.md): sync is free across all platforms and Buddies scales to 50 spots (with a larger roster cap).
 
 ## Context
 

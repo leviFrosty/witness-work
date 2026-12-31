@@ -1,6 +1,6 @@
 # Web maps
 
-The web app's map frame gets a MapKit JS token from `POST /maps/v1/mapkit-tokens` (Bearer, any active account), and its place field searches points of interest with `GET /places/v1/search` (public, HERE Discover). Without the MapKit JS key the token route answers 503 `maps_unconfigured`; with one it answers a 30-minute ES256 JWT whose `origin` is the frame's. Contract: `docs/maps.md`.
+The web app's map frame gets a MapKit JS token from `POST /maps/v1/mapkit-tokens` (Bearer, any active account), and its place field searches points of interest with `GET /places/v1/search` and reverse-geocodes coordinates with `GET /places/v1/reverse-geocode` (public, HERE Discover / Revgeocode). Without the MapKit JS key the token route answers 503 `maps_unconfigured`; with one it answers a 30-minute ES256 JWT whose `origin` is the frame's. Contract: `docs/maps.md`.
 
 ## Sub-features
 
@@ -11,12 +11,14 @@ The web app's map frame gets a MapKit JS token from `POST /maps/v1/mapkit-tokens
 - `token-limit`: the 11th token in a minute for one account is 429 `rate_limited` with `Retry-After`.
 - `poi-validate`: a missing or bad `q`, `at`, `limit`, or `lang` is 400 `bad_request` with `field`, without asking HERE.
 - `poi-search`: with `HERE_API_KEY`, 200 `{ok: true, items: […]}`; points of interest carry `name` and `category`, addresses don't.
+- `reverse-geocode-validate`: `GET /places/v1/reverse-geocode` with a missing/bad `at` or bad `lang` is 400 `bad_request` with `field`, without asking HERE.
+- `reverse-geocode`: with `HERE_API_KEY`, `GET /places/v1/reverse-geocode?at=<lat>,<lng>` answers 200 `{ok: true, address: { label, … }}`.
 - `addresses-validate`: no bearer is 401; a bad outline is 400 `bad_request` with `field` (`outline` or `body`); an outline over 3 km a side is 413 `area_too_large`. Overpass isn't asked.
 - `addresses-search`: with `WW_API_E2E_OVERPASS=1`, a small Alamo Square outline answers 200 `{ok, source: "openstreetmap", attribution, addresses: [{street, number, latitude, longitude}]}` (about 80 addresses), and the same outline again comes from the edge cache in milliseconds.
 
 ## How to get to it (user POV)
 
-- The web app opens a map (the Map tab, Route Planning, a contact's pin picker): it asks for a token and hands it to the frame on `maps(-dev).witnesswork.app`.
+- The web app opens a map (the Map tab, Route Planning, a contact's pin picker): it asks for a token and hands it to the frame on `maps(-beta).witnesswork.app`.
 - The web app's place field (a Plan location, "search places") types a query.
 - No native app build calls either route today.
 
@@ -34,8 +36,9 @@ Preconditions:
 - **Mint.** The same request on a worker with the throwaway key answers 200. Split `token` on `.`, base64url-decode the first two parts, and verify the third (64 raw bytes, P1363) with the public key (`crypto.verify('sha256', …, { key, dsaEncoding: 'ieee-p1363' }, …)` in Node).
 - **Origin.** Send `-H "content-type: application/json" -d '{"origin":"http://localhost:8081"}'`: the claims' `origin` is that. `-d '{"origin":"https://evil.example"}'` is 400 `origin_not_allowed`.
 - **POI search.** Run `curl -s "$URL/places/v1/search?q=coffee&at=39.1031,-84.5120&limit=3" -H "cf-connecting-ip: 198.18.6.2"`. With a HERE key, three items with `name`, `category`, `address.label`, `latitude`, `longitude`. `q=zzqqxxjjvvkk` answers `items: []`.
+- **Reverse geocode.** Run `curl -s "$URL/places/v1/reverse-geocode?at=39.10229,-84.51264" -H "cf-connecting-ip: 198.18.6.4"`. Missing `at` or bad `lang` is 400 `bad_request`; with a HERE key, 200 with `address.label`.
 - **House numbers.** With a bearer token, `curl -s -X POST $URL/maps/v1/addresses -H "authorization: Bearer $TOKEN" -H "content-type: application/json" -H "cf-connecting-ip: 198.18.6.3" -m 70 -d '{"outline":[{"latitude":37.7758,"longitude":-122.4338},{"latitude":37.7758,"longitude":-122.4312},{"latitude":37.7772,"longitude":-122.4312},{"latitude":37.7772,"longitude":-122.4338}]}'`. One real Overpass query: expect 200 with Fillmore, Grove, Hayes, and Steiner Street numbers, or 503 `upstream_busy` when the public instance is at capacity. The same body again answers from the cache in milliseconds.
-- **Proof.** Run `WW_API_E2E_OVERPASS=1 pnpm test:e2e src/e2e/maps.e2e.test.ts`. Six tests pass and two skip (the unconfigured or the mint test, whichever the worker's config rules out; the HERE test skips without a key; the Overpass test skips without `WW_API_E2E_OVERPASS`), with the transcript in `.verify/artifacts/e2e-maps-*.json`.
+- **Proof.** Run `WW_API_E2E_OVERPASS=1 pnpm test:e2e src/e2e/maps.e2e.test.ts`. Ten tests total (skipping the unconfigured or mint test depending on `MAPKIT_JS_*`, both HERE tests without a key, and the Overpass test without `WW_API_E2E_OVERPASS`), with the transcript in `.verify/artifacts/e2e-maps-*.json`.
 
 ## Gotchas
 

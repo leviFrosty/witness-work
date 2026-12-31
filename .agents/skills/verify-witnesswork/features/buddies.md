@@ -1,6 +1,6 @@
 # Buddies
 
-Buddies lets two publishers connect through an end-to-end encrypted relay (ww-api). Once connected, they see each other's shared plans, ask to join, and exchange invites through a link or code. It sits behind the `buddies` remote flag. It runs on iOS and Android, and every pairing (iOS↔iOS, iOS↔Android, Android↔Android) must work; see ADR 0020 for what differs on Android.
+Buddies lets two publishers connect through an end-to-end encrypted relay (ww-api). Once connected, they see each other's shared plans, ask to join, and exchange invites through a link or code. It runs on iOS and Android, and every pairing (iOS↔iOS, iOS↔Android, Android↔Android) must work; see ADR 0020 for what differs on Android.
 
 ## Sub-features
 
@@ -20,7 +20,7 @@ Buddies lets two publishers connect through an end-to-end encrypted relay (ww-ap
 
 - Schedule tab → "Buddies".
 - Opening an invite link, which leads to the Buddy Invite screen.
-- During setup, the Buddies step (iOS, flag on). Inviting there registers the inbox, creates the invite, and marks the Buddies intro as seen, so Schedule → Buddies opens on the list with the pending invite.
+- During setup, the Buddies step (iOS and Android). Inviting there registers the inbox, creates the invite, and marks the Buddies intro as seen, so Schedule → Buddies opens on the list with the pending invite.
 
 ## Driving it with ww-verify
 
@@ -70,10 +70,10 @@ While the app is in the foreground, Buddies keeps a WebSocket to the relay (`inb
 
 - A worktree holds only one iOS device (`--ipad` hands back the iPhone). For a second person, use the Android emulator, or pair the app with a headless engine against the local relay; [streaks.md](./streaks.md) has the recipe.
 
-- Buddies needs the Keychain native module (Keystore and Block Store on Android). On a binary without it, the feature stays hidden even with the flag on.
+- Buddies needs the Keychain native module (Keystore and Block Store on Android). On a binary without it, the feature stays hidden.
 - APNs pushes are skipped locally, because `wrangler dev` can't reach APNs. Refresh by reopening the screen, or replay the push (Named alerts, above). Android alerts work locally with the FCM key (above).
-- The relay's rate limit is 30 requests per minute per IP. Avoid tight loops.
+- The relay's per-caller edge rate limits (per minute, keyed by account on bearer calls or IP /64 otherwise, `services/api/src/buddies/limits.ts`) are 120 unsigned (`invite/fetch`, `invite/claim`), 60 `inbox/register`, 600 read (`inbox/sync`, `inbox/live`, `inbox/successor`), 600 write, 60 `blob/put`, and 600 `blob/get`, plus 10,000 owner / 1,000 writer requests per 10 minutes. Avoid tight loops.
 - For screens that only read Buddies state (Plan Details, the bell), seed made-up buddies, `shareReplies`, `joinRequests`, and `incomingShares` through `__WW_DEV__.stores.buddies.setState(...)` instead of pairing devices. Set `registeredInboxId` (the bell lists Buddies items only once it's set) and a future `lastSyncAt`, or the bell shows "Couldn't check for new Buddies activity" after its sync to that made-up inbox fails.
 - Universal links and App Links always point at the production host. Drive invites with `wwv link`, which the app parses locally, rather than a browser.
 - Enter Invite Link uses `Alert.prompt` on iOS and reads the clipboard on Android (there's no prompt there). Android 16 emulators have no clipboard shell command (`wwv ad clipboard write` refuses), so stand in for "copied from Messages" through the app: `wwv eval "globalThis.expo.modules.ExpoClipboard.setStringAsync('Join me: <link>', {})"` (the options argument is required), then tap Enter Invite Link.
-- After opening any `ww-proxy.leviwilkerson.com` or `witnesswork.app` link on Android, check the app didn't re-open it: `adb logcat -c`, open the link, then `adb logcat -d | grep -cE 'START u0 \{act=android.intent.action.VIEW dat=https://(ww-proxy|witnesswork|dev\.witnesswork)'` must be 1. Handing an own link to `Linking.openURL` loops on Android, where the app owns the host.
+- After opening any `ww-proxy.leviwilkerson.com` or `witnesswork.app` link on Android, check the app didn't re-open it: `adb logcat -c`, open the link, then `adb logcat -d | grep -cE 'START u0 \{act=android.intent.action.VIEW dat=https://(ww-proxy|witnesswork|beta\.witnesswork)'` must be 1. Handing an own link to `Linking.openURL` loops on Android, where the app owns the host.

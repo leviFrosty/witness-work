@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0046]
 ---
 
 # Change the account key
+
+> Partly superseded by [ADR 0046](./0046-fifty-buddies.md): Buddies scales to 50 spots and 50 open reconnect invites on an account key change.
 
 ## Context
 

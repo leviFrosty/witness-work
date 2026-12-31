@@ -1,9 +1,12 @@
 ---
 status: accepted
-superseded-by: [0027]
+supersedes: [0018]
+superseded-by: [0027, 0032]
 ---
 
 # Paper pages are read by ww-api's vision model, then reuse the text pipeline
+
+> Partly superseded by [ADR 0027](./0027-account-sessions-attest-once-then-bearer-tokens.md) and [ADR 0032](./0032-scribe-ai-agent-harness.md): paper transcription uses bearer account sessions and feeds Scribe AI (`/scribe/v1/transcribe`) instead of Notes Import.
 
 ## Context
 

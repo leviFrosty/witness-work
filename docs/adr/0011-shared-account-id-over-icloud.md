@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0027, 0029, 0032, 0040]
 ---
 
 # Shared account id over iCloud (multi-device Supporter, no sign-in)
+
+> Partly superseded by [ADR 0027](./0027-account-sessions-attest-once-then-bearer-tokens.md), [ADR 0029](./0029-supporter-status-on-the-server-account.md), [ADR 0032](./0032-scribe-ai-agent-harness.md), and [ADR 0040](./0040-sync-is-free-and-cloud-sync-carries-photos.md): server accounts own Supporter status and Scribe AI metering, and sync is free for everyone.
 
 ## Context
 

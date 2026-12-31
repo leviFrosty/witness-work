@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest'
  * applied tag by name and sends only the steps after it; it never checks for
  * a repeated tag or a class created twice, and a renumbered applied tag
  * makes it replay every step. So the lists are pinned here: what each Worker
- * has applied stays as it is, and any new class goes at the end of every
- * list, once. `[[env.beta.migrations]]` replaces the top-level list for Beta
- * and `[[env.dev.migrations]]` for the local worker, whose list is what
+ * has applied stays as it is, and any new or deleted class goes at the end of
+ * every list, once. `[[env.beta.migrations]]` replaces the top-level list for
+ * Beta and `[[env.dev.migrations]]` for the local worker, whose list is what
  * `wrangler dev --env dev` state on developers' machines has applied.
  */
 
@@ -33,8 +33,9 @@ const migrations = (prefix: string) =>
     .map((table) => ({
       tag: JSON.parse(field(table, 'tag') ?? 'null') as string,
       classes: JSON.parse(field(table, 'new_sqlite_classes') ?? '[]') as string[],
+      deleted: JSON.parse(field(table, 'deleted_classes') ?? '[]') as string[],
       other: table.lines.some((line) =>
-        /^\s*(new_classes|renamed_classes|deleted_classes|transferred_classes)\s*=/.test(line)
+        /^\s*(new_classes|renamed_classes|transferred_classes)\s*=/.test(line)
       ),
     }))
 
@@ -103,17 +104,32 @@ describe('wrangler.toml Durable Object migrations', () => {
         expect(
           list.slice(0, env.applied.length).map(({ tag, classes }) => [tag, ...classes])
         ).toEqual(env.applied)
+        expect(
+          list.slice(0, env.applied.length).every(({ deleted }) => deleted.length === 0)
+        ).toBe(true)
       })
 
       it('numbers tags v1, v2, … with no repeats', () => {
         expect(list.map(({ tag }) => tag)).toEqual(list.map((_, i) => `v${i + 1}`))
       })
 
-      it('creates every bound class exactly once', () => {
+      it('creates and deletes classes consistently with bindings', () => {
         expect(list.some(({ other }) => other)).toBe(false)
-        const created = list.flatMap(({ classes }) => classes)
-        expect(new Set(created).size).toBe(created.length)
-        expect([...created].sort()).toEqual([...boundClasses(env.prefix)].sort())
+        const seenCreated = new Set<string>()
+        const live = new Set<string>()
+        for (const step of list) {
+          expect(step.classes.length + step.deleted.length, step.tag).toBeGreaterThan(0)
+          for (const cls of step.classes) {
+            expect(seenCreated.has(cls), `${step.tag} duplicate create ${cls}`).toBe(false)
+            seenCreated.add(cls)
+            live.add(cls)
+          }
+          for (const cls of step.deleted) {
+            expect(live.has(cls), `${step.tag} delete without live create ${cls}`).toBe(true)
+            live.delete(cls)
+          }
+        }
+        expect([...live].sort()).toEqual([...boundClasses(env.prefix)].sort())
       })
     })
   }

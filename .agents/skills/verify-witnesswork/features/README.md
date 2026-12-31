@@ -48,4 +48,4 @@ Each feature file starts with an H1 and one paragraph of user-visible behavior, 
 - [Scribe AI](./scribe.md) covers the Home orb, Quick Action and menu bar entry points, typing and voice, review cards, Add and Undo with store read-backs, usage, History, paper pages, and `__WW_DEV__.scribe` with its on-device fake or the real model on the local worker.
 - [Pet Companion](./pet.md) covers the Home prompt, the pet picker (adopt and Change Pet), the Home card's hearts, pats, rubs, trick and wake, and `__WW_DEV__.pet` for faking life states and hidden moments to record every animation.
 
-Not mapped yet: supporter route planning, saved contact views, the supporter pause offer, and Settings → About and Advanced. Map one with `maintain-verification-skill` before relying on this index for it.
+Not mapped yet: territories, mileage, routine, sharedContacts, supporter route planning, saved contact views, the supporter pause offer, and Settings → About and Advanced. Map one with `maintain-verification-skill` before relying on this index for it.

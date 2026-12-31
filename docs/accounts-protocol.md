@@ -139,6 +139,25 @@ A JWT (`HS256`, with `kid`) the app treats as opaque. Claims: `sub` (`accountId`
 - `createdAt` and each `statusChanges[].createdAt` are epoch milliseconds. Status changes carry `status` only; their reason codes stay with moderation.
 - Settings → Account reads the account's status with it each time the screen opens, and the developer Tools show the whole record. Counts against the Buddies read edge limit.
 
+### Exporting account data: `GET /accounts/v1/account/export`
+
+| Request         | Response (200)                                                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| None (`Bearer`) | `{ ok, exportedAt, account, retiredKeys, statusEvents, sessions, activity, passkeys, inboxes, inboxSuccessors, revenueCatCustomers, backups, cloudSync }` |
+
+- **Bearer** with a live session (`requireLiveSession`), `Cache-Control: no-store`. Counts against the Buddies read edge limit. Works for a suspended account.
+- Returns a structured JSON copy of everything ww-api holds for the account (GDPR Art. 15 / Art. 20; `services/api/src/accounts/dataRights.ts`): account metadata, retired keys, moderation status events, sessions, activity log, passkeys, linked Buddies inboxes and successors, RevenueCat links, backup slot metadata, and a Cloud Sync summary. Sealed device and passkey labels stay sealed so the client unseals them with its account key before saving.
+- `404 unknown_account` if the account row is missing; `503 disabled` when the worker has no accounts database.
+
+### Deleting the account: `DELETE /accounts/v1/account`
+
+| Request                                                                                                               | Response (200) |
+| --------------------------------------------------------------------------------------------------------------------- | -------------- |
+| **Bearer** (live session), **Step-up** (web), **self-signed** `account/delete` envelope (`accountPub`, `ts`, `nonce`) | `{ ok: true }` |
+
+- Permanently deletes the account and every server resource tied to it (GDPR Art. 17; `services/api/src/accounts/dataRights.ts`): purges Buddies inboxes and blobs, Cloud Sync snapshots and photos (bypassing the 30-day photo soft-delete window), R2 backups, and Scribe AI and route-planning meters, then deletes D1 rows (account, retired keys, sessions, activity, key history, status events, inboxes, successors, passkeys, wraps, RevenueCat links/locks) and any RevenueCat customer rows no other account links.
+- Uses the same bar as `backup/delete`: single-use `nonce` (`409 replay`), account signing key must match the token's account (`403 forbidden`), and web sessions require a recent passkey step-up (`403 step_up_required`). Answers with `Cache-Control: no-store`, `503 disabled` when the accounts database is unavailable. Counts against the Buddies read edge limit.
+
 ## Activity and devices
 
 The account's security history and its signed-in devices ([ADR 0028](./adr/0028-account-activity-log.md)). All three routes are **Bearer** only (no envelope form), count against the Buddies read edge limit, and work for a suspended account.
@@ -330,7 +349,7 @@ Each device keeps its own encrypted slot in R2, at `v1/<accountId>/<slotId>`. A 
 - **What's in it.** `buildPayload`, the sync payload, without `resetEpoch`: a reset generation belongs to one cloud's sync history. Photos aren't included. The plaintext's `deviceName` is the device model.
 - **When it uploads** (`src/lib/serverAccount/backupScheduler.ts`): 30 seconds after the data stops changing (the sync engine's own change trigger, `subscribeToLocalDataChanges`), or 5 minutes after the first of a steady stream of changes; at once when the app leaves the foreground with changes pending; and at least daily. A plaintext whose hash (without its timestamps) matches the last upload isn't uploaded again within the day. Never twice within the server's minute. Failures back off by reason: `rate_limited` by `Retry-After`, `disabled` and `limit` a day, `too_large` 6 hours, offline 15 minutes or when the connection returns, anything else 1, 5, 15 and then 60 minutes. Coming back to the app retries offline, server and rate-limit failures sooner. Back Up Now skips the debounce and the backoff. The phone opening Set Up Another Device uploads first when backup is on. Another device's Delete Backup takes this device's slot without changing its data, so the hash skip alone would wait a day: the phone lists the slots (`backup/list`) when it comes back to the foreground and every 15 minutes while it stays there, on a timer of its own that uploads don't reset, never more often (the Account screen's own list counts too, and so does an upload), and a missing slot uploads again about 5 seconds later. The timer pauses in the background (not for `inactive`).
 - **Restore** (`src/app/account/backupRestore.ts`) is offered after a handoff, after a recovery key, from Settings → Account → Backup → Restore from Backup, and once per account on a launch after onboarding when the account key is already on the device, backup is off here, and the device has no records (`hasMeaningfulLocalData`). After a handoff, a recovery key, or on that fresh install, a device Cloud Sync covers (ADR 0030 §3) isn't asked when another device's newest sync slot (`updatedAt`) is no more than 10 minutes older than the newest backup (`uploadedAt`): both are the server's clock, and the grace covers a device on both, which writes its slot 5 seconds after an edit and its backup 30 seconds to 5 minutes later. A clearly newer backup, from a device that stayed on iCloud or Google Drive, is offered as usual. It lists the slots, asks (Restore or Not Now without records here; Replace, Combine or Not Now with them), downloads every slot, decrypts it, and validates its payload with `parsePayload`. A slot from a newer app version, or one that doesn't open or validate, is left out and the User is told; if none is left, nothing changes. Replace folds the slots with `foldRemotePayloads` and applies them with `replaceLocalWithRemote`; Combine merges them into the device's records with the sync merge. Either keeps the device's own sync bookkeeping (`iCloudResetEpoch`, last pull, last remote device), so iCloud or Google Drive sync on the device merges the restored records with its cloud like any edit, rather than adopting or ignoring a reset. Then it offers to turn backup on here.
-- **Delete.** Settings → Account → Backup lists the account's slots as "This phone" or "Another device" with their date and size (names are inside the ciphertext). Deleting one, or Delete Backup for all, deletes from R2 at once; either also turns backup off on this device. Turning backup off asks whether to delete this device's slot.
+- **Inspecting and deleting slots.** Settings → Account → Backup lists the account's slots as "This phone" or "Another device" with their date and size (names are inside the ciphertext). Tapping a slot opens `SnapshotDetailSheet`, which downloads and decrypts that slot on the device to show its device name and record counts, and offers restoring that single slot, exporting it as an account-locked backup file (`witness-work-snapshot-<date>.json`), or deleting it. Deleting another device's slot removes it from R2 while keeping backup turned on for this device; deleting this device's slot, or Delete Backup for all slots, deletes from R2 at once and turns backup off on this device (`src/app/account/backup.ts`). Turning backup off asks whether to delete this device's slot.
 - **Delete Buddies** deletes the account key, so it first deletes every slot of the account, with the key's session and signature, then closes the session. If deleting the slots fails, nothing else happens and the User is told. With backup on, the next upload creates the new key's account, and the app says the recovery key changed. Replacing the key with another (a handoff or a recovery key) leaves the old account's slots to expire.
 
 ## Sync
@@ -354,16 +373,16 @@ The backup's format under its own key and AAD:
 
 Every op is **Bearer**. Ids travel in bodies and headers, never URLs.
 
-| Op                              | Request                                   | Response                                                      |
-| ------------------------------- | ----------------------------------------- | ------------------------------------------------------------- |
-| `GET /accounts/v1/sync`         | None                                      | `{ ok, enabled, entitled, entitlement, supporter }`           |
-| `POST /accounts/v1/sync/put`    | The blob; `slotId`, `sha256`, `If-Match`? | `{ ok, etag, size, updatedAt, seq }`                          |
-| `POST /accounts/v1/sync/list`   | `{}`                                      | `{ ok, seq, slots: [{ slotId, etag, size, updatedAt }] }`     |
-| `POST /accounts/v1/sync/get`    | `{ slotId }`                              | The blob, `application/octet-stream`; `not_found` without one |
-| `POST /accounts/v1/sync/delete` | `{ slotId }`, or `{}` for every slot      | `{ ok, seq }`                                                 |
-| `GET /accounts/v1/sync/live`    | WebSocket upgrade; `x-ww-slot-id`         | `hello`, then `changed` messages                              |
+| Op                              | Request                                   | Response                                                                          |
+| ------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------- |
+| `GET /accounts/v1/sync`         | None                                      | `{ ok, enabled, entitled, entitlement, supporter, requestedAt, photos, changes }` |
+| `POST /accounts/v1/sync/put`    | The blob; `slotId`, `sha256`, `If-Match`? | `{ ok, etag, size, updatedAt, seq }`                                              |
+| `POST /accounts/v1/sync/list`   | `{}`                                      | `{ ok, seq, slots: [{ slotId, etag, size, updatedAt }] }`                         |
+| `POST /accounts/v1/sync/get`    | `{ slotId }`                              | The blob, `application/octet-stream`; `not_found` without one                     |
+| `POST /accounts/v1/sync/delete` | `{ slotId }`, or `{}` for every slot      | `{ ok, seq }`                                                                     |
+| `GET /accounts/v1/sync/live`    | WebSocket upgrade; `x-ww-slot-id`         | `hello`, then `changed` messages                                                  |
 
-- `GET /accounts/v1/sync` is the account's answer: `enabled` (the kill switch), `entitlement` (`supporter` or `everyone`), `supporter` (the account's own status, ADR 0029), and `entitled` (enabled, and `everyone` or a Supporter). A RevenueCat failure answers `supporter: false` with `supporterCheckFailed: true`, never a 5xx. Works while disabled.
+- `GET /accounts/v1/sync` is the account's answer: `enabled` (the kill switch), `entitlement` (`supporter` or `everyone`), `supporter` (the account's own status, ADR 0029), `entitled` (enabled, and `everyone` or a Supporter), `requestedAt` (the account's standing Cloud Sync switch request timestamp, or `null`), `photos` (whether photo uploads are on), and `changes` (whether [record changes](#record-changes) are on). A RevenueCat failure answers `supporter: false` with `supporterCheckFailed: true`, never a 5xx. Works while disabled.
 - `sync/put` sends the blob as the raw body with the slot id in `x-ww-slot-id`, `sha256` (b64u of the body's SHA-256) in `x-ww-sha256`, and its size as `Content-Length`. The slot's ETag is that `sha256`. `If-Match: "<etag>"` puts only if the slot still holds that ETag (412 `precondition_failed` otherwise); `If-Match: *` only if the slot exists. Without it the put replaces whatever is there. A slot deleted while its put was uploading is 409 `conflict`; nothing is stored.
 - `updatedAt` is the server's time of the slot's last put (epoch ms), the transport's `modifiedAt`. `seq` counts the account's puts and deletes; it only grows.
 - `sync/get` answers with the bytes exactly as put, `ETag: "<etag>"`, `x-ww-updated-at`, and `Cache-Control: no-store`.
@@ -375,7 +394,7 @@ Every op is **Bearer**. Ids travel in bodies and headers, never URLs.
 - A suspended account keeps syncing.
 - `disabled` (503) also when the worker has no sync bucket or accounts database.
 
-`GET /app/v1/config` carries the switches for devices without a session: `sync: { enabled, entitlement }`. It also carries web sign-up's `webSignup`, Buddies' caps `buddies: { maxBuddies, maxOpenInvites }` (the app enforces and shows them, never above what its build can store), and the caller's coarse location, `country` and `regionCode` (see [Updates and the legacy switch](#updates-and-the-legacy-switch)).
+`GET /app/v1/config` carries the switches for devices without a session: `sync: { enabled, changes, entitlement }` and `platformSync: { sealing }` (ADR 0071). It also carries web sign-up's `webSignup`, Buddies' caps `buddies: { maxBuddies, maxOpenInvites }` (the app enforces and shows them, never above what its build can store), optional `regionalWeather: true` (when opt-in regional weather for the Pet room is enabled), and the caller's coarse location, `country` and `regionCode` (see [Updates and the legacy switch](#updates-and-the-legacy-switch)).
 
 `entitlement: everyone` applies only to a session whose capabilities include `sync-everyone`, and to a config request with `?capabilities=sync-everyone` (see [Capabilities](#capabilities)). Anyone else is answered as if the entitlement were `supporter`, everywhere above.
 
@@ -486,18 +505,20 @@ It remembers the last link (a hash of the account id and RevenueCat id, and the 
 
 Scribe AI calls ww-api only through the session (ADR 0027 §4, ADR 0032). The wire contract is [`scribe-ai-protocol.md`](./scribe-ai-protocol.md); this is how it uses the account.
 
-| Route                        | Auth   | What                                                     |
-| ---------------------------- | ------ | -------------------------------------------------------- |
-| `GET /scribe/v1/status`      | none   | Kill switch, protocol range, `minAppVersion`, limits     |
-| `GET /scribe/v1/usage`       | Bearer | The account's usage windows, as percent used and resets  |
-| `POST /scribe/v1/step`       | Bearer | One model step over the conversation; answers with SSE   |
-| `POST /scribe/v1/transcribe` | Bearer | Reads one paper page image into text; metered            |
-| `GET /attestation/v1/status` | none   | App Attest and Play Integrity capabilities, for sessions |
+| Route                             | Auth   | What                                                     |
+| --------------------------------- | ------ | -------------------------------------------------------- |
+| `GET /scribe/v1/status`           | none   | Kill switch, protocol range, `minAppVersion`, limits     |
+| `GET /scribe/v1/usage`            | Bearer | The account's usage windows, as percent used and resets  |
+| `GET /scribe/v1/suggestions`      | Bearer | Personalized starter prompts for the empty state         |
+| `POST /scribe/v1/step`            | Bearer | One model step over the conversation; answers with SSE   |
+| `POST /scribe/v1/transcribe`      | Bearer | Reads one paper page image into text; metered            |
+| `POST /scribe/v1/territory-notes` | Bearer | Reads territory door notes into door results; metered    |
+| `GET /attestation/v1/status`      | none   | App Attest and Play Integrity capabilities, for sessions |
 
 - **The meter is the account.** Bodies carry no install id, RevenueCat id, hash or attestation field. Usage windows, the page ceiling and the concurrency cap belong to the token's account, so they're the same on every device. Notes Import's credits and windows didn't carry over.
 - **Supporter.** The plan comes from the account's [Supporter status](#supporter-status). The app links its RevenueCat customer before the first step or page read of a launch; when RevenueCat can't be reached and the record is stale, ww-api meters the User as free and says `supporterCheckFailed`.
 - **Refusals.** A session that can't be opened stops Scribe AI before any Bearer route: `device_ineligible` when this device or app can never be verified, `attestation_unavailable` when verifying has to wait, `attestation_failed` otherwise. Availability notes both without opening a session (`checkSupport`, `lastOpenFailure`), so the conversation shows its blocked message before the User says anything. 403 `suspended` on a step or page read notes the account as suspended, which blocks Scribe AI with the suspended message until `GET /account` reads it as reinstated. 426 shows Update Required, as does a status `minAppVersion` above this version.
-- **Legacy.** Every `/notes-import/*` route except `GET /notes-import/status` answers 426 `upgrade_required`, so older app versions show Update Required; KV `scribe:legacy-notes-import` can re-allow them for a while. The status probe keeps answering because older versions read attestation capabilities from it. Those versions' contract is in ww-api's OpenAPI docs (`/docs`, the `/notes-import/*` routes) and this file's history.
+- **Legacy.** The Notes Import server code and Durable Objects (`NotesImportRun`, `NotesImportIndex`) have been removed. Every `/notes-import/*` route except `GET /notes-import/status` and `GET /notes-import/usage` permanently answers 426 `upgrade_required` (`GET /notes-import/usage` answers 404 `not_found`). `GET /notes-import/status` continues to return `{ available: false, reason: 'upgrade_required', capabilities }` so older builds can still read attestation capabilities.
 
 ## Recovery key
 
@@ -505,9 +526,9 @@ The account key and the first 2 bytes of its SHA-256, 34 bytes, in Crockford bas
 
 ## Updates and the legacy switch
 
-`GET {BASE}/app/v1/config[?capabilities=…]` (no authentication) → `{ ok, minAppVersion?, sync, webSignup, country, regionCode }`. `minAppVersion` is `major.minor.patch`, from KV `app:min-version` (`{"minVersion":"…"}`), then the `APP_MIN_VERSION` var, else absent. The app reads it at launch and when it returns to the foreground; below it or after a 426, users can update or explicitly disable online services and keep working locally. Offline-only mode keeps the compatibility restriction active across launches until the app version advances and meets any known minimum. `country` is the caller's upper-case ISO 3166-1 alpha-2 code from Cloudflare's `request.cf`, null when unknown; `regionCode` is its ISO 3166-2 subdivision without the country prefix (`MB`), null when unknown and whenever `country` is. The web paywall uses them to choose where it sells ([web purchases](./web-purchases.md#countries-the-web-doesnt-sell-to)). The KV reads are edge-cached for 60 seconds; the response itself is `no-store`, so no caller ever gets another's location.
+`GET {BASE}/app/v1/config[?capabilities=…]` (no authentication) → `{ ok, regionalWeather?, minAppVersion?, sync, platformSync, webSignup, buddies, country, regionCode }`. `minAppVersion` is `major.minor.patch`, from KV `app:min-version` (`{"minVersion":"…"}`), then the `APP_MIN_VERSION` var, else absent. The app reads it at launch and when it returns to the foreground; below it or after a 426, users can update or explicitly disable online services and keep working locally. Offline-only mode keeps the compatibility restriction active across launches until the app version advances and meets any known minimum. `country` is the caller's upper-case ISO 3166-1 alpha-2 code from Cloudflare's `request.cf`, null when unknown; `regionCode` is its ISO 3166-2 subdivision without the country prefix (`MB`), null when unknown and whenever `country` is. The web paywall uses them to choose where it sells ([web purchases](./web-purchases.md#countries-the-web-doesnt-sell-to)). The KV reads are edge-cached for 60 seconds; the response itself is `no-store`, so no caller ever gets another's location.
 
-KV `auth:legacy` (`on` when absent, then the `AUTH_LEGACY` var): while on, every converted route (accounts, backup, handoff, Buddies, and the old Notes Import routes while `scribe:legacy-notes-import` re-allows them) also accepts the way it authenticated before sessions. Set to `off`, those requests are refused with **426 `upgrade_required`** (`Retry-After` absent; updating is the fix), and the app shows Update Required. Edge-cached for 60 seconds. Raising `app:min-version` first means current app versions show the update screen before any request is refused.
+KV `auth:legacy` (`on` when absent, then the `AUTH_LEGACY` var): while on, every converted route (accounts, backup, handoff, and Buddies) also accepts the way it authenticated before sessions. Set to `off`, those requests are refused with **426 `upgrade_required`** (`Retry-After` absent; updating is the fix), and the app shows Update Required. Edge-cached for 60 seconds. Raising `app:min-version` first means current app versions show the update screen before any request is refused.
 
 ## Suspension
 

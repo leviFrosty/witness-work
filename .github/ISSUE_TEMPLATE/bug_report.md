@@ -18,11 +18,11 @@ A clear and concise description of what you expected to happen.
 **Screenshots**
 If applicable, add screenshots to help explain your problem. (Draw on images if possible)
 
-**Smartphone (please complete the following information):**
+**Device (please complete the following information):**
 
-- Device: [e.g. iPhone 15 Pro Max]
-- OS: [e.g. iOS 17.1.2]
-- Version [e.g. 1.9.0]
+- Platform / Device: [e.g. iPhone 16 Pro, iPad Air, Pixel 9, or Web (Desktop Chrome / Safari)]
+- OS / Browser: [e.g. iOS 26.2, iPadOS 26.2, Android 16, or macOS 26 + Safari]
+- App Version: [e.g. 1.52.2]
 
 **Additional context**
 Add any other context about the problem here.

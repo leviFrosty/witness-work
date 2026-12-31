@@ -1,35 +1,24 @@
 import type { MiddlewareHandler } from 'hono'
-import type { Environment } from '../types'
-import { SCRIBE_KV, parseLegacyNotesImport, readKv } from './config'
+import type { AppContext, Environment } from '../types'
+import { attestationProviders } from '../attestation/providers'
 
 /**
- * The hard cutover from Notes Import to Scribe AI (protocol: Legacy
- * cutover). Unless KV `scribe:legacy-notes-import` is `on`, every
- * `/notes-import/*` route except `GET /notes-import/status` answers 426
- * `upgrade_required` (no `Retry-After`) before its rate limit, auth, or kill
- * switch; app versions with sessions show Update Required for it. The status
- * route stays: older versions read attestation capabilities from it to open
- * account sessions.
+ * Compatibility layer for retired Notes Import routes (`/notes-import` and
+ * `/notes-import/*`), kept for v1.42–1.44.1 clients still installed:
  *
- * `GET /notes-import/usage` answers 404 instead, as a server from before the
- * route did. Older composers read it every time they open, through the
- * session client, which shows Update Required over the whole app on a 426;
- * a 404 leaves the composer showing its own update message
- * (`notes-import:min-version`), and the rest of the app usable.
- *
- * A failed KV read counts as off (426), like `auth:legacy`: the old routes
- * never come back because KV is down. Older apps show Update Required until
- * the next read succeeds.
+ * - `GET /notes-import/status` returns `{ available: false, reason: 'upgrade_required',
+ *   capabilities }` so older clients can still read attestation providers when opening
+ *   account sessions (newer clients read `GET /attestation/v1/status`).
+ * - `GET /notes-import/usage` answers 404, as a server from before the route did.
+ *   Older composers read it on every open through the session client, which shows
+ *   Update Required over the whole app on a 426; a 404 leaves the composer unavailable
+ *   and the rest of the app usable.
+ * - Every other `/notes-import` and `/notes-import/*` request answers 426
+ *   `upgrade_required` (no `Retry-After`) before rate limits or auth.
  */
 
 export const LEGACY_STATUS_PATH = '/notes-import/status'
 export const LEGACY_USAGE_PATH = '/notes-import/usage'
-
-export const isLegacyNotesImportAllowed = async (env: Environment): Promise<boolean> => {
-  const read = await readKv(env.NOTES_KV, SCRIBE_KV.legacyNotesImport, env)
-  if (read.failed) console.warn('scribe: legacy Notes Import KV read failed; off')
-  return !read.failed && parseLegacyNotesImport(read.value)
-}
 
 export const upgradeRequiredResponse = (): Response =>
   Response.json(
@@ -44,17 +33,21 @@ export const notesImportCutover =
   (): MiddlewareHandler<{ Bindings: Environment }> => async (context, next) => {
     const read = context.req.method === 'GET'
     if (read && context.req.path === LEGACY_STATUS_PATH) return next()
-    if (await isLegacyNotesImportAllowed(context.env)) return next()
     if (read && context.req.path === LEGACY_USAGE_PATH) return notFoundResponse()
     return upgradeRequiredResponse()
   }
 
 /**
- * `/admin/notes-import/reset` is reachable only while the legacy routes are:
- * otherwise it's the same 404 as an unknown route.
+ * `GET /notes-import/status`: reports Notes Import unavailable (`upgrade_required`)
+ * while continuing to advertise attestation `capabilities` for v1.42–1.44.1 clients.
  */
-export const legacyAdminGate =
-  (): MiddlewareHandler<{ Bindings: Environment }> => async (context, next) => {
-    if (await isLegacyNotesImportAllowed(context.env)) return next()
-    return notFoundResponse()
-  }
+export const handleLegacyNotesImportStatusRequest = (context: AppContext) =>
+  context.json(
+    {
+      available: false as const,
+      reason: 'upgrade_required' as const,
+      capabilities: attestationProviders(context.env),
+    },
+    200,
+    { 'Cache-Control': 'no-store' }
+  )

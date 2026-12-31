@@ -1,6 +1,6 @@
 # Backup files
 
-Settings → Backup → Create Backup writes `witness-work-backup.json` and hands it to the share sheet. Restore From Backup, Settings → Import Data and onboarding's Welcome back read it back (`src/app/sync/useBackupImport.tsx`). WitnessWork never keeps a copy.
+Settings → Backup → Create Backup writes `witness-work-backup.json` and hands it to the share sheet. Exporting an individual backup slot from Settings → Account → Backup (`SnapshotDetailSheet`, `src/app/account/snapshotDownload.ts`) writes an account-locked copy named `witness-work-snapshot-<date>.json` in the same format. Restore From Backup, Settings → Import Data and onboarding's Welcome back read those files back (`src/app/sync/useBackupImport.tsx`), and also restore from a Download My Data portable export (`format: "witnesswork-portable-export"`, reading `local.backupStores` via `src/app/account/portableDataFormat.ts`). WitnessWork never keeps a copy.
 
 Since 1.46 the file is locked, and the User picks how:
 
@@ -9,7 +9,7 @@ Since 1.46 the file is locked, and the User picks how:
 
 Older versions can't open a locked file, and say it's invalid. Files written before 1.46 aren't locked, and still restore.
 
-The file holds what sync carries, territories included (`territoryStore`, in the sync payload's record format). Restoring one replaces this device's own territories with the file's; a file without territories leaves them as they are. Card photos aren't in the file.
+The file holds what sync carries, including the Spiritual Routine (`routineStore`) and unshared territories (`territoryStore`, in the sync payload's record format). Restoring one replaces this device's own territories with the file's; a file without `routineStore` or `territoryStore` leaves those stores as they are. Card photos aren't in the file.
 
 ## Format
 

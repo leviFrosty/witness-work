@@ -17,14 +17,14 @@ import { apiError } from './errors'
  * HERE routing) is unchanged; only the families no longer starve each other.
  * Address search, geocoding, and point-of-interest search stay in one
  * `places` bucket because all three spend HERE transactions. Behind each
- * family sit stronger, identity-keyed limits (Notes Import: App Attest or
- * Play Integrity, allowances, the concurrency cap; Scribe AI: the per-account
+ * family sit stronger, identity-keyed limits (Scribe AI: the per-account
  * usage windows and active-step cap; attestation: the per-install challenge
  * cap; route planning and MapKit JS tokens: the per-account quota), which a
  * client-supplied install or account id can't replace here: before those
  * checks it is unauthenticated, so keying on it
- * would let one caller mint fresh buckets at will. The attestation routes'
- * old `/notes-import/*` paths still count in `notes-import`.
+ * would let one caller mint fresh buckets at will. The retired
+ * `GET /notes-import/status` compatibility probe keeps its own `notes-import`
+ * bucket.
  */
 
 /** The binding's window (`[ratelimits.simple] period`), so the longest wait. */

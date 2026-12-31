@@ -4,9 +4,6 @@ import { pathToFileURL } from 'node:url'
 
 /**
  * Resets an account's Scribe AI usage windows (`POST /admin/scribe/reset`).
- * `--notes-import` resets the old Notes Import meter instead
- * (`POST /admin/notes-import/reset`), which answers only while KV
- * `scribe:legacy-notes-import` is on.
  */
 
 // The old production host (ww-proxy.leviwilkerson.com) serves the same Worker
@@ -14,15 +11,14 @@ import { pathToFileURL } from 'node:url'
 const PROD_URL = 'https://api.witnesswork.app'
 const BETA_URL = 'https://api-beta.witnesswork.app'
 const VALID_ID = /^[A-Za-z0-9_-]{8,64}$/
-const FLAGS = new Set(['--beta', '--notes-import'])
+const FLAGS = new Set(['--beta'])
 
 export function resolveResetCommand(args, env) {
   const beta = args.includes('--beta')
-  const notesImport = args.includes('--notes-import')
   const positional = args.filter((arg) => !FLAGS.has(arg))
   if (positional.length !== 1 || !VALID_ID.test(positional[0])) {
     throw new Error(
-      'Usage: pnpm run admin:reset-usage [--beta] [--notes-import] <accountId> (8-64 letters, digits, _ or -)'
+      'Usage: pnpm run admin:reset-usage [--beta] <accountId> (8-64 letters, digits, _ or -)'
     )
   }
 
@@ -38,8 +34,8 @@ export function resolveResetCommand(args, env) {
     : env.WW_API_PROD_URL || PROD_URL
 
   return {
-    path: notesImport ? '/admin/notes-import/reset' : '/admin/scribe/reset',
-    body: notesImport ? { meterId: positional[0] } : { accountId: positional[0] },
+    path: '/admin/scribe/reset',
+    body: { accountId: positional[0] },
     baseUrl: rawBaseUrl.replace(/\/+$/, ''),
     token,
     environment: beta ? 'beta' : 'production',

@@ -19,9 +19,6 @@ import { ATTESTATION_PURPOSES } from './purposes'
 
 const TAG = 'Attestation'
 
-/** Where the old `/notes-import/*` paths are listed. */
-const LEGACY_TAG = 'Notes Import'
-
 // --- Shared fields -------------------------------------------------------
 
 export const sha256Hex = (description: string) =>
@@ -567,33 +564,7 @@ type RouteDocs = Omit<Parameters<typeof describeRoute>[0], 'tags'> & {
 
 const docs = (route: RouteDocs) => describeRoute({ ...route, tags: [TAG] })
 
-/**
- * The same docs on an old `/notes-import/*` path, which serves the same
- * handler for deployed apps.
- */
-const movedDocs = (successor: string, route: RouteDocs) =>
-  describeRoute({
-    ...route,
-    tags: [LEGACY_TAG],
-    summary: `${route.summary} (moved)`,
-    deprecated: true,
-    description: `Moved to \`${successor}\`, which runs the same handler; this path stays for deployed apps. Responses add \`Deprecation\` and \`Link: <${successor.split(' ')[1]}>; rel="successor-version"\`.\n\n${route.description}`,
-  })
-
 export const challengeDocs = docs(challengeRoute)
 export const registerDocs = docs(registerRoute)
 export const verifyDocs = docs(verifyRoute)
 export const statusDocs = docs(statusRoute)
-
-export const legacyChallengeDocs = movedDocs(
-  'POST /attestation/v1/challenge',
-  challengeRoute
-)
-export const legacyAttestDocs = movedDocs(
-  'POST /attestation/v1/register',
-  registerRoute
-)
-export const legacyVerifyDocs = movedDocs(
-  'POST /attestation/v1/verify',
-  verifyRoute
-)

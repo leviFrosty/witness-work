@@ -1,8 +1,11 @@
 ---
-status: accepted
+status: superseded
+superseded-by: [0032]
 ---
 
 # Empty Notes Imports do not consume an Import Credit
+
+> Superseded by [ADR 0032](./0032-scribe-ai-agent-harness.md): Scribe AI replaced Import Credits and Notes Import with token-unit usage windows.
 
 ## Context
 

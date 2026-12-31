@@ -12,11 +12,11 @@
 export const ATTESTATION_PURPOSES = [
   // POST /attestation/v1/verify: the no-payload probe.
   'attestation-verify',
-  // Notes Import (src/notesImport/route.ts).
+  // Retired Notes Import routes (shipped purposes; never rename or drop).
   'notes-import-kickoff',
   'notes-import-transcribe',
   // The verify probe's purpose from when it lived at /notes-import/verify;
-  // the deployed apps still sign it, so verify accepts it on both paths.
+  // deployed apps still sign it, so /attestation/v1/verify accepts it too.
   'notes-import-verify',
   // Opening an account session, POST /accounts/v1/sessions
   // (src/accounts/attestation.ts): both hashes cover the account key.

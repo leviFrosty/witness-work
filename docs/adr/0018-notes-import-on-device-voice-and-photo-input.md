@@ -1,11 +1,11 @@
 ---
 status: accepted
-superseded-by: [0059]
+superseded-by: [0025, 0032, 0059]
 ---
 
 # Voice and photo input are transcribed on-device, then reuse the text pipeline
 
-> Partly superseded by [ADR 0059](./0059-voice-input-runs-on-device-on-android.md): voice input runs on Android too.
+> Partly superseded by [ADR 0025](./0025-notes-import-paper-pages-read-by-ww-api.md), [ADR 0032](./0032-scribe-ai-agent-harness.md), and [ADR 0059](./0059-voice-input-runs-on-device-on-android.md): chosen paper pages are read by ww-api's vision model, Scribe AI replaced Notes Import, and on-device voice input runs on Android too.
 
 ## Context
 

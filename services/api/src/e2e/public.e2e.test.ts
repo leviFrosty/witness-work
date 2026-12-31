@@ -34,21 +34,17 @@ describe('health and status', () => {
     expect(Math.abs(date - res.body.serverTime)).toBeLessThan(1_000)
   })
 
-  it('GET /notes-import/status returns availability, capabilities, no-store', async () => {
+  it('GET /notes-import/status returns upgrade_required and attestation capabilities, no-store', async () => {
     const res = await http('GET', '/notes-import/status')
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('no-store')
-    expect(typeof res.body.available).toBe('boolean')
-    expect(res.body.capabilities).toEqual({
-      appAttest: { protocolVersions: [1, 2] },
-      transcribe: { maxPages: 10, maxBytes: expect.any(Number) },
+    expect(res.body).toEqual({
+      available: false,
+      reason: 'upgrade_required',
+      capabilities: {
+        appAttest: { protocolVersions: [1, 2] },
+      },
     })
-    if (res.body.available && res.body.limits) {
-      expect(res.body.limits).toMatchObject({
-        imports: { free: expect.any(Number) },
-        windowDays: expect.any(Number),
-      })
-    }
   })
 
   it('unknown routes are a JSON 404', async () => {
@@ -65,7 +61,7 @@ describe('per-IP rate limits', () => {
     let refused: Awaited<ReturnType<typeof http>> | null = null
     // The admin route is the cheapest in its family: no token, a fast 404.
     for (let i = 0; i < 70 && !refused; i++) {
-      const res = await http('POST', '/admin/notes-import/reset', { headers, body: {} })
+      const res = await http('POST', '/admin/scribe/reset', { headers, body: {} })
       if (res.status === 429) refused = res
       else expect(res.status).toBe(404)
     }

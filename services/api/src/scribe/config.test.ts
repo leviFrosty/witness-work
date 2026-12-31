@@ -9,7 +9,6 @@ import {
   parseDevSession,
   parseDisabledTools,
   parseEnabled,
-  parseLegacyNotesImport,
   parseProtocolMin,
   readKv,
   resolveLimits,
@@ -260,13 +259,6 @@ describe('switches', () => {
     expect(resolveMinAppVersion(env(), '"1.42.0"')).toBe('1.42.0')
     expect(resolveMinAppVersion(env({ SCRIBE_MIN_APP_VERSION: '1.39.0' }), 'nope')).toBe('1.39.0')
     expect(resolveMinAppVersion(env(), null)).toBeNull()
-  })
-
-  it('re-allows the legacy routes only for on/true', () => {
-    expect(parseLegacyNotesImport('on')).toBe(true)
-    expect(parseLegacyNotesImport(' TRUE ')).toBe(true)
-    expect(parseLegacyNotesImport('off')).toBe(false)
-    expect(parseLegacyNotesImport(null)).toBe(false)
   })
 })
 

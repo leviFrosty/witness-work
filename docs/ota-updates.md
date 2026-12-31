@@ -28,12 +28,15 @@ and rollback belong to the SDK.
 Release builds look for an update in the background
 (`startUpdateChecks` in `src/features/updates/lib/updates.ts`):
 
-- 3 seconds after the launch is confirmed, if the app is in the foreground. A
-  launch iOS starts in the background waits until the app opens.
-- When the app returns to the foreground, if the last check was 4 minutes ago or
-  more.
-- Every 4 minutes while the app stays in the foreground.
-- When someone pulls down to refresh on Home.
+- 3 seconds after the launch is confirmed (waiting up to 10 seconds for
+  `launchRead`), if the app is in `AppState` `'active'`. A launch iOS starts in
+  the background waits until the app becomes `'active'`.
+- Whenever `AppState` transitions to `'active'`, if the last check was 6 hours
+  ago or more (`CHECK_INTERVAL_MS`). On store builds, it also runs the App
+  Store release check (`checkStoreRelease`) in parallel. There is no periodic
+  foreground timer.
+- When someone pulls down to refresh on Home, subject to a 5-minute cooldown
+  (`PULL_REFRESH_COOLDOWN_MS`).
 
 A check is silent. Whatever it finds downloads straight away and is listed in
 the notification tray with Update Now; otherwise it applies on the next cold
@@ -42,10 +45,13 @@ service. A later check doesn't download a staged update again, and a newer
 release replaces it. Only the first failure in a run of the app goes to error
 tracking, so an outage doesn't report on every check.
 
-Settings → More → Check for update checks the latest catalog, including an
-already staged update; its existing Update screen downloads and restarts
-immediately. Android uses a process restart so the SDK can finish native launch
-verification; iOS reloads in process.
+Manual checks from `AccountMenu` or the system menu bar run
+`runAppUpdateAction()` / `checkOrApplyUpdate()`, checking the latest OTA catalog
+and the App Store release (`checkStoreRelease`) in parallel. When an update is
+already staged on a non-store build, it applies immediately; otherwise it
+downloads and shows status/ready toasts, or opens the `StoreUpdate` sheet when
+the App Store check is active. Android uses a process restart so the SDK can
+finish native launch verification; iOS reloads in process.
 
 ### Fonts outlive the bundle
 
@@ -105,7 +111,7 @@ prebuild. Changing the native SDK, public key, native modules, permissions,
 entitlements or native plugin configuration requires a new native build. The
 fingerprint includes those inputs, with separate iOS/Android configuration;
 upload-only PostHog settings and the commit hash do not alter compatibility.
-The Expo fingerprint 0.20.13 patch lets exclusions run after Hot Updater's
+The Expo fingerprint 0.21.5 patch (`patches/@expo__fingerprint@0.21.5.patch`) lets exclusions run after Hot Updater's
 native-extension allowlist. Generated Gradle files, Maps headers and SQLite
 build copies are excluded; the SQLite vendor sources remain fingerprinted.
 This keeps a fresh native build compatible with a later publish from the same

@@ -6,7 +6,7 @@ This folder is the Cloudflare Workers backend for WitnessWork, with its own pnpm
 - **Code & comments**: `src/` (authoritative behavior)
 - **Endpoints & setup**: [`README.md`](./README.md) and `/docs` (generated from `src/**/openapi.ts`)
 - **Bindings, KV switches, vars, secrets**: [`wrangler.toml`](./wrangler.toml) (and [`wrangler-updates.json`](./wrangler-updates.json) for Hot Updater)
-- **API runbooks & reference docs**: [`docs/operations.md`](./docs/operations.md) (deploy, moderation, cutover, secrets, integrations, R2, Sentry, ratings), [`docs/scribe-ai-operations.md`](./docs/scribe-ai-operations.md), [`docs/attestation.md`](./docs/attestation.md), [`docs/link-pages.md`](./docs/link-pages.md), [`docs/maps.md`](./docs/maps.md), [`docs/ota-updates.md`](./docs/ota-updates.md), [`docs/notes-import-streaming-durable-objects.md`](./docs/notes-import-streaming-durable-objects.md)
+- **API runbooks & reference docs**: [`docs/operations.md`](./docs/operations.md) (deploy, moderation, cutover, secrets, integrations, R2, Sentry, ratings), [`docs/scribe-ai-operations.md`](./docs/scribe-ai-operations.md), [`docs/attestation.md`](./docs/attestation.md), [`docs/link-pages.md`](./docs/link-pages.md), [`docs/maps.md`](./docs/maps.md), [`docs/ota-updates.md`](./docs/ota-updates.md)
 - **Wire contracts, ADRs & glossary**: `../../docs/*-protocol.md`, `../../docs/adr/`, and [`CONTEXT.md`](./CONTEXT.md)
 
 ## Environments
@@ -34,7 +34,7 @@ This folder is the Cloudflare Workers backend for WitnessWork, with its own pnpm
   - Never rename a shipped attestation purpose (`src/attestation/purposes.ts`) or change a passkey RP ID once passkeys exist.
   - Keep short universal-link paths (`/c`, `/b`, `/h`) routed and in the AASA permanently (iOS evaluates the AASA before hitting the Worker, so redirects break existing links).
   - When renaming a shipped field, accept both names and document only the new one.
-  - Legacy cutover switches (`auth:legacy`, `scribe:legacy-notes-import`) must fail closed on KV errors so old paths never reopen during a KV outage.
+  - Legacy cutover switch (`auth:legacy`) must fail closed on KV errors so old paths never reopen during a KV outage.
 
 ## API Design & OpenAPI
 
@@ -72,7 +72,7 @@ This folder is the Cloudflare Workers backend for WitnessWork, with its own pnpm
   - Don't send `parallel_tool_calls` (Azure omits it from capabilities, breaking `require_parameters`, yet still makes parallel calls).
   - Always pass hashed `providerUserId` as OpenRouter `user` so one user's provider policy block cannot block the shared API key.
   - Put per-user app context in a **user-role** message (not a second system message) so the shared system prompt + tools prefix caches across users; disable prompt caching (`explicit` mode, no breakpoints) for one-shot image/note reads.
-  - Default `reasoningEffort` to `medium` (`low` drops secondary tool calls in multi-action turns), silence AI SDK `streamText` `onError` (its default logs provider bodies), and always `await settleStep` before emitting SSE `done`.
+  - Default `reasoningEffort` to `medium` (`low` drops secondary tool calls in multi-action turns); follow-up steps (`step > 0`) downgrade `medium`/`high` to `low`, and the final step (`maxStepsPerTurn - 1`, `toolChoice: 'none'`) disables reasoning (`null`). Silence AI SDK `streamText` `onError` (its default logs provider bodies), and always `await settleStep` before emitting SSE `done`.
   - After changing prompts/instructions, run the app's Scribe evals (`SCRIBE_EVAL_WORKER=services/api pnpm exec vitest run src/features/scribe/evals` from repo root) or the paid territory-notes eval.
 - **External API quirks**:
   - App Store ratings: don't use `itunes.apple.com/lookup` (returns 403 to Workers) and don't sweep all 175 storefronts in one run (429s after ~90 sequential pages).

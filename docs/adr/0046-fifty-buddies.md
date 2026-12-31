@@ -1,5 +1,6 @@
 ---
 status: accepted
+supersedes: [0023, 0039]
 ---
 
 # Fifty buddies

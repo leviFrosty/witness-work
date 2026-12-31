@@ -103,8 +103,8 @@ After the run, a canary inbox's full `inbox/sync` must equal its pre-fuzz snapsh
   - Drive the real HTTP routes, not Durable Object methods or internal setters.
   - For every mutation, read the result back through a second route: `inbox/sync` after `card/put`/`event/put`/`roster/put`, `invite/fetch` after `invite/create`/`claim`/`delete`, `GET /app-store/ratings` after the KV seed.
   - Assert status and body, not just status.
-- **The dev bypass is a test mode.** It skips App Attest only; rate limits, the kill switch, and the Notes Import gate still run. Real assertions need a device: a TestFlight Beta build against the Beta worker (production App Attest), or a development build reaching this local worker over a tunnel (development App Attest). There is no deployed dev worker; see `services/api/AGENTS.md`.
-- **Report skipped paths as skipped.** HERE, Overpass, and the paid kickoff are skipped unless explicitly enabled (see Credentials). Never claim them as verified from a different path.
+- **The dev bypass is a test mode.** It skips App Attest only; rate limits and kill switches still run. Real assertions need a device: a TestFlight Beta build against the Beta worker (production App Attest), or a development build reaching this local worker over a tunnel (development App Attest). There is no deployed dev worker; see `services/api/AGENTS.md`.
+- **Report skipped paths as skipped.** HERE, Overpass, and the paid Scribe AI step are skipped unless explicitly enabled (see Credentials). Never claim them as verified from a different path.
 
 ## Cleanup
 
@@ -121,7 +121,7 @@ Only names are listed here; never print values.
 
 | Name                                                             | Needed for                                                                                                                                        | Default                                                                 |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `NOTES_IMPORT_DEV_BYPASS_TOKEN`                                  | Notes Import bypass tests                                                                                                                         | generated per state dir                                                 |
+| `NOTES_IMPORT_DEV_BYPASS_TOKEN`                                  | local dev attestation bypass (sessions, verify probe, route planning)                                                                             | generated per state dir                                                 |
 | `ADMIN_API_TOKEN`                                                | admin reset positive tests                                                                                                                        | generated per state dir                                                 |
 | `ACCOUNT_TOKEN_SECRET`                                           | account sessions (`/accounts/v1/sessions*`, bearer tokens)                                                                                        | generated per state dir                                                 |
 | `PASSKEY_CHALLENGE_SECRET`, `ACCOUNT_TICKET_SECRET`              | passkeys and web sessions (`/accounts/v1/passkeys*`, ticket opens)                                                                                | generated per state dir                                                 |

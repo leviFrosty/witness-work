@@ -269,26 +269,34 @@ const unsubscribe = onCompletedPull(() => {
 ## Wiping everything
 
 `clearAllWebData()` from [`boot.ts`](../src/lib/webStorage/boot.ts) deletes all of
-WitnessWork's local data in this browser: every store row, the memory copy,
-every note photo, and every secure key/value entry, the stores first. Writes stop until the page
+WitnessWork's local data in this browser: its `localStorage` and `sessionStorage`
+keys (`ww-web-signed-in`, `revenuecat_user_id`, `ww.territoryGuest.v1.*`, and
+`ph_*` from `localStorage`; `ww-replay-draw`, `ww-web-sign-in`, and
+`ww.staleChunkReload` from `sessionStorage`), every store row, the memory copy,
+every note photo, and every secure key/value entry. Writes stop until the page
 reloads, so call `location.reload()` (or navigate) straight after. Signing out
 calls it, as do a session the server ended as `revoked` or `reused` (in every
 tab that hears of it), and signing in as another account (`webAccount.ts`).
 Each first calls `markWipePending()`, which sets `wipe-pending` in `secureKv`;
 the wipe clears it last. When every tab closes mid-wipe, the next active tab
-finds it before the app loads, finishes the wipe, and reloads. It doesn't touch other libraries' own keys (PostHog's and RevenueCat's
-`localStorage` entries) or the service worker's caches (`docs/web-offline.md`: the
-app shell and the languages the browser loaded, no account data).
+finds it before the app loads, finishes the wipe, and reloads. It doesn't touch
+the service worker's caches (`docs/web-offline.md`: the app shell and the
+languages the browser loaded, no account data).
 
-## What `localStorage` still holds
+## What `localStorage` and `sessionStorage` hold
 
-No app store data; after a session in Chromium, WebKit and Firefox it was
-empty. PostHog's queue (`.posthog-rn.json`) uses AsyncStorage, so it lands in
-the store database (`async-storage`) too, and `clearAllWebData()` deletes it.
-The purchases SDK may keep its own key there (`revenuecat_user_id`); that's the
-SDK's to manage. `sessionStorage` briefly holds `witnesswork-take-over` during
-Use Here, and `ww.staleChunkReload` (the build and time of the tab's last reload
-for a missing chunk, so a tab never reloads in a loop).
+No app store data lives in `localStorage`; PostHog's RN queue
+(`.posthog-rn.json`) uses AsyncStorage, so it lands in the store database
+(`async-storage`) and `clearAllWebData()` deletes it. Active web storage keys:
+
+- **`localStorage`**: `ww-web-signed-in` (sign-in hint), `revenuecat_user_id`
+  (RevenueCat SDK), `ww.territoryGuest.v1.*` (territory guest state), and
+  `ph_*` (PostHog web SDK). All of these are cleared by `clearAllWebData()`.
+- **`sessionStorage`**: `witnesswork-take-over` (briefly held during Use Here),
+  `ww-replay-draw`, `ww-web-sign-in`, and `ww.staleChunkReload` (the build and
+  time of the tab's last reload for a missing chunk, so a tab never reloads in
+  a loop). `clearAllWebData()` clears `ww-replay-draw`, `ww-web-sign-in`, and
+  `ww.staleChunkReload`.
 
 ## Testing
 

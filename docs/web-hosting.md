@@ -39,40 +39,52 @@ managed proxy, and uses RevenueCat's browser API.
 
 ## Routing and caching
 
-- **App routes** (`/`, `/contacts`, …) get `index.html` from Cloudflare's
-  single-page-application fallback.
-- **Files the app loads by URL** run the Worker first (`run_worker_first`):
-  `/_expo/*`, `/assets/*`, `/.well-known/*`, and scripts, styles, wasm, JSON,
-  images, fonts, icons, the web manifest and text files anywhere (see
-  `wrangler.jsonc`).
-  - A missing one gets a real `404` (`text/plain`, `no-store`), never
-    `index.html`. A tab still running an older deploy then fails to load its
-    chunk and can reload once.
-  - The Worker asks the assets for each path in its encoded form. Expo's URLs
-    for package assets keep a bare `@` (`/assets/node_modules/@expo-google-fonts/…`),
-    which Cloudflare's asset server answers only with a redirect to `%40`.
-  - `/.well-known/apple-app-site-association` and `/.well-known/webauthn`
-    have no extension, so the Worker serves them as `application/json`.
-    Nothing under `/.well-known/` falls back to the app, and nothing there
-    redirects: a redirect from the assets is a 404. The export's
-    `.well-known/` holds only the association files below, so a new file
-    there (such as `webauthn`) goes into `associationFiles` first.
-  - Hashed names (Expo's 32-hex content hash) are cached for a year,
-    `immutable`.
-  - Everything else revalidates (`max-age=0, must-revalidate`, with ETags),
-    including `index.html` and `canvaskit.wasm`. Cloudflare serves `.wasm` as
-    `application/wasm`.
-  - `/sw.js`, the service worker, is served `no-cache` so every update check is
-    fresh, and `/manifest.webmanifest` as `application/manifest+json`. How the
-    worker caches, and the update flow: [`web-offline.md`](web-offline.md).
-  - A `Range` request gets a `206` with just those bytes (`range.ts`), and
-    whole files say `Accept-Ranges: bytes`. Workers Static Assets answers a
-    range with the whole file and a `200`, which Safari refuses to play: it
-    asks for the first two bytes of every sound before it loads it, so
-    without this the app is silent in Safari. A range the Worker doesn't
-    answer (several ranges, a stale `If-Range`) gets the whole file; one past
-    the end gets a `416`.
-  - Only `GET` and `HEAD`.
+`web/host/wrangler.jsonc` sets `"not_found_handling": "none"` and
+`"run_worker_first": ["/_csp-report", "/.well-known/*", "/assets/node_modules/@*", "/*.mp3", "/*.wav"]`.
+
+- **Existing static assets** (everything matching a file in `dist/` outside
+  those five patterns, including `/`, `/_expo/*`, `/assets/*`, `/sw.js`,
+  `canvaskit.wasm`, and `/manifest.webmanifest`) are served directly by
+  Workers Static Assets using the security and cache headers in `dist/_headers`
+  (zero Worker invocations).
+- **Paths that run the Worker first (`run_worker_first`) and asset misses**
+  go to `web/host/src/worker.ts`:
+  - **`/_csp-report`**: receives CSP violation reports (`receiveReport`).
+  - **`/.well-known/*`**: `/.well-known/apple-app-site-association` and
+    `/.well-known/webauthn` have no extension, so the Worker serves them as
+    `application/json`. Nothing under `/.well-known/` falls back to the app,
+    and nothing there redirects: a redirect from the assets is a 404. The
+    export's `.well-known/` holds only the association files below, so a new
+    file there (such as `webauthn`) goes into `associationFiles` first.
+  - **`/assets/node_modules/@*`**: Expo's URLs for package assets keep a bare
+    `@` (`/assets/node_modules/@expo-google-fonts/…`), which Cloudflare's
+    asset server answers only with a redirect to `%40`; the Worker asks
+    `ASSETS` for the encoded path and serves precompressed `.br` siblings when
+    present and accepted.
+  - **`/*.mp3` and `/*.wav` (and any file `Range` request handled by the
+    Worker)**: a `Range` request gets a `206` with just those bytes
+    (`range.ts`), and whole files say `Accept-Ranges: bytes`. Workers Static
+    Assets answers a range with the whole file and a `200`, which Safari
+    refuses to play: it asks for the first two bytes of every sound before it
+    loads it, so without this the app is silent in Safari. A range the Worker
+    doesn't answer (several ranges, a stale `If-Range`) gets the whole file;
+    one past the end gets a `416`.
+  - **Asset misses:** because `not_found_handling` is `"none"`, any unmatched
+    path falls through to the Worker. A missing file path (`/_expo/*`,
+    `/assets/*`, `/.well-known/*`, or any path with a file extension) gets a
+    real `404` (`text/plain`, `no-store`), never `index.html`, so a tab still
+    running an older deploy fails to load its missing chunk and reloads once.
+    Any other unmatched path (app routes such as `/contacts`, …) gets the SPA
+    fallback (`index.html`).
+  - **Caching & precompression:** hashed names (Expo's 32-hex content hash)
+    are cached for a year, `immutable`. Everything else revalidates
+    (`max-age=0, must-revalidate`, with ETags), including `index.html` and
+    `canvaskit.wasm`. `/sw.js` is served `no-cache` so every update check is
+    fresh, and `/manifest.webmanifest` as `application/manifest+json`. When
+    the Worker serves a precompressed file type and the client accepts `br`,
+    it serves the `.br` sibling with `Content-Encoding: br` and `Vary:
+Accept-Encoding`. Only `GET` and `HEAD` are allowed on file and SPA
+    routes.
 - **Not uploaded:** source maps and the build stamp (`.assetsignore`).
 - **Limits:** 25 MiB per file and 20,000 files. The deploy checks both before
   uploading, and that every `/assets/…` and `/_expo/static/…` file the
@@ -287,8 +299,7 @@ serve the web app yet. Before uploading, it fetches the host's `/` and refuses
 if it answers there with anything but the holding page or an error.
 `--replace-app` overrides that.
 
-- **Gates:** a clean tree on a commit that's on `origin/main` or
-  `origin/feat/web-device-sign-in`. No release tag is needed. Production still
+- **Gates:** a clean tree on a commit that's on `origin/main`. No release tag is needed. Production still
   needs the `SHIP-PROD-<package.json version>` keyword and the production
   deploy token from the `Agents` vault, as above. It can't be combined with `--prebuilt`.
 - **Output:** it prints every file it uploads with its size and SHA-256, then
@@ -301,9 +312,7 @@ At least 7 days before release N, the project owner runs:
 
 ```bash
 git fetch origin
-# origin/main once the web launch has landed there; until then, the
-# integration branch, which is where this script lives.
-git switch --detach origin/feat/web-device-sign-in
+git switch --detach origin/main
 pnpm install --frozen-lockfile
 WW_RELEASE_CONFIRM=SHIP-PROD-<version> pnpm web:deploy:production --well-known-only --dry-run
 WW_RELEASE_CONFIRM=SHIP-PROD-<version> pnpm web:deploy:production --well-known-only

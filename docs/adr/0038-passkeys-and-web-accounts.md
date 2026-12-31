@@ -1,6 +1,6 @@
 ---
 status: accepted
-supersedes: [0027]
+supersedes: [0007, 0017, 0024, 0027, 0037]
 ---
 
 # Passkeys, and accounts on the web

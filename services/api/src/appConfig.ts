@@ -1,6 +1,6 @@
+import { z } from 'zod'
 import type { AppContext, Environment } from './types'
 import { cachedKvGet } from './kvCache'
-import { parseMinAppVersion } from './notesImport/config'
 import {
   entitlementForApp,
   isPlatformSealingOn,
@@ -16,8 +16,7 @@ import { regionalWeatherEnabled } from './weather/route'
  * `GET /app/v1/config` (witness-work ADR 0027, `docs/accounts-protocol.md`,
  * "Updates and the legacy switch"): what every app version from sessions on
  * reads at launch and on returning to the foreground. Below `minAppVersion` the
- * app shows a blocking Update Required screen with a store link. It's the
- * app-wide successor to Notes Import's own `notes-import:min-version`.
+ * app shows a blocking Update Required screen with a store link.
  *
  * No authentication; the worker never rejects a request for its version.
  */
@@ -25,6 +24,35 @@ import { regionalWeatherEnabled } from './weather/route'
 export const APP_MIN_VERSION_KEY = 'app:min-version'
 const CACHE_TTL_SECONDS = 60
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/
+
+/** A trimmed `major.minor.patch` string. */
+const appVersionSchema = z.string().trim().regex(SEMVER_PATTERN)
+
+/**
+ * KV `app:min-version` document: `{ "minVersion": "1.42.0" }` or a bare
+ * `"1.42.0"` string. Normalized to the version string.
+ */
+const kvMinAppVersionSchema = z
+  .union([z.object({ minVersion: appVersionSchema }), appVersionSchema])
+  .transform((value) => (typeof value === 'string' ? value : value.minVersion))
+
+/** JSON when it parses, otherwise the raw text (an unquoted `1.42.0`). */
+const parseJsonOrRaw = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return raw
+  }
+}
+
+/**
+ * Parse a raw KV `app:min-version` value into a `major.minor.patch` string,
+ * or null when it isn't one. Pure — never throws, never logs.
+ */
+export const parseMinAppVersion = (raw: string): string | null => {
+  const result = kvMinAppVersionSchema.safeParse(parseJsonOrRaw(raw))
+  return result.success ? result.data : null
+}
 
 /**
  * The app's minimum version (`major.minor.patch`), or null without a floor: KV
@@ -107,7 +135,7 @@ export const requestRegion = (
  * And the caller's `country` and `regionCode` (`requestRegion`), always
  * present, null when unknown.
  *
- * And `platformSync: { sealing }` (witness-work ADR 0067 §6): whether iCloud
+ * And `platformSync: { sealing }` (witness-work ADR 0071 §6): whether iCloud
  * and Google Drive folders may switch to sealed files, from KV
  * `sync:platform-sealing` (`off` pauses; absent is on).
  *
@@ -151,7 +179,7 @@ export const handleAppConfigRequest = async (c: AppContext) => {
   const { country, regionCode } = requestRegion(c.req.raw)
   const buddies = appBuddiesConfig()
   // Whether iCloud and Google Drive folders may switch to sealed files
-  // (witness-work ADR 0067 §6). Apart from `sync`, which is Cloud Sync's.
+  // (witness-work ADR 0071 §6). Apart from `sync`, which is Cloud Sync's.
   const platformSync = { sealing: sealingOn }
   return c.json(
     {

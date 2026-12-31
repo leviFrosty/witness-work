@@ -23,9 +23,9 @@ script ever runs on the app's origin (ADR 0037 §5).
   `connect-src` allows.
 - **Never `purchasePackage` on the web.** In browser mode it renders Stripe's
   checkout inside the app. Buy opens the Web Purchase Link instead. The CSP's
-  `script-src` doesn't allow Stripe. Once the CSP is enforced, a mistaken call
-  fails without loading anything; until then the rule is: never call it. Today
-  every profile's CSP is report-only (W2's staged rollout).
+  `script-src` doesn't allow Stripe, and both `beta` and `production` enforce
+  CSP (`"csp": "enforce"` in `config/web-environments.json`; only `local` is
+  report-only), so a mistaken call is blocked without loading anything.
 - **Store-only calls** throw "not supported on web platform", so the web never
   makes them:
   - `syncPurchases`;
@@ -346,7 +346,8 @@ the visitor's country, and Stripe checks the card and billing country.
   when the two lists differ. It holds:
   - the EU-27: `AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL
 PT RO SK SI ES SE`;
-  - the UK, `GB`;
+  - the UK (`GB`) and the EEA/EFTA countries: Iceland (`IS`), Liechtenstein
+    (`LI`), Norway (`NO`), and Switzerland (`CH`);
   - `IM` and `MC`, which are inside the UK and French VAT areas;
   - the EU regions with their own codes, `AX GF GP MQ MF RE YT`. They're
     outside the EU VAT area, but blocking them keeps the rule simple;

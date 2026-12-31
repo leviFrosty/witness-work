@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0040, 0071]
 ---
 
 # Android syncs through the Google Drive app data folder
+
+> Partly superseded by [ADR 0040](./0040-sync-is-free-and-cloud-sync-carries-photos.md) and [ADR 0071](./0071-icloud-and-google-drive-sync-are-sealed-with-the-account-key.md): sync is free for everyone and Google Drive sync files and photos are sealed end to end with the account key.
 
 ## Context
 

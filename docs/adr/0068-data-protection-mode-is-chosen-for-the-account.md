@@ -26,7 +26,7 @@ The server must not learn that an account uses the mode.
    `preferences.dataProtectionAccount` holds `{ on, at }`: the account's choice
    and when it was made. It rides inside the preferences payload of Cloud Sync,
    iCloud Sync and Google Drive sync, all end-to-end encrypted (ADR 0030,
-   0067), and merges last writer wins on its `preferenceUpdatedAt` stamp like
+   0071), and merges last writer wins on its `preferenceUpdatedAt` stamp like
    any other preference. ww-api never sees it, and no new route or field
    exists.
 2. **The device's own flag stays device local.** `dataProtectionMode` still

@@ -132,7 +132,7 @@ pnpm build && pnpm preview   # the production build, served the way Cloudflare s
 
 ### How it ships
 
-Merging to `main` deploys the site from CI to both deployed environments: Production (`witnesswork.app`) and Beta (`beta.witnesswork.app`, never indexed), so Beta is always the tip of `main` ([`services/README.md`](../README.md#deploying)). Development is local only and deploys nothing: a pull request runs lint, typecheck, tests and build, and to see a change before it merges you run `pnpm dev`, or `pnpm build` then `pnpm preview`. The app downloads the new answers the next time someone opens its Help Center, and search indexes the change within about 20 minutes. Release prep refreshes the app's offline copy with `pnpm sync:help` at the repo root.
+Merging to `main` deploys the site from CI to both deployed environments: Production (`witnesswork.app`) and Beta (`beta.witnesswork.app`, never indexed), so Beta is always the tip of `main` ([`services/README.md`](../README.md#deploying)). Development is local only and deploys nothing: a pull request runs lint, typecheck, tests and build, and to see a change before it merges you run `pnpm dev`, or `pnpm build` then `pnpm preview`. The app downloads the new answers the next time someone opens its Help Center, and the deploy workflow calls `POST /v1/admin/sync` on the search Worker immediately after deploy (with each isolate refreshing within 5 minutes and a daily `0 4 * * *` UTC cron as a safety net). Release prep refreshes the app's offline copy with `pnpm sync:help` at the repo root.
 
 ## How the site is built
 

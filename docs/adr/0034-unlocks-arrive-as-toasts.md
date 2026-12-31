@@ -1,5 +1,6 @@
 ---
 status: accepted
+supersedes: [0021]
 ---
 
 # Unlocks arrive as toasts; the full-screen moment opens on request

@@ -1,8 +1,11 @@
 ---
-status: accepted
+status: superseded
+superseded-by: [0032]
 ---
 
 # Multi-import history and resume are client-only, on a device-side ledger
+
+> Superseded by [ADR 0032](./0032-scribe-ai-agent-harness.md): Scribe AI replaced the Notes Import multi-import ledger and Durable Object runs with client-driven tool-calling conversations.
 
 ## Context
 

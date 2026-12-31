@@ -377,7 +377,6 @@ export const SCRIBE_KV = {
   limits: 'scribe:limits',
   model: 'scribe:model',
   providerHealth: 'scribe:provider-health',
-  legacyNotesImport: 'scribe:legacy-notes-import',
   devSession: 'scribe:dev-session',
 } as const
 
@@ -451,12 +450,6 @@ const parseVersion = (raw: string | null | undefined): string | null => {
 /** `scribe:min-version` → `SCRIBE_MIN_APP_VERSION` → null. Advisory only. */
 export const resolveMinAppVersion = (env: Environment, kvRaw: string | null): string | null =>
   parseVersion(kvRaw) ?? parseVersion(env.SCRIBE_MIN_APP_VERSION)
-
-/** `scribe:legacy-notes-import`: `on` (or `true`) re-allows the old routes. */
-export const parseLegacyNotesImport = (raw: string | null): boolean => {
-  const value = raw?.trim().toLowerCase()
-  return value === 'on' || value === 'true'
-}
 
 /** How a dev session is metered (`scribe:dev-session`). */
 export interface DevSessionMetering {

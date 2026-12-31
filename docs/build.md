@@ -88,8 +88,7 @@ saves a contact sheet of the results for review.
 `app.config.ts` registers every PNG in `src/assets/icons` with iOS, named after
 its file, so a new icon is a native change. To add one, add its design, its
 name to `AlternateAppIconName` (`src/stores/preferences.ts`), an entry in
-`appIconCatalog.ts` and `appIconPreviews.ts`, and an `appIcon…` label;
-`appIconCatalog.test.ts` checks the catalog against the files. Saved choices
+`appIconCatalog.ts` and `appIconPreviews.ts`, and an `appIcon…` label. Saved choices
 sync between devices, so never rename an icon; a name this version doesn't
 know falls back to the default icon. Keep icons free of cross-like shapes,
 including four-point sparkles, and of holiday or national symbols.
@@ -246,8 +245,7 @@ the hosts' CSP allows no inline script (`docs/web-hosting.md`).
   `LaunchSplash` (`src/app/launch/LaunchSplash.web.tsx`), which renders the
   same markup on the page's styles, so nothing moves. Every bar the app mounts
   takes the first bar's animation start time, so the bar keeps its place while
-  launch swaps one splash for the next. `LaunchSplash.web.test.tsx` fails when
-  the page's markup and the component's differ.
+  launch swaps one splash for the next.
 - **Indeterminate:** a browser reports no progress for a `<script>` it is
   downloading, so there's no honest percentage to show.
 - **Reduced motion:** the bar fades in place instead of sliding.

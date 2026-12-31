@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0073]
 ---
 
 # Masked session replay on the web
+
+> Partly superseded by [ADR 0073](./0073-lower-web-session-replay-sample-rate.md): the web session replay sample rate was lowered from 10% to 3%.
 
 ## Context
 

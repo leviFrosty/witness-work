@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0027, 0038, 0039]
 ---
 
 # Anonymous server accounts, starting with suspending Buddies abuse
+
+> Partly superseded by [ADR 0027](./0027-account-sessions-attest-once-then-bearer-tokens.md), [ADR 0038](./0038-passkeys-and-web-accounts.md), and [ADR 0039](./0039-change-the-account-key.md): sessions attest once then use bearer tokens, passkeys support web and cross-platform sign-in, and the account key can be rotated in place.
 
 ## Context
 

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Light the pixel room without changing its camera

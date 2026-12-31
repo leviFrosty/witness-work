@@ -10,7 +10,6 @@ import { Image, Platform, Share, View } from 'react-native'
 import { Collapsible, Host, RNHostView } from '@expo/ui'
 import * as Clipboard from 'expo-clipboard'
 import { toast } from '@/stores/toasts'
-import { Input, InputProps } from 'tamagui'
 import Text from '@/components/ui/MyText'
 import ActionButton from '@/components/ui/ActionButton'
 import Card, { useCardStyle } from '@/components/ui/Card'
@@ -29,8 +28,8 @@ import HelpImage from '@/features/updates/components/HelpImage'
 import { useItalicFonts } from '@/components/richText/richTextFonts'
 import { richTextHasMark } from '@/lib/richText/inspect'
 import type { HelpEntry } from '@/features/updates/types/helpCenter'
-import { alignInput, alignText } from '@/lib/direction'
-import { inputFontSize } from '@/lib/inputFontSize'
+import { alignText } from '@/lib/direction'
+import SearchInput from '@/components/ui/SearchInput'
 import { postScriptName } from '@/lib/postScriptName'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
 
@@ -341,27 +340,12 @@ export const FAQSearch = ({
           size={theme.fontSize('xs')}
           style={{ color: theme.colors.textAlt }}
         />
-        <Input
-          unstyled
+        <SearchInput
           value={search}
           onChangeText={setSearch}
-          accessibilityLabel={i18n.t('faq_searchPlaceholder')}
           placeholder={i18n.t('faq_searchPlaceholder')}
-          placeholderTextColor={
-            theme.colors.textAlt as InputProps['placeholderTextColor']
-          }
-          clearButtonMode='while-editing'
-          enterKeyHint='search'
           autoCorrect={false}
           autoCapitalize='none'
-          style={{
-            flex: 1,
-            color: theme.colors.text,
-            fontFamily: theme.fonts.regular,
-            fontSize: inputFontSize(theme.fontSize('md')),
-
-            textAlign: alignInput('start'),
-          }}
         />
       </View>
     </View>

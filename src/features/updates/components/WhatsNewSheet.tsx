@@ -1,7 +1,6 @@
 import { Gift as GiftIcon, X as XIcon } from 'lucide-react-native'
 import LucideIcon from '@/components/ui/LucideIcon'
 import { View } from 'react-native'
-import { XStack } from 'tamagui'
 import Sheet from '@/components/ui/Sheet'
 import i18n, { TranslationKey } from '@/lib/locales'
 import Text from '@/components/ui/MyText'
@@ -180,7 +179,16 @@ const WhatsNewSheet: React.FC<Props> = ({ show, onClose, sinceVersion }) => {
         if (!o) onClose('dismiss')
       }}
     >
-      <XStack ai='center' jc='space-between' px={20} pt={30} pb={20}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 20,
+          paddingTop: 30,
+          paddingBottom: 20,
+        }}
+      >
         <Text
           style={{
             fontSize: theme.fontSize('3xl'),
@@ -199,7 +207,7 @@ const WhatsNewSheet: React.FC<Props> = ({ show, onClose, sinceVersion }) => {
           icon={XIcon}
           color={theme.colors.text}
         />
-      </XStack>
+      </View>
       <Sheet.ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
         <View style={{ paddingHorizontal: 20, gap: 20 }}>
           {}

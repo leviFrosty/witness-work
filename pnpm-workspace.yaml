@@ -79,8 +79,6 @@ overrides:
   uuid: 11.1.1
   vite: 7.3.8
   zod: 4.6.7
-  # GHSA-g7r4-m6w7-qqqr (Windows dev server); @tamagui/static pins ^0.27.
-  esbuild: 0.28.2
 patchedDependencies:
   '@expo/dom-webview@58.0.2': patches/@expo__dom-webview@58.0.2.patch
   '@expo/fingerprint@0.21.5': patches/@expo__fingerprint@0.21.5.patch

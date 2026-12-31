@@ -301,7 +301,8 @@ export default function PersonalContactSection({
                   }
                   textInputProps={{
                     placeholder: i18n.t('email_placeholder'),
-                    type: 'email',
+                    inputMode: 'email',
+                    keyboardType: 'email-address',
                     onChangeText: (val: string) => setEmail(val),
                     value: contact.email,
                     autoCapitalize: 'none',

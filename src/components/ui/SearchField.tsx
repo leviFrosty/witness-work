@@ -1,10 +1,8 @@
 import { Platform, View } from 'react-native'
 import { Search as SearchIcon, X as XIcon } from 'lucide-react-native'
-import { Input, type InputProps } from 'tamagui'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
-import { alignInput } from '@/lib/direction'
-import { inputFontSize } from '@/lib/inputFontSize'
+import SearchInput from '@/components/ui/SearchInput'
 import LucideIcon from '@/components/ui/LucideIcon'
 import IconButton from '@/components/ui/IconButton'
 import { webFocus } from '@/components/ui/webFocus'
@@ -46,30 +44,16 @@ export default function SearchField({
         size={theme.fontSize('xs')}
         style={{ color: theme.colors.textAlt }}
       />
-      <Input
-        unstyled
+      <SearchInput
         testID={testID}
         value={query}
         onChangeText={onChangeQuery}
         onSubmitEditing={onSubmit}
-        accessibilityLabel={placeholder}
         placeholder={placeholder}
-        placeholderTextColor={
-          theme.colors.textAlt as InputProps['placeholderTextColor']
-        }
-        clearButtonMode='while-editing'
-        enterKeyHint='search'
         returnKeyType='search'
         autoCorrect={false}
         autoCapitalize='none'
-        style={{
-          flex: 1,
-          minHeight: 44,
-          color: theme.colors.text,
-          fontFamily: theme.fonts.regular,
-          fontSize: inputFontSize(theme.fontSize('md')),
-          textAlign: alignInput('start'),
-        }}
+        style={{ minHeight: 44 }}
       />
       {Platform.OS !== 'ios' && query ? (
         <IconButton

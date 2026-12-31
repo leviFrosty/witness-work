@@ -6,8 +6,7 @@ import {
   useImperativeHandle,
   useRef,
 } from 'react'
-import { ScrollView, View } from 'react-native'
-import type { InputRef } from 'tamagui'
+import { ScrollView, type TextInput, View } from 'react-native'
 import { ExternalLink as ExternalLinkIcon } from 'lucide-react-native'
 import { ChevronForwardIcon } from '@/components/ui/DirectionalIcon'
 import useTheme from '@/contexts/theme'
@@ -302,7 +301,7 @@ export function GroupedListTextFieldRow({
   lastInSection,
 }: GroupedListTextFieldRowProps & { lastInSection?: boolean }) {
   const theme = useTheme()
-  const input = useRef<InputRef>(null)
+  const input = useRef<TextInput>(null)
   useImperativeHandle(ref, () => ({ focus: () => input.current?.focus() }))
 
   return (

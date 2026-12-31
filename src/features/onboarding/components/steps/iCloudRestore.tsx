@@ -10,7 +10,7 @@ import {
 import LucideIcon from '@/components/ui/LucideIcon'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Animated, Easing, View } from 'react-native'
-import { Spinner } from 'tamagui'
+import Spinner from '@/components/ui/Spinner'
 import { formatRelative } from '@/lib/dates'
 import { styles } from '@/features/onboarding/components/Onboarding.styles'
 import OnboardingNav from '@/features/onboarding/components/OnboardingNav'

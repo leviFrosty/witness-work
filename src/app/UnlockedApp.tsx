@@ -2,11 +2,10 @@ import LaunchSplash from '@/app/launch/LaunchSplash'
 import { useLayoutDirectionReload } from '@/app/launch/layoutDirection'
 import { useRef } from 'react'
 import SafeAreaProvider from '@/components/ui/layout/SafeAreaProvider'
-import { Platform, useColorScheme } from 'react-native'
+import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
-import { TamaguiProvider } from 'tamagui'
-import tamaguiConfig from '../../tamagui.config'
+import { PortalProvider } from '@/components/ui/Portal'
 import ThemeProvider from '@/providers/ThemeProvider'
 import CustomerProvider from '@/providers/CustomerProvider'
 import AccountProvider from '@/providers/AccountProvider'
@@ -32,7 +31,6 @@ import SilentForegroundAlerts from '@/app/notifications/SilentForegroundAlerts'
 import SystemMenu from '@/app/menu-bar/SystemMenu'
 import PlatformSyncDefault from '@/app/sync/components/PlatformSyncDefault'
 import AppIconSync from '@/features/settings/components/AppIconSync'
-import { usePreferences } from '@/stores/preferences'
 import useUserLocalePrefs from '@/features/settings/hooks/useLocale'
 import { useDevRemountKey } from '@/app/navigation/useDevRemountKey'
 import { useAppMigrations } from '@/app/migrations/useAppMigrations'
@@ -60,8 +58,6 @@ const isWeb = Platform.OS === 'web'
 export default function UnlockedApp() {
   perf.count('render:App')
   perf.mark('appFirstRender')
-  const systemColorScheme = useColorScheme()
-  const colorScheme = usePreferences((s) => s.colorScheme)
   const { loadedLocale } = useUserLocalePrefs()
   const fontsLoaded = useAppFonts()
   const routeNameRef = useRef<string | undefined>(undefined)
@@ -122,14 +118,7 @@ export default function UnlockedApp() {
                         routeNameRef.current = currentScreen
                       }}
                     >
-                      <TamaguiProvider
-                        defaultTheme={
-                          colorScheme
-                            ? colorScheme
-                            : systemColorScheme || undefined
-                        }
-                        config={tamaguiConfig}
-                      >
+                      <PortalProvider>
                         <SystemBars />
                         <ConfettiProvider>
                           <AnimationViewProvider>
@@ -160,7 +149,7 @@ export default function UnlockedApp() {
                             </SurveyProvider>
                           </AnimationViewProvider>
                         </ConfettiProvider>
-                      </TamaguiProvider>
+                      </PortalProvider>
                     </AppNavigationContainer>
                   </WebBannersLayout>
                 </KeyboardProvider>

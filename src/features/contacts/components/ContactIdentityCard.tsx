@@ -210,7 +210,6 @@ const ContactIdentityCard = ({
               autoCapitalize='words'
               autoCorrect={false}
               autoFocus={!editMode}
-              autoFocusNative={!editMode}
               enterKeyHint='next'
               submitBehavior='submit'
               onSubmitEditing={onNameSubmit}

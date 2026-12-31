@@ -36,7 +36,6 @@ export default function EnterInviteLink({
       </Text>
       <TextInput
         autoFocus
-        autoFocusNative
         value={value}
         onChangeText={(text) => {
           setValue(text)

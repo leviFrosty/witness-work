@@ -7,7 +7,6 @@ import {
 import LucideIcon from '@/components/ui/LucideIcon'
 import React from 'react'
 import { Alert, View } from 'react-native'
-import { XStack } from 'tamagui'
 import Sheet from '@/components/ui/Sheet'
 import useTheme from '@/contexts/theme'
 import { formatRelative } from '@/lib/dates'
@@ -61,7 +60,16 @@ const FirstEnableSheet: React.FC<Props> = ({
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <XStack ai='center' jc='space-between' px={20} pt={20} pb={10}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 20,
+          paddingTop: 20,
+          paddingBottom: 10,
+        }}
+      >
         <Text
           style={{
             fontSize: theme.fontSize('xl'),
@@ -78,7 +86,7 @@ const FirstEnableSheet: React.FC<Props> = ({
           icon={XIcon}
           color={theme.colors.text}
         />
-      </XStack>
+      </View>
 
       <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>
         <Text

@@ -101,8 +101,7 @@ export default function DoorDoNotCallForm({
           textAlign='start'
           autoFocus
           maxLength={80}
-          borderWidth={1}
-          borderColor={theme.colors.border}
+          style={{ borderWidth: 1, borderColor: theme.colors.border }}
           testID='door-description'
         />
       )}
@@ -172,8 +171,7 @@ export default function DoorDoNotCallForm({
           returnKeyType='done'
           textAlign='start'
           maxLength={TERRITORY_LIMITS.note}
-          borderWidth={1}
-          borderColor={theme.colors.border}
+          style={{ borderWidth: 1, borderColor: theme.colors.border }}
           testID='door-dnc-note'
         />
       )}

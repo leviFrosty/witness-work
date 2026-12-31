@@ -5,7 +5,6 @@ import {
 import { useEffect, useRef } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { FlashList, type FlashListRef } from '@shopify/flash-list'
-import { Input, type InputProps } from 'tamagui'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { webFocus } from '@/components/ui/webFocus'
 import useTheme from '@/contexts/theme'
@@ -18,8 +17,7 @@ import ContactRow from '@/features/contacts/components/ContactRow'
 import LogVisitNearbyHint from '@/features/log-visit/components/LogVisitNearbyHint'
 import LogVisitSectionHeader from '@/features/log-visit/components/LogVisitSectionHeader'
 import type { LogVisitListItem } from '@/features/log-visit/lib/logVisitList'
-import { alignInput } from '@/lib/direction'
-import { inputFontSize } from '@/lib/inputFontSize'
+import SearchInput from '@/components/ui/SearchInput'
 
 export default function LogVisitContactList({
   items,
@@ -73,27 +71,12 @@ export default function LogVisitContactList({
             size={theme.fontSize('xs')}
             style={{ color: theme.colors.textAlt }}
           />
-          <Input
-            unstyled
+          <SearchInput
             testID='log-visit-search'
-            accessibilityLabel={i18n.t('logVisit_searchPlaceholder')}
             value={query}
             onChangeText={onQueryChange}
             placeholder={i18n.t('logVisit_searchPlaceholder')}
-            placeholderTextColor={
-              theme.colors.textAlt as InputProps['placeholderTextColor']
-            }
-            clearButtonMode='while-editing'
-            enterKeyHint='search'
             autoCorrect={false}
-            style={{
-              flex: 1,
-              color: theme.colors.text,
-              fontFamily: theme.fonts.regular,
-              fontSize: inputFontSize(theme.fontSize('md')),
-
-              textAlign: alignInput('start'),
-            }}
           />
         </View>
         {showsNearbyHint && <LogVisitNearbyHint onTurnOn={onTurnOnNearby} />}

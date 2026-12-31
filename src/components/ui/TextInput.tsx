@@ -1,12 +1,13 @@
-import React, { forwardRef, useState } from 'react'
-import { Input, InputProps, InputRef, TextArea } from 'tamagui'
+import { forwardRef, useState } from 'react'
 import {
   Platform,
   StyleSheet,
   Text,
-  TextStyle,
+  TextInput as RNTextInput,
+  type TextInputProps as RNTextInputProps,
+  type TextStyle,
   View,
-  ViewStyle,
+  type ViewStyle,
 } from 'react-native'
 import useTheme from '@/contexts/theme'
 import { inputLayout } from '@/components/ui/inputs/InputLayout'
@@ -14,17 +15,16 @@ import { alignInput, alignText, type FlowAlign } from '@/lib/direction'
 import { inputFontSize } from '@/lib/inputFontSize'
 import { tracking } from '@/lib/tracking'
 
-export interface TextInputProps
-  extends Omit<
-    InputProps,
-    'placeholderTextColor' | 'selectionColor' | 'textAlign'
-  > {
+export interface TextInputProps extends Omit<RNTextInputProps, 'textAlign'> {
   textAlign?: FlowAlign | 'center'
   surface?: 'section' | 'screen'
   invalid?: boolean
   error?: string
-  placeholderTextColor?: InputProps['placeholderTextColor'] | (string & {})
-  selectionColor?: InputProps['selectionColor'] | (string & {})
+  fontSize?: TextStyle['fontSize']
+  fontFamily?: TextStyle['fontFamily']
+  fontWeight?: TextStyle['fontWeight']
+  lineHeight?: TextStyle['lineHeight']
+  letterSpacing?: TextStyle['letterSpacing']
 }
 
 const OUTER_LAYOUT_KEYS = [
@@ -94,7 +94,7 @@ const toFlow = (
   return 'end'
 }
 
-const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
+const TextInput = forwardRef<RNTextInput, TextInputProps>((props, ref) => {
   const {
     error,
     invalid,
@@ -113,28 +113,10 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
   const onScreen = surface === 'screen'
   const isArea = onScreen && !!rest.multiline
 
-  const Component = (rest.multiline ? TextArea : Input) as typeof Input
-  const flowAlign = toFlow(
-    textAlign ?? (StyleSheet.flatten(style) as TextStyle | undefined)?.textAlign
-  )
+  const flatStyle = StyleSheet.flatten(style)
+  const flowAlign = toFlow(textAlign ?? flatStyle?.textAlign)
   const inputAlign = flowAlign === 'center' ? 'center' : alignInput(flowAlign)
-
-  const flatStyle = StyleSheet.flatten(style) as
-    | (TextStyle & { backgroundColor?: string; borderRadius?: number })
-    | undefined
-  const callerProps = rest as InputProps & {
-    backgroundColor?: string
-    borderColor?: string
-    borderRadius?: number
-    borderWidth?: number
-    borderStyle?: 'solid' | 'dotted' | 'dashed'
-  }
-  const transparentBackground =
-    (callerProps.backgroundColor ?? flatStyle?.backgroundColor) ===
-    'transparent'
-
-  const resolvedFontSize =
-    typeof fontSize === 'number' ? inputFontSize(fontSize) : fontSize
+  const transparentBackground = flatStyle?.backgroundColor === 'transparent'
 
   const resolvedStyle = StyleSheet.flatten([
     {
@@ -149,7 +131,7 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
             ? theme.numbers.borderRadiusSm
             : 999,
       borderCurve: 'continuous',
-      borderColor: error || invalid ? theme.colors.error : theme.colors.border,
+      borderColor: theme.colors.border,
       backgroundColor: onScreen
         ? theme.colors.backgroundLighter
         : theme.colors.background,
@@ -158,9 +140,10 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
       fontFamily: theme.fonts.regular,
       fontSize: theme.fontSize('md'),
       color: theme.colors.text,
-    },
+      ...(Platform.OS === 'web' && { outlineWidth: 0 }),
+    } as TextStyle,
     {
-      ...(resolvedFontSize !== undefined && { fontSize: resolvedFontSize }),
+      ...(fontSize !== undefined && { fontSize }),
       ...(fontFamily !== undefined && { fontFamily }),
       ...(fontWeight !== undefined && { fontWeight }),
       ...(lineHeight !== undefined && { lineHeight }),
@@ -168,29 +151,22 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
         letterSpacing: tracking(letterSpacing),
       }),
       ...(textAlignVertical !== undefined && { textAlignVertical }),
-    } as unknown as InputProps['style'],
-    style,
+    },
+    flatStyle,
     { textAlign: inputAlign },
-  ]) as InputProps['style'] & {
-    backgroundColor?: string
-    borderColor?: string
-    borderRadius?: number
-    borderWidth?: number
-    borderStyle?: 'solid' | 'dotted' | 'dashed'
-    fontFamily?: string
-    fontSize?: number
-  }
+  ]) as TextStyle
 
   if (typeof resolvedStyle.fontSize === 'number')
     resolvedStyle.fontSize = inputFontSize(resolvedStyle.fontSize)
 
   resolvedStyle.fontFamily ??= theme.fonts.regular
+  if (error || invalid) {
+    resolvedStyle.borderWidth = 1
+    resolvedStyle.borderColor = theme.colors.error
+  }
   if (Platform.OS === 'web')
     toWebSpacing(resolvedStyle as unknown as Record<string, unknown>)
-  const borderWidth =
-    error || invalid
-      ? 1
-      : (callerProps.borderWidth ?? resolvedStyle.borderWidth ?? 0)
+  const borderWidth = resolvedStyle.borderWidth ?? 0
 
   const accessibleLabel = rest.accessibilityLabel ?? rest['aria-label']
   const drawsPlaceholder =
@@ -230,77 +206,24 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
     innerStyle.minHeight = typeof min === 'number' ? Math.max(min, fit) : fit
   }
 
-  const webAttributes =
-    Platform.OS === 'web'
-      ? {
-          spellcheck:
-            rest.spellCheck === undefined ? undefined : String(rest.spellCheck),
-          'aria-label': accessibleLabel,
-          'data-initial-focus': rest.autoFocus ? '' : undefined,
-        }
-      : null
-  const setRef = (node: InputRef | null) => {
-    if (typeof ref === 'function') ref(node)
-    else if (ref) ref.current = node
-    const element = node as unknown as Partial<HTMLElement> | null
-    if (!webAttributes || typeof element?.setAttribute !== 'function') return
-    for (const [name, value] of Object.entries(webAttributes))
-      if (value === undefined) element.removeAttribute?.(name)
-      else element.setAttribute(name, value)
-  }
-
   const input = (
-    <Component
-      ref={setRef}
-      unstyled
+    <RNTextInput
+      ref={ref}
       style={resolvedStyle}
-      placeholderTextColor={
-        theme.colors.textAlt as InputProps['placeholderTextColor']
-      }
+      placeholderTextColor={theme.colors.textAlt}
       hitSlop={{ top: 20, bottom: 20 }}
       clearButtonMode='while-editing'
-      enterKeyHint='next'
-      {...(rest as InputProps)}
-      {...(webAttributes && { accessibilityLabel: undefined })}
-      {...(resolvedFontSize !== undefined && { fontSize: resolvedFontSize })}
-      {...(fontFamily !== undefined && { fontFamily })}
-      {...(fontWeight !== undefined && { fontWeight })}
-      {...(lineHeight !== undefined && { lineHeight })}
-      {...(letterSpacing !== undefined && {
-        letterSpacing: tracking(letterSpacing),
+      returnKeyType='next'
+      {...rest}
+      {...(Platform.OS === 'web' && {
+        dataSet: rest.autoFocus ? { initialFocus: '' } : undefined,
+        blurOnSubmit:
+          rest.blurOnSubmit ?? rest.submitBehavior === 'blurAndSubmit',
       })}
       textAlign={inputAlign}
-      autoFocusNative={rest.autoFocusNative ?? rest.autoFocus}
-      {...(rest.secureTextEntry && { type: rest.type ?? 'password' })}
-      {...(Platform.OS === 'web' &&
-        rest.type === 'number' && {
-          type: 'text',
-          inputMode:
-            rest.inputMode ??
-            (rest.keyboardType === 'decimal-pad' ? 'decimal' : 'numeric'),
-        })}
       {...(textAlignVertical !== undefined && { textAlignVertical })}
-      {...{
-        borderWidth,
-        borderStyle:
-          callerProps.borderStyle ?? resolvedStyle.borderStyle ?? 'solid',
-        borderColor:
-          error || invalid
-            ? theme.colors.error
-            : (callerProps.borderColor ??
-              resolvedStyle.borderColor ??
-              theme.colors.border),
-        borderRadius:
-          callerProps.borderRadius ??
-          resolvedStyle.borderRadius ??
-          theme.numbers.borderRadiusMd,
-        backgroundColor:
-          callerProps.backgroundColor ??
-          resolvedStyle.backgroundColor ??
-          theme.colors.background,
-      }}
       {...(drawsPlaceholder && {
-        style: innerStyle as InputProps['style'],
+        style: innerStyle,
         placeholder: undefined,
         accessibilityHint:
           rest.accessibilityHint ?? (isEmpty ? rest.placeholder : undefined),
@@ -343,8 +266,7 @@ const TextInput = forwardRef<InputRef, TextInputProps>((props, ref) => {
                 : undefined
             }
             style={{
-              color: (rest.placeholderTextColor ??
-                theme.colors.textAlt) as string,
+              color: rest.placeholderTextColor ?? theme.colors.textAlt,
               fontFamily: innerStyle.fontFamily,
               fontSize: innerStyle.fontSize,
               fontWeight: innerStyle.fontWeight,

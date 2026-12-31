@@ -346,7 +346,9 @@ export function createWebAccount(deps: WebAccountDeps) {
       let timer: ReturnType<typeof setTimeout> | undefined
       await Promise.race([
         onStored().catch(() => undefined),
-        new Promise((resolve) => (timer = setTimeout(resolve, closeWaitMs))),
+        new Promise<void>(
+          (resolve) => (timer = setTimeout(resolve, closeWaitMs))
+        ),
       ])
       clearTimeout(timer)
     }
@@ -461,7 +463,9 @@ export function createWebAccount(deps: WebAccountDeps) {
       let timer: ReturnType<typeof setTimeout> | undefined
       await Promise.race([
         Promise.allSettled([...signOutHooks].map((hook) => hook())),
-        new Promise((resolve) => (timer = setTimeout(resolve, flushWaitMs))),
+        new Promise<void>(
+          (resolve) => (timer = setTimeout(resolve, flushWaitMs))
+        ),
       ])
       clearTimeout(timer)
       await deps.sessions.close({ waitMs: closeWaitMs })

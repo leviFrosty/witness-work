@@ -42,7 +42,7 @@ const MonthlyMaximumCreditHoursSection = () => {
           value: draft ?? formatPlainNumber(limitHours),
           onChangeText: changeLimit,
           onEndEditing: () => setDraft(null),
-          type: 'number',
+          inputMode: 'numeric',
           keyboardType: 'number-pad',
         }}
       />

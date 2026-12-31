@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { signAccountEnvelope } from '@shared/pq/accountEnvelope'
+import { signAccountEnvelope, type AccountProofOperation } from '@shared/pq/accountEnvelope'
 import { derivePqKeypairFromSeed, signProof } from '@shared/pq/proofs'
 import {
   createHarness,
@@ -15,6 +15,8 @@ import {
   postJson,
   requestJson,
 } from '../test/accounts'
+import { PasskeyClient } from '../test/passkeys'
+import { SoftPasskey, fakeWrap } from '../test/webauthn'
 import { reserveProof } from '../test/proofGuard'
 import { issueTicket } from './passkeyTokens'
 import { createAccountsRoutes } from './route'
@@ -67,7 +69,7 @@ async function fixture(commit = true) {
   if (commit) await activateFixture()
   const sign = (
     fields = {},
-    op: 'session/open' | 'web/recovery' = 'session/open'
+    op: AccountProofOperation = 'session/open'
   ) =>
     signAccountEnvelope(
       op,
@@ -360,4 +362,78 @@ describe('account session proof dispatch', () => {
     })
     expect((await post('/sessions', await sign({ ticket }))).status).toBe(403)
   })
+})
+
+describe('passkey writes under a committed proof', () => {
+  async function setup() {
+    const { a, sign } = await fixture()
+    const opened = await post('/sessions', await sign(), dev)
+    expect(opened.status).toBe(201)
+    const headers = bearer((opened.body as { accessToken: string }).accessToken)
+    const options = await post('/passkeys/register/options', {}, headers)
+    expect(options.status).toBe(200)
+    const { options: creation, challengeToken, userHandle } = options.body
+    const key = await SoftPasskey.create('ES256', creation.rp.id, userHandle)
+    const response = await key.register(creation)
+    const add = await sign({ response, challengeToken }, 'passkey/add')
+    const credentialId = key.credentialId
+    const wrap = await sign({
+      credentialId, wrapId: randomId(), keyEpoch: 0, wrap: fakeWrap(),
+    }, 'passkey/wrap')
+    const remove = await sign({ credentialId }, 'passkey/remove')
+    return { a, key, headers, add, wrap, remove, sign }
+  }
+
+  it('binds each change to the bearer and operation, keeps PRF wraps readable, and consumes each nonce once', async () => {
+    const { a, key, headers, add, wrap, remove, sign } = await setup()
+    const other = await openTestSession(app, h.env)
+    expect((await post('/passkeys', add)).status).toBe(401)
+    expect((await post('/passkeys', add, bearer(other.accessToken))).status).toBe(403)
+    expect((await post('/passkeys', add, headers)).status).toBe(200)
+    expect((await post('/passkeys', add, headers)).status).toBe(409)
+    const legacy = await accountEnvelope('passkey/remove', a.key, { credentialId: key.credentialId })
+    expect((await post('/passkeys/remove', legacy, headers)).status).toBe(426)
+    expect((await post('/passkeys/remove', wrap, headers)).status).toBe(401)
+    expect((await post('/passkeys/wrap', wrap, headers)).status).toBe(200)
+    expect((await post('/passkeys/wrap', wrap, headers)).status).toBe(409)
+    const client = new PasskeyClient((method, path, body, auth) =>
+      requestJson(app, h.env, method, path, body, auth))
+    const result = await client.signIn(key)
+    expect(result.assert.body.wraps).toMatchObject([{ keyEpoch: 0 }])
+    const browser = await post('/sessions', await sign({ ticket: result.assert.body.ticket }))
+    expect(browser).toMatchObject({ status: 201, body: { accountId: a.accountId, platform: 'web' } })
+    const { sessionId, accessToken } = browser.body
+    h.accountsDb!.db.prepare('UPDATE account_sessions SET step_up_at = NULL WHERE id = ?').run(sessionId)
+    expect(await post('/passkeys/remove', remove, bearer(accessToken))).toMatchObject({
+      status: 403, body: { code: 'step_up_required' },
+    })
+    expect((await post('/passkeys/remove', remove, headers)).status).toBe(200)
+    expect((await post('/passkeys/remove', remove, headers)).status).toBe(409)
+    expect(h.accountsDb!.db.prepare('SELECT * FROM passkey_wraps').all()).toEqual([])
+  })
+
+  it.each(['add', 'wrap', 'remove'] as const)(
+    'a generation change before %s leaves credentials, wraps, activity and nonces untouched',
+    async (action) => {
+      const data = await setup()
+      const { a, add, wrap, headers } = data
+      if (action !== 'add')
+        expect((await post('/passkeys', add, headers)).status).toBe(200)
+      if (action === 'remove')
+        expect((await post('/passkeys/wrap', wrap, headers)).status).toBe(200)
+      const db = h.accountsDb!.db
+      const snapshot = () => ['passkeys', 'passkey_wraps', 'account_activity', 'used_token_ids']
+        .map(table => db.prepare('SELECT * FROM ' + table).all())
+      const before = snapshot()
+      const d1 = h.env.ACCOUNTS_DB!
+      const batch = d1.batch.bind(d1)
+      vi.spyOn(d1, 'batch').mockImplementationOnce(async (statements) => {
+        db.prepare('UPDATE account_proofs SET generation = 4 WHERE account_id = ?').run(a.accountId)
+        return batch(statements)
+      })
+      const path = action === 'add' ? '/passkeys' : '/passkeys/' + action
+      expect((await post(path, data[action], headers)).status).toBe(401)
+      expect(snapshot()).toEqual(before)
+    }
+  )
 })

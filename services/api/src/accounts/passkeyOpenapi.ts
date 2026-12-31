@@ -5,6 +5,7 @@ import {
   b64u,
   buddiesId,
   errorResponse,
+  fieldTable,
   jsonBody,
   jsonResponse,
   staleErrorSchema,
@@ -15,7 +16,9 @@ import {
   epochMs,
   internal,
   upgradeRequired,
-  keySignedWith,
+  accountProofEnvelope,
+  accountProofDescription,
+  keyPayloadShape,
   okOnly,
   readTier,
 } from './openapi'
@@ -76,11 +79,14 @@ export const rpId = z.string().meta({
 })
 
 const signedWith = (op: string, fields: z.ZodRawShape) =>
-  keySignedWith(
-    op,
-    fields,
-    ' Its key must be the token’s own account (`forbidden` otherwise), and each envelope works once (409 `replay`): sign a new one to retry.'
+  jsonBody(
+    accountProofEnvelope,
+    `${accountProofDescription(op)} The proof must belong to the session’s account. Sign with a new nonce for each request.\n\n**Decoded payload**\n\n${fieldTable(z.object({ ...keyPayloadShape, ...fields }))}`
   )
+
+const signedOff = {
+  503: errorResponse('Passkeys or the required proof provider are unavailable.', ['disabled', 'unavailable']),
+}
 
 export const wrapSchema = z.string().meta({
   description:
@@ -236,10 +242,10 @@ ${readTier}`,
     ),
     404: errorResponse('No account has the envelope’s key.', ['unknown_account']),
     409: errorResponse('The credential is another account’s (`conflict`), or this envelope was already used (`replay`; sign a new one).', ['conflict', 'replay']),
-    413: errorResponse('`response` over 16 KiB, or `label` over 512 characters.', ['too_large']),
+    413: errorResponse('`response` over 16 KiB, `label` over 512 characters, or proof payload over 186 KiB.', ['too_large']),
     429: errorResponse('Ten passkeys already (`limit`), or over the per-caller rate.', ['limit', 'rate_limited']),
     ...internal,
-    ...passkeysOff,
+    ...signedOff,
   },
 })
 
@@ -265,7 +271,8 @@ ${readTier}`,
     409: errorResponse('Another key epoch (`conflict`), or this envelope was already used (`replay`).', ['conflict', 'replay']),
     ...rateLimited,
     ...internal,
-    ...passkeysOff,
+    413: errorResponse('The proof payload exceeds its limit.', ['too_large']),
+    ...signedOff,
   },
 })
 
@@ -348,6 +355,7 @@ ${readTier}`,
     409: errorResponse('This envelope was already used; sign a new one.', ['replay']),
     ...rateLimited,
     ...internal,
-    ...passkeysOff,
+    413: errorResponse('The proof payload exceeds its limit.', ['too_large']),
+    ...signedOff,
   },
 })

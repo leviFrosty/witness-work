@@ -15,7 +15,7 @@ android {
 }
 
 dependencies {
-  // Pinned to an exact patch version (CLAUDE.md). play-services-auth is the
+  // Pinned to an exact patch version (agents.md). play-services-auth is the
   // provider below Android 14, and on later versions when it's the User's.
   implementation 'androidx.credentials:credentials:1.6.0'
   implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'

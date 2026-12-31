@@ -56,7 +56,7 @@ If the property access targets an object literal in the same module and every va
 - Names built with template literals: `` `signup_${variant}` ``. Leave dynamic.
 - Names imported from another module (other than the same-file enum pattern). Leave dynamic.
 - Names from network responses or feature-flag values. Leave dynamic.
-- **Wrapper / function-arg passthrough.** If the dynamic name is a function parameter (`posthog.capture(eventName, ...)` where `eventName` is the enclosing function's argument), leave dynamic — chasing callers across files is intentionally out of scope. The report step's suggested follow-ups list points the reader at this case so they can ask Claude to resolve specific wrappers on demand.
+- **Wrapper / function-arg passthrough.** If the dynamic name is a function parameter (`posthog.capture(eventName, ...)` where `eventName` is the enclosing function's argument), leave dynamic — chasing callers across files is intentionally out of scope. The report step's suggested follow-ups list points the reader at this case so they can ask the agent to resolve specific wrappers on demand.
 
 When a row can't be resolved, leave it `is_dynamic: true` with `event_name: null`. The data-quality check counts these as undercount risk; the report's by-event table omits them (they appear only in a "dynamic captures" footnote).
 
@@ -72,5 +72,5 @@ Final message: respond with exactly one line — `"wrote part-{{N}} with M rows"
 
 References to read once at the start of your run:
 
-- `.claude/skills/events-audit/references/3-enrich-reference.md` — identification surfaces, `package` / `area` / `route` / `enclosing` rules.
-- `.claude/skills/events-audit/references/2-scan.md` — only the "Per-SDK call signatures" table, for extracting `event_name` and `properties` from each SDK's call shape.
+- `.agents/skills/events-audit/references/3-enrich-reference.md` — identification surfaces, `package` / `area` / `route` / `enclosing` rules.
+- `.agents/skills/events-audit/references/2-scan.md` — only the "Per-SDK call signatures" table, for extracting `event_name` and `properties` from each SDK's call shape.

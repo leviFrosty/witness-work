@@ -13,7 +13,6 @@ Alias it: `alias wwv="node scripts/verify/ww-verify.mjs"`. All commands run from
 
 A device run is dozens of small steps, and each one re-reads the conversation of whoever runs it. From a long feature thread, that re-reading is most of what verification costs. So the agent that made the change plans the proof and judges it, and a subagent on the cheapest model available drives the device from a fresh context:
 
-- Claude Code: the `Agent` tool with `model: "haiku"`.
 - T3 Code: `delegate_task`, picking the smallest model `orchestrator_capabilities` lists.
 - Other providers: their smallest model, through whatever subagent tool the harness has.
 

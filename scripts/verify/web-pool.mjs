@@ -29,7 +29,6 @@ const UNBUNDLED = [
   ':!e2e',
   ':!docs',
   ':!.agents',
-  ':!.claude',
   ':!.github',
   ':!scripts/tests',
   ':!scripts/verify',

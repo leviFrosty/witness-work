@@ -170,7 +170,6 @@ export default tseslint.config(
     ignores: [
       'node_modules/**',
       '.cache/**',
-      '.claude/**',
       '.expo/**',
       '.hot-updater/**',
       '.verify/**',

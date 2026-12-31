@@ -15,6 +15,6 @@ android {
 }
 
 dependencies {
-  // Pinned to an exact patch version (CLAUDE.md). Task-based; no coroutines.
+  // Pinned to an exact patch version (agents.md). Task-based; no coroutines.
   implementation 'com.google.android.gms:play-services-auth-blockstore:16.4.0'
 }

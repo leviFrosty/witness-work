@@ -15,7 +15,7 @@ android {
 }
 
 dependencies {
-  // Pinned to an exact patch version (CLAUDE.md). 21.6.0 has AuthorizationClient
+  // Pinned to an exact patch version (agents.md). 21.6.0 has AuthorizationClient
   // with clearToken and Prompt.SELECT_ACCOUNT; 22.x only removes legacy APIs.
   implementation 'com.google.android.gms:play-services-auth:21.6.0'
 }

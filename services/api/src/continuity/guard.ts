@@ -110,7 +110,7 @@ const lookupRolloutAndAssignment = async (
           continuityRolloutState.eligibleWithDataPopulation,
         minAppBuild: continuityRolloutState.minAppBuild,
         minAppBuildSortKey: continuityRolloutState.minAppBuildSortKey,
-        pausedAt: continuityRolloutState.pausedAt,
+        pauseFirstIncidentId: continuityRolloutState.pauseFirstIncidentId,
         pauseIncidentId: continuityRolloutState.pauseIncidentId,
       })
       .from(continuityRolloutState)
@@ -271,7 +271,7 @@ const findAttemptByIdempotencyKey = async (
     .get()) ?? null
 
 /**
- * Deferred `INSERT ... SELECT` builder for `continuity_attempts` (all 44
+ * Deferred `INSERT ... SELECT` builder for `continuity_attempts` (all 45
  * columns in schema order) so `db.batch(...)` executes it atomically with
  * bound parameters inside one SQLite transaction.
  */
@@ -359,7 +359,8 @@ const attemptInsertSelect = (
         ${params.now},
         ${params.deadlineAt},
         NULL,
-        NULL
+        NULL,
+        COALESCE((SELECT MAX(id) FROM continuity_remediations), 0)
       FROM continuity_assignments AS a
       WHERE a.id = ${params.assignmentId}
         AND a.account_id = ${params.accountId}
@@ -750,18 +751,24 @@ export const beginRecoveryVerificationAttempt = async (
 
     const isIncidentPause =
       rolloutStatus === 'paused' && rollout?.pauseIncidentId != null
-    const pauseCutoff = rollout?.pausedAt?.getTime() ?? 0
+    const pauseFirstIncidentId = isIncidentPause
+      ? (rollout!.pauseFirstIncidentId ?? 1)
+      : null
 
     let allPauseIncidentsRemediated = false
     let isAffectedByPauseIncident = false
-    if (isIncidentPause) {
+    if (isIncidentPause && pauseFirstIncidentId != null) {
       const [unremediated, affectedMatch] = await Promise.all([
         db
           .select({ id: continuityIncidents.id })
           .from(continuityIncidents)
           .where(
             and(
-              sql`(${continuityIncidents.id} = ${rollout!.pauseIncidentId!} OR ${continuityIncidents.createdAt} >= ${pauseCutoff})`,
+              eq(
+                continuityIncidents.migrationVersion,
+                CONTINUITY_MIGRATION_VERSION
+              ),
+              sql`${continuityIncidents.id} >= ${pauseFirstIncidentId}`,
               sql`NOT EXISTS (
                 SELECT 1 FROM ${continuityRemediations} r
                 WHERE r.incident_id = ${continuityIncidents.id}
@@ -774,7 +781,11 @@ export const beginRecoveryVerificationAttempt = async (
           .from(continuityIncidents)
           .where(
             and(
-              sql`(${continuityIncidents.id} = ${rollout!.pauseIncidentId!} OR ${continuityIncidents.createdAt} >= ${pauseCutoff})`,
+              eq(
+                continuityIncidents.migrationVersion,
+                CONTINUITY_MIGRATION_VERSION
+              ),
+              sql`${continuityIncidents.id} >= ${pauseFirstIncidentId}`,
               sql`(${continuityIncidents.assignmentId} = ${assignment.assignmentId} OR (${continuityIncidents.cohortId} = ${assignment.cohortId} AND ${continuityIncidents.platform} = ${assignment.platform}))`
             )
           )
@@ -784,14 +795,22 @@ export const beginRecoveryVerificationAttempt = async (
       isAffectedByPauseIncident = affectedMatch != null
     }
 
+    // Already-started unverified accounts keep recovery/verification open during
+    // pause (even for clean_device_restore on Stage 1 canaries) without being
+    // treated as post-remediation canary reruns or admitting fresh migrations.
+    const isInFlightUnverifiedRecovery =
+      assignment.firstStartedAt != null && assignment.outcome !== 'verified'
+
     const isPostRemediationCanaryRerun =
       isIncidentPause &&
+      !isInFlightUnverifiedRecovery &&
       assignment.isCanary &&
       assignment.priorData &&
       input.deviceMode === 'clean_device_restore'
 
     const isPostRemediationAffectedRecheck =
       isIncidentPause &&
+      !isInFlightUnverifiedRecovery &&
       allPauseIncidentsRemediated &&
       isAffectedByPauseIncident
 
@@ -855,7 +874,8 @@ export const beginRecoveryVerificationAttempt = async (
         )
         AND NOT EXISTS (
           SELECT 1 FROM ${continuityIncidents} i
-          WHERE (i.id = s.pause_incident_id OR i.created_at >= COALESCE(s.paused_at, 0))
+          WHERE i.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+            AND i.id >= COALESCE(s.pause_first_incident_id, 1)
             AND NOT EXISTS (
               SELECT 1 FROM ${continuityRemediations} r2
               WHERE r2.incident_id = i.id
@@ -873,15 +893,32 @@ export const beginRecoveryVerificationAttempt = async (
             AND EXISTS (
               SELECT 1 FROM ${continuityRolloutState} s_aff
               INNER JOIN ${continuityIncidents} i_aff
-                ON (i_aff.id = s_aff.pause_incident_id OR i_aff.created_at >= COALESCE(s_aff.paused_at, 0))
+                ON i_aff.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+                AND i_aff.id >= COALESCE(s_aff.pause_first_incident_id, 1)
               WHERE s_aff.id = ${CONTINUITY_ROLLOUT_STATE_ID}
+                AND s_aff.pause_incident_id IS NOT NULL
                 AND (
                   i_aff.assignment_id = a.id
                   OR (i_aff.cohort_id = a.cohort_id AND i_aff.platform = a.platform)
                 )
             )
           )`
-        : sql`(${enrolledCohortSql} AND ${minBuildGuardSql} AND a.first_started_at IS NOT NULL)`
+        : isReturningCanaryCleanRecheck
+          ? sql`(
+              ${enrolledCohortSql}
+              AND ${minBuildGuardSql}
+              AND a.first_started_at IS NOT NULL
+              AND (
+                NOT EXISTS (
+                  SELECT 1 FROM ${continuityRolloutState} s_inc
+                  WHERE s_inc.id = ${CONTINUITY_ROLLOUT_STATE_ID}
+                    AND s_inc.status = 'paused'
+                    AND s_inc.pause_incident_id IS NOT NULL
+                )
+                OR ${pauseRemediatedSql}
+              )
+            )`
+          : sql`(${enrolledCohortSql} AND ${minBuildGuardSql} AND a.first_started_at IS NOT NULL)`
 
     const preserveVerifiedOutcome =
       isPostRemediationCanaryRerun ||
@@ -938,16 +975,73 @@ export const beginRecoveryVerificationAttempt = async (
       input.idempotencyKey
     )
     if (!persisted) {
-      const latestFloor = await db
-        .select({ minAppBuildSortKey: continuityRolloutState.minAppBuildSortKey })
-        .from(continuityRolloutState)
-        .where(eq(continuityRolloutState.id, CONTINUITY_ROLLOUT_STATE_ID))
-        .get()
+      const latest = await lookupRolloutAndAssignment(db, input.accountId)
       if (
-        latestFloor?.minAppBuildSortKey &&
-        parsedBuild.sortKey < latestFloor.minAppBuildSortKey
+        latest.rollout?.minAppBuildSortKey &&
+        parsedBuild.sortKey < latest.rollout.minAppBuildSortKey
       ) {
         return { ok: false, code: 'build_below_minimum' }
+      }
+      if (latest.assignment?.outcome === 'pre_existing_issue') {
+        return { ok: false, code: 'pre_existing_issue' }
+      }
+      if (
+        !preserveVerifiedOutcome &&
+        latest.assignment?.outcome === 'verified'
+      ) {
+        return { ok: false, code: 'already_verified' }
+      }
+      if (
+        (isPostRemediationCanaryRerun ||
+          isPostRemediationAffectedRecheck ||
+          isReturningCanaryCleanRecheck) &&
+        latest.rollout?.status === 'paused' &&
+        latest.rollout.pauseIncidentId != null
+      ) {
+        const latestPauseFirst = latest.rollout.pauseFirstIncidentId ?? 1
+        const latestUnremediated = await db
+          .select({ id: continuityIncidents.id })
+          .from(continuityIncidents)
+          .where(
+            and(
+              eq(
+                continuityIncidents.migrationVersion,
+                CONTINUITY_MIGRATION_VERSION
+              ),
+              sql`${continuityIncidents.id} >= ${latestPauseFirst}`,
+              sql`NOT EXISTS (
+                SELECT 1 FROM ${continuityRemediations} r
+                WHERE r.incident_id = ${continuityIncidents.id}
+              )`
+            )
+          )
+          .get()
+        if (latestUnremediated != null) {
+          return {
+            ok: false,
+            code:
+              isPostRemediationCanaryRerun || isReturningCanaryCleanRecheck
+                ? 'not_remediated_canary'
+                : latest.assignment?.firstStartedAt == null
+                  ? 'not_previously_started'
+                  : 'already_verified',
+          }
+        }
+      }
+      if (
+        (isPostRemediationCanaryRerun || isPostRemediationAffectedRecheck) &&
+        (latest.rollout?.status !== 'paused' ||
+          latest.rollout.pauseIncidentId == null)
+      ) {
+        if (latest.assignment?.firstStartedAt == null) {
+          return { ok: false, code: 'not_previously_started' }
+        }
+        if (
+          latest.assignment.outcome === 'verified' &&
+          !isReturningCanaryCleanRecheck
+        ) {
+          return { ok: false, code: 'already_verified' }
+        }
       }
       return { ok: false, code: 'attempt_in_progress' }
     }

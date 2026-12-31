@@ -582,19 +582,35 @@ const recordConfirmedIncidentAtomic = async (
     db
       .update(continuityRolloutState)
       .set({
-        pauseIncidentId: incidentIdSubquery,
+        // Preserve any already-latched lower bound; if upgrading/racing a legacy
+        // incident pause where pause_incident_id was already set without
+        // pause_first_incident_id, latch conservatively to 1 so a new incident
+        // can never narrow the conservative bound.
+        pauseFirstIncidentId: sql`CASE
+          WHEN ${continuityRolloutState.pauseFirstIncidentId} IS NOT NULL
+            THEN ${continuityRolloutState.pauseFirstIncidentId}
+          WHEN ${continuityRolloutState.pauseIncidentId} IS NOT NULL
+            THEN 1
+          ELSE ${incidentIdSubquery}
+        END`,
+        pauseIncidentId: sql`CASE
+          WHEN ${continuityRolloutState.pauseIncidentId} IS NULL
+            OR ${continuityRolloutState.pauseIncidentId} < ${incidentIdSubquery}
+          THEN ${incidentIdSubquery}
+          ELSE ${continuityRolloutState.pauseIncidentId}
+        END`,
       })
       .where(
         and(
           eq(continuityRolloutState.id, CONTINUITY_ROLLOUT_STATE_ID),
-          // Only update pause_incident_id when THIS batch actually inserted the
-          // incident (owner-alert row is inserted atomically right below, so
-          // its absence uniquely identifies a brand-new, non-deduped incident).
+          eq(continuityRolloutState.status, 'paused'),
+          // Only update pause incident bounds when THIS batch actually inserted
+          // the incident (owner-alert row is inserted atomically right below,
+          // so its absence uniquely identifies a brand-new, non-deduped incident).
           sql`NOT EXISTS (
             SELECT 1 FROM ${continuityOwnerAlerts}
             WHERE incident_id = ${incidentIdSubquery}
-          )`,
-          sql`(${continuityRolloutState.pauseIncidentId} IS NULL OR ${continuityRolloutState.pauseIncidentId} < ${incidentIdSubquery})`
+          )`
         )
       )
   )
@@ -992,17 +1008,29 @@ export const observeFreshV2Login = async (
         db
           .update(continuityRolloutState)
           .set({
-            pauseIncidentId: lockoutIncidentIdSubquery,
+            pauseFirstIncidentId: sql`CASE
+              WHEN ${continuityRolloutState.pauseFirstIncidentId} IS NOT NULL
+                THEN ${continuityRolloutState.pauseFirstIncidentId}
+              WHEN ${continuityRolloutState.pauseIncidentId} IS NOT NULL
+                THEN 1
+              ELSE ${lockoutIncidentIdSubquery}
+            END`,
+            pauseIncidentId: sql`CASE
+              WHEN ${continuityRolloutState.pauseIncidentId} IS NULL
+                OR ${continuityRolloutState.pauseIncidentId} < ${lockoutIncidentIdSubquery}
+              THEN ${lockoutIncidentIdSubquery}
+              ELSE ${continuityRolloutState.pauseIncidentId}
+            END`,
           })
           .where(
             and(
               eq(continuityRolloutState.id, CONTINUITY_ROLLOUT_STATE_ID),
+              eq(continuityRolloutState.status, 'paused'),
               thresholdReached,
               sql`NOT EXISTS (
                 SELECT 1 FROM ${continuityOwnerAlerts}
                 WHERE incident_id = ${lockoutIncidentIdSubquery}
-              )`,
-              sql`(${continuityRolloutState.pauseIncidentId} IS NULL OR ${continuityRolloutState.pauseIncidentId} < ${lockoutIncidentIdSubquery})`
+              )`
             )
           ),
         db.insert(continuityOwnerAlerts).select(

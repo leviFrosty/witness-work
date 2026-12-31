@@ -990,6 +990,8 @@ export const pauseRollout = async (
       status: 'paused',
       pauseReason: 'manual',
       pausedAt: new Date(now),
+      pauseFirstIncidentId: null,
+      pauseIncidentId: null,
       stateVersion: sql`${continuityRolloutState.stateVersion} + 1`,
       updatedAt: new Date(now),
     })
@@ -1251,15 +1253,16 @@ export const recordRemediation = async (
  * DENY) when paused before the first cohort was activated.
  *
  * For incident pauses, atomically enforces ALL durable preconditions inside
- * SQLite on current `state_version` + `pause_incident_id`:
+ * SQLite on current `state_version` + `pause_first_incident_id` +
+ * `pause_incident_id`:
  * - Zero unacknowledged incidents
- * - Zero unremediated incidents since `paused_at`
+ * - Zero unremediated incidents with `id >= COALESCE(pause_first_incident_id, 1)`
  * - Zero affected accounts lacking post-remediation verification
  * - Zero affected `(cohort_id, platform)` groups with failed assignments or
  *   without a post-remediation verified attempt on a fixed build
  * - Fresh post-remediation explicit `is_canary = 1` enrolled with-data
- *   `clean_device_restore` canary started AND completed `>= latestRemediatedAt`
- *   on a build `>= min_app_build_sort_key`
+ *   `clean_device_restore` canary started AND completed after the latest
+ *   pause-window remediation on a build `>= min_app_build_sort_key`
  */
 export const resumeRollout = async (
   db: ContinuityDb,
@@ -1361,10 +1364,21 @@ export const resumeRollout = async (
 
   const incidentMatchSql =
     input.expectedPauseIncidentNumber === null
-      ? isNull(continuityRolloutState.pauseIncidentId)
-      : eq(
-          continuityRolloutState.pauseIncidentId,
-          input.expectedPauseIncidentNumber
+      ? and(
+          isNull(continuityRolloutState.pauseIncidentId),
+          isNull(continuityRolloutState.pauseFirstIncidentId)
+        )
+      : and(
+          eq(
+            continuityRolloutState.pauseIncidentId,
+            input.expectedPauseIncidentNumber
+          ),
+          stateRow.pauseFirstIncidentId === null
+            ? isNull(continuityRolloutState.pauseFirstIncidentId)
+            : eq(
+                continuityRolloutState.pauseFirstIncidentId,
+                stateRow.pauseFirstIncidentId
+              )
         )
 
   const activeCohortGuardSql = stateRow.activeCohortId
@@ -1376,20 +1390,29 @@ export const resumeRollout = async (
       )`
     : isNull(continuityRolloutState.activeCohortId)
 
-  const pausedAtMs = stateRow.pausedAt?.getTime() ?? 0
-  const latestRemediatedAt = resumeGate.latestRemediatedAt ?? 0
+  const pauseWindowIncidentsSql = sql`(
+    i.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+    AND i.id >= COALESCE(${continuityRolloutState.pauseFirstIncidentId}, 1)
+  )`
+  const latestRemediationIdSql = sql`COALESCE((
+    SELECT MAX(r_max.id)
+    FROM ${continuityRemediations} r_max
+    INNER JOIN ${continuityIncidents} i_max ON i_max.id = r_max.incident_id
+    WHERE i_max.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+      AND i_max.id >= COALESCE(${continuityRolloutState.pauseFirstIncidentId}, 1)
+  ), 0)`
 
   const postIncidentSqlGuards =
     input.expectedPauseIncidentNumber != null
       ? [
-          // Every incident in the current pause has a remediation row.
+          // Every incident in the current monotonic pause window has a remediation row.
           sql`EXISTS (
             SELECT 1 FROM ${continuityRemediations}
             WHERE incident_id = ${input.expectedPauseIncidentNumber}
           )`,
           sql`NOT EXISTS (
             SELECT 1 FROM ${continuityIncidents} i
-            WHERE (i.id = ${input.expectedPauseIncidentNumber} OR i.created_at >= ${pausedAtMs})
+            WHERE ${pauseWindowIncidentsSql}
               AND NOT EXISTS (
                 SELECT 1 FROM ${continuityRemediations} r
                 WHERE r.incident_id = i.id
@@ -1402,7 +1425,7 @@ export const resumeRollout = async (
                   SELECT 1 FROM ${continuityIncidents} i
                   INNER JOIN ${continuityAssignments} a ON a.id = i.assignment_id
                   INNER JOIN ${continuityCohorts} ac ON ac.cohort_id = a.cohort_id
-                  WHERE (i.id = ${input.expectedPauseIncidentNumber} OR i.created_at >= ${pausedAtMs})
+                  WHERE ${pauseWindowIncidentsSql}
                     AND ac.status IN ('active', 'completed')
                     AND (
                       a.outcome != 'verified'
@@ -1410,8 +1433,8 @@ export const resumeRollout = async (
                         SELECT 1 FROM ${continuityAttempts} ata
                         WHERE ata.assignment_id = a.id
                           AND ata.status = 'verified'
-                          AND ata.started_at >= ${latestRemediatedAt}
-                          AND ata.completed_at >= ${latestRemediatedAt}
+                          AND ata.remediation_watermark > 0
+                          AND ata.remediation_watermark >= ${latestRemediationIdSql}
                           AND (
                             ${continuityRolloutState.minAppBuildSortKey} IS NULL
                             OR ata.app_build_sort_key >= ${continuityRolloutState.minAppBuildSortKey}
@@ -1423,7 +1446,7 @@ export const resumeRollout = async (
                 // and at least one post-remediation verified attempt on a fixed build.
                 sql`NOT EXISTS (
                   SELECT 1 FROM ${continuityIncidents} i
-                  WHERE (i.id = ${input.expectedPauseIncidentNumber} OR i.created_at >= ${pausedAtMs})
+                  WHERE ${pauseWindowIncidentsSql}
                     AND i.cohort_id != 'unscoped'
                     AND EXISTS (
                       SELECT 1 FROM ${continuityAssignments} ga
@@ -1450,8 +1473,8 @@ export const resumeRollout = async (
                           AND gtc.status IN ('active', 'completed')
                           AND gaa.outcome = 'verified'
                           AND gta.status = 'verified'
-                          AND gta.started_at >= ${latestRemediatedAt}
-                          AND gta.completed_at >= ${latestRemediatedAt}
+                          AND gta.remediation_watermark > 0
+                          AND gta.remediation_watermark >= ${latestRemediationIdSql}
                           AND (
                             ${continuityRolloutState.minAppBuildSortKey} IS NULL
                             OR gta.app_build_sort_key >= ${continuityRolloutState.minAppBuildSortKey}
@@ -1471,8 +1494,8 @@ export const resumeRollout = async (
                     AND ca.had_prior_data = 1
                     AND ca.clean_recovery_proof_status = 'passed'
                     AND ca.status = 'verified'
-                    AND ca.started_at >= ${latestRemediatedAt}
-                    AND ca.completed_at >= ${latestRemediatedAt}
+                    AND ca.remediation_watermark > 0
+                    AND ca.remediation_watermark >= ${latestRemediationIdSql}
                     AND (
                       ${continuityRolloutState.minAppBuildSortKey} IS NULL
                       OR ca.app_build_sort_key >= ${continuityRolloutState.minAppBuildSortKey}
@@ -1489,6 +1512,7 @@ export const resumeRollout = async (
       status: nextStatus,
       pauseReason: null,
       pausedAt: null,
+      pauseFirstIncidentId: null,
       pauseIncidentId: null,
       stateVersion: sql`${continuityRolloutState.stateVersion} + 1`,
       updatedAt: new Date(now),

@@ -4,6 +4,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { concatBytes, fromB64u, fromUtf8, toB64u, utf8 } from '@/lib/bytes'
 import { canonicalJson } from '@/lib/canonicalJson'
 import {
+  ACCOUNT_ID_PATTERN,
   ATTEMPT_ID_PATTERN,
   CHALLENGE_PATTERN,
   CONTINUITY_MIGRATION_VERSION,
@@ -27,8 +28,28 @@ export class ContinuityBindingValidationError extends Error {
   }
 }
 
+export function isValidAccountId(value: unknown): value is string {
+  return typeof value === 'string' && ACCOUNT_ID_PATTERN.test(value)
+}
+
+export function assertValidAccountId(
+  accountId: unknown
+): asserts accountId is string {
+  if (!isValidAccountId(accountId)) {
+    throw new ContinuityBindingValidationError('Invalid accountId format')
+  }
+}
+
 export function isValidAttemptId(value: unknown): value is string {
   return typeof value === 'string' && ATTEMPT_ID_PATTERN.test(value)
+}
+
+export function assertValidAttemptId(
+  attemptId: unknown
+): asserts attemptId is string {
+  if (!isValidAttemptId(attemptId)) {
+    throw new ContinuityBindingValidationError('Invalid attemptId format')
+  }
 }
 
 export function isValidChallenge(value: unknown): value is string {
@@ -40,14 +61,16 @@ export function isValidProbeObjectToken(value: unknown): value is string {
 }
 
 export function assertValidContinuityBinding(input: {
+  accountId?: unknown
   attemptId: unknown
   challenge: unknown
   migrationVersion: unknown
   probeObjectToken?: unknown
 }): void {
-  if (!isValidAttemptId(input.attemptId)) {
-    throw new ContinuityBindingValidationError('Invalid attemptId format')
+  if (input.accountId !== undefined) {
+    assertValidAccountId(input.accountId)
   }
+  assertValidAttemptId(input.attemptId)
   if (!isValidChallenge(input.challenge)) {
     throw new ContinuityBindingValidationError('Invalid challenge format')
   }

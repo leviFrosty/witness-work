@@ -8,6 +8,8 @@ export const REQUIRED_POSTCOMMIT_PROTOCOL_VERSION = 2
 
 export const REQUIRED_POSTCOMMIT_FLOOR = 2
 
+export const ACCOUNT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
+
 export const ATTEMPT_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/
 
 export const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{24,96}$/
@@ -419,10 +421,13 @@ export type ContinuityProbePort = {
   ) => Promise<void>
 }
 
+export type CheckpointStoreLockScope = string | object
+
 export type CheckpointStore = {
   read: (key: string) => Promise<string | null>
   write: (key: string, value: string) => Promise<void>
   remove: (key: string) => Promise<void>
+  readonly lockScope?: CheckpointStoreLockScope
 }
 
 export type ContinuityReloadAudit = {

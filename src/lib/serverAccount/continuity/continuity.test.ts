@@ -23,10 +23,13 @@ import {
   deriveProbeKey,
 } from '@/lib/serverAccount/continuity/crypto'
 import {
+  cleanupOrphanedProbe,
   createMemoryProbePort,
+  makeProbeHandle,
   ProbeReadSessionRejectedError,
   runIsolatedProbeRoundtrip,
 } from '@/lib/serverAccount/continuity/probe'
+import { AccountSessionError } from '@/lib/serverAccount/session'
 import {
   buildSyntheticLegacyFixture,
   createDeterministicRandom,
@@ -259,6 +262,250 @@ describe('durable encrypted local checkpoint', () => {
         migrationVersion: CONTINUITY_MIGRATION_VERSION as 2,
       })
     ).toThrow(ContinuityCheckpointError)
+
+    const spentState = createInitialCheckpoint({
+      accountId: state.accountId,
+      attemptId,
+      challenge,
+      probeObjectToken,
+      migrationVersion: CONTINUITY_MIGRATION_VERSION as 2,
+      deviceMode: 'returning_device',
+      now: 1_760_000_000_000,
+    })
+    spentState.probeRecovery = {
+      status: 'fresh_recovery_attempt_required',
+      requiresFreshAttempt: true,
+      cleanedAt: 1_760_000_005_000,
+    }
+    spentState.probeOutcome = {
+      status: 'incomplete',
+      cleanup: 'cleaned',
+      objectGeneration: null,
+      checksumMatched: false,
+      cleanupConfirmed: true,
+      reason: 'recovery_attempt_required',
+    }
+    spentState.latchedFailureReasons = ['postcommit_protocol_not_v2']
+    const sealedSpent = sealCheckpoint(accountKey, spentState, rand(24))
+    expect(
+      openCheckpoint(accountKey, sealedSpent, {
+        accountId: state.accountId,
+        attemptId,
+        challenge,
+        probeObjectToken,
+        migrationVersion: CONTINUITY_MIGRATION_VERSION as 2,
+      })
+    ).toEqual(spentState)
+
+    const malformedRecovery = {
+      ...spentState,
+      probeRecovery: {
+        status: 'fresh_recovery_attempt_required' as const,
+        requiresFreshAttempt: false,
+        cleanedAt: null,
+      },
+    }
+    const sealedMalformed = sealCheckpoint(
+      accountKey,
+      malformedRecovery,
+      rand(24)
+    )
+    expect(() =>
+      openCheckpoint(accountKey, sealedMalformed, {
+        accountId: state.accountId,
+        attemptId,
+        challenge,
+        probeObjectToken,
+        migrationVersion: CONTINUITY_MIGRATION_VERSION as 2,
+      })
+    ).toThrow(ContinuityCheckpointError)
+
+    const binding = {
+      accountId: state.accountId,
+      attemptId,
+      challenge,
+      probeObjectToken,
+      migrationVersion: CONTINUITY_MIGRATION_VERSION as 2,
+    }
+    const sealRaw = (raw: Record<string, unknown>) =>
+      sealCheckpoint(
+        accountKey,
+        raw as unknown as ReturnType<typeof createInitialCheckpoint>,
+        rand(24)
+      )
+    const {
+      probeRecovery: _omitRecovery,
+      latchedFailureReasons: _omitLatched,
+      ...legacyBase
+    } = createInitialCheckpoint({
+      accountId: state.accountId,
+      attemptId,
+      challenge,
+      probeObjectToken,
+      migrationVersion: CONTINUITY_MIGRATION_VERSION as 2,
+      deviceMode: 'returning_device',
+      now: 1_760_000_000_000,
+    })
+
+    const legacyBefore = openCheckpoint(
+      accountKey,
+      sealRaw(legacyBase),
+      binding
+    )
+    expect(legacyBefore.probeRecovery).toEqual({
+      status: 'none',
+      requiresFreshAttempt: false,
+      cleanedAt: null,
+    })
+    expect(legacyBefore.latchedFailureReasons).toEqual([])
+
+    const legacyPending = openCheckpoint(
+      accountKey,
+      sealRaw({
+        ...legacyBase,
+        stage: 'probe',
+        pendingProbeHandle: makeProbeHandle(attemptId, probeObjectToken),
+      }),
+      binding
+    )
+    expect(legacyPending.probeRecovery).toEqual({
+      status: 'cleanup_pending',
+      requiresFreshAttempt: false,
+      cleanedAt: null,
+    })
+
+    for (const prior of [
+      { stage: 'probe' },
+      { stage: 'complete' },
+      {
+        stage: 'after',
+        reloadAudit: { ...legacyBase.reloadAudit, probeReloadCount: 1 },
+      },
+    ]) {
+      const legacyAmbiguousProbe = openCheckpoint(
+        accountKey,
+        sealRaw({
+          ...legacyBase,
+          ...prior,
+          pendingProbeHandle: null,
+          probeOutcome: null,
+        }),
+        binding
+      )
+      expect(legacyAmbiguousProbe.probeRecovery).toEqual({
+        status: 'fresh_recovery_attempt_required',
+        requiresFreshAttempt: true,
+        cleanedAt: 1_760_000_000_000,
+      })
+    }
+
+    const legacyFailedCleaned = openCheckpoint(
+      accountKey,
+      sealRaw({
+        ...legacyBase,
+        stage: 'complete',
+        pendingProbeHandle: null,
+        probeOutcome: {
+          status: 'fail',
+          cleanup: 'cleaned',
+          objectGeneration: 1,
+          checksumMatched: false,
+          cleanupConfirmed: true,
+          reason: 'mismatch',
+        },
+      }),
+      binding
+    )
+    expect(legacyFailedCleaned.probeRecovery).toEqual({
+      status: 'fresh_recovery_attempt_required',
+      requiresFreshAttempt: true,
+      cleanedAt: 1_760_000_000_000,
+    })
+
+    const contradictoryCases: Record<string, unknown>[] = [
+      {
+        ...legacyBase,
+        probeRecovery: {
+          status: 'none',
+          requiresFreshAttempt: false,
+          cleanedAt: null,
+        },
+      },
+      { ...legacyBase, latchedFailureReasons: [] },
+      {
+        ...legacyBase,
+        stage: 'probe',
+        pendingProbeHandle: null,
+        probeOutcome: {
+          status: 'fail',
+          cleanup: 'cleanup_failed',
+          objectGeneration: 1,
+          checksumMatched: false,
+          cleanupConfirmed: false,
+          reason: 'cleanup_failed',
+        },
+      },
+      {
+        ...spentState,
+        latchedFailureReasons: ['unknown_not_in_allowlist'],
+      },
+      {
+        ...spentState,
+        pendingProbeHandle: makeProbeHandle(attemptId, probeObjectToken),
+      },
+      {
+        ...createInitialCheckpoint({
+          accountId: state.accountId,
+          attemptId,
+          challenge,
+          probeObjectToken,
+          migrationVersion: CONTINUITY_MIGRATION_VERSION as 2,
+          deviceMode: 'returning_device',
+          now: 1_760_000_000_000,
+        }),
+        pendingProbeHandle: makeProbeHandle(attemptId, probeObjectToken),
+      },
+      {
+        ...createInitialCheckpoint({
+          accountId: state.accountId,
+          attemptId,
+          challenge,
+          probeObjectToken,
+          migrationVersion: CONTINUITY_MIGRATION_VERSION as 2,
+          deviceMode: 'returning_device',
+          now: 1_760_000_000_000,
+        }),
+        probeRecovery: {
+          status: 'cleanup_pending',
+          requiresFreshAttempt: false,
+          cleanedAt: null,
+        },
+      },
+      {
+        ...createInitialCheckpoint({
+          accountId: state.accountId,
+          attemptId,
+          challenge,
+          probeObjectToken,
+          migrationVersion: CONTINUITY_MIGRATION_VERSION as 2,
+          deviceMode: 'returning_device',
+          now: 1_760_000_000_000,
+        }),
+        probeOutcome: {
+          status: 'fail',
+          cleanup: 'cleaned',
+          objectGeneration: 1,
+          checksumMatched: false,
+          cleanupConfirmed: true,
+          reason: 'mismatch',
+        },
+      },
+    ]
+    for (const invalidCase of contradictoryCases) {
+      expect(() =>
+        openCheckpoint(accountKey, sealRaw(invalidCase), binding)
+      ).toThrow(ContinuityCheckpointError)
+    }
   })
 })
 
@@ -546,6 +793,124 @@ describe('isolated probe roundtrip and cleanup', () => {
       cleanupConfirmed: false,
       reason: 'cleanup_failed',
     })
+  })
+
+  it('propagates 426 upgrade errors through put, read reload, get, and cleanup without extra cleanup requests and preserves genuine mismatch before interrupted cleanup', async () => {
+    const rand = createDeterministicRandom('probe-426-propagation')
+    const key = rand(32)
+    const upgradeErr = () =>
+      new AccountSessionError('upgrade', {
+        status: 426,
+        serverCode: 'upgrade_required',
+      })
+    const attemptId = validAttemptId('probe_426_prop')
+    const challenge = validChallenge('probe_426_prop')
+    const probeObjectToken = validProbeObjectToken('probe_426_prop')
+    const handle = makeProbeHandle(attemptId, probeObjectToken)
+
+    await expect(
+      cleanupOrphanedProbe(
+        {
+          put: async () => ({ objectGeneration: 1 }),
+          get: async () => null,
+          delete: async () => {
+            throw upgradeErr()
+          },
+        },
+        handle
+      )
+    ).rejects.toMatchObject({ failure: 'upgrade', status: 426 })
+
+    const putOps: string[] = []
+    await expect(
+      runIsolatedProbeRoundtrip({
+        port: {
+          put: async () => {
+            putOps.push('put')
+            throw upgradeErr()
+          },
+          get: async () => {
+            putOps.push('get')
+            return null
+          },
+          delete: async () => {
+            putOps.push('delete')
+          },
+        },
+        accountId: 'acct-probe-426',
+        attemptId,
+        challenge,
+        probeObjectToken,
+        writeSessionId: 'write-426',
+        writeKey: key,
+        withReadKey: async (run) => run(new Uint8Array(key), 'read-426'),
+        randomBytes: rand,
+        now: () => 1_760_000_000_000,
+      })
+    ).rejects.toMatchObject({ failure: 'upgrade', status: 426 })
+    expect(putOps).toEqual(['put'])
+
+    const inner = createMemoryProbePort()
+    const reloadOps: string[] = []
+    await expect(
+      runIsolatedProbeRoundtrip({
+        port: {
+          put: async (h, b, m) => {
+            reloadOps.push('put')
+            return inner.put(h, b, m)
+          },
+          get: async (h, c) => {
+            reloadOps.push('get')
+            return inner.get(h, c)
+          },
+          delete: async (h, c) => {
+            reloadOps.push('delete')
+            return inner.delete(h, c)
+          },
+        },
+        accountId: 'acct-probe-426',
+        attemptId,
+        challenge,
+        probeObjectToken,
+        writeSessionId: 'write-426',
+        writeKey: key,
+        withReadKey: async () => {
+          throw new HttpError('client', 426, 'upgrade_required')
+        },
+        randomBytes: rand,
+        now: () => 1_760_000_000_000,
+      })
+    ).rejects.toMatchObject({ status: 426, serverCode: 'upgrade_required' })
+    expect(reloadOps).toEqual(['put'])
+
+    const observedFailures: string[] = []
+    const inner2 = createMemoryProbePort()
+    const wrongReadKey = rand(32)
+    await expect(
+      runIsolatedProbeRoundtrip({
+        port: {
+          put: inner2.put,
+          get: inner2.get,
+          delete: async () => {
+            throw upgradeErr()
+          },
+        },
+        accountId: 'acct-probe-426',
+        attemptId,
+        challenge,
+        probeObjectToken,
+        writeSessionId: 'write-426',
+        writeKey: key,
+        withReadKey: async (run) =>
+          run(new Uint8Array(wrongReadKey), 'read-426'),
+        randomBytes: rand,
+        now: () => 1_760_000_000_000,
+        onProbeFailureObserved: async (_h, out) => {
+          observedFailures.push(out.reason)
+        },
+      })
+    ).rejects.toMatchObject({ failure: 'upgrade', status: 426 })
+    expect(observedFailures).toEqual(['decrypt_failed'])
   })
 })
 

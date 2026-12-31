@@ -205,6 +205,17 @@ export type DomainVerdictCounts = {
 
 export type ProbeCleanupStatus = 'cleaned' | 'cleanup_failed' | 'not_created'
 
+export type ContinuityProbeRecoveryStatus =
+  | 'none'
+  | 'cleanup_pending'
+  | 'fresh_recovery_attempt_required'
+
+export type ContinuityProbeRecoveryState = {
+  status: ContinuityProbeRecoveryStatus
+  requiresFreshAttempt: boolean
+  cleanedAt: number | null
+}
+
 export type ContinuityProbeOutcome = {
   status: 'pass' | 'fail' | 'incomplete'
   cleanup: ProbeCleanupStatus
@@ -222,6 +233,7 @@ export type ContinuityProbeOutcome = {
     | 'decrypt_failed'
     | 'mismatch'
     | 'cleanup_failed'
+    | 'recovery_attempt_required'
     | 'skipped'
 }
 
@@ -453,5 +465,7 @@ export type ContinuityCheckpointState = {
   pendingProbeHandle: string | null
   probeBinding: SessionIdentityBinding | null
   probeOutcome: ContinuityProbeOutcome | null
+  probeRecovery: ContinuityProbeRecoveryState
+  latchedFailureReasons: ContinuityVerdictReason[]
   reloadAudit: ContinuityReloadAudit
 }

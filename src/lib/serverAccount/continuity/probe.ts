@@ -12,9 +12,20 @@ import {
   type ContinuityProbePort,
   type ContinuityProbeSessionContext,
 } from '@/lib/serverAccount/continuity/types'
+import {
+  sessionFailureFor,
+  toAccountSessionError,
+} from '@/lib/serverAccount/session'
 
 const PROBE_AAD_PREFIX = 'ww-account/v1/continuity-probe\n'
 const PROBE_PAYLOAD_VERSION = 1
+
+export function isUpgradeRequiredError(error: unknown): boolean {
+  return (
+    sessionFailureFor(error) === 'updateRequired' ||
+    toAccountSessionError(error).failure === 'upgrade'
+  )
+}
 
 export class ProbeReadSessionRejectedError extends Error {
   constructor() {
@@ -61,7 +72,8 @@ export async function cleanupOrphanedProbe(
     await port.delete(handle, context)
     const remaining = await port.get(handle, context)
     return remaining === null ? 'cleaned' : 'cleanup_failed'
-  } catch {
+  } catch (error) {
+    if (isUpgradeRequiredError(error)) throw error
     return 'cleanup_failed'
   }
 }
@@ -81,7 +93,14 @@ export async function runIsolatedProbeRoundtrip(input: {
   randomBytes: (length: number) => Uint8Array
   now: () => number
   onProbeCreated?: (handle: string) => Promise<void>
-  onProbeCleaned?: (handle: string) => Promise<void>
+  onProbeFailureObserved?: (
+    handle: string,
+    outcome: ContinuityProbeOutcome
+  ) => Promise<void>
+  onProbeCleaned?: (
+    handle: string,
+    outcome: ContinuityProbeOutcome
+  ) => Promise<void>
 }): Promise<ContinuityProbeOutcome> {
   const migrationVersion =
     input.migrationVersion ?? CONTINUITY_MIGRATION_VERSION
@@ -128,6 +147,7 @@ export async function runIsolatedProbeRoundtrip(input: {
   let cleanupStatus: ContinuityProbeOutcome['cleanup'] = 'not_created'
   let objectGeneration: number | null = null
   let checksumMatched = false
+  let upgradeError: unknown = null
 
   const writeDerived = deriveProbeKey(input.writeKey)
   let sealed: Uint8Array
@@ -161,7 +181,11 @@ export async function runIsolatedProbeRoundtrip(input: {
         verifyStatus = 'fail'
         verifyReason = 'put_failed'
       }
-    } catch {
+    } catch (error) {
+      if (isUpgradeRequiredError(error)) {
+        upgradeError = error
+        throw error
+      }
       verifyStatus = 'fail'
       verifyReason = 'put_failed'
     }
@@ -189,7 +213,8 @@ export async function runIsolatedProbeRoundtrip(input: {
               probeObjectToken: input.probeObjectToken,
               objectGeneration: writtenGeneration,
             })
-          } catch {
+          } catch (error) {
+            if (isUpgradeRequiredError(error)) throw error
             return { status: 'fail', reason: 'get_failed', matched: false }
           }
           if (!fetched) {
@@ -230,6 +255,10 @@ export async function runIsolatedProbeRoundtrip(input: {
           }
         })
       } catch (error) {
+        if (isUpgradeRequiredError(error)) {
+          upgradeError = error
+          throw error
+        }
         verified =
           error instanceof ProbeReadSessionRejectedError
             ? {
@@ -243,8 +272,19 @@ export async function runIsolatedProbeRoundtrip(input: {
       verifyReason = verified.reason
       checksumMatched = verified.matched
     }
+
+    if (verifyStatus === 'fail') {
+      await input.onProbeFailureObserved?.(handle, {
+        status: 'fail',
+        cleanup: 'cleanup_failed',
+        objectGeneration,
+        checksumMatched,
+        cleanupConfirmed: false,
+        reason: verifyReason,
+      })
+    }
   } finally {
-    if (created) {
+    if (created && upgradeError === null) {
       const cleanupContext = baseWriteContext
         ? {
             ...baseWriteContext,
@@ -257,7 +297,14 @@ export async function runIsolatedProbeRoundtrip(input: {
         cleanupContext
       )
       if (cleanupStatus === 'cleaned') {
-        await input.onProbeCleaned?.(handle)
+        await input.onProbeCleaned?.(handle, {
+          status: verifyStatus,
+          cleanup: cleanupStatus,
+          objectGeneration,
+          checksumMatched,
+          cleanupConfirmed: true,
+          reason: verifyReason,
+        })
       }
     }
   }

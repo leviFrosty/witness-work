@@ -154,6 +154,15 @@ const ALLOWED_REASONS = new Set<ContinuityVerdictReason>([
   'invalid_attempt_binding',
 ])
 
+export function isContinuityVerdictReason(
+  value: unknown
+): value is ContinuityVerdictReason {
+  return (
+    typeof value === 'string' &&
+    ALLOWED_REASONS.has(value as ContinuityVerdictReason)
+  )
+}
+
 const HARD_FAILURE_REASONS = new Set<ContinuityVerdictReason>([
   'baseline_tampered',
   'missing_content',

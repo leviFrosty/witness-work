@@ -617,7 +617,10 @@ export function createHttpContinuityProbePort(
     }
   }
 
-  const probes = new Map<string, { writer: string; deleted: boolean }>()
+  const probes = new Map<
+    string,
+    { writer: string; deleter?: string; deleted: boolean }
+  >()
   const bindingKey = (request: {
     attemptId: string
     probeObjectToken: string
@@ -712,13 +715,16 @@ export function createHttpContinuityProbePort(
       const sessionId = context.sessionId
       const key = bindingKey(encoded.request)
       const entry = probes.get(key)
-      const cleanup =
-        entry?.deleted || encoded.request.objectGeneration === undefined
-      if (
-        entry &&
-        (cleanup ? sessionId !== entry.writer : sessionId === entry.writer)
-      ) {
-        throw new ContinuityProbeClientError('session_mismatch')
+      const hasGeneration = encoded.request.objectGeneration !== undefined
+      const cleanup = entry?.deleted === true || !hasGeneration
+      if (entry && hasGeneration) {
+        if (entry.deleted) {
+          if (sessionId !== entry.writer && sessionId !== entry.deleter) {
+            throw new ContinuityProbeClientError('session_mismatch')
+          }
+        } else if (sessionId === entry.writer) {
+          throw new ContinuityProbeClientError('session_mismatch')
+        }
       }
       const parsedBody = await sendProbeJson('get', encoded.request, sessionId)
       const parsed = parseContinuityProbeGetResponse(parsedBody)
@@ -777,7 +783,13 @@ export function createHttpContinuityProbePort(
       const sessionId = context.sessionId
       const key = bindingKey(encoded.request)
       const entry = probes.get(key)
-      if (entry && sessionId !== entry.writer) {
+      const hasGeneration = encoded.request.objectGeneration !== undefined
+      if (
+        entry &&
+        hasGeneration &&
+        sessionId !== entry.writer &&
+        sessionId !== entry.deleter
+      ) {
         throw new ContinuityProbeClientError('session_mismatch')
       }
       const parsedBody = await sendProbeJson(
@@ -793,7 +805,10 @@ export function createHttpContinuityProbePort(
           parsed.reason
         )
       }
-      if (entry) entry.deleted = true
+      if (entry) {
+        entry.deleted = true
+        entry.deleter ??= sessionId
+      }
     },
   }
 }

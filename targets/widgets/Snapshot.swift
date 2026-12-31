@@ -239,8 +239,6 @@ struct WidgetSnapshot: Decodable {
   struct PetEntryStatus: Decodable {
     /// Lamp brightness, 0 to 5.
     let lampLevel: Int
-    /// Pre-translated, e.g. "12 days kept". `nil` when streaks are hidden.
-    let lampDaysLabel: String?
     /// Pre-translated one-liner of the wall sign.
     let signLine: String?
     /// Pre-translated VoiceOver label for the pet and its hearts.
@@ -280,8 +278,6 @@ struct WidgetSnapshot: Decodable {
     let gold: Bool
     /// Lamp brightness, 0 to 5.
     let lampLevel: Int
-    /// Pre-translated, e.g. "12 days kept". `nil` when streaks are hidden.
-    let lampDaysLabel: String?
     /// Pre-translated one-liner of the wall sign, e.g. "14.5 of 30 hours".
     let signLine: String?
     /// Oldest first; the first may be in the past.

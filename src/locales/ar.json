@@ -6181,22 +6181,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}، {{species}}، {{hearts}} من {{max}} قلوب",
       "accessibilityLabelUnnamed": "{{species}}، {{hearts}} من {{max}} قلوب",
-      "lampDays": {
-        "zero": "{{count}} يوم متواصل",
-        "one": "حافظت على يوم واحد",
-        "two": "يومان متواصلان",
-        "few": "{{count}} أيام متواصلة",
-        "many": "{{count}} يومًا متواصلًا",
-        "other": "حافظت على {{count}} يوم"
-      },
-      "lampMonths": {
-        "zero": "{{count}} شهر متواصل",
-        "one": "حافظت على شهر واحد",
-        "two": "شهران متواصلان",
-        "few": "{{count}} أشهر متواصلة",
-        "many": "{{count}} شهرًا متواصلًا",
-        "other": "حافظت على {{count}} شهر"
-      },
       "signMonth": "{{value}} من {{goal}}",
       "signMonthNoGoal": "{{value}} هذا الشهر",
       "signYear": "{{value}} في سنة الخدمة هذه",

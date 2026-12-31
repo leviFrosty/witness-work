@@ -2,7 +2,16 @@ import { digitSystemFor } from '@/lib/digits'
 import { appLanguage } from '@/lib/numbers'
 import { getEntryMode } from '@/lib/publisherCapabilities'
 import { calendarMonthOf, roleForMonth } from '@/lib/roleHistory'
-import { serviceStreakFor } from '@/lib/currentServiceStreak'
+import { isLabOn } from '@/lib/labs'
+import { petDaysOut } from '@/features/pet/lib/currency'
+import { figGrowth } from '@/features/pet/lib/hatLife'
+import { storedPurchases } from '@/features/pet/lib/unlocks'
+import { peekRegionalForecast } from '@/features/pet/lib/regionalWeather'
+import { useRegionalWeatherAvailable } from '@/stores/regionalWeather'
+import {
+  resolveGraphics,
+  useRoomGraphics,
+} from '@/features/pet/stores/roomGraphics'
 import { useConversations } from '@/stores/conversationStore'
 import { usePet } from '@/stores/pet'
 import { usePreferences } from '@/stores/preferences'
@@ -40,7 +49,22 @@ export function readPetWidgetInput(
     useServiceReport.getState()
   const visits = useConversations.getState().conversations
   const role = roleForMonth(prefs.roleHistory, prefs.role, calendarMonthOf(now))
-  const records = { serviceReports, dayPlans, recurringPlans }
+  const daysOut =
+    room?.hat === 'fig' || room?.hat === 'mailbox'
+      ? petDaysOut({ serviceReports, visits }).days
+      : undefined
+  const graphics = useRoomGraphics.getState()
+  const { profile, weather, tracing, effects } = resolveGraphics(
+    graphics,
+    prefs.developerTools
+  )
+  const regionalWeather =
+    graphics.regional &&
+    weather === 'auto' &&
+    !prefs.dataProtectionMode &&
+    useRegionalWeatherAvailable.getState()
+      ? peekRegionalForecast()
+      : undefined
   const digits = digitSystemFor(appLanguage())
 
   const signs = new Map<string, PetSignValues>()
@@ -89,8 +113,12 @@ export function readPetWidgetInput(
         })
       : new Set(),
     heartsPace: selectHeartsPace(prefs.roleHistory, prefs.role),
-    streakAt: (at) => serviceStreakFor(prefs, records, at),
-    showStreaks: prefs.showStreaks,
+    graphics: isLabOn('pixelLight')
+      ? { profile, weather, tracing, effects }
+      : undefined,
+    regionalWeather,
+    daysOut,
+    hatGrowth: daysOut ? figGrowth(storedPurchases(pet), daysOut) : undefined,
     signAt,
     regionCode: petRegionCode(prefs.formatRegion, deviceRegion),
   }

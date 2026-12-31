@@ -74,8 +74,6 @@ enum WidgetColor {
   static let petHeartEmpty = Color(red: 0xCF / 255, green: 0xCF / 255, blue: 0xCF / 255)
   static let petHeartGold = Color(red: 0xF2 / 255, green: 0xB6 / 255, blue: 0x32 / 255)
   static let petHeartGoldHighlight = Color(red: 0xFF / 255, green: 0xF0 / 255, blue: 0xB0 / 255)
-  /// The lamp's flame beside the streak days.
-  static let petLamp = Color(red: 0xF2 / 255, green: 0xA1 / 255, blue: 0x3A / 255)
 }
 
 extension WidgetSnapshot.ContactStaleness {

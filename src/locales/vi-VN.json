@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, {{hearts}} trên {{max}} trái tim",
       "accessibilityLabelUnnamed": "{{species}}, {{hearts}} trên {{max}} trái tim",
-      "lampDays": {
-        "one": "Giữ được {{count}} ngày",
-        "other": "Giữ được {{count}} ngày"
-      },
-      "lampMonths": {
-        "one": "Giữ được {{count}} tháng",
-        "other": "Giữ được {{count}} tháng"
-      },
       "signMonth": "{{value}} trên {{goal}}",
       "signMonthNoGoal": "{{value}} tháng này",
       "signYear": "{{value}} năm công tác này",

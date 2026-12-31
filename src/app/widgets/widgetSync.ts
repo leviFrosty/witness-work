@@ -36,6 +36,12 @@ import { captureExceptionThrottled } from '@/lib/throttledErrorReport'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { currentBuddyDayMarkers } from '@/features/buddies/lib/currentBuddyDayMarkers'
 import type { BuddyDayMarker } from '@/features/buddies/lib/calendarMarkers'
+import { requireOptionalNativeModule } from 'expo'
+import { useLabsStore } from '@/lib/labs'
+import { useRoomGraphics } from '@/features/pet/stores/roomGraphics'
+import { readRegionalForecast } from '@/features/pet/lib/regionalWeather'
+import { useRegionalWeatherAvailable } from '@/stores/regionalWeather'
+import type { SnapshotRoom } from '@/app/widgets/petWidgetLight'
 import { usePet } from '@/stores/pet'
 import { useAppLockSettings } from '@/stores/appLock'
 import type * as PixelImageModule from '@/features/pet/render/pixelImage'
@@ -71,7 +77,7 @@ const WIDGET_PREFERENCES = [
   'widgetContactSort',
   'widgetContactAction',
   'widgetAppointmentWindow',
-  'showStreaks',
+  'developerTools',
   'dataProtectionMode',
 ] as const satisfies (keyof ReturnType<typeof usePreferences.getState>)[]
 
@@ -102,11 +108,21 @@ function buddyMarkers(visits: Visit[]): Record<string, BuddyDayMarker> {
 const petWriter = createPetWidgetWriter({
   storage: mmkvStorage,
   bridge: WidgetBridge,
+  isBackground: () => AppState.currentState === 'background',
   render: (plan) => {
     const {
       bufferToPngBase64,
     }: typeof PixelImageModule = require('@/features/pet/render/pixelImage')
-    return renderPetWidget(plan, bufferToPngBase64)
+    const light =
+      plan.entries[0]?.graphics && AppState.currentState !== 'background'
+        ? requireOptionalNativeModule<{ snapshot?: SnapshotRoom }>('PixelLight')
+        : null
+    return renderPetWidget(
+      plan,
+      bufferToPngBase64,
+      undefined,
+      light?.snapshot?.bind(light)
+    )
   },
   onError: (message, error) => {
     logger.error(`[widgetSync] ${message}`, error)
@@ -304,6 +320,15 @@ export function installWidgetSync(): () => void {
     if (state.pet !== previous.pet || state.room !== previous.room)
       debouncedPush()
   })
+  const refreshRoom = () => {
+    if (usePet.getState().pet) debouncedPush()
+  }
+  const unsubGraphics = useRoomGraphics.subscribe(refreshRoom)
+  const unsubWeather = readRegionalForecast.subscribe(refreshRoom)
+  const unsubAvailability = useRegionalWeatherAvailable.subscribe(refreshRoom)
+  const unsubLabs = useLabsStore.subscribe((state, previous) => {
+    if (state.choices.pixelLight !== previous.choices.pixelLight) refreshRoom()
+  })
   const unsubAppLock = useAppLockSettings.subscribe((state, previous) => {
     if (state.enabled !== previous.enabled) debouncedPush()
   })
@@ -347,6 +372,10 @@ export function installWidgetSync(): () => void {
     unsubSupporter()
     unsubBuddies()
     unsubPet()
+    unsubGraphics()
+    unsubWeather()
+    unsubAvailability()
+    unsubLabs()
     unsubAppLock()
     cancelScheduledPush()
     foregroundSub.remove()

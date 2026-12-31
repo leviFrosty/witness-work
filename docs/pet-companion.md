@@ -637,8 +637,9 @@ widget images), `src/app/buddies/BuddyPetRoomSection.tsx` for a buddy's room on 
 
 ## Widgets (iOS only)
 
-Three sizes in one widget kind `PetWidget`: small (pet only), medium (compact row: pet, name, hearts,
-the streak's days, one line for the sign value), large (the room with a slim name/hearts/lamp row). The app
+All three sizes of `PetWidget` show the pet, its name and hearts. Medium adds the sign value.
+Large shows the room, including the lamp. With Pixel Light enabled the app captures stills using
+the same Metal rendering passes as Home. See [Pet widget](widgets.md#pet-widget). The app
 renders a timeline of PNGs: every window time change for the next 48 hours, then each future midnight
 where hearts or mood change through the day the pet would die (at most 12 entries), and
 writes them with `WidgetBridge.writeFile`; the snapshot JSON lists `{ date, small, medium, large }`.

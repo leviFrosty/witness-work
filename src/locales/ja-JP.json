@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}、{{species}}、ハート{{max}}個中{{hearts}}個",
       "accessibilityLabelUnnamed": "{{species}}、ハート{{max}}個中{{hearts}}個",
-      "lampDays": {
-        "one": "{{count}}日継続",
-        "other": "{{count}}日継続"
-      },
-      "lampMonths": {
-        "one": "{{count}}か月継続",
-        "other": "{{count}}か月継続"
-      },
       "signMonth": "{{value}} / {{goal}}",
       "signMonthNoGoal": "今月{{value}}",
       "signYear": "今年度{{value}}",

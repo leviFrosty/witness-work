@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, mioyo {{hearts}} kati ya {{max}}",
       "accessibilityLabelUnnamed": "{{species}}, mioyo {{hearts}} kati ya {{max}}",
-      "lampDays": {
-        "one": "Siku {{count}} imetimizwa",
-        "other": "Siku {{count}} zimetimizwa"
-      },
-      "lampMonths": {
-        "one": "Mwezi {{count}} umetimizwa",
-        "other": "Miezi {{count}} imetimizwa"
-      },
       "signMonth": "{{value}} kati ya {{goal}}",
       "signMonthNoGoal": "{{value}} mwezi huu",
       "signYear": "{{value}} mwaka huu wa huduma",

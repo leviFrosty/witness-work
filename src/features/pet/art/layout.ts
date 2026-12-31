@@ -42,7 +42,9 @@ export const VIEW_FULL: Viewport = [0, 0, SCENE_W, SCENE_H]
 
 export const VIEW_CARD: Viewport = [22, 8, 146, 90]
 
-export const VIEW_PET_SQUARE: Viewport = [38, 40, 60, 60]
+export const VIEW_PET_SQUARE: Viewport = [31, 26, 74, 74]
+
+export const VIEW_PET_TALL_HAT: Viewport = [22, 8, 90, 90]
 
 export const VIEW_WIDGET_LARGE: Viewport = [38, 0, 123, 100]
 

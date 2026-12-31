@@ -17,12 +17,13 @@ vi.mock('expo-device', () => ({
 
 import { hashBuffer, type PixelBuffer } from '@/lib/pixelArt'
 import { DEFAULT_ROOM, type PetRecord, type PetRoomRecord } from '@/types/pet'
-import { DEMO_SIGN_DATA } from '@/features/pet/art'
+import type { SnapshotRoom } from '@/app/widgets/petWidgetLight'
+import { composeScene, DEMO_SIGN_DATA } from '@/features/pet/art'
 import { addDays } from '@/features/pet/lib/dayKeys'
 import {
   buildPetWidget,
   createPetImageCache,
-  petWidgetScene,
+  widgetSceneInput,
   petWidgetTimeline,
   localMidnight,
   PET_TIMELINE_HOURS,
@@ -70,8 +71,6 @@ const input = (patch: Partial<PetWidgetInput> = {}): PetWidgetInput => ({
   roomDefaults: DEFAULT_ROOM,
   activeDays: daysFrom('2026-10-01', '2026-10-18'),
   heartsPace: () => 'daily',
-  streakAt: () => ({ kind: 'plans', count: 4 }),
-  showStreaks: true,
   signAt: () => ({ sign: DEMO_SIGN_DATA, nextPlanDate: null }),
   regionCode: 'US',
   ...patch,
@@ -314,10 +313,6 @@ describe('petWidgetTimeline after the 48 hours', () => {
         pet: pet({ adoptedOn: '2026-08-01' }),
         room: FIXED_DAY,
         activeDays: daysFrom('2026-08-01', '2026-08-20'),
-        streakAt: (day) => ({
-          kind: 'plans',
-          count: day.getTime() < at(27).getTime() ? 4 : 0,
-        }),
         signAt: (day) => ({
           sign: {
             ...DEMO_SIGN_DATA,
@@ -337,7 +332,6 @@ describe('petWidgetTimeline after the 48 hours', () => {
       ])
     ).toEqual([
       [at(25).getTime(), 0, 870, true],
-      [at(27).getTime(), 0, 870, true],
       [at(1, 0, 10).getTime(), 0, 0, true],
     ])
   })
@@ -421,31 +415,161 @@ describe('planPetWidget', () => {
 
     expect(now.entry.status).toEqual({
       lampLevel: 5,
-      lampDaysLabel: '4 days kept',
       signLine: '14.5h of 30h',
       accessibilityLabel: expect.stringMatching(/, 5 of 5 hearts$/),
     })
     expect(later.entry.status.accessibilityLabel).toMatch(/, 4\.5 of 5 hearts$/)
   })
 
-  it('draws an image key once', () => {
+  it('draws an image key once', async () => {
     const plan = planPetWidget(input(), at(18, 10))!
     const cache = createPetImageCache()
     const encode = fakeEncoder()
-    const first = renderPetWidget(plan, encode, cache)
+    const first = await renderPetWidget(plan, encode, cache)
     const keys = new Set(plan.entries.map((e) => e.imageKey))
     expect(encode).toHaveBeenCalledTimes(2 * keys.size)
     const again = fakeEncoder()
-    expect(renderPetWidget(plan, again, cache)).toEqual(first)
+    expect(await renderPetWidget(plan, again, cache)).toEqual(first)
     expect(again).not.toHaveBeenCalled()
     expect(first.hash).toBe(plan.hash)
   })
 })
 
-describe('buildPetWidget', () => {
-  it('is null without a pet, with nothing to write', () => {
+describe('lit Pet widget', () => {
+  const graphics = {
+    profile: 'high',
+    weather: 'auto',
+    tracing: true,
+    effects: 8191,
+  }
+  const now = at(18, 11)
+
+  it('uses the current sky and cached forecast only now, then each entry’s own sky', () => {
+    const args = input({ graphics, regionalWeather: 'rain' })
+    const plan = planPetWidget(args, now)!
+    const [first, next] = plan.entries
+    expect(first.sampleMs).toBe(now.getTime())
+    expect(first.graphics?.weather).toBe('rain')
+    expect(next.sampleMs).toBe(at(18, 17).getTime())
+    expect(next.graphics?.weather).toBe('auto')
+    expect(new Date(plan.entries.at(-1)!.sampleMs).getHours()).toBe(12)
+    expect(planPetWidget(args, new Date(+now + 60_000))!.hash).toBe(plan.hash)
+    expect(planPetWidget(args, new Date(+now + 900_000))!.hash).not.toBe(
+      plan.hash
+    )
+    expect(planPetWidget(input({ graphics }), now)!.hash).not.toBe(plan.hash)
+    expect(planPetWidget(input(), now)!.hash).not.toBe(plan.hash)
+    expect(
+      planPetWidget(input({ graphics: { ...graphics, effects: 0 } }), now)!.hash
+    ).not.toBe(planPetWidget(input({ graphics }), now)!.hash)
+  })
+
+  it('sends both material planes and lighting inputs, then crops the shared 2× frame', async () => {
+    const plan = planPetWidget(
+      input({
+        graphics: { ...graphics, weather: 'snow' },
+        room: {
+          ...room({ time: 'night', season: 'winter' }),
+          lamp: 'campfire',
+          study: 'bookcase',
+          hat: 'beanie',
+        },
+      }),
+      now
+    )!
+    const pixels = new Uint8Array(360 * 200 * 4)
+    pixels[(52 * 360 + 76) * 4] = 123
+    const snapshot = vi.fn<SnapshotRoom>(async () => pixels)
     const encode = fakeEncoder()
-    expect(buildPetWidget(input({ pet: null }), at(18, 10), encode)).toEqual({
+    const result = await renderPetWidget(
+      plan,
+      encode,
+      createPetImageCache(),
+      snapshot
+    )
+    expect(snapshot).toHaveBeenCalledTimes(plan.entries.length)
+    const [settings, date, art, layers, relief, optics] = snapshot.mock.calls[0]
+    expect(settings).toMatchObject({
+      still: true,
+      time: 'night',
+      season: 'winter',
+      weather: 'snow',
+      flame: 1,
+      sourceRadius: 8,
+      profile: 'high',
+      effects: 8191,
+      debug: 0,
+    })
+    expect(date).toBe(+now)
+    expect(art).toHaveLength(72000)
+    expect(layers).toHaveLength(36000)
+    expect(layers.subarray(18000).some(Boolean)).toBe(true)
+    expect(relief).toHaveLength(18000)
+    expect(optics).toHaveLength(72000)
+    const [[small], [large]] = encode.mock.calls
+    expect([small.width, small.height, small.data[14 * 4]]).toEqual([
+      148, 148, 123,
+    ])
+    expect([large.width, large.height, large.data[52 * 246 * 4]]).toEqual([
+      246, 200, 123,
+    ])
+    expect(result.snapshot?.entries[0].medium).toBe(
+      result.snapshot?.entries[0].small
+    )
+    expect(JSON.stringify(result.snapshot)).not.toContain('lampDays')
+  })
+
+  it('falls back to canvas without caching an unavailable GPU as a lit frame', async () => {
+    const plan = planPetWidget(input({ graphics }), now)!
+    const cache = createPetImageCache()
+    const unavailable = vi.fn<SnapshotRoom>(async () => null)
+    const fallback = await renderPetWidget(
+      plan,
+      fakeEncoder(),
+      cache,
+      unavailable
+    )
+    expect(unavailable).toHaveBeenCalledTimes(1)
+    expect(fallback.hash).toBeNull()
+    expect(fallback.files).toEqual(
+      (await buildPetWidget(input(), now, fakeEncoder(), createPetImageCache()))
+        .files
+    )
+    expect(cache.size).toBe(0)
+    const snapshot = vi.fn<SnapshotRoom>(async () => new Uint8Array(72000))
+    const lit = await renderPetWidget(plan, fakeEncoder(), cache, snapshot)
+    expect(lit.hash).toBe(plan.hash)
+    expect(snapshot.mock.calls[0][0].time).toBe('live')
+    expect(lit.files).not.toEqual(fallback.files)
+  })
+
+  it('leaves headroom for tall hats and tracks the stage and the mailbox flag', async () => {
+    const figRoom = { ...FIXED_DAY, hat: 'fig' as const }
+    const plan = planPetWidget(input({ room: figRoom, hatGrowth: 2 }), now)!
+    const mature = planPetWidget(input({ room: figRoom, hatGrowth: 5 }), now)!
+    expect(plan.hash).not.toBe(mature.hash)
+    const encode = fakeEncoder()
+    await renderPetWidget(plan, encode, createPetImageCache())
+    expect(encode.mock.calls[0][0].height).toBe(90)
+    const [today, tomorrow] = petWidgetTimeline(
+      input({
+        room: { ...FIXED_DAY, hat: 'mailbox' },
+        daysOut: new Set(['2026-10-18']),
+      }),
+      now
+    )
+    expect(today.state.wentOut).toBe(true)
+    expect(tomorrow.state.wentOut).toBe(false)
+    expect(tomorrow.date).toBe(+at(19))
+  })
+})
+
+describe('buildPetWidget', () => {
+  it('is null without a pet, with nothing to write', async () => {
+    const encode = fakeEncoder()
+    expect(
+      await buildPetWidget(input({ pet: null }), at(18, 10), encode)
+    ).toEqual({
       snapshot: null,
       files: [],
       hash: null,
@@ -453,9 +577,9 @@ describe('buildPetWidget', () => {
     expect(encode).not.toHaveBeenCalled()
   })
 
-  it('names images by their pixels and lists every file it names', () => {
+  it('names images by their pixels and lists every file it names', async () => {
     const encode = fakeEncoder()
-    const { snapshot, files } = buildPetWidget(
+    const { snapshot, files } = await buildPetWidget(
       input(),
       at(18, 10),
       encode,
@@ -482,15 +606,20 @@ describe('buildPetWidget', () => {
     )
   })
 
-  it('reuses rendered images and keeps names stable', () => {
+  it('reuses rendered images and keeps names stable', async () => {
     const cache = createPetImageCache()
-    const first = buildPetWidget(input(), at(18, 10), fakeEncoder(), cache)
+    const first = await buildPetWidget(
+      input(),
+      at(18, 10),
+      fakeEncoder(),
+      cache
+    )
     const encode = fakeEncoder()
-    const again = buildPetWidget(input(), at(18, 11), encode, cache)
+    const again = await buildPetWidget(input(), at(18, 11), encode, cache)
     expect(encode).not.toHaveBeenCalled()
     expect(again.snapshot!.entries).toEqual(first.snapshot!.entries)
 
-    const fresh = buildPetWidget(
+    const fresh = await buildPetWidget(
       input(),
       at(18, 10),
       fakeEncoder(),
@@ -501,8 +630,8 @@ describe('buildPetWidget', () => {
     )
   })
 
-  it('renders different images for a sleeping pet and one that died', () => {
-    const { snapshot } = buildPetWidget(
+  it('renders different images for a sleeping pet and one that died', async () => {
+    const { snapshot } = await buildPetWidget(
       input({
         pet: pet({ adoptedOn: '2026-08-01' }),
         room: FIXED_DAY,
@@ -519,7 +648,7 @@ describe('buildPetWidget', () => {
     expect(snapshot).toMatchObject({ hearts: 0.5, dead: false, gold: false })
   })
 
-  it('turns gold after a year at five hearts, with sparkles in the image', () => {
+  it('turns gold after a year at five hearts, with sparkles in the image', async () => {
     const goldInput = input({
       pet: pet({ adoptedOn: '2025-09-01' }),
       room: FIXED_DAY,
@@ -527,18 +656,19 @@ describe('buildPetWidget', () => {
     })
     const [entry] = petWidgetTimeline(goldInput, at(18, 10))
     expect(entry.state).toMatchObject({ hearts: 5, gold: true })
-    const plain = petWidgetScene(goldInput.pet!, DEFAULT_ROOM, DEMO_SIGN_DATA, {
-      ...entry.state,
-      gold: false,
-    })
-    const gold = petWidgetScene(
-      goldInput.pet!,
-      DEFAULT_ROOM,
-      DEMO_SIGN_DATA,
-      entry.state
-    )
-    expect(hashBuffer(gold)).not.toBe(hashBuffer(plain))
-    const { snapshot } = buildPetWidget(
+    const frame = (gold: boolean) =>
+      composeScene(
+        widgetSceneInput(
+          goldInput.pet!,
+          DEFAULT_ROOM,
+          DEMO_SIGN_DATA,
+          { ...entry.state, gold },
+          at(18, 10).getTime()
+        ),
+        0
+      )
+    expect(hashBuffer(frame(true))).not.toBe(hashBuffer(frame(false)))
+    const { snapshot } = await buildPetWidget(
       goldInput,
       at(18, 10),
       fakeEncoder(),
@@ -548,14 +678,14 @@ describe('buildPetWidget', () => {
     expect(snapshot!.entries[0].gold).toBe(true)
   })
 
-  it('fails the whole build when an image fails to encode', () => {
-    expect(() =>
+  it('fails the whole build when an image fails to encode', async () => {
+    await expect(
       buildPetWidget(
         input({ room: FIXED_DAY }),
         at(18, 10),
         () => null,
         createPetImageCache()
       )
-    ).toThrow(PetWidgetRenderError)
+    ).rejects.toThrow(PetWidgetRenderError)
   })
 })

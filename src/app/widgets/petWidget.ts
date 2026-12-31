@@ -1,11 +1,16 @@
 import moment from 'moment'
-import { hashBuffer, type PixelBuffer } from '@/lib/pixelArt'
+import { hashBuffer, type PixelBuffer, type Viewport } from '@/lib/pixelArt'
 import i18n, { type TranslationKey } from '@/lib/locales'
 import { contentHash } from '@/lib/contentHash'
 import { formatMonthDayCompact } from '@/lib/dates'
 import { formatMinutesCompact } from '@/lib/minutes'
 import { formatNumber } from '@/lib/numbers'
-import type { ServiceStreak } from '@/lib/serviceStreak'
+import { petSeed } from '@/features/pet/lib/sceneInput'
+import {
+  lightWidgetScene,
+  type SnapshotRoom,
+  type WidgetGraphics,
+} from '@/app/widgets/petWidgetLight'
 import type {
   GiftKind,
   PetMood,
@@ -22,7 +27,10 @@ import {
   DEMO_SIGN_DATA,
   particles as petParticles,
   resolveRoom,
+  SCENE_W,
+  isBigHat,
   VIEW_PET_SQUARE,
+  VIEW_PET_TALL_HAT,
   VIEW_WIDGET_LARGE,
   type Particle,
   type ParticleState,
@@ -47,8 +55,6 @@ import type { SignData } from '@/features/pet/art'
 
 export type PetWidgetEntryStatus = {
   lampLevel: number
-
-  lampDaysLabel: string | null
 
   signLine: string | null
 
@@ -78,7 +84,6 @@ export type PetWidgetSnapshot = {
   dead: boolean
   gold: boolean
   lampLevel: number
-  lampDaysLabel: string | null
   signLine: string | null
 
   entries: PetWidgetEntry[]
@@ -94,8 +99,9 @@ export const PET_TIMELINE_MAX_ENTRIES = 12
 export const WINDOW_BOUNDARY_HOURS = [6, 9, 17, 20] as const
 
 const SILL_KEEPSAKES = 5
+const SKY_REFRESH_MS = 15 * 60_000
 
-export const PET_WIDGET_RENDER_VERSION = 1
+export const PET_WIDGET_RENDER_VERSION = 2
 
 export type PetWidgetEncoder = (buffer: PixelBuffer) => string | null
 
@@ -116,8 +122,10 @@ export type PetWidgetInput = {
 
   heartsPace: (month: string) => HeartsPace
 
-  streakAt: (at: Date) => Pick<ServiceStreak, 'kind' | 'count'>
-  showStreaks: boolean
+  graphics?: WidgetGraphics
+  regionalWeather?: string
+  hatGrowth?: number
+  daysOut?: ReadonlySet<string>
 
   signAt: (at: Date) => PetSignValues
 
@@ -136,13 +144,15 @@ export type PetWidgetState = {
   rainbow: boolean
   gift: GiftKind | null
   sill: GiftKind[]
+  hatGrowth?: number
+  wentOut?: boolean
 }
 
 export type PetTimelineEntry = {
   date: number
   state: PetWidgetState
 
-  streak: Pick<ServiceStreak, 'kind' | 'count'>
+  windowDate: number
 
   sign: PetSignValues | null
 }
@@ -225,19 +235,6 @@ function signKey(kind: SignId, values: PetSignValues | null): unknown {
   }
 }
 
-const entryKey = (
-  entry: PetTimelineEntry,
-  sign: SignId,
-  showStreaks: boolean
-) =>
-  JSON.stringify([
-    entry.state,
-    showStreaks && entry.streak.count > 0
-      ? [entry.streak.kind, entry.streak.count]
-      : null,
-    signKey(sign, entry.sign),
-  ])
-
 const lifeChanged = (before: PetLife, after: PetLife): boolean =>
   before.hearts !== after.hearts ||
   before.dead !== after.dead ||
@@ -287,30 +284,8 @@ export function petWidgetTimeline(
       Math.min(lives.length - 1, Math.max(0, daysBetween(todayKey, dayKey)))
     ]
 
-  const days = new Map<
-    string,
-    {
-      streak: Pick<ServiceStreak, 'kind' | 'count'>
-      sign: PetSignValues | null
-    }
-  >()
-  const dayValues = (at: Date) => {
-    const key = localDayKey(at)
-    let day = days.get(key)
-    if (!day) {
-      const streak = input.streakAt(at)
-      day = {
-        streak: { kind: streak.kind, count: streak.count },
-        sign: room.sign === 'none' ? null : input.signAt(at),
-      }
-      days.set(key, day)
-    }
-    return day
-  }
-
   const entryAt = (at: Date, windowAt: Date): PetTimelineEntry => {
     const life = lifeOn(localDayKey(at))
-    const { streak, sign } = dayValues(at)
     const window = resolveWindow(room.window, windowAt, input.regionCode)
     return {
       date: at.getTime(),
@@ -327,14 +302,19 @@ export function petWidgetTimeline(
         rainbow: shouldShowRainbow(life, window),
         gift: pendingGift({ life, keepsakes: pet.keepsakes })?.kind ?? null,
         sill,
+        hatGrowth: room.hat === 'fig' ? input.hatGrowth : undefined,
+        wentOut:
+          room.hat === 'mailbox'
+            ? input.daysOut?.has(localDayKey(at))
+            : undefined,
       },
-      streak,
-      sign,
+      windowDate: windowAt.getTime(),
+      sign: room.sign === 'none' ? null : input.signAt(at),
     }
   }
 
   const keyOf = (entry: PetTimelineEntry) =>
-    entryKey(entry, room.sign, input.showStreaks)
+    JSON.stringify([entry.state, signKey(room.sign, entry.sign)])
 
   const dense: PetTimelineEntry[] = []
   let lastKey = ''
@@ -390,27 +370,34 @@ function staticParticles(state: PetWidgetState): ParticleState | null {
   return { ...petParticles.createParticles(1), particles }
 }
 
-export function petWidgetScene(
+export function widgetSceneInput(
   pet: PetRecord,
   room: PetRoomSettings,
   sign: SignData,
-  state: PetWidgetState
-): PixelBuffer {
-  const input: SceneInput = {
+  state: PetWidgetState,
+  clockMs: number
+): SceneInput {
+  return {
     room: resolveRoom(room, { time: state.time, season: state.season }),
     sign,
     lampLevel: state.lampLevel,
-    pet: { species: pet.species, coat: pet.coat, mood: state.mood, seed: 0 },
+    pet: {
+      species: pet.species,
+      coat: pet.coat,
+      mood: state.mood,
+      seed: petSeed(pet),
+    },
     moments: {
       rainbow: state.rainbow,
       gold: state.gold,
       gift: state.gift,
       sill: state.sill,
     },
+    hatLife: { growth: state.hatGrowth, wentOut: state.wentOut },
+    clockMs,
     particles: staticParticles(state),
     reduceMotion: true,
   }
-  return composeScene(input, 0)
 }
 
 export const petImageName = (buffer: PixelBuffer): string =>
@@ -467,17 +454,6 @@ export function petAccessibilityLabel(
     : t('pet.widget.accessibilityLabelUnnamed', values)
 }
 
-export function petLampDaysLabel(
-  streak: Pick<ServiceStreak, 'kind' | 'count'>,
-  showStreaks: boolean
-): string | null {
-  if (!showStreaks || streak.count <= 0) return null
-  return t(
-    streak.kind === 'months' ? 'pet.widget.lampMonths' : 'pet.widget.lampDays',
-    { count: streak.count }
-  )
-}
-
 const compactMinutes = (minutes: number): string =>
   formatMinutesCompact(minutes) || formatMinutesCompact(0, { unit: 'hours' })
 
@@ -532,6 +508,9 @@ export type PetWidgetPlanEntry = {
 
   sign: SignData | null
 
+  graphics?: WidgetGraphics
+  sampleMs: number
+  sceneKey: string
   imageKey: string
 }
 
@@ -553,7 +532,31 @@ export function planPetWidget(
   const room = readRoom(input.room, input.roomDefaults)
   const name = petDisplayName(pet)
   const entries = petWidgetTimeline(input, now).map(
-    ({ date, state, streak, sign }): PetWidgetPlanEntry => {
+    ({ date, state, windowDate, sign }, index): PetWidgetPlanEntry => {
+      const graphics =
+        index === 0 && input.graphics && input.regionalWeather
+          ? { ...input.graphics, weather: input.regionalWeather }
+          : input.graphics
+      const sampleMs = index === 0 ? now.getTime() : windowDate
+      const clockKey =
+        graphics || room.hat === 'cuckoo'
+          ? [
+              Math.floor(sampleMs / SKY_REFRESH_MS),
+              new Date(sampleMs).getTimezoneOffset(),
+            ]
+          : null
+      const artKey = contentHash(
+        JSON.stringify([
+          PET_WIDGET_RENDER_VERSION,
+          pet.species,
+          pet.coat,
+          petSeed(pet),
+          input.graphics,
+          room,
+          { ...state, hearts: undefined },
+          signKey(room.sign, sign),
+        ])
+      )
       const drawn = room.sign === 'none' || !sign ? null : sign.sign
       return {
         entry: {
@@ -563,7 +566,6 @@ export function planPetWidget(
           gold: state.gold,
           status: {
             lampLevel: state.lampLevel,
-            lampDaysLabel: petLampDaysLabel(streak, input.showStreaks),
             signLine: sign
               ? petSignLine(room.sign, sign.sign, sign.nextPlanDate)
               : null,
@@ -572,15 +574,11 @@ export function planPetWidget(
         },
         state,
         sign: drawn,
+        sampleMs,
+        graphics,
+        sceneKey: contentHash(JSON.stringify([artKey, name, state.hearts])),
         imageKey: contentHash(
-          JSON.stringify([
-            PET_WIDGET_RENDER_VERSION,
-            pet.species,
-            pet.coat,
-            room,
-            { ...state, hearts: undefined },
-            signKey(room.sign, sign),
-          ])
+          JSON.stringify([artKey, graphics?.weather, clockKey])
         ),
       }
     }
@@ -595,24 +593,51 @@ export function planPetWidget(
   return { pet, room, name, entries, hash }
 }
 
-export function renderPetWidget(
+export async function renderPetWidget(
   plan: PetWidgetPlan,
   encode: PetWidgetEncoder,
-  cache: PetImageCache = sharedCache
-): PetWidgetBuild {
+  cache: PetImageCache = sharedCache,
+  snapshot?: SnapshotRoom
+): Promise<PetWidgetBuild> {
   const files = new Map<string, PetWidgetFile>()
   const entries: PetWidgetEntry[] = []
-  for (const { entry, state, sign, imageKey } of plan.entries) {
+  let fallback = false
+  for (const {
+    entry,
+    state,
+    sign,
+    imageKey,
+    graphics,
+    sampleMs,
+  } of plan.entries) {
     let images = cache.get(imageKey)
     if (!images) {
-      const scene = petWidgetScene(
+      const input = widgetSceneInput(
         plan.pet,
         plan.room,
         sign ?? DEMO_SIGN_DATA,
-        state
+        state,
+        sampleMs
       )
-      const small = cropScene(scene, VIEW_PET_SQUARE)
-      const large = cropScene(scene, VIEW_WIDGET_LARGE)
+      const lit =
+        graphics && snapshot && !fallback
+          ? await lightWidgetScene(
+              input,
+              plan.room.window.time === 'live',
+              graphics,
+              sampleMs,
+              snapshot
+            )
+          : null
+      if (graphics && !lit) fallback = true
+      const scene = lit ?? composeScene(input, 0)
+      const scale = scene.width / SCENE_W
+      const crop = ([x, y, w, h]: Viewport) =>
+        cropScene(scene, [x * scale, y * scale, w * scale, h * scale])
+      const small = crop(
+        isBigHat(plan.room.hat) ? VIEW_PET_TALL_HAT : VIEW_PET_SQUARE
+      )
+      const large = crop(VIEW_WIDGET_LARGE)
       const smallData = encode(small)
       const largeData = encode(large)
       if (smallData === null || largeData === null)
@@ -621,7 +646,7 @@ export function renderPetWidget(
         small: { name: petImageName(small), base64: smallData },
         large: { name: petImageName(large), base64: largeData },
       }
-      cache.set(imageKey, images)
+      if (!fallback) cache.set(imageKey, images)
     }
     files.set(images.small.name, images.small)
     files.set(images.large.name, images.large)
@@ -644,21 +669,20 @@ export function renderPetWidget(
       dead: current?.dead ?? false,
       gold: current?.gold ?? false,
       lampLevel: current?.status.lampLevel ?? 0,
-      lampDaysLabel: current?.status.lampDaysLabel ?? null,
       signLine: current?.status.signLine ?? null,
       entries,
     },
     files: [...files.values()],
-    hash: plan.hash,
+    hash: fallback ? null : plan.hash,
   }
 }
 
-export function buildPetWidget(
+export async function buildPetWidget(
   input: PetWidgetInput,
   now: Date,
   encode: PetWidgetEncoder,
   cache: PetImageCache = sharedCache
-): PetWidgetBuild {
+): Promise<PetWidgetBuild> {
   const plan = planPetWidget(input, now)
   if (!plan) return { snapshot: null, files: [], hash: null }
   return renderPetWidget(plan, encode, cache)

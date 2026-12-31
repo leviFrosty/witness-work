@@ -45,7 +45,7 @@ Preconditions:
 - Developer Tools → Coins, a card at the top, changes the coins left to spend (also on Beta, never in production): Real, 0, +100, +1,000, Max, or type an amount in the Set box, then Open Shop. From the harness: `wwv eval '__WW_DEV__.pet.coins(500)'` (`null` goes back to the real coins). The change is fake and on this device only; buying still takes coins off.
 - Developer Tools → Shop & earnings has the Shop's stock (Unlock whole Shop switch, Refund purchases) and what earned the real coins.
 - Developer Tools has a search field: type part of a tool's name, or of its section's ("refund", "coins", "reset"), and only the matching rows stay, with their sections open.
-- Developer Tools → Streak (`devStreakOverride` preference, local only) sets the Service Streak count the app shows: the Home chip, Progress, the profile and the widget's streak label. It no longer changes the lamp (the hearts do) or what's owned (the Shop does). Presets 0, 3, 5, 9, 30, 120 or any number; "off" goes back to the recorded streak. From the harness: `wwv eval '__WW_DEV__.stores.preferences.getState().set({ devStreakOverride: 9 })'`.
+- Developer Tools → Streak (`devStreakOverride` preference, local only) sets the Service Streak count the app shows: the Home chip, Progress and the profile. The Pet widget shows no streak count. It no longer changes the lamp (the hearts do) or what's owned (the Shop does). Presets 0, 3, 5, 9, 30, 120 or any number; "off" goes back to the recorded streak. From the harness: `wwv eval '__WW_DEV__.stores.preferences.getState().set({ devStreakOverride: 9 })'`.
 
 Steps:
 

@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, 하트 {{max}}개 중 {{hearts}}개",
       "accessibilityLabelUnnamed": "{{species}}, 하트 {{max}}개 중 {{hearts}}개",
-      "lampDays": {
-        "one": "{{count}}일 유지",
-        "other": "{{count}}일 유지"
-      },
-      "lampMonths": {
-        "one": "{{count}}개월 유지",
-        "other": "{{count}}개월 유지"
-      },
       "signMonth": "{{goal}} 중 {{value}}",
       "signMonthNoGoal": "이번 달 {{value}}",
       "signYear": "이번 봉사연도 {{value}}",

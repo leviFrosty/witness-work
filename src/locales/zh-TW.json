@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}，{{species}}，{{hearts}}／{{max}} 顆愛心",
       "accessibilityLabelUnnamed": "{{species}}，{{hearts}}／{{max}} 顆愛心",
-      "lampDays": {
-        "one": "已持續 {{count}} 天",
-        "other": "已持續 {{count}} 天"
-      },
-      "lampMonths": {
-        "one": "已持續 {{count}} 個月",
-        "other": "已持續 {{count}} 個月"
-      },
       "signMonth": "{{value}}／{{goal}}",
       "signMonthNoGoal": "本月 {{value}}",
       "signYear": "本服務年度 {{value}}",

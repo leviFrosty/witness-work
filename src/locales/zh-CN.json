@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}，{{species}}，{{max}} 颗爱心中的 {{hearts}} 颗",
       "accessibilityLabelUnnamed": "{{species}}，{{max}} 颗爱心中的 {{hearts}} 颗",
-      "lampDays": {
-        "one": "已坚持 {{count}} 天",
-        "other": "已坚持 {{count}} 天"
-      },
-      "lampMonths": {
-        "one": "已坚持 {{count}} 个月",
-        "other": "已坚持 {{count}} 个月"
-      },
       "signMonth": "{{goal}} 中的 {{value}}",
       "signMonthNoGoal": "本月 {{value}}",
       "signYear": "本服务年度 {{value}}",

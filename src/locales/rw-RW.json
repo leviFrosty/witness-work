@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, imitima {{hearts}} kuri {{max}}",
       "accessibilityLabelUnnamed": "{{species}}, imitima {{hearts}} kuri {{max}}",
-      "lampDays": {
-        "one": "umunsi {{count}} wubahirijwe",
-        "other": "iminsi {{count}} yubahirijwe"
-      },
-      "lampMonths": {
-        "one": "ukwezi {{count}} kwubahirijwe",
-        "other": "amezi {{count}} yubahirijwe"
-      },
       "signMonth": "{{value}} kuri {{goal}}",
       "signMonthNoGoal": "{{value}} muri uku kwezi",
       "signYear": "{{value}} muri uyu mwaka w'umurimo",

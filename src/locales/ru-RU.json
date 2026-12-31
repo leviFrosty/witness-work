@@ -5901,18 +5901,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, сердечек: {{hearts}} из {{max}}",
       "accessibilityLabelUnnamed": "{{species}}, сердечек: {{hearts}} из {{max}}",
-      "lampDays": {
-        "one": "{{count}} день подряд",
-        "few": "{{count}} дня подряд",
-        "many": "{{count}} дней подряд",
-        "other": "Дней подряд: {{count}}"
-      },
-      "lampMonths": {
-        "one": "{{count}} месяц подряд",
-        "few": "{{count}} месяца подряд",
-        "many": "{{count}} месяцев подряд",
-        "other": "Месяцев подряд: {{count}}"
-      },
       "signMonth": "{{value}} из {{goal}}",
       "signMonthNoGoal": "{{value}} в этом месяце",
       "signYear": "{{value}} в этом служебном году",

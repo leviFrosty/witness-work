@@ -5609,14 +5609,6 @@
     "widget": {
       "accessibilityLabel": "{{name}}, {{species}}, imitima {{hearts}} pa {{max}}",
       "accessibilityLabelUnnamed": "{{species}}, imitima {{hearts}} pa {{max}}",
-      "lampDays": {
-        "one": "bushiku {{count}} bwashala",
-        "other": "inshiku {{count}} shashala"
-      },
-      "lampMonths": {
-        "one": "umweshi {{count}} washala",
-        "other": "imyeshi {{count}} yashala"
-      },
       "signMonth": "{{value}} pa {{goal}}",
       "signMonthNoGoal": "{{value}} mu mweshi uno",
       "signYear": "{{value}} mu mwaka uno wa mulimo",

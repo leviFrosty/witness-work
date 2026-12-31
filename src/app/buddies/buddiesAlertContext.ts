@@ -3,6 +3,7 @@ import { AppState, Platform } from 'react-native'
 import * as BuddiesKeychain from '../../../modules/buddies-keychain'
 import apis from '@/constants/apis'
 import { buddiesEngine } from '@/features/buddies/lib/buddiesService'
+import { serializeBuddyAlertContext } from '@/features/buddies/lib/pushAlerts'
 import { useBuddies } from '@/features/buddies/stores/buddiesStore'
 import { activeDateConventions } from '@/lib/dates'
 import { _i18n } from '@/lib/locales'
@@ -21,8 +22,7 @@ export function buddiesAlertSnapshot(): string | null | undefined {
 
   if (context === undefined) return undefined
   if (!context) return null
-  return JSON.stringify({
-    ...context,
+  return serializeBuddyAlertContext(context, {
     relay: apis.buddies,
     display: { language: _i18n.locale, ...activeDateConventions() },
   })

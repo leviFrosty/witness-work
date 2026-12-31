@@ -1,4 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
+import { and, eq, gt } from 'drizzle-orm'
+import type { AccountProofBinding } from './proofReader'
+import { accountSessions, accounts, accountProofs } from './schema'
 import type { Environment } from '../types'
 import { captureFailure } from '../sentry'
 import {
@@ -1256,28 +1259,78 @@ export class AccountSync extends DurableObject<Environment> {
    * once: its nonce is kept for twice the `ts` window, and a reuse (a
    * captured envelope replayed, say after the User withdrew it) is `replay`.
    */
-  async setRequest(args: {
+  async changeRequest(args: {
     accountId: string
-    nonce: string
-  }): Promise<BuddiesResult<number>> {
-    this.#ensure(args.accountId)
+    caller: SyncCaller
+    signed: { accountPub: string; proof: AccountProofBinding | null; nonce: string } | null
+  }): Promise<BuddiesResult<number | null>> {
+    const { accountId, caller, signed } = args
+    const d1 = this.env.ACCOUNTS_DB
+    if (!d1) return fail('disabled')
+    const previous = signed && this.#ready() ? this.#requestRow() : null
+    const expired = previous && await this.#requestExpired(previous, Date.now())
+    // Entitlement and standing-request lookups can yield. Recheck the live
+    // session and the exact credential after them, before consuming the nonce.
+    const current = await accountsDb(d1)
+      .select({
+        accountPub: accounts.accountPub, epoch: accounts.keyEpoch,
+        revokedAt: accountSessions.revokedAt, endedReason: accountSessions.endedReason,
+        version: accountSessions.proofVersion, minimum: accountProofs.minimumVersion,
+        generation: accountProofs.generation, publicKey: accountProofs.publicKey,
+        proofEpoch: accountProofs.keyEpoch,
+      })
+      .from(accounts)
+      .innerJoin(accountSessions, eq(accountSessions.accountId, accounts.id))
+      .leftJoin(accountProofs, eq(accountProofs.accountId, accounts.id))
+      .where(and(
+        eq(accounts.id, accountId), eq(accountSessions.id, caller.sessionId),
+        eq(accountSessions.keyEpoch, caller.keyEpoch),
+        gt(accountSessions.expiresAt, new Date()),
+      ))
+      .get()
+    if (this.#purged || !current || current.version !== (caller.proofVersion ?? 1)) return fail('unauthorized')
+    if (current.version < (current.minimum ?? 1)) return fail('upgrade_required')
+    if (current.endedReason === 'key_changed' || current.epoch > caller.keyEpoch ||
+        (current.proofEpoch ?? 0) > caller.keyEpoch)
+      return { ...fail('unauthorized'), reason: 'key_changed' }
+    if (current.revokedAt != null || current.epoch !== caller.keyEpoch) return fail('unauthorized')
+    if (current.version !== (current.minimum ?? 1) ||
+        (current.version === 2 && current.proofEpoch !== current.epoch))
+      return fail('unauthorized')
+    if (signed) {
+      const { proof } = signed
+      if (signed.accountPub !== current.accountPub || (current.version === 2) !== !!proof ||
+          (proof && (proof.accountId !== accountId || proof.keyEpoch !== current.epoch ||
+            proof.generation !== current.generation || proof.publicKey !== current.publicKey)))
+        return fail('unauthorized')
+    }
+    if (!signed && !this.#ready()) return ok(null)
+    this.#ensure(accountId)
     const now = Date.now()
-    await this.#standingRequest(now)
+    const refused = this.#refuseCaller(caller, now)
+    if (refused) return refused
+    if (!signed) {
+      this.#sql.exec('DELETE FROM sync_request')
+      return ok(null)
+    }
     return this.ctx.storage.transactionSync(() => {
       this.#sql.exec(
         'DELETE FROM request_nonce WHERE at <= ?',
         now - 2 * BUDDIES_LIMITS.timestampSkewMs
       )
       if (
-        this.#count('SELECT COUNT(*) AS n FROM request_nonce WHERE nonce = ?', args.nonce)
+        this.#count('SELECT COUNT(*) AS n FROM request_nonce WHERE nonce = ?', signed.nonce)
       )
         return fail('replay')
       this.#sql.exec(
         'INSERT INTO request_nonce (nonce, at) VALUES (?, ?)',
-        args.nonce,
+        signed.nonce,
         now
       )
-      const kept = this.#requestRow()?.requestedAt ?? now
+      const latest = this.#requestRow()
+      const expiredRequestStillPresent = expired && previous != null && latest != null &&
+        latest.requestedAt === previous.requestedAt && latest.askedAt === previous.askedAt
+      const kept = expiredRequestStillPresent ? now : latest?.requestedAt ?? now
       this.#sql.exec(
         `INSERT INTO sync_request (singleton, requested_at, asked_at) VALUES (1, ?, ?)
          ON CONFLICT (singleton) DO UPDATE SET
@@ -1287,12 +1340,6 @@ export class AccountSync extends DurableObject<Environment> {
       )
       return ok(kept)
     })
-  }
-
-  /** Withdraws the request; idempotent. */
-  async clearRequest(): Promise<null> {
-    if (this.#ready()) this.#sql.exec('DELETE FROM sync_request')
-    return null
   }
 
   // --- Retention -----------------------------------------------------------
@@ -1499,6 +1546,7 @@ export class AccountSync extends DurableObject<Environment> {
     const d1 = this.env.ACCOUNTS_DB
     if (!d1 || await sessionProofRefusal(d1, { accountId, proofVersion: 2 }))
       return false
+    if (this.#purged) return false
     if (this.#ready()) this.#raiseProofMinimum()
     else this.#raiseEmptyProofMinimum()
     return true
@@ -1656,14 +1704,16 @@ export class AccountSync extends DurableObject<Environment> {
     )
   }
 
+  async #requestExpired(row: { requestedAt: number; askedAt: number }, now: number) {
+    return now - row.askedAt >= SYNC_LIMITS.requestLapseMs ||
+      this.#everyPhoneWroteSince(row.requestedAt, now)
+  }
+
   /** The request's time while it stands; one that lapsed or was met is dropped. */
   async #standingRequest(now: number): Promise<number | null> {
     const row = this.#requestRow()
     if (!row) return null
-    const met =
-      now - row.askedAt >= SYNC_LIMITS.requestLapseMs ||
-      (await this.#everyPhoneWroteSince(row.requestedAt, now))
-    if (!met) return row.requestedAt
+    if (!(await this.#requestExpired(row, now))) return row.requestedAt
     // Unless it was withdrawn and asked for anew meanwhile.
     this.#sql.exec(
       'DELETE FROM sync_request WHERE requested_at = ?',
@@ -2618,7 +2668,7 @@ export class AccountSync extends DurableObject<Environment> {
   // Recheck on delivery, including after hibernation or an async catch-up.
   // A failed close handshake must not leave an obsolete reader subscribed.
   #socketProofAccepted(ws: WebSocket): boolean {
-    if (this.#ready() && (attachmentOf(ws)?.proofVersion ?? 1) >= this.#meta().minimumVersion)
+    if (!this.#purged && this.#ready() && (attachmentOf(ws)?.proofVersion ?? 1) >= this.#meta().minimumVersion)
       return true
     closeQuietly(ws, 4004, 'expired')
     return false

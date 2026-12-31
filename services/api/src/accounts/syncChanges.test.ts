@@ -654,7 +654,7 @@ describe('the account proof minimum', () => {
     const raceSpy = vi.spyOn(d1, 'prepare').mockImplementation((query: string) =>
       wrapStmt(origPrepare(query), query)
     )
-    expect(await index.reconcileProof(phone.accountId)).toBe(true)
+    expect(await index.reconcileProof(phone.accountId)).toBe(false)
     raceSpy.mockRestore()
     expect(purgedDuringReconcile).toBe(true)
     expect(tablesOf(phone.accountId)).toEqual([])
@@ -709,9 +709,17 @@ describe('the account proof minimum', () => {
     const closeSpy = vi.spyOn(v2Socket.peer, 'close').mockImplementationOnce(() => {
       throw new Error('close failed during purge')
     })
+    const storage = h.syncIndexes.storage(phone.accountId).state.storage
+    const deleteAlarm = storage.deleteAlarm.bind(storage)
+    const alarm = vi.spyOn(storage, 'deleteAlarm').mockImplementationOnce(async () => {
+      expect(tablesOf(phone.accountId)).toContain('meta')
+      await askSync(v2Socket)
+      expect(messages(v2Socket)).toEqual(before)
+      expect(v2Socket.closedBy).toEqual({ code: 4004, reason: 'expired' })
+      await deleteAlarm()
+    })
     await h.syncIndexes.object(phone.accountId).purgeAll({ accountId: phone.accountId })
-    expect(tablesOf(phone.accountId)).toEqual([])
-    await askSync(v2Socket)
+    expect(alarm).toHaveBeenCalledOnce()
     expect(messages(v2Socket)).toEqual(before)
     expect(v2Socket.closedBy).toEqual({ code: 4004, reason: 'expired' })
     expect(tablesOf(phone.accountId)).toEqual([])

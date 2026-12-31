@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm'
+import { credentialStillCurrent, readSignInProof, type AccountProofBinding } from './proofReader'
 import { hasCommittedProof, signSessionAccess } from './proofPolicy'
 import type { AppContext } from '../types'
 import { BUDDIES_ID_PATTERN, isPlainObject } from '../buddies/contracts'
@@ -21,7 +22,6 @@ import {
   quotaName,
   refuseAtEdge,
   refuseOverDailyQuota,
-  verifiedBody,
 } from './signed'
 import {
   accountsDb,
@@ -36,7 +36,6 @@ import {
 import {
   closeSession,
   isSessionLive,
-  createSession,
   listLiveSessions,
   sessionStepUpAt,
   prepareSession,
@@ -52,6 +51,7 @@ import { STEP_UP_EXEMPT } from './stepUp'
 import {
   accountPasskeys,
   batchUsingToken,
+  envelopeNonce,
   findPasskeyAccountByPub,
   findUsedToken,
   usedTokenInsert,
@@ -150,10 +150,10 @@ const handleOpen = guarded('session/open', async (c) => {
   const limited = await refuseAtEdge(c, 'inbox/register')
   if (limited) return limited
 
-  const verified = await verifiedBody(c, 'session/open')
+  const verified = await readSignInProof(c, 'session/open')
   if ('refusal' in verified) return verified.refusal
   const { accountPub } = verified.payload
-  const { fields } = verified
+  const { fields, proof } = verified
   const { attestation, device } = fields
 
   // Before the attestation, so failed attempts spend the quota too. Keyed on
@@ -170,14 +170,19 @@ const handleOpen = guarded('session/open', async (c) => {
   const db = accountsDb(setup.db)
   const retired = await refuseRetiredKey(db, accountPub)
   if (retired) return retired
-  if (fields.accountId != null) {
+  const expectedId = proof?.accountId ?? fields.accountId
+  if (!proof && expectedId != null) {
     const known = await findAccountByPub(db, accountPub)
-    if (!known || known.id !== fields.accountId)
+    if (!known || known.id !== expectedId)
       return buddiesErrorResponse('unknown_account')
   }
 
   if (fields.ticket != null)
-    return openWithTicket(c, setup, verified.payload, fields)
+    return openWithTicket(c, setup, verified.payload, fields, proof, verified.ticketRequestHash)
+
+  const nonce = proof ? await envelopeNonce(verified.payload) : null
+  if (nonce && await findUsedToken(db, nonce.id))
+    return buddiesErrorResponse('replay')
 
   // A renewal's session and bearer token are checked before the attestation
   // is spent on it.
@@ -197,10 +202,19 @@ const handleOpen = guarded('session/open', async (c) => {
   // An iPhone's session renews only with an iPhone's attestation.
   if (renewal && renewal.platform !== platform) return refusedRenewal()
 
-  const registered = await registerAccount(db, accountPub, newAccountId)
+  // A committed proof can never register an account, even if deletion races
+  // attestation. The insert also checks the same epoch, key and generation.
+  const registered = expectedId == null
+    ? await registerAccount(db, accountPub, newAccountId)
+    : { account: await findAccountByPub(db, accountPub) }
   if ('retired' in registered) return keyRetiredResponse(registered.retired)
   const { account } = registered
-  const issued = await createSession(db, setup.keys.current, {
+  if (!account || (expectedId != null && account.id !== expectedId))
+    return (await refuseRetiredKey(db, accountPub)) ?? buddiesErrorResponse('unknown_account')
+  if (proof && proof.keyEpoch !== account.keyEpoch)
+    return buddiesErrorResponse('bad_signature')
+  const { statements, issued } = await prepareSession(db, setup.keys.current, {
+    verifiedProof: proof ?? undefined,
     accountId: account.id,
     accountPub,
     keyEpoch: account.keyEpoch,
@@ -211,9 +225,18 @@ const handleOpen = guarded('session/open', async (c) => {
     capabilities: fields.capabilities,
     renews: renewal?.sessionId ?? null,
   })
-  if (!issued && await hasCommittedProof(setup.db, accountPub))
+  const outcome = nonce
+    ? await batchUsingToken(db, nonce.id, () => db.batch([
+        ...statements,
+        usedTokenInsert(db, nonce, sql`EXISTS (
+          SELECT 1 FROM account_sessions WHERE id = ${issued.session.id}
+        )`),
+      ]))
+    : { result: await db.batch(statements) }
+  if ('used' in outcome) return buddiesErrorResponse('replay')
+  if (changes(outcome.result[0]) !== 1 && !proof && await hasCommittedProof(setup.db, accountPub))
     return buddiesErrorResponse('upgrade_required')
-  if (!issued)
+  if (changes(outcome.result[0]) !== 1)
     return (
       (await refuseRetiredKey(db, accountPub)) ??
       // The renewed session ended (or another renewal won) in between.
@@ -277,7 +300,7 @@ export const opened = async (
 
 const encoder = new TextEncoder()
 
-/** What a ticket's open is recognized by when it's repeated: the key and nonce. */
+/** What a legacy ticket's open is recognized by when it's repeated: the key and nonce. */
 const openRequestHash = async (payload: AccountKeyPayload): Promise<string> =>
   bytesToBase64Url(
     await sha256Bytes(
@@ -299,7 +322,9 @@ const openWithTicket = async (
   c: AppContext,
   setup: { db: D1Database; keys: AccessTokenKeys },
   payload: AccountKeyPayload,
-  fields: AccountFields<'session/open'>
+  fields: AccountFields<'session/open'>,
+  proof: AccountProofBinding | null,
+  ticketRequestHash: string | null
 ): Promise<Response> => {
   if (!(await passkeyTokensReady(c.env))) return buddiesErrorResponse('disabled')
   const invalid = () => buddiesErrorResponse('ticket_invalid')
@@ -308,7 +333,10 @@ const openWithTicket = async (
   const db = accountsDb(setup.db)
   const account = await findPasskeyAccountByPub(db, payload.accountPub)
   if (!account || account.id !== claims.accountId) return invalid()
-  const requestHash = await openRequestHash(payload)
+  if (proof && (account.id !== proof.accountId || account.keyEpoch !== proof.keyEpoch))
+    return invalid()
+  const requestHash = proof ? ticketRequestHash : await openRequestHash(payload)
+  if (!requestHash) return invalid()
 
   const repeat = async (): Promise<Response> => {
     const used = await findUsedToken(db, claims.id)
@@ -317,10 +345,12 @@ const openWithTicket = async (
     const issued = await repeatSession(db, refreshKeys(setup.keys), {
       accountId: account.id,
       sessionId: used.sessionId,
+      credential: credentialStillCurrent(account.id, payload.accountPub, proof),
     })
-    if (!issued && await hasCommittedProof(setup.db, payload.accountPub))
+    if (!issued && !proof && await hasCommittedProof(setup.db, payload.accountPub))
       return buddiesErrorResponse('upgrade_required')
-    return issued ? opened(c, setup.keys, account, issued) : invalid()
+    if (!issued || (issued.session.proofVersion === 2) !== !!proof) return invalid()
+    return opened(c, setup.keys, account, issued)
   }
   if (await findUsedToken(db, claims.id)) return repeat()
 
@@ -345,6 +375,7 @@ const openWithTicket = async (
   const { statements, issued } = await prepareSession(db, setup.keys.current, {
     accountId: account.id,
     accountPub: payload.accountPub,
+    verifiedProof: proof ?? undefined,
     keyEpoch: account.keyEpoch,
     platform: 'web',
     device: fields.device,
@@ -367,7 +398,7 @@ const openWithTicket = async (
   )
   if ('used' in result) return repeat()
   // The account's key changed between the read and the batch.
-  if (changes(result.result[0]) !== 1 && await hasCommittedProof(setup.db, payload.accountPub))
+  if (changes(result.result[0]) !== 1 && !proof && await hasCommittedProof(setup.db, payload.accountPub))
     return buddiesErrorResponse('upgrade_required')
   if (changes(result.result[0]) !== 1)
     return (

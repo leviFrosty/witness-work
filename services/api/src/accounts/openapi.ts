@@ -75,6 +75,21 @@ export const keySignedWith = (
     `A signed envelope; \`signature\` is the account key’s signature over \`ww-account/v1\\n${op}\\n\` followed by the decoded \`payload\` bytes.${more}`,
   );
 
+export const accountProofEnvelope = z.union([
+  signedEnvelopeSchema.meta({ title: "Unmigrated account" }),
+  z.strictObject({
+    protocolVersion: z.literal(2),
+    accountId,
+    keyEpoch: z.number().int().nonnegative(),
+    keyGeneration: z.number().int().positive(),
+    payload: b64u("Exact UTF-8 JSON bytes, at most 186 KiB").min(1).max(253952),
+    proof: b64u("ML-DSA-65 signature under the committed key").length(4412),
+  }).meta({ title: "Committed account" }),
+]);
+
+export const accountProofDescription = (op: string) =>
+  `Before migration, sign the decoded payload with the account key under \`ww-account/v1\\n${op}\\n\`. Once committed, send protocolVersion 2 with the account ID, current key epoch and proof generation. The ML-DSA-65 proof uses operation \`accounts/${op}\`, the account ID as subject, no peer, and the exact payload bytes. The original accountPub remains a lookup key. A refused proof never permits fallback.`;
+
 const keySignedBody = (op: string) => keySignedWith(op);
 
 const signatureErrors = {
@@ -972,7 +987,7 @@ export const sessionOpenDocs = describeRoute({
 
 Creates the account when the key has none (it replaces \`account/register\`), unless the payload names \`accountId\`: then it opens only into that account, when \`accountPub\` is its current key. A key a key change retired is \`key_retired\` whichever way the session opens, and never makes an account. A suspended account still gets a session (\`status: suspended\`). Opening an eleventh live phone session for an account ends its oldest.
 
-**Web sessions:** a browser sends \`ticket\` (from \`POST /passkeys/assert\`, \`approval/receive\`, or \`web/recovery\`) in place of \`attestation\`. The ticket’s account must be \`accountPub\`’s and exist (a ticket never creates one; \`ticket_invalid\` otherwise). The session’s platform is \`web\`; it lasts 180 days from its last refresh, with no absolute limit, and counts as stepped up when it opens. At most 3 web sessions an account, apart from the phones’ 10: a fourth ends the least recently active (\`session.replaced\`). The same signed request again (same \`nonce\` and ticket) within the ticket’s 2 minutes, after a lost response, gets the same session, a new access token, and the same refresh token (or, if that one was refreshed in the last minute, the token it was replaced by), so the first answer’s refresh token never counts as reused. An \`approval\` ticket opens a session only while the phone session that approved is live. Answers 201 with \`Location: /accounts/v1/sessions/current\`, the session the new access token addresses.
+**Web sessions:** a browser sends \`ticket\` (from \`POST /passkeys/assert\`, \`approval/receive\`, or \`web/recovery\`) in place of \`attestation\`. The ticket’s account must be \`accountPub\`’s and exist (a ticket never creates one; \`ticket_invalid\` otherwise). The session’s platform is \`web\`; it lasts 180 days from its last refresh, with no absolute limit, and counts as stepped up when it opens. At most 3 web sessions an account, apart from the phones’ 10: a fourth ends the least recently active (\`session.replaced\`). The same signed request again (same \`nonce\` and ticket, and for version 2 the identical signed payload bytes and proof key) within the ticket’s 2 minutes, after a lost response, gets the same session, a new access token, and the same refresh token (or, if that one was refreshed in the last minute, the token it was replaced by), so the first answer’s refresh token never counts as reused. An \`approval\` ticket opens a session only while the phone session that approved is live. Answers 201 with \`Location: /accounts/v1/sessions/current\`, the session the new access token addresses.
 
 **Renewing:** a phone renews its live session before its 90 days are up with the same request (account key envelope and a fresh attestation) plus \`renews\`, that session’s id, and its access token as \`Authorization: Bearer\`. The new session (a full 90 days) replaces it: the old one ends with refresh reason \`renewed\`, and the account’s activity gets one \`session.renewed\` (\`session\` the new one, \`actor\` the old one) and no \`session.opened\`. It keeps the old session’s account and platform, and its label, app version, and capabilities unless the request sends new ones; phones never step up, so there’s no step-up to keep. It never ends another session at the cap, since the old one ends first. 401 \`unauthorized\` when the token isn’t that session’s, the session isn’t live (signed out, revoked, replaced, renewed, expired), isn’t a phone’s, isn’t \`accountPub\`’s account, or isn’t the attestation’s platform: the app then keeps its session and opens a new one when it ends. A refused attestation ends nothing. Renewals count toward the 20 opens a day. When the old session’s refresh token comes back (the device lost this answer, or was stopped before saving it), the new session is signed out (\`session.signed_out\`) if it has never been refreshed, so no session is left live without a holder; one that was refreshed stays.
 
@@ -981,8 +996,8 @@ Creates the account when the key has none (it replaces \`account/register\`), un
 Limits: the Buddies register tier (60 a minute per caller IP) and 20 opens per account key a rolling day.`,
   parameters: [sessionDevBypassHeader],
   requestBody: jsonBody(
-    signedEnvelopeSchema,
-    `A signed envelope; \`signature\` is the account key’s signature over \`ww-account/v1\\nsession/open\\n\` followed by the decoded \`payload\` bytes.
+    accountProofEnvelope,
+    `${accountProofDescription("session/open")} A version 2 request never creates an account. A phone nonce works once. A repeated browser request uses the ticket retry rules above.
 
 **Decoded \`payload\`:**
 
@@ -1040,14 +1055,15 @@ ${fieldTable(playIntegritySessionAttestation)}`,
       "The payload named `accountId`, and `accountPub` isn’t that account’s current key.",
       ["unknown_account"],
     ),
-    413: errorResponse("`device` is over 512 characters.", ["too_large"]),
+    409: errorResponse("Repeated phone proof or concurrent account change.", ["replay", "conflict"]),
+    413: errorResponse("The device label or proof payload exceeds its limit.", ["too_large"]),
     429: errorResponse(
       "Over the per-caller rate, the account key’s 20 opens a day, or the install’s open challenges (`too_many_challenges`, `Retry-After: 300`).",
       ["rate_limited"],
       sessionAttestationErrorSchema,
     ),
     ...internal,
-    ...sessionsOff,
+    503: errorResponse("Sessions or the required proof provider are unavailable.", ["disabled", "unavailable"]),
   },
 });
 

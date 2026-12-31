@@ -11,9 +11,11 @@ import {
   encodeProofSigningInput,
   parseProof,
   signProof,
+  type PqKeypair,
   type PqProof,
   type PqProofContext,
   type PqProofProviderOptions,
+  type PqSigningKey,
 } from '@shared/pq/proofs'
 
 export const ACCOUNT_PROOF_KEY_LABEL = 'ww-account/v2/ml-dsa-65/sign' as const
@@ -54,9 +56,20 @@ export type NativeAccountProofProvider = {
   ) => Promise<Uint8Array | string> | Uint8Array | string
 }
 
+export type WebAccountProofKeyProvider = {
+  deriveKeypair: (seed: Uint8Array<ArrayBuffer>) => Promise<PqKeypair>
+  signProof: (
+    context: PqProofContext,
+    signingKey: PqSigningKey
+  ) => Promise<PqProof>
+}
+
 export type AccountProofKeyOptions = {
   native?: NativeAccountProofProvider
+  web?: WebAccountProofKeyProvider
   subtle?: unknown
+  expectedPublicKey?: string
+  beforeSign?: () => void
 }
 
 export type AccountProofKeyErrorCode =
@@ -72,6 +85,7 @@ export type AccountProofKeyErrorCode =
   | 'provider_unavailable'
   | 'provider_failed'
   | 'invalid_provider_output'
+  | 'public_key_mismatch'
 
 export class AccountProofKeyError extends Error {
   readonly code: AccountProofKeyErrorCode
@@ -96,9 +110,22 @@ type ResolvedNativeProvider = {
   sign: NativeAccountProofProvider['sign']
 }
 
+type ResolvedWebProvider = {
+  target: WebAccountProofKeyProvider
+  deriveKeypair: WebAccountProofKeyProvider['deriveKeypair']
+  signProof: WebAccountProofKeyProvider['signProof']
+}
+
 type ResolvedProvider =
   | { kind: 'native'; native: ResolvedNativeProvider }
+  | { kind: 'web'; web: ResolvedWebProvider }
   | { kind: 'webcrypto'; webCryptoOptions?: PqProofProviderOptions }
+
+type ResolvedOptions = {
+  provider: ResolvedProvider
+  expectedPublicKeyBytes: Uint8Array<ArrayBuffer> | null
+  beforeSign: (() => void) | null
+}
 
 function encodeAscii(text: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(text.length)
@@ -115,6 +142,15 @@ function toOwnedBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(bytes.byteLength)
   out.set(bytes)
   return out
+}
+
+function constantTimeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false
+  let diff = 0
+  for (let i = 0; i < a.byteLength; i++) {
+    diff |= a[i] ^ b[i]
+  }
+  return diff === 0
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -237,9 +273,13 @@ export function encodeAccountProofKdfInfo(
   return encodeValidatedKdfInfo(validateScope(scope))
 }
 
-function resolveProvider(options: unknown): ResolvedProvider {
+function resolveOptions(options: unknown): ResolvedOptions {
   if (options === undefined) {
-    return { kind: 'webcrypto' }
+    return {
+      provider: { kind: 'webcrypto' },
+      expectedPublicKeyBytes: null,
+      beforeSign: null,
+    }
   }
   if (!isPlainObject(options)) {
     throw new AccountProofKeyError(
@@ -247,42 +287,202 @@ function resolveProvider(options: unknown): ResolvedProvider {
       'Account proof options must be a plain object'
     )
   }
-  const hasNative = hasOwn(options, 'native')
-  const hasSubtle = hasOwn(options, 'subtle')
-  if (hasNative) {
-    if (hasSubtle) {
+
+  let hasNative = false
+  let hasWeb = false
+  let hasSubtle = false
+  let hasExpectedPublicKey = false
+  let hasBeforeSign = false
+  let nativeCandidate: unknown
+  let webCandidate: unknown
+  let subtleCandidate: unknown
+  let expectedPublicKeyCandidate: unknown
+  let beforeSignCandidate: unknown
+  try {
+    hasNative = hasOwn(options, 'native')
+    hasWeb = hasOwn(options, 'web')
+    hasSubtle = hasOwn(options, 'subtle')
+    hasExpectedPublicKey = hasOwn(options, 'expectedPublicKey')
+    hasBeforeSign = hasOwn(options, 'beforeSign')
+    if (hasNative) nativeCandidate = options.native
+    if (hasWeb) webCandidate = options.web
+    if (hasSubtle) subtleCandidate = options.subtle
+    if (hasExpectedPublicKey) {
+      expectedPublicKeyCandidate = options.expectedPublicKey
+    }
+    if (hasBeforeSign) beforeSignCandidate = options.beforeSign
+  } catch {
+    throw new AccountProofKeyError(
+      'invalid_provider',
+      'Account proof options could not be read'
+    )
+  }
+
+  let expectedPublicKeyBytes: Uint8Array<ArrayBuffer> | null = null
+  if (hasExpectedPublicKey && expectedPublicKeyCandidate !== undefined) {
+    if (
+      typeof expectedPublicKeyCandidate !== 'string' ||
+      expectedPublicKeyCandidate.length !==
+        ACCOUNT_PROOF_KEY_SIZES.publicKeyB64uLength
+    ) {
       throw new AccountProofKeyError(
         'invalid_provider',
-        'Specify either a native provider or WebCrypto subtle, not both'
+        'Expected account proof public key must be a canonical base64url ML-DSA-65 public key'
       )
     }
-    const candidate = options.native
-    if (candidate === undefined) {
+    const decoded = decodeStrictBase64Url(
+      expectedPublicKeyCandidate,
+      ACCOUNT_PROOF_KEY_SIZES.publicKeyBytes
+    )
+    if (!decoded) {
+      throw new AccountProofKeyError(
+        'invalid_provider',
+        'Expected account proof public key must be a canonical base64url ML-DSA-65 public key'
+      )
+    }
+    expectedPublicKeyBytes = decoded
+  }
+
+  let beforeSign: (() => void) | null = null
+  if (hasBeforeSign && beforeSignCandidate !== undefined) {
+    if (typeof beforeSignCandidate !== 'function') {
+      throw new AccountProofKeyError(
+        'invalid_provider',
+        'Account proof beforeSign hook must be a function'
+      )
+    }
+    beforeSign = beforeSignCandidate as () => void
+  }
+
+  const providerCount = Number(hasNative) + Number(hasWeb) + Number(hasSubtle)
+  if (providerCount > 1) {
+    throw new AccountProofKeyError(
+      'invalid_provider',
+      'Specify at most one of native, web, or WebCrypto subtle provider'
+    )
+  }
+
+  if (hasNative) {
+    if (nativeCandidate === undefined) {
       throw new AccountProofKeyError(
         'provider_unavailable',
         'Native account proof provider is unavailable'
       )
     }
-    if (candidate === null || typeof candidate !== 'object') {
+    if (nativeCandidate === null || typeof nativeCandidate !== 'object') {
       throw new AccountProofKeyError(
         'invalid_provider',
         'Native account proof provider must be an object'
       )
     }
-    const target = candidate as NativeAccountProofProvider
-    const { publicKey, sign } = target
+    const target = nativeCandidate as NativeAccountProofProvider
+    let publicKey: unknown
+    let sign: unknown
+    try {
+      publicKey = target.publicKey
+      sign = target.sign
+    } catch {
+      throw new AccountProofKeyError(
+        'invalid_provider',
+        'Native account proof provider could not be read'
+      )
+    }
     if (typeof publicKey !== 'function' || typeof sign !== 'function') {
       throw new AccountProofKeyError(
         'invalid_provider',
         'Native account proof provider must define publicKey and sign functions'
       )
     }
-    return { kind: 'native', native: { target, publicKey, sign } }
+    return {
+      provider: {
+        kind: 'native',
+        native: {
+          target,
+          publicKey: publicKey as NativeAccountProofProvider['publicKey'],
+          sign: sign as NativeAccountProofProvider['sign'],
+        },
+      },
+      expectedPublicKeyBytes,
+      beforeSign,
+    }
   }
 
-  return hasSubtle
-    ? { kind: 'webcrypto', webCryptoOptions: { subtle: options.subtle } }
-    : { kind: 'webcrypto' }
+  if (hasWeb) {
+    if (webCandidate === undefined) {
+      throw new AccountProofKeyError(
+        'provider_unavailable',
+        'WebCrypto account proof provider is unavailable'
+      )
+    }
+    if (webCandidate === null || typeof webCandidate !== 'object') {
+      throw new AccountProofKeyError(
+        'invalid_provider',
+        'WebCrypto account proof provider must be an object'
+      )
+    }
+    const target = webCandidate as WebAccountProofKeyProvider
+    let deriveKeypair: unknown
+    let signProofFn: unknown
+    try {
+      deriveKeypair = target.deriveKeypair
+      signProofFn = target.signProof
+    } catch {
+      throw new AccountProofKeyError(
+        'invalid_provider',
+        'WebCrypto account proof provider could not be read'
+      )
+    }
+    if (
+      typeof deriveKeypair !== 'function' ||
+      typeof signProofFn !== 'function'
+    ) {
+      throw new AccountProofKeyError(
+        'invalid_provider',
+        'WebCrypto account proof provider must define deriveKeypair and signProof functions'
+      )
+    }
+    return {
+      provider: {
+        kind: 'web',
+        web: {
+          target,
+          deriveKeypair:
+            deriveKeypair as WebAccountProofKeyProvider['deriveKeypair'],
+          signProof: signProofFn as WebAccountProofKeyProvider['signProof'],
+        },
+      },
+      expectedPublicKeyBytes,
+      beforeSign,
+    }
+  }
+
+  return {
+    provider: hasSubtle
+      ? { kind: 'webcrypto', webCryptoOptions: { subtle: subtleCandidate } }
+      : { kind: 'webcrypto' },
+    expectedPublicKeyBytes,
+    beforeSign,
+  }
+}
+
+function assertExpectedPublicKeyMatches(
+  publicKey: string,
+  expectedPublicKeyBytes: Uint8Array<ArrayBuffer> | null
+): void {
+  if (!expectedPublicKeyBytes) return
+  const actualBytes = decodeStrictBase64Url(
+    publicKey,
+    ACCOUNT_PROOF_KEY_SIZES.publicKeyBytes
+  )
+  if (
+    !actualBytes ||
+    !constantTimeEqualBytes(actualBytes, expectedPublicKeyBytes)
+  ) {
+    throw new AccountProofKeyError(
+      'public_key_mismatch',
+      'Derived account proof public key does not match the expected public key'
+    )
+  }
 }
 
 function snapshotAndValidateContext(
@@ -516,6 +716,49 @@ async function invokeNativeSign(
   }
 }
 
+async function invokeWebDeriveKeypair(
+  web: ResolvedWebProvider,
+  seed: Uint8Array<ArrayBuffer>
+): Promise<{
+  publicKey: string
+  privateKey: PqKeypair['privateKey']
+}> {
+  const seedCopy = toOwnedBytes(seed)
+  try {
+    const keypair = await web.deriveKeypair.call(web.target, seedCopy)
+    if (
+      keypair === null ||
+      typeof keypair !== 'object' ||
+      !keypair.privateKey ||
+      typeof keypair.privateKey !== 'object' ||
+      keypair.privateKey.extractable !== false ||
+      !(keypair.publicKeyBytes instanceof Uint8Array)
+    ) {
+      throw new AccountProofKeyError(
+        'invalid_provider_output',
+        'WebCrypto proof provider returned an invalid keypair'
+      )
+    }
+    const publicKey = normalizeCanonicalB64uOutput(
+      keypair.publicKeyBytes,
+      ACCOUNT_PROOF_KEY_SIZES.publicKeyBytes,
+      ACCOUNT_PROOF_KEY_SIZES.publicKeyB64uLength,
+      'publicKey'
+    )
+    if (keypair.publicKey !== publicKey) {
+      throw new AccountProofKeyError(
+        'invalid_provider_output',
+        'WebCrypto proof provider returned a mismatched public key encoding'
+      )
+    }
+    return { publicKey, privateKey: keypair.privateKey }
+  } catch (error) {
+    rethrowProviderFailure(error, 'public key derivation')
+  } finally {
+    seedCopy.fill(0)
+  }
+}
+
 export async function deriveAccountProofPublicKey(
   accountRoot: Uint8Array,
   scope: AccountProofKeyScope,
@@ -523,33 +766,40 @@ export async function deriveAccountProofPublicKey(
 ): Promise<string> {
   const rootCopy = snapshotAccountRoot(accountRoot)
   let seed: Uint8Array<ArrayBuffer>
-  let provider: ResolvedProvider
+  let resolved: ResolvedOptions
   try {
     const validatedScope = validateScope(scope)
-    provider = resolveProvider(options)
+    resolved = resolveOptions(options)
     seed = deriveSeedFromRootSnapshot(rootCopy, validatedScope)
   } finally {
     rootCopy.fill(0)
   }
 
   try {
-    if (provider.kind === 'native') {
-      return await invokeNativePublicKey(provider.native, seed)
+    let publicKey: string
+    if (resolved.provider.kind === 'native') {
+      publicKey = await invokeNativePublicKey(resolved.provider.native, seed)
+    } else if (resolved.provider.kind === 'web') {
+      const derived = await invokeWebDeriveKeypair(resolved.provider.web, seed)
+      publicKey = derived.publicKey
+    } else {
+      try {
+        const keypair = await derivePqKeypairFromSeed(
+          seed,
+          resolved.provider.webCryptoOptions
+        )
+        publicKey = normalizeCanonicalB64uOutput(
+          keypair.publicKey,
+          ACCOUNT_PROOF_KEY_SIZES.publicKeyBytes,
+          ACCOUNT_PROOF_KEY_SIZES.publicKeyB64uLength,
+          'publicKey'
+        )
+      } catch (error) {
+        rethrowProviderFailure(error, 'public key derivation')
+      }
     }
-    try {
-      const keypair = await derivePqKeypairFromSeed(
-        seed,
-        provider.webCryptoOptions
-      )
-      return normalizeCanonicalB64uOutput(
-        keypair.publicKey,
-        ACCOUNT_PROOF_KEY_SIZES.publicKeyBytes,
-        ACCOUNT_PROOF_KEY_SIZES.publicKeyB64uLength,
-        'publicKey'
-      )
-    } catch (error) {
-      rethrowProviderFailure(error, 'public key derivation')
-    }
+    assertExpectedPublicKeyMatches(publicKey, resolved.expectedPublicKeyBytes)
+    return publicKey
   } finally {
     seed.fill(0)
   }
@@ -563,12 +813,12 @@ export async function signAccountProof(
 ): Promise<PqProof> {
   const rootCopy = snapshotAccountRoot(accountRoot)
   let seed: Uint8Array<ArrayBuffer>
-  let provider: ResolvedProvider
+  let resolved: ResolvedOptions
   let snapshottedContext: PqProofContext
   let signingInput: Uint8Array<ArrayBuffer>
   try {
     const validatedScope = validateScope(scope)
-    provider = resolveProvider(options)
+    resolved = resolveOptions(options)
     const validatedContext = snapshotAndValidateContext(context, validatedScope)
     snapshottedContext = validatedContext.context
     signingInput = validatedContext.signingInput
@@ -578,10 +828,17 @@ export async function signAccountProof(
   }
 
   try {
-    if (provider.kind === 'native') {
-      const publicKey = await invokeNativePublicKey(provider.native, seed)
+    if (resolved.provider.kind === 'native') {
+      const publicKey = await invokeNativePublicKey(
+        resolved.provider.native,
+        seed
+      )
+      assertExpectedPublicKeyMatches(publicKey, resolved.expectedPublicKeyBytes)
+      if (resolved.beforeSign) {
+        resolved.beforeSign()
+      }
       const signature = await invokeNativeSign(
-        provider.native,
+        resolved.provider.native,
         seed,
         signingInput
       )
@@ -598,11 +855,108 @@ export async function signAccountProof(
       }
       return parsed.proof
     }
+    if (resolved.provider.kind === 'web') {
+      let derived: {
+        publicKey: string
+        privateKey: PqKeypair['privateKey']
+      }
+      try {
+        derived = await invokeWebDeriveKeypair(resolved.provider.web, seed)
+      } finally {
+        seed.fill(0)
+      }
+      assertExpectedPublicKeyMatches(
+        derived.publicKey,
+        resolved.expectedPublicKeyBytes
+      )
+      if (resolved.beforeSign) {
+        resolved.beforeSign()
+      }
+      let proof: PqProof
+      try {
+        proof = await resolved.provider.web.signProof.call(
+          resolved.provider.web.target,
+          snapshottedContext,
+          {
+            publicKey: derived.publicKey,
+            privateKey: derived.privateKey,
+          }
+        )
+      } catch (error) {
+        rethrowProviderFailure(error, 'signing')
+      }
+      const parsed = parseProof(proof)
+      if (!parsed.ok) {
+        throw new AccountProofKeyError(
+          'invalid_provider_output',
+          'WebCrypto provider produced a malformed PQ proof'
+        )
+      }
+      const derivedPubBytes = decodeStrictBase64Url(
+        derived.publicKey,
+        ACCOUNT_PROOF_KEY_SIZES.publicKeyBytes
+      )
+      const proofPubBytes = decodeStrictBase64Url(
+        parsed.proof.publicKey,
+        ACCOUNT_PROOF_KEY_SIZES.publicKeyBytes
+      )
+      if (
+        !derivedPubBytes ||
+        !proofPubBytes ||
+        !constantTimeEqualBytes(derivedPubBytes, proofPubBytes)
+      ) {
+        throw new AccountProofKeyError(
+          'public_key_mismatch',
+          'WebCrypto provider signed with a mismatched public key'
+        )
+      }
+      return parsed.proof
+    }
+    if (resolved.expectedPublicKeyBytes || resolved.beforeSign) {
+      let keypair: PqKeypair
+      try {
+        keypair = await derivePqKeypairFromSeed(
+          seed,
+          resolved.provider.webCryptoOptions
+        )
+      } catch (error) {
+        rethrowProviderFailure(error, 'public key derivation')
+      } finally {
+        seed.fill(0)
+      }
+      const publicKey = normalizeCanonicalB64uOutput(
+        keypair.publicKey,
+        ACCOUNT_PROOF_KEY_SIZES.publicKeyBytes,
+        ACCOUNT_PROOF_KEY_SIZES.publicKeyB64uLength,
+        'publicKey'
+      )
+      assertExpectedPublicKeyMatches(publicKey, resolved.expectedPublicKeyBytes)
+      if (resolved.beforeSign) {
+        resolved.beforeSign()
+      }
+      try {
+        const proof = await signProof(
+          snapshottedContext,
+          { publicKey, privateKey: keypair.privateKey },
+          resolved.provider.webCryptoOptions
+        )
+        const parsed = parseProof(proof)
+        if (!parsed.ok) {
+          throw new AccountProofKeyError(
+            'invalid_provider_output',
+            'WebCrypto provider produced a malformed PQ proof'
+          )
+        }
+        return parsed.proof
+      } catch (error) {
+        rethrowProviderFailure(error, 'signing')
+      }
+    }
     try {
       const proof = await signProof(
         snapshottedContext,
         { seed },
-        provider.webCryptoOptions
+        resolved.provider.webCryptoOptions
       )
       const parsed = parseProof(proof)
       if (!parsed.ok) {

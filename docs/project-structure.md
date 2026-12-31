@@ -5,7 +5,6 @@ For the tier rules (shared / feature / app) and how they're enforced by `eslint-
 ## Repo root
 
 - [`.github`](/.github) Configuration files for Github actions.
-- [`.husky`](/.husky) Configuration files for [husky](https://typicode.github.io/husky/), a git hooks library.
 - [`.tamagui`](/.tamagui) Build cache for [tamagui](https://tamagui.dev/), the component library used in portions of the project.
 - [`.vscode`](/.vscode) VSCode configuration files for extensions.
 - [`docs`](/docs) Documentation and related assets for this repository.

@@ -34,7 +34,7 @@ add or edit the feature, and keep the other watch's entry honest. A change
 that only one watch gets is a parity gap; say so in its notes.
 
 ```bash
-pnpm check:watch-parity      # also in pre-commit, and as a vitest in CI
+pnpm check:watch-parity      # also runs as a vitest in CI
 ```
 
 The check (`scripts/check-watch-parity.mjs`) fails when a feature lacks either

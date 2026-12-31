@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -8,18 +7,6 @@ export const releaseKeyword = (version) => `SHIP-PROD-${version}`
 
 export const isConfirmed = (version, confirmation) =>
   confirmation?.trim() === releaseKeyword(version)
-
-const RELEASE_TAG = /^refs\/tags\/v(\d+\.\d+\.\d+)$/
-const DELETED = /^0+$/
-
-export function releaseTagsInPush(refs) {
-  return refs
-    .split('\n')
-    .map((line) => line.trim().split(/\s+/))
-    .filter(([, localSha, remoteRef]) => remoteRef && !DELETED.test(localSha))
-    .map(([, , remoteRef]) => remoteRef.match(RELEASE_TAG)?.[1])
-    .filter(Boolean)
-}
 
 export const refusal = (version) =>
   [
@@ -33,16 +20,13 @@ export const refusal = (version) =>
 
 function main() {
   const confirmation = process.env.WW_RELEASE_CONFIRM
-  const [arg] = process.argv.slice(2)
-  if (!arg) {
-    console.error('usage: release-confirm.mjs <version> | --pre-push')
+  const [version] = process.argv.slice(2)
+  if (!version) {
+    console.error('usage: release-confirm.mjs <version>')
     process.exit(2)
   }
-  const versions =
-    arg === '--pre-push' ? releaseTagsInPush(readFileSync(0, 'utf8')) : [arg]
-  const unconfirmed = versions.filter((v) => !isConfirmed(v, confirmation))
-  if (unconfirmed.length) {
-    console.error(unconfirmed.map(refusal).join('\n\n'))
+  if (!isConfirmed(version, confirmation)) {
+    console.error(refusal(version))
     process.exit(1)
   }
 }

@@ -60,6 +60,11 @@ jobs:
       - name: Check for circular dependencies
         run: pnpm run deps
 
+      - name: Check synced widget/watch catalogs and README diagram link
+        run: |
+          node ./scripts/sync-widget-shared.mjs --check
+          node ./scripts/readme-diagram-link.mjs --check
+
   website:
     name: 'Website and Help Center search: lint, typecheck, tests, build'
     runs-on: ubuntu-latest

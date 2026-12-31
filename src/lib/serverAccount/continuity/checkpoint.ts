@@ -1,3 +1,11 @@
+import {
+  CONTINUITY_RECOVERY_HANDOFF_LIMITS,
+  isContinuityRecoveryAttemptId,
+  isContinuityRecoveryChallenge,
+  isContinuityRecoveryKeyEpoch,
+  isContinuityRecoveryKeyGeneration,
+  isContinuityRecoveryProbeObjectToken,
+} from '@shared/continuity/recoveryHandoff'
 import { utf8 } from '@/lib/bytes'
 import {
   assertValidAccountId,
@@ -19,12 +27,14 @@ import {
   CONTINUITY_DOMAINS,
   CONTINUITY_MIGRATION_VERSION,
   CONTINUITY_SCHEMA_VERSION,
+  type ContinuityAttemptBinding,
   type ContinuityBaselineHandoffMetadata,
   type ContinuityCheckpointState,
   type ContinuityDeviceMode,
   type ContinuityDomain,
   type ContinuityFloorSnapshot,
   type ContinuityHandoffLineageEntry,
+  type ContinuityPendingHandoff,
   type ContinuityProbeOutcome,
   type ContinuityProbeRecoveryState,
   type ContinuityReloadAudit,
@@ -143,7 +153,19 @@ export function computeBeforeBaselineSeal(
           sourceProbeObjectToken: state.baselineHandoff.sourceProbeObjectToken,
           sourceBeforeBaselineSeal:
             state.baselineHandoff.sourceBeforeBaselineSeal,
-          lineage: state.baselineHandoff.lineage,
+          lineage: state.baselineHandoff.lineage.map((entry) => ({
+            attemptId: entry.attemptId,
+            challenge: entry.challenge,
+            probeObjectToken: entry.probeObjectToken,
+            ...(Array.isArray(entry.skippedAttemptIds) &&
+              entry.skippedAttemptIds.length > 0 && {
+                skippedAttemptIds: entry.skippedAttemptIds,
+              }),
+          })),
+          ...(Array.isArray(state.baselineHandoff.skippedAttemptIds) &&
+            state.baselineHandoff.skippedAttemptIds.length > 0 && {
+              skippedAttemptIds: state.baselineHandoff.skippedAttemptIds,
+            }),
           handedOffAt: state.baselineHandoff.handedOffAt,
           targetKeyEpoch: state.baselineHandoff.targetKeyEpoch,
           targetKeyGeneration: state.baselineHandoff.targetKeyGeneration,
@@ -224,11 +246,21 @@ export function createInitialCheckpoint(input: {
 }
 
 function isNonNegativeInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+  return (
+    typeof value === 'number' &&
+    !Object.is(value, -0) &&
+    Number.isSafeInteger(value) &&
+    value >= 0
+  )
 }
 
 function isPositiveInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
+  return (
+    typeof value === 'number' &&
+    !Object.is(value, -0) &&
+    Number.isSafeInteger(value) &&
+    value >= 1
+  )
 }
 
 function isSupportedProtocolVersion(value: unknown): value is number {
@@ -465,7 +497,10 @@ function isValidProbeState(state: Partial<ContinuityCheckpointState>): boolean {
   return true
 }
 
-const BASELINE_HANDOFF_KEYS = new Set([
+const MAX_SKIPPED_ATTEMPTS_PER_GAP =
+  CONTINUITY_RECOVERY_HANDOFF_LIMITS.maxSkippedAttemptIds
+
+const BASELINE_HANDOFF_REQUIRED_KEYS = [
   'originAttemptId',
   'originBeforeBaselineSeal',
   'sourceAttemptId',
@@ -478,25 +513,143 @@ const BASELINE_HANDOFF_KEYS = new Set([
   'targetKeyGeneration',
   'stickyIncidentPresent',
   'stickyIncidentCount',
+] as const
+
+const BASELINE_HANDOFF_ALLOWED_KEYS = new Set<string>([
+  ...BASELINE_HANDOFF_REQUIRED_KEYS,
+  'skippedAttemptIds',
 ])
 
-const LINEAGE_ENTRY_KEYS = new Set([
+const LINEAGE_ENTRY_REQUIRED_KEYS = [
   'attemptId',
   'challenge',
   'probeObjectToken',
+] as const
+
+const LINEAGE_ENTRY_ALLOWED_KEYS = new Set<string>([
+  ...LINEAGE_ENTRY_REQUIRED_KEYS,
+  'skippedAttemptIds',
 ])
+
+const ATTEMPT_BINDING_KEYS = [
+  'attemptId',
+  'challenge',
+  'probeObjectToken',
+] as const
+
+const PENDING_HANDOFF_KEYS = [
+  'destination',
+  'skippedAttemptIds',
+  'sourceBeforeBaselineSeal',
+  'targetKeyEpoch',
+  'targetKeyGeneration',
+] as const
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function hasOwn(obj: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key)
+}
+
+function hasExactKeys(
+  record: Record<string, unknown>,
+  expectedKeys: readonly string[]
+): boolean {
+  const keys = Object.keys(record)
+  if (keys.length !== expectedKeys.length) return false
+  for (const key of expectedKeys) {
+    if (!hasOwn(record, key)) return false
+  }
+  return true
+}
+
+function hasRequiredAndAllowedKeys(
+  record: Record<string, unknown>,
+  requiredKeys: readonly string[],
+  allowedKeys: ReadonlySet<string>
+): boolean {
+  const keys = Object.keys(record)
+  if (keys.length < requiredKeys.length || keys.length > allowedKeys.size) {
+    return false
+  }
+  for (const key of requiredKeys) {
+    if (!hasOwn(record, key)) return false
+  }
+  for (const key of keys) {
+    if (!allowedKeys.has(key)) return false
+  }
+  return true
+}
+
+function isDensePlainArray(value: unknown): value is unknown[] {
+  if (
+    !Array.isArray(value) ||
+    Object.getPrototypeOf(value) !== Array.prototype
+  ) {
+    return false
+  }
+  if (Object.keys(value).length !== value.length) {
+    return false
+  }
+  for (let i = 0; i < value.length; i += 1) {
+    if (!Object.prototype.hasOwnProperty.call(value, i)) {
+      return false
+    }
+  }
+  return true
+}
+
+function isCanonicalSkippedAttemptIdList(value: unknown): value is string[] {
+  if (!isDensePlainArray(value)) return false
+  if (value.length > MAX_SKIPPED_ATTEMPTS_PER_GAP) return false
+  for (let i = 0; i < value.length; i += 1) {
+    if (!isContinuityRecoveryAttemptId(value[i])) {
+      return false
+    }
+  }
+  return true
+}
+
+function isCanonicalAttemptBinding(
+  value: unknown
+): value is ContinuityAttemptBinding {
+  if (!isPlainObject(value) || !hasExactKeys(value, ATTEMPT_BINDING_KEYS)) {
+    return false
+  }
+  return (
+    isContinuityRecoveryAttemptId(value.attemptId) &&
+    isContinuityRecoveryChallenge(value.challenge) &&
+    isContinuityRecoveryProbeObjectToken(value.probeObjectToken) &&
+    value.attemptId !== value.probeObjectToken &&
+    value.attemptId !== value.challenge &&
+    value.challenge !== value.probeObjectToken
+  )
+}
 
 function isHandoffLineageEntry(
   value: unknown
 ): value is ContinuityHandoffLineageEntry {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (
+    !isPlainObject(value) ||
+    !hasRequiredAndAllowedKeys(
+      value,
+      LINEAGE_ENTRY_REQUIRED_KEYS,
+      LINEAGE_ENTRY_ALLOWED_KEYS
+    )
+  ) {
     return false
   }
-  const record = value as Record<string, unknown>
-  const keys = Object.keys(record)
-  if (keys.length !== LINEAGE_ENTRY_KEYS.size) return false
-  for (const key of keys) {
-    if (!LINEAGE_ENTRY_KEYS.has(key)) return false
+  if (
+    hasOwn(value, 'skippedAttemptIds') &&
+    !isCanonicalSkippedAttemptIdList(value.skippedAttemptIds)
+  ) {
+    return false
   }
   const entry = value as Partial<ContinuityHandoffLineageEntry>
   return (
@@ -509,18 +662,25 @@ function isHandoffLineageEntry(
 function isBaselineHandoffMetadata(
   value: unknown
 ): value is ContinuityBaselineHandoffMetadata {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (
+    !isPlainObject(value) ||
+    !hasRequiredAndAllowedKeys(
+      value,
+      BASELINE_HANDOFF_REQUIRED_KEYS,
+      BASELINE_HANDOFF_ALLOWED_KEYS
+    )
+  ) {
     return false
   }
-  const record = value as Record<string, unknown>
-  const keys = Object.keys(record)
-  if (keys.length !== BASELINE_HANDOFF_KEYS.size) return false
-  for (const key of keys) {
-    if (!BASELINE_HANDOFF_KEYS.has(key)) return false
+  if (
+    hasOwn(value, 'skippedAttemptIds') &&
+    !isCanonicalSkippedAttemptIdList(value.skippedAttemptIds)
+  ) {
+    return false
   }
   const handoff = value as Partial<ContinuityBaselineHandoffMetadata>
   if (
-    !Array.isArray(handoff.lineage) ||
+    !isDensePlainArray(handoff.lineage) ||
     handoff.lineage.length < 1 ||
     handoff.lineage.length > MAX_HANDOFF_LINEAGE_DEPTH ||
     !handoff.lineage.every((entry) => isHandoffLineageEntry(entry))
@@ -553,62 +713,213 @@ function isBaselineHandoffMetadata(
   )
 }
 
-function isValidBaselineHandoffState(
-  state: Partial<ContinuityCheckpointState>
+function isPendingHandoff(value: unknown): value is ContinuityPendingHandoff {
+  if (!isPlainObject(value) || !hasExactKeys(value, PENDING_HANDOFF_KEYS)) {
+    return false
+  }
+  return (
+    isCanonicalAttemptBinding(value.destination) &&
+    isCanonicalSkippedAttemptIdList(value.skippedAttemptIds) &&
+    typeof value.sourceBeforeBaselineSeal === 'string' &&
+    value.sourceBeforeBaselineSeal.length > 0 &&
+    isContinuityRecoveryKeyEpoch(value.targetKeyEpoch) &&
+    isContinuityRecoveryKeyGeneration(value.targetKeyGeneration)
+  )
+}
+
+type HandoffTokenSets = {
+  attemptIds: Set<string>
+  challenges: Set<string>
+  probeObjectTokens: Set<string>
+  skippedAttemptIds: Set<string>
+}
+
+function hasAnyTokenAlias(token: string, tokens: HandoffTokenSets): boolean {
+  return (
+    tokens.attemptIds.has(token) ||
+    tokens.challenges.has(token) ||
+    tokens.probeObjectTokens.has(token) ||
+    tokens.skippedAttemptIds.has(token)
+  )
+}
+
+function registerSkippedIds(
+  ids: readonly string[] | undefined,
+  tokens: HandoffTokenSets
 ): boolean {
-  if (state.baselineHandoff === null) return true
-  if (!isBaselineHandoffMetadata(state.baselineHandoff)) return false
-  const handoff = state.baselineHandoff
+  if (ids === undefined) return true
+  for (const id of ids) {
+    if (hasAnyTokenAlias(id, tokens)) {
+      return false
+    }
+    tokens.skippedAttemptIds.add(id)
+  }
+  return true
+}
+
+function baselineHandoffCombinedDepth(
+  handoff: ContinuityBaselineHandoffMetadata
+): number {
+  let depth = handoff.lineage.length + (handoff.skippedAttemptIds?.length ?? 0)
+  for (const entry of handoff.lineage) {
+    depth += entry.skippedAttemptIds?.length ?? 0
+  }
+  return depth
+}
+
+function isValidHandoffState(
+  state: ContinuityCheckpointState,
+  hasPendingHandoff: boolean
+): boolean {
+  const tokens: HandoffTokenSets = {
+    attemptIds: new Set([state.attemptId]),
+    challenges: new Set([state.challenge]),
+    probeObjectTokens: new Set([state.probeObjectToken]),
+    skippedAttemptIds: new Set(),
+  }
+  let currentCombinedDepth = 0
+
+  if (state.baselineHandoff !== null) {
+    if (!isBaselineHandoffMetadata(state.baselineHandoff)) return false
+    const handoff = state.baselineHandoff
+    if (
+      state.beforeCommitted !== true ||
+      typeof state.beforeBaselineSeal !== 'string' ||
+      state.beforeBaselineSeal.length === 0 ||
+      state.beforeBinding === null ||
+      state.beforeFloor === null ||
+      state.stage === 'before'
+    ) {
+      return false
+    }
+    for (const entry of handoff.lineage) {
+      if (
+        entry.attemptId === entry.probeObjectToken ||
+        entry.attemptId === entry.challenge ||
+        entry.challenge === entry.probeObjectToken ||
+        hasAnyTokenAlias(entry.attemptId, tokens) ||
+        hasAnyTokenAlias(entry.challenge, tokens) ||
+        hasAnyTokenAlias(entry.probeObjectToken, tokens)
+      ) {
+        return false
+      }
+      tokens.attemptIds.add(entry.attemptId)
+      tokens.challenges.add(entry.challenge)
+      tokens.probeObjectTokens.add(entry.probeObjectToken)
+    }
+    for (const entry of handoff.lineage) {
+      if (!registerSkippedIds(entry.skippedAttemptIds, tokens)) {
+        return false
+      }
+    }
+    if (!registerSkippedIds(handoff.skippedAttemptIds, tokens)) {
+      return false
+    }
+    currentCombinedDepth = baselineHandoffCombinedDepth(handoff)
+    if (currentCombinedDepth > MAX_HANDOFF_LINEAGE_DEPTH) {
+      return false
+    }
+    if (
+      handoff.sourceBeforeBaselineSeal === state.beforeBaselineSeal ||
+      handoff.originBeforeBaselineSeal === state.beforeBaselineSeal ||
+      state.beforeFloor.committedProtocolFloor >= REQUIRED_POSTCOMMIT_FLOOR ||
+      state.beforeBinding.floor.committedProtocolFloor >=
+        REQUIRED_POSTCOMMIT_FLOOR ||
+      state.beforeBinding.sessionProtocolVersion >=
+        REQUIRED_POSTCOMMIT_PROTOCOL_VERSION ||
+      handoff.targetKeyEpoch < state.beforeFloor.keyEpoch ||
+      handoff.targetKeyGeneration < state.beforeFloor.keyGeneration
+    ) {
+      return false
+    }
+  }
+
+  if (state.baselineHandoff !== null || hasPendingHandoff) {
+    if (
+      state.attemptId === state.probeObjectToken ||
+      state.attemptId === state.challenge ||
+      state.challenge === state.probeObjectToken ||
+      state.beforeBaselineSeal !== computeBeforeBaselineSeal(state)
+    ) {
+      return false
+    }
+  }
+  if (!hasPendingHandoff) return true
+
+  if (!isPendingHandoff(state.pendingHandoff)) return false
+  const pending = state.pendingHandoff
+
   if (
     state.beforeCommitted !== true ||
     typeof state.beforeBaselineSeal !== 'string' ||
     state.beforeBaselineSeal.length === 0 ||
     state.beforeBinding === null ||
-    state.beforeBinding === undefined ||
     state.beforeFloor === null ||
-    state.beforeFloor === undefined ||
-    state.stage === 'before'
-  ) {
-    return false
-  }
-  const seenAttemptIds = new Set<string>()
-  const seenChallenges = new Set<string>()
-  const seenTokens = new Set<string>()
-  for (const entry of handoff.lineage) {
-    if (
-      seenAttemptIds.has(entry.attemptId) ||
-      seenChallenges.has(entry.challenge) ||
-      seenTokens.has(entry.probeObjectToken)
-    ) {
-      return false
-    }
-    seenAttemptIds.add(entry.attemptId)
-    seenChallenges.add(entry.challenge)
-    seenTokens.add(entry.probeObjectToken)
-  }
-  if (
-    typeof state.attemptId !== 'string' ||
-    typeof state.challenge !== 'string' ||
-    typeof state.probeObjectToken !== 'string' ||
-    seenAttemptIds.has(state.attemptId) ||
-    seenChallenges.has(state.challenge) ||
-    seenTokens.has(state.probeObjectToken) ||
-    handoff.sourceBeforeBaselineSeal === state.beforeBaselineSeal ||
-    handoff.originBeforeBaselineSeal === state.beforeBaselineSeal
-  ) {
-    return false
-  }
-  if (
+    state.stage === 'before' ||
+    state.beforeBinding.accountId !== state.accountId ||
+    !state.beforeBinding.sessionAccepted ||
+    state.beforeFloor.serverMode !== 'dual_or_current' ||
+    state.beforeBinding.floor.serverMode !== 'dual_or_current' ||
     state.beforeFloor.committedProtocolFloor >= REQUIRED_POSTCOMMIT_FLOOR ||
     state.beforeBinding.floor.committedProtocolFloor >=
       REQUIRED_POSTCOMMIT_FLOOR ||
     state.beforeBinding.sessionProtocolVersion >=
       REQUIRED_POSTCOMMIT_PROTOCOL_VERSION ||
-    handoff.targetKeyEpoch < state.beforeFloor.keyEpoch ||
-    handoff.targetKeyGeneration < state.beforeFloor.keyGeneration
+    !CONTINUITY_DOMAINS.every(
+      (domain) =>
+        state.before[domain].status === 'complete' &&
+        !state.before[domain].truncated
+    )
   ) {
     return false
   }
+
+  if (pending.sourceBeforeBaselineSeal !== state.beforeBaselineSeal) {
+    return false
+  }
+
+  if (
+    pending.targetKeyEpoch < state.beforeFloor.keyEpoch ||
+    pending.targetKeyGeneration < state.beforeFloor.keyGeneration ||
+    pending.targetKeyEpoch < state.beforeBinding.keyEpoch ||
+    pending.targetKeyGeneration < state.beforeBinding.keyGeneration ||
+    pending.targetKeyEpoch < state.beforeBinding.floor.keyEpoch ||
+    pending.targetKeyGeneration < state.beforeBinding.floor.keyGeneration
+  ) {
+    return false
+  }
+
+  if (
+    state.baselineHandoff !== null &&
+    (pending.targetKeyEpoch < state.baselineHandoff.targetKeyEpoch ||
+      pending.targetKeyGeneration < state.baselineHandoff.targetKeyGeneration)
+  ) {
+    return false
+  }
+
+  const dest = pending.destination
+  if (
+    hasAnyTokenAlias(dest.attemptId, tokens) ||
+    hasAnyTokenAlias(dest.challenge, tokens) ||
+    hasAnyTokenAlias(dest.probeObjectToken, tokens)
+  ) {
+    return false
+  }
+  tokens.attemptIds.add(dest.attemptId)
+  tokens.challenges.add(dest.challenge)
+  tokens.probeObjectTokens.add(dest.probeObjectToken)
+
+  if (!registerSkippedIds(pending.skippedAttemptIds, tokens)) {
+    return false
+  }
+
+  if (
+    currentCombinedDepth + 1 + pending.skippedAttemptIds.length >
+    MAX_HANDOFF_LINEAGE_DEPTH
+  ) {
+    return false
+  }
+
   return true
 }
 
@@ -617,6 +928,9 @@ function normalizeLegacyCheckpoint(value: unknown): unknown {
     return value
   }
   const record = value as Record<string, unknown>
+  if (hasOwn(record, 'pendingHandoff')) {
+    return value
+  }
   const hasRecovery = 'probeRecovery' in record
   const hasLatched = 'latchedFailureReasons' in record
   const hasHandoff = 'baselineHandoff' in record
@@ -694,8 +1008,7 @@ function normalizeLegacyCheckpoint(value: unknown): unknown {
 }
 
 function isValidCheckpoint(value: unknown): value is ContinuityCheckpointState {
-  if (typeof value !== 'object' || value === null || Array.isArray(value))
-    return false
+  if (!isPlainObject(value)) return false
   const state = value as Partial<ContinuityCheckpointState>
   if (
     state.v !== CONTINUITY_SCHEMA_VERSION ||
@@ -728,14 +1041,20 @@ function isValidCheckpoint(value: unknown): value is ContinuityCheckpointState {
     state.before === null ||
     typeof state.after !== 'object' ||
     state.after === null ||
-    !isReloadAudit(state.reloadAudit) ||
-    !isValidBaselineHandoffState(state)
+    !isReloadAudit(state.reloadAudit)
   )
     return false
-  return CONTINUITY_DOMAINS.every(
-    (domain) =>
-      isDomainSnapshot(state.before?.[domain], domain) &&
-      isDomainSnapshot(state.after?.[domain], domain)
+  if (
+    !CONTINUITY_DOMAINS.every(
+      (domain) =>
+        isDomainSnapshot(state.before?.[domain], domain) &&
+        isDomainSnapshot(state.after?.[domain], domain)
+    )
+  )
+    return false
+  return isValidHandoffState(
+    state as ContinuityCheckpointState,
+    hasOwn(value, 'pendingHandoff')
   )
 }
 

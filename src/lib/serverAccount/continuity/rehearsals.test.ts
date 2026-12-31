@@ -13,11 +13,15 @@ import {
 } from '@/lib/serverAccount/continuity/checkpoint'
 import {
   buildSyntheticLegacyFixture,
+  type SyntheticContinuityWorld,
   validAttemptId,
   validChallenge,
   validProbeObjectToken,
 } from '@/lib/serverAccount/continuity/testing/syntheticFixtures'
-import { CONTINUITY_MIGRATION_VERSION } from '@/lib/serverAccount/continuity/types'
+import {
+  CONTINUITY_MIGRATION_VERSION,
+  type ExportedContinuityVerdict,
+} from '@/lib/serverAccount/continuity/types'
 import {
   appendKeyHistory,
   keyHistoryEntry,
@@ -727,6 +731,138 @@ describe('synthetic legacy continuity & recovery rehearsals', () => {
     expect(result.verdict.reasons).toContain('truncated_inventory')
     expect(world.probeCallLog).toEqual([])
   })
+
+  it.each([
+    {
+      label: 'missing remote photo bytes',
+      seed: 'cross-photo-missing-shared-trunc',
+      tag: 'cross_photo_trunc',
+      expectedReason: 'missing_attachment' as const,
+      mutate: (world: SyntheticContinuityWorld) => {
+        const filename = filenameForNoteImage('noteimg-12345678')
+        const name = photoName(
+          derivePhotoKeys(world.keys.epoch2).nameKey,
+          filename
+        )
+        const photo = world.photos.get(name)!
+        world.photos.set(name, {
+          meta: photo.meta,
+          get blob(): Uint8Array {
+            throw new HttpError('client', 404, 'not_found')
+          },
+        })
+      },
+      assertFailure: (verdict: ExportedContinuityVerdict) => {
+        expect(verdict.domains.photos.status).toBe('fail')
+        expect(verdict.domains.photos.missingAttachmentCount).toBe(1)
+      },
+    },
+    {
+      label: 'corrupted backup ciphertext',
+      seed: 'cross-backup-corrupt-shared-trunc',
+      tag: 'cross_backup_trunc',
+      expectedReason: 'newly_unreadable' as const,
+      mutate: (world: SyntheticContinuityWorld) => {
+        const [slotId, entry] = [...world.backupSlots.entries()][1]
+        const corrupted = new Uint8Array(entry.blob)
+        corrupted[corrupted.length - 1] ^= 0xff
+        world.backupSlots.set(slotId, { ...entry, blob: corrupted })
+      },
+      assertFailure: (verdict: ExportedContinuityVerdict) => {
+        expect(verdict.domains.backup.status).toBe('fail')
+        expect(verdict.domains.backup.newlyUnreadableCount).toBe(1)
+      },
+    },
+    {
+      label: 'recovery credential failure captured after shared',
+      seed: 'cross-recovery-fail-shared-trunc',
+      tag: 'cross_recov_trunc',
+      expectedReason: 'recovery_credential_failed' as const,
+      mutate: (world: SyntheticContinuityWorld) => {
+        world.recoveryKeyText = world.retiredRecoveryKeyText
+      },
+      assertFailure: (verdict: ExportedContinuityVerdict) => {
+        expect(verdict.domains.recovery.status).toBe('fail')
+        expect(verdict.domains.recovery.newlyUnreadableCount).toBe(1)
+        expect(verdict.recovery.recoveryKeyVerified).toBe(false)
+      },
+    },
+  ])(
+    'retains confirmed cross-domain failure ($label) while shared is truncated, skips probe, and keeps failure after full-page retry',
+    async ({ seed, tag, expectedReason, mutate, assertFailure }) => {
+      const world = await buildSyntheticLegacyFixture(seed)
+      const runner = world.createRunner()
+      const request = {
+        accountId: world.accountId,
+        attemptId: validAttemptId(tag),
+        challenge: validChallenge(tag),
+        probeObjectToken: validProbeObjectToken(tag),
+        deviceMode: 'returning_device' as const,
+      }
+      expect((await runner.captureBefore(request)).ready).toBe(true)
+      world.commitProtocolV2()
+
+      const fullPage = world.spaces[0].pages[0]
+      const firstPage = {
+        ...fullPage,
+        seq: 2,
+        cursor: 2,
+        records: fullPage.records.slice(0, 2),
+        more: false,
+      }
+      world.spaces[0] = {
+        ...world.spaces[0],
+        pages: [firstPage],
+        truncated: true,
+      }
+      mutate(world)
+      world.adapterCallLog.length = 0
+      world.probeCallLog.length = 0
+
+      const truncatedResult = await runner.verifyAfter(request)
+      expect(truncatedResult.verdict.verdict).toBe('fail')
+      expect(truncatedResult.verdict.commitEligible).toBe(false)
+      expect(truncatedResult.verdict.domains.shared.status).toBe('incomplete')
+      expect(truncatedResult.verdict.reasons).toContain(expectedReason)
+      expect(truncatedResult.verdict.reasons).toContain('truncated_inventory')
+      expect(truncatedResult.verdict.reasons).toContain('incomplete_domain')
+      expect(truncatedResult.verdict.reasons).toContain('probe_incomplete')
+      expect(truncatedResult.verdict.probe.status).toBe('incomplete')
+      expect(truncatedResult.verdict.probe.cleanup).toBe('not_created')
+      expect(world.probeCallLog).toEqual([])
+      assertFailure(truncatedResult.verdict)
+
+      const afterDomains = world.adapterCallLog
+        .filter((entry) => entry.phase === 'after')
+        .map((entry) => entry.domain)
+      expect(afterDomains.indexOf('shared')).toBeGreaterThanOrEqual(0)
+      expect(afterDomains.indexOf('recovery')).toBeGreaterThan(
+        afterDomains.indexOf('shared')
+      )
+
+      world.spaces[0] = {
+        ...world.spaces[0],
+        pages: [
+          { ...firstPage, more: true },
+          { ...fullPage, records: fullPage.records.slice(2) },
+        ],
+        truncated: false,
+      }
+
+      const retryResult = await runner.verifyAfter(request)
+      expect(retryResult.verdict.verdict).toBe('fail')
+      expect(retryResult.verdict.commitEligible).toBe(false)
+      expect(retryResult.verdict.domains.shared.status).toBe('pass')
+      expect(retryResult.verdict.reasons).toContain(expectedReason)
+      expect(retryResult.verdict.reasons).not.toContain('truncated_inventory')
+      expect(retryResult.verdict.reasons).not.toContain('incomplete_domain')
+      expect(retryResult.verdict.reasons).not.toContain('probe_incomplete')
+      expect(retryResult.verdict.probe.status).toBe('pass')
+      expect(retryResult.verdict.probe.cleanup).toBe('cleaned')
+      expect(world.probePort.handles()).toEqual([])
+      assertFailure(retryResult.verdict)
+    }
+  )
 
   it('blocks a clean restore when a previously local photo is now listed but its bytes are missing', async () => {
     const world = await buildSyntheticLegacyFixture('clean-missing-remote')

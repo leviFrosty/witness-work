@@ -100,7 +100,7 @@ const wrapView = z.object({
 
 export const challengeToken = z.string().meta({
   description:
-    'Opaque; send it back with the response. One purpose, one RP ID (and for `step-up` and `register`, one session); 5 minutes; works once.',
+    'Opaque; send it back with the response. One purpose, one RP ID (and for `step-up` and `register`, one session; for `step-up`, also the account’s current `keyEpoch`); 5 minutes; works once.',
 })
 
 const requestOptions = z.object({}).passthrough().meta({
@@ -151,7 +151,7 @@ export const passkeyAssertDocs = describeRoute({
 
 **Sign-in** (a \`sign-in\` challenge, no auth): answers the account and every wrap of the credential for the account’s current \`keyEpoch\`, newest first (empty for a sign-in-only passkey), and a \`passkey\` ticket a browser opens its web session with (\`POST /accounts/v1/sessions\`); none for an \`android:apk-key-hash:\` origin, since phones attest. A suspended account still signs in.
 
-**Step-up** (a \`step-up\` challenge, with the Bearer token of the session it was issued to): records \`stepUpAt\` and the credential on the session. No ticket.
+**Step-up** (a \`step-up\` challenge, with the Bearer token of the session it was issued to at the same \`keyEpoch\`): atomically records \`stepUpAt\` and the credential while the account generation, session, and passkey remain current. A challenge from an earlier \`keyEpoch\` (or a pre-rollout in-flight token minted without one) is refused with \`passkey_failed\` (\`reason: "challenge"\`) so the client requests a fresh challenge. No ticket.
 
 Failed assertions count against a budget of 30 per caller IP an hour (\`rate_limited\`, with a \`Retry-After\` never past the hour). ${readTier}`,
   security: [{}, { bearerAuth: [] }],

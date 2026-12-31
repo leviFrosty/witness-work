@@ -47,7 +47,12 @@ import {
   wrapStatements,
 } from './passkeyStore'
 import { passkeys } from './schema'
-import { stepUpUpdate } from './sessionStore'
+import { sessionProofRefusal } from './proofPolicy'
+import {
+  sessionEndedReason,
+  stepUpGuard,
+  stepUpUpdate,
+} from './sessionStore'
 import { refuseWithoutStepUp } from './stepUp'
 import {
   parseAuthenticationResponse,
@@ -212,12 +217,21 @@ const handleChallenge = guarded('passkeys/challenge', async (c) => {
   const auth = await authenticateAccount(c, { requireLiveSession: true })
   if (!auth.ok) return auth.response
   const { accountId, sessionId } = auth.account
+  const account = await findPasskeyAccount(setup.db, accountId)
+  if (!account) return buddiesErrorResponse('unauthorized')
+  if (auth.account.keyEpoch != null && auth.account.keyEpoch < account.keyEpoch)
+    return buddiesErrorResponse('unauthorized', {
+      extras: { reason: 'key_changed' },
+    })
+  if (auth.account.keyEpoch !== account.keyEpoch)
+    return buddiesErrorResponse('unauthorized')
   const { token, claims } = await issueChallengeToken(c.env, {
     purpose: 'step-up',
     rpId: party.rpId,
     challenge: randomChallenge(),
     sessionId,
     accountId,
+    keyEpoch: account.keyEpoch,
   })
   return c.json({
     ok: true,
@@ -262,16 +276,22 @@ const handleAssert = guarded('passkeys/assert', async (c) => {
   if (!claims || (claims.purpose !== 'sign-in' && claims.purpose !== 'step-up'))
     return fail('challenge')
 
-  let stepUp: AccountAuth | null = null
+  let stepUp: (AccountAuth & { keyEpoch: number }) | null = null
   if (claims.purpose === 'step-up') {
     const auth = await authenticateAccount(c, { requireLiveSession: true })
     if (!auth.ok) return auth.response
+    // Step-up challenges bind to the session, account, and current account
+    // `keyEpoch`. Pre-change in-flight step-up tokens minted without
+    // `keyEpoch` fail closed with `challenge` so clients retry with a fresh
+    // challenge.
     if (
       auth.account.sessionId !== claims.sessionId ||
-      auth.account.accountId !== claims.accountId
+      auth.account.accountId !== claims.accountId ||
+      claims.keyEpoch === undefined ||
+      auth.account.keyEpoch !== claims.keyEpoch
     )
       return fail('challenge')
-    stepUp = auth.account
+    stepUp = { ...auth.account, keyEpoch: claims.keyEpoch }
   }
 
   const { db, config } = setup
@@ -281,6 +301,7 @@ const handleAssert = guarded('passkeys/assert', async (c) => {
     return fail('unknown_credential')
   const account = await findPasskeyAccount(db, credential.accountId)
   if (!account) return fail('unknown_credential')
+  if (stepUp && account.keyEpoch !== stepUp.keyEpoch) return fail('challenge')
   const userHandle = response.response.userHandle
   // Signing in needs the handle (discoverable); a step-up's may be absent.
   if (
@@ -298,9 +319,20 @@ const handleAssert = guarded('passkeys/assert', async (c) => {
   if ('failed' in verified) return fail(verified.failed)
 
   const now = Date.now()
+  const guard = stepUp
+    ? stepUpGuard(
+        {
+          accountId: stepUp.accountId,
+          sessionId: stepUp.sessionId,
+          credentialId: credential.credentialId,
+          keyEpoch: stepUp.keyEpoch,
+        },
+        now
+      )
+    : undefined
   const used = await batchUsingToken(db, claims.id, () =>
     db.batch([
-      usedTokenInsert(db, { id: claims.id, expiresAt: claims.expiresAt }),
+      usedTokenInsert(db, { id: claims.id, expiresAt: claims.expiresAt }, guard),
       db
         .update(passkeys)
         .set({
@@ -310,7 +342,15 @@ const handleAssert = guarded('passkeys/assert', async (c) => {
           backedUp: verified.backedUp,
           lastUsedAt: new Date(now),
         })
-        .where(eq(passkeys.credentialId, credential.credentialId)),
+        .where(
+          guard
+            ? and(
+                eq(passkeys.credentialId, credential.credentialId),
+                eq(passkeys.accountId, stepUp!.accountId),
+                guard
+              )
+            : eq(passkeys.credentialId, credential.credentialId)
+        ),
       ...(stepUp
         ? [
             stepUpUpdate(
@@ -319,6 +359,7 @@ const handleAssert = guarded('passkeys/assert', async (c) => {
                 accountId: stepUp.accountId,
                 sessionId: stepUp.sessionId,
                 credentialId: credential.credentialId,
+                keyEpoch: stepUp.keyEpoch,
               },
               now
             ),
@@ -328,12 +369,42 @@ const handleAssert = guarded('passkeys/assert', async (c) => {
   )
   if ('used' in used) return fail('challenge')
 
-  if (stepUp)
+  if (stepUp) {
+    if (
+      changes(used.result[0]) !== 1 ||
+      changes(used.result[1]) !== 1 ||
+      changes(used.result[2]) !== 1
+    ) {
+      const currentAccount = await findPasskeyAccount(db, stepUp.accountId)
+      if (!currentAccount) return buddiesErrorResponse('unauthorized')
+      const proofRefusal = await sessionProofRefusal(c.env.ACCOUNTS_DB!, stepUp)
+      if (proofRefusal) return buddiesErrorResponse(proofRefusal)
+      const ended = await sessionEndedReason(
+        db,
+        stepUp.accountId,
+        stepUp.sessionId,
+        Date.now()
+      )
+      if (ended)
+        return buddiesErrorResponse('unauthorized', {
+          extras: { reason: ended },
+        })
+      if (currentAccount.keyEpoch !== stepUp.keyEpoch)
+        return fail('challenge')
+      const currentCredential = await findPasskey(db, credential.credentialId)
+      if (
+        !currentCredential ||
+        currentCredential.accountId !== stepUp.accountId
+      )
+        return fail('unknown_credential')
+      return fail('challenge')
+    }
     return c.json({
       ok: true,
       credentialId: credential.credentialId,
       stepUpAt: now,
     })
+  }
 
   const wraps = await credentialWraps(db, credential.credentialId, account.keyEpoch)
   const ticket = isAndroidOrigin(verified.origin)

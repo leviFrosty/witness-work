@@ -21,6 +21,8 @@ import {
   accountActivity,
   accountProofs,
   accountSessions,
+  accounts,
+  passkeys,
   type SessionEndReason,
   type SessionMethod,
   type SessionPlatform,
@@ -1133,22 +1135,100 @@ export const sessionStepUpAt = async (
   return row?.stepUpAt?.getTime() ?? null
 }
 
-/** Records a step-up on a live session (a statement for the assertion's batch). */
+const isValidKeyEpoch = (value: number): boolean =>
+  Number.isSafeInteger(value) && value >= 0
+
+/**
+ * Atomic D1 condition for recording a step-up on a live session: the account
+ * and session must still be at `keyEpoch`, the session must still be live
+ * (`sessionMayAct`, unrevoked, unexpired), and the passkey credential must
+ * still belong to the account.
+ *
+ * Used both by `stepUpUpdate` and to guard the other statements in
+ * `POST /passkeys/assert`'s batch so a raced refusal mutates nothing.
+ */
+export const stepUpGuard = (
+  input: {
+    accountId: string
+    sessionId: string
+    credentialId: string
+    keyEpoch: number
+  },
+  now: number
+): SQL => {
+  if (!isValidKeyEpoch(input.keyEpoch)) return sql`0`
+  return sql`(
+    EXISTS (SELECT 1 FROM ${accounts}
+      WHERE ${accounts.id} = ${input.accountId}
+        AND ${accounts.keyEpoch} = ${input.keyEpoch})
+    AND EXISTS (SELECT 1 FROM ${accountSessions}
+      WHERE ${accountSessions.id} = ${input.sessionId}
+        AND ${accountSessions.accountId} = ${input.accountId}
+        AND ${accountSessions.keyEpoch} = ${input.keyEpoch}
+        AND ${accountSessions.revokedAt} IS NULL
+        AND ${accountSessions.endedReason} IS NULL
+        AND ${accountSessions.expiresAt} > ${now})
+    AND ${sessionMayAct(input.accountId, input.sessionId, now)}
+    AND EXISTS (SELECT 1 FROM ${passkeys}
+      WHERE ${passkeys.credentialId} = ${input.credentialId}
+        AND ${passkeys.accountId} = ${input.accountId})
+  )`
+}
+
+/**
+ * Records a step-up on a live session (a statement for the assertion's batch).
+ *
+ * When `keyEpoch` is supplied (as `POST /passkeys/assert` always does from the
+ * verified step-up challenge), the update is atomically conditioned on
+ * `stepUpGuard`: current account generation, live session at the same
+ * generation (`sessionMayAct`), and live passkey credential ownership. Without
+ * `keyEpoch`, it still requires a live session at the account's current
+ * generation (`sessionMayAct`).
+ */
 export const stepUpUpdate = (
   db: AccountsDb,
-  input: { accountId: string; sessionId: string; credentialId: string },
+  input: {
+    accountId: string
+    sessionId: string
+    credentialId: string
+    keyEpoch?: number
+  },
   now: number
-) =>
-  db
+) => {
+  const generationGuard =
+    input.keyEpoch !== undefined
+      ? and(
+          eq(accountSessions.keyEpoch, input.keyEpoch),
+          stepUpGuard(
+            {
+              accountId: input.accountId,
+              sessionId: input.sessionId,
+              credentialId: input.credentialId,
+              keyEpoch: input.keyEpoch,
+            },
+            now
+          )
+        )
+      : and(
+          sessionMayAct(input.accountId, input.sessionId, now),
+          sql`EXISTS (SELECT 1 FROM ${accounts}
+            WHERE ${accounts.id} = ${input.accountId}
+              AND ${accounts.keyEpoch} = ${accountSessions.keyEpoch})`
+        )
+  return db
     .update(accountSessions)
     .set({ stepUpAt: new Date(now), stepUpCredentialId: input.credentialId })
     .where(
       and(
         eq(accountSessions.id, input.sessionId),
         eq(accountSessions.accountId, input.accountId),
-        isNull(accountSessions.revokedAt)
+        isNull(accountSessions.revokedAt),
+        isNull(accountSessions.endedReason),
+        gt(accountSessions.expiresAt, new Date(now)),
+        generationGuard
       )
     )
+}
 
 const CAPABILITIES_CACHE_MS = 60_000
 const CAPABILITIES_CACHE_ENTRIES = 1_000

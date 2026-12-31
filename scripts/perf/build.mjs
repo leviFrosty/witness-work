@@ -136,7 +136,7 @@ function sourceTree(sha) {
     run('pnpm', ['install', '--frozen-lockfile'], {
       cwd: dir,
       timeout: 15 * 60_000,
-      env: { CI: '1', HUSKY: '0' },
+      env: { CI: '1' },
     })
   }
   return dir

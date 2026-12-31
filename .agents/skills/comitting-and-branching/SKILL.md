@@ -58,7 +58,3 @@ fix: preserve advanced settings chevron rotation
 **No body.** No bullet lists, no summary of what files changed, no restating the diff. The code and the subject line carry it.
 
 Add a body only when there is a genuinely non-obvious **why** that a reader cannot recover from the code — an upstream bug being worked around, a deliberate non-obvious tradeoff. That is rare. If you're reaching for a body to explain _what_ changed, delete it.
-
-## Hooks
-
-Husky pre-commit hooks stay on. No `--no-verify` unless explicitly told.

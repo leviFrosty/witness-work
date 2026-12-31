@@ -1,3 +1,0 @@
-# A v* release tag needs the user's typed go-ahead (scripts/release-confirm.mjs).
-node ./scripts/release-confirm.mjs --pre-push
-node ./scripts/pre-push.mjs

@@ -48,6 +48,7 @@ import {
   type SyncPayload,
 } from './contracts'
 import {
+  hasPqSyncMarker,
   isEnvelopeBody,
   isWebSocketUpgrade,
   parseEnvelope,
@@ -61,6 +62,11 @@ import {
   verifyEd25519,
   type Envelope,
 } from './envelope'
+import {
+  authorizePqOwnerSyncAccount,
+  parsePqOwnerSyncEnvelope,
+  type PqOwnerSyncCall,
+} from './pqOwnerSync'
 import { inboxLinkMessage } from '../accounts/contracts'
 import { accountInboxes, accountProofs, accounts } from '../accounts/schema'
 import { sessionProofRefusal } from '../accounts/proofPolicy'
@@ -642,9 +648,37 @@ const registerInbox = async (
 const syncInbox = async (
   env: Environment,
   call: OwnerCall<SyncPayload>,
-  linkedOnly = false
+  linkedOnly = false,
+  accountCommitted = false
 ): Promise<Outcome> => {
-  const result = await inbox(env, call.inboxId).sync(call, { linkedOnly })
+  const result = await inbox(env, call.inboxId).sync(call, {
+    linkedOnly,
+    accountCommitted,
+  })
+  if (!result.ok) return result
+  const capabilities = { photos: await photosAvailable(env) }
+  return ok({ body: { ...result.value, capabilities } })
+}
+
+/**
+ * Signed v2 (ML-DSA-65) `inbox/sync` for the iOS Notification Service
+ * Extension only. Checks strict wire shape and `ts` freshness first, then
+ * requires authoritative matching committed account minimum and epoch in D1
+ * before delegating signature verification and commit to the inbox DO.
+ */
+const runPqOwnerSync = async (
+  env: Environment,
+  call: PqOwnerSyncCall
+): Promise<Outcome> => {
+  const now = Date.now()
+  if (isStale(call.ts, now)) return fail('stale')
+  if (!env.ACCOUNTS_DB) return fail('disabled')
+  const authority = await authorizePqOwnerSyncAccount(
+    accountsDb(env.ACCOUNTS_DB),
+    call
+  )
+  if (!authority.ok) return authority
+  const result = await inbox(env, call.inboxId).syncPq(call, authority.value)
   if (!result.ok) return result
   const capabilities = { photos: await photosAvailable(env) }
   return ok({ body: { ...result.value, capabilities } })
@@ -804,14 +838,15 @@ const runSigned = async <K extends BuddiesSignedOp>(
   if (isStale(call.value.ts, now)) return { ok: false, error: 'stale' }
   if (!caller.account && isOwnerOp(op)) {
     if (await ownedByOldKey(env, call.value.inboxId)) return KEY_CHANGED
-    if (await hasInboxProofMinimum(env, call.value.inboxId)) return fail('upgrade_required')
+    const committed = await hasInboxProofMinimum(env, call.value.inboxId)
+    if (op === 'inbox/sync') {
+      // Let the DO verify the owner signature before reporting the minimum.
+      const sync = call.value as unknown as Signed<SyncPayload>
+      return syncInbox(env, sync, caller.linkedOnly, committed)
+    }
+    if (committed) return fail('upgrade_required')
   }
-  if (caller.linkedOnly) {
-    // `admitCaller` lets only `inbox/sync` through this way.
-    if (op !== 'inbox/sync') return fail('upgrade_required')
-    const sync = call.value as unknown as Signed<SyncPayload>
-    return syncInbox(env, sync, true)
-  }
+  if (caller.linkedOnly) return fail('upgrade_required')
   // A successor is recorded for a bearer session of the inbox's account only.
   if (op === 'inbox/delete' && 'successor' in call.value)
     return fail('forbidden')
@@ -915,7 +950,8 @@ const runByAccount = async <K extends BuddiesOwnerOp>(
   account: AccountAuth
 ): Promise<Outcome> => {
   const body = parseJsonOrNull(text)
-  if (!isPlainObject(body) || isEnvelopeBody(body)) return fail('bad_request')
+  if (!isPlainObject(body) || isEnvelopeBody(body) || hasPqSyncMarker(body))
+    return fail('bad_request')
   const fields = BUDDIES_FIELD_PARSERS[op](body, Date.now())
   if (!fields) return fail('bad_request')
   if (
@@ -985,6 +1021,19 @@ const handleBuddiesOp = async (
     let result: Outcome
     if (caller.account && isOwnerOp(op)) {
       result = await runByAccount(op, c.env, text, caller.account)
+    } else if (!caller.account && op === 'inbox/sync') {
+      const rawBody = parseJsonOrNull(text)
+      if (!isPlainObject(rawBody)) return errorResponse('bad_request')
+      if (hasPqSyncMarker(rawBody)) {
+        const parsed = parsePqOwnerSyncEnvelope(rawBody)
+        if (!parsed.ok) result = parsed
+        else if (!isNotificationServiceSync(c, op)) result = fail('forbidden')
+        else result = await runPqOwnerSync(c.env, parsed.value)
+      } else {
+        const envelope = parseEnvelope(text)
+        if (!envelope) return errorResponse('bad_request')
+        result = await runSigned(op, c.env, envelope, caller)
+      }
     } else {
       const envelope = parseEnvelope(text)
       if (!envelope) return errorResponse('bad_request')
@@ -1300,7 +1349,7 @@ const handleSuccessor = async (c: AppContext): Promise<Response> => {
     if (!c.env.ACCOUNTS_DB) return errorResponse('disabled')
     const text = await readEnvelopeText(c.req.raw)
     const body = text == null ? null : parseJsonOrNull(text)
-    if (!isPlainObject(body) || isEnvelopeBody(body))
+    if (!isPlainObject(body) || isEnvelopeBody(body) || hasPqSyncMarker(body))
       return errorResponse('bad_request')
     const fields = BUDDIES_FIELD_PARSERS[BUDDIES_SUCCESSOR_OP](body, Date.now())
     if (!fields) return errorResponse('bad_request')

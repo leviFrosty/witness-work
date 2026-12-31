@@ -62,6 +62,13 @@ import {
   readLiveCall,
   verifyBuddiesSignature,
 } from './envelope'
+import {
+  hashPqPublicKey,
+  verifyCommittedOwnerSyncProof,
+  type CommittedOwnerProof,
+  type PqOwnerSyncAuthority,
+  type PqOwnerSyncCall,
+} from './pqOwnerSync'
 import { BUDDIES_ABUSE_LIMITS as ABUSE, SignerBudget, logLimitHit } from './limits'
 import { buddiesErrorResponse } from './errorResponse'
 import { retryAfterSeconds } from '../errors'
@@ -545,18 +552,87 @@ export class BuddyInbox extends DurableObject<Environment> {
    * legacy switch went off, from the iOS Notification Service Extension.
    * Checked as ever, and served only while this inbox has a confirmed account
    * link (its owner moved to sessions), else `upgrade_required`.
+   *
+   * `accountCommitted`: true when D1 already holds a committed PQ proof
+   * minimum for the inbox's account. Legacy (Ed25519) sync is refused with
+   * `upgrade_required` once either D1 or this DO (`owner_proof`) is committed,
+   * regardless of `auth:legacy`.
    */
   async sync(
     call: OwnerCall<SyncPayload>,
-    { linkedOnly = false }: { linkedOnly?: boolean } = {}
+    {
+      linkedOnly = false,
+      accountCommitted = false,
+    }: { linkedOnly?: boolean; accountCommitted?: boolean } = {}
   ): Promise<BuddiesResult<SyncResponse>> {
     const auth = await this.#authenticate('inbox/sync', call, 'owner', {
       linkedOnly,
+      accountCommitted,
     })
     if (!auth.ok) return auth
     return this.#commit(call, 'owner', auth.value, (now) =>
       ok(this.#snapshot(call.since, now))
     )
+  }
+
+  /**
+   * Signed v2 (ML-DSA-65) `inbox/sync` for the iOS Notification Service
+   * Extension. Verifies against this DO's dormant committed dedicated owner
+   * key (`owner_proof`) — never a request-supplied key and never the account's
+   * signing key — after the Worker verified the authoritative D1 account
+   * minimum, link, and epoch. Re-verifies DO state synchronously in the commit
+   * transaction along with `ts`, nonce replay, suspension, and owner budget.
+   */
+  async syncPq(
+    call: PqOwnerSyncCall,
+    authority: PqOwnerSyncAuthority
+  ): Promise<BuddiesResult<SyncResponse>> {
+    const pre = this.#checkPqOwnerSync(call, authority)
+    if (!pre.ok) return pre
+    const { ownerPub, proof: committed } = pre.value
+
+    const ownerProofKeyHash = await hashPqPublicKey(committed.publicKey)
+    if (timingSafeEqual(ownerProofKeyHash, authority.accountProofKeyHash))
+      return fail('bad_signature')
+
+    const verified = await verifyCommittedOwnerSyncProof(
+      call,
+      committed.publicKey
+    )
+    if (!verified.ok) return verified
+
+    if (authority.accountSuspended || this.#suspended())
+      return fail('suspended')
+    const now = Date.now()
+    if (!this.#signers.allows('owner', ABUSE.ownerRequests, now)) {
+      logLimitHit('inbox/sync', 'ownerRequests')
+      return fail(
+        'rate_limited',
+        retryAfterSeconds(this.#signers.waitMs('owner', now))
+      )
+    }
+
+    return this.ctx.storage.transactionSync((): BuddiesResult<SyncResponse> => {
+      const commitNow = Date.now()
+      const again = this.#checkPqOwnerSync(call, authority)
+      if (!again.ok) return again
+      if (
+        again.value.ownerPub !== ownerPub ||
+        again.value.proof.publicKey !== committed.publicKey ||
+        again.value.proof.keyGeneration !== committed.keyGeneration ||
+        again.value.proof.keyEpoch !== committed.keyEpoch
+      )
+        return fail('bad_signature')
+      if (authority.accountSuspended || this.#suspended())
+        return fail('suspended')
+      const denied = this.#admit(call, commitNow)
+      if (denied) return fail(denied)
+      this.#touch(commitNow)
+      const snapshot = this.#snapshot(call.since, commitNow)
+      this.#recordNonce(call, commitNow)
+      this.#signers.spend('owner', commitNow)
+      return ok(snapshot)
+    })
   }
 
   async deleteInbox(
@@ -1533,7 +1609,10 @@ export class BuddyInbox extends DurableObject<Environment> {
     op: BuddiesSigningOp,
     call: AuthCall,
     ref: KeyRef,
-    { linkedOnly = false }: { linkedOnly?: boolean } = {}
+    {
+      linkedOnly = false,
+      accountCommitted = false,
+    }: { linkedOnly?: boolean; accountCommitted?: boolean } = {}
   ): Promise<BuddiesResult<string>> {
     const key = this.#key(call, ref)
     if (!key.ok) return key
@@ -1552,7 +1631,7 @@ export class BuddyInbox extends DurableObject<Environment> {
         call.signature
       )
       if (!valid) return fail('bad_signature')
-      if (ref === 'owner' && this.#linkedProofMinimum() >= 2)
+      if (ref === 'owner' && (accountCommitted || this.#linkedProofMinimum() >= 2))
         return fail('upgrade_required')
       if (linkedOnly && this.#confirmedAccountId() == null)
         return fail('upgrade_required')
@@ -1608,7 +1687,10 @@ export class BuddyInbox extends DurableObject<Environment> {
     {
       activity = ref === 'owner',
       whileSealed = false,
-    }: { activity?: boolean; whileSealed?: boolean } = {}
+    }: {
+      activity?: boolean
+      whileSealed?: boolean
+    } = {}
   ): BuddiesResult<T> {
     const now = Date.now()
     return this.ctx.storage.transactionSync((): BuddiesResult<T> => {
@@ -1623,10 +1705,10 @@ export class BuddyInbox extends DurableObject<Environment> {
         )
         if (refused) return refused
       } else {
-        const denied = this.#admit(call, now)
-        if (denied) return fail(denied)
         if (ref === 'owner' && this.#linkedProofMinimum() >= 2)
           return fail('upgrade_required')
+        const denied = this.#admit(call, now)
+        if (denied) return fail(denied)
       }
       if (
         ref === 'writer' &&
@@ -1663,11 +1745,7 @@ export class BuddyInbox extends DurableObject<Environment> {
     if (linked.accountId !== accountId) return fail('forbidden')
     if (proofVersion === 2 && linked.minimumProofVersion < 2)
       this.#raiseProofMinimum()
-    const minimumProofVersion =
-      proofVersion === 2
-        ? Math.max(linked.minimumProofVersion, 2)
-        : linked.minimumProofVersion
-    if ((proofVersion ?? 1) < minimumProofVersion)
+    if ((proofVersion ?? 1) < this.#linkedProofMinimum(linked.minimumProofVersion))
       return fail('upgrade_required')
     if (
       linked.keyEpoch != null &&
@@ -1862,9 +1940,11 @@ export class BuddyInbox extends DurableObject<Environment> {
     )
   }
 
-  /** The linked account's committed proof minimum, or 1 for unlinked / v1 inboxes. */
-  #linkedProofMinimum(): number {
-    return this.#confirmedAccount()?.minimumProofVersion ?? 1
+  /** Keep the owner minimum even while the account link is being reconciled. */
+  #linkedProofMinimum(
+    minimum = this.#confirmedAccount()?.minimumProofVersion ?? 1
+  ): number {
+    return minimum < 2 && this.#hasCommittedOwnerProof() ? 2 : minimum
   }
 
   /** The account this inbox is confirmed to be linked to, or null. */
@@ -1881,6 +1961,71 @@ export class BuddyInbox extends DurableObject<Environment> {
           suspended: number
         }>('SELECT suspended FROM owner_account WHERE singleton = 1')
         .toArray()[0]?.suspended === 1
+    )
+  }
+
+  /**
+   * Synchronous pre- and post-verify check for v2 `inbox/sync`: verifies that
+   * the inbox exists, has a confirmed link to `call.accountId`, and holds an
+   * active committed dedicated `owner_proof` row matching the authoritative
+   * account epoch and requested generation. Never creates tables.
+   */
+  #checkPqOwnerSync(
+    call: PqOwnerSyncCall,
+    authority: PqOwnerSyncAuthority
+  ): BuddiesResult<{ ownerPub: string; proof: CommittedOwnerProof }> {
+    if (
+      authority.minimumVersion !== 2 ||
+      authority.accountId !== call.accountId ||
+      authority.keyEpoch !== call.keyEpoch
+    )
+      return fail('bad_signature')
+    const meta = this.#meta()
+    if (!meta || meta.inboxId !== call.inboxId) return fail('not_found')
+    const linked = this.#confirmedAccount()
+    if (linked == null) return fail('not_linked')
+    if (linked.accountId !== call.accountId) return fail('forbidden')
+    if (linked.keyEpoch != null && call.keyEpoch < linked.keyEpoch)
+      return KEY_CHANGED
+    const proof = this.#ownerProof()
+    if (!proof) return fail('bad_signature')
+    if (proof.minimumVersion > 2) return fail('upgrade_required')
+    if (proof.minimumVersion !== 2) return fail('bad_signature')
+    if (proof.revokedAt != null) return fail('bad_signature')
+    if (
+      proof.keyEpoch < authority.keyEpoch ||
+      (linked.keyEpoch != null && proof.keyEpoch < linked.keyEpoch)
+    )
+      return KEY_CHANGED
+    if (proof.keyEpoch !== call.keyEpoch) return fail('bad_signature')
+    if (proof.keyGeneration !== call.keyGeneration) return fail('bad_signature')
+    return ok({ ownerPub: meta.ownerPub, proof })
+  }
+
+  /** Whether this inbox has any committed `owner_proof` row (even if revoked). */
+  #hasCommittedOwnerProof(): boolean {
+    if (!this.#hasTable('owner_proof')) return false
+    return (
+      this.#count('SELECT COUNT(*) AS n FROM owner_proof WHERE singleton = 1') >
+      0
+    )
+  }
+
+  /** This inbox's committed dedicated PQ owner credential, or null if absent. */
+  #ownerProof(): CommittedOwnerProof | null {
+    if (!this.#hasTable('owner_proof')) return null
+    return (
+      this.#sql
+        .exec<CommittedOwnerProof>(
+          `SELECT minimum_version AS minimumVersion,
+                  public_key AS publicKey,
+                  key_generation AS keyGeneration,
+                  key_epoch AS keyEpoch,
+                  committed_at AS committedAt,
+                  revoked_at AS revokedAt
+           FROM owner_proof WHERE singleton = 1`
+        )
+        .toArray()[0] ?? null
     )
   }
 

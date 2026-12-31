@@ -28,6 +28,7 @@ import {
   inboxLinkMessage,
   rekeyNewKeyMessage,
 } from '../accounts/contracts'
+import { reserveProof } from '../test/proofGuard'
 import { createAccountsRoutes } from '../accounts/route'
 import { resetAccountStatusCache } from '../accounts/auth'
 import {
@@ -288,6 +289,40 @@ const signedLive = async (inbox: Inbox) =>
       inbox.owner
     )
   )
+
+describe('owner requests after an account proof commit', () => {
+  it('fences omitted links, signed owner operations and uploads before and after DO reconciliation', async () => {
+    const a = await phone()
+    const x = await linked(a)
+    const writer = await SigningKey.generate()
+    const slotId = randomId()
+    expect((await signed(x, 'slot/add', { slotId, writerPub: writer.publicKey })).status).toBe(200)
+    reserveProof(h, a.accountId)()
+    h.accountsDb!.db.prepare(
+      'INSERT INTO account_proofs (account_id, minimum_version, public_key, generation, key_epoch, committed_at) VALUES (?, 2, ?, 1, 0, ?)'
+    ).run(a.accountId, 'synthetic-public-key', Date.now())
+    const expected = { status: 426, body: relayError('upgrade_required') }
+    const fields = await ownerOpFields()
+    const check = async () => {
+      const before = nonceRows(x.inboxId)
+      expect(await register(x, null)).toEqual(expected)
+      for (const op of BUDDIES_OWNER_OPS)
+        expect(await signed(x, op, fields[op]), op).toEqual(expected)
+      expect(await signedBlobPut(x)).toEqual(expected)
+      expect(nonceRows(x.inboxId)).toBe(before)
+    }
+    await check()
+    expect(await h.inboxes.object(x.inboxId).reconcileProof(a.accountId)).toBe(true)
+    h.inboxes.restart(x.inboxId)
+    // Force the DO to enforce its durable minimum independently of the route.
+    h.accountsDb!.db.prepare('DELETE FROM account_proofs WHERE account_id = ?').run(a.accountId)
+    await check()
+    const peer = await envelope('card/put', {
+      inboxId: x.inboxId, slotId, ts: Date.now(), nonce: randomId(), blob: blobOfSize(32),
+    }, writer)
+    expect((await h.post('/card/put', peer)).status).toBe(200)
+  })
+})
 
 describe('owner-signed ops after a key change', () => {
   it('refuses the old inbox’s signed sync, legacy on', async () => {

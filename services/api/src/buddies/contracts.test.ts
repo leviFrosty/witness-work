@@ -6,6 +6,10 @@ import {
   decodeSignature,
 } from './contracts'
 import { bytesToBase64Url } from '../crypto'
+import {
+  PQ_PROOF_PROTOCOL_VERSION,
+  PQ_PROOF_SIZES,
+} from '@shared/pq/proofs'
 
 const NOW = Date.UTC(2026, 8, 23)
 const id = (fill = 'A') => fill.repeat(22)
@@ -75,6 +79,115 @@ describe('ids, keys, and signatures', () => {
         extra: 1,
       })
     ).toEqual({ ...signed, ownerPub: b64uOfBytes(32) })
+  })
+
+  it('parses v1 and v2 account link proofs with bounded sizes and rejects ambiguous or malformed variants', () => {
+    const ownerPub = b64uOfBytes(32)
+    const accountId = id('A')
+    const v1Sig = b64uOfBytes(64)
+    const v2Proof = {
+      protocolVersion: PQ_PROOF_PROTOCOL_VERSION,
+      publicKey: b64uOfBytes(PQ_PROOF_SIZES.publicKeyBytes),
+      signature: b64uOfBytes(PQ_PROOF_SIZES.signatureBytes),
+    }
+
+    const parsedV1 = parse('inbox/register', {
+      ...signed,
+      ownerPub,
+      account: { accountId, signature: v1Sig },
+    })
+    expect(parsedV1).toMatchObject({
+      ...signed,
+      ownerPub,
+      account: { version: 1, accountId },
+    })
+    expect(
+      parsedV1?.account?.version === 1 ? parsedV1.account.signature : null
+    ).toHaveLength(64)
+
+    expect(
+      parse('inbox/register', {
+        ...signed,
+        ownerPub,
+        account: { accountId, proof: v2Proof },
+      })
+    ).toEqual({
+      ...signed,
+      ownerPub,
+      account: { version: 2, accountId, proof: v2Proof },
+    })
+
+    // Non-canonical trailing bits on v2 publicKey (1952 % 3 === 2 -> last char has 2 low padding bits;
+    // 'B' = 1 has low bit set, so it is always non-canonical).
+    const nonCanonicalPub = `${v2Proof.publicKey.slice(0, -1)}B`
+    // Top-level protocolVersion or proof on inbox/register payload is rejected.
+    expect(
+      parse('inbox/register', { ...signed, ownerPub, protocolVersion: 2 })
+    ).toBeNull()
+    expect(
+      parse('inbox/register', { ...signed, ownerPub, proof: v2Proof })
+    ).toBeNull()
+
+    for (const badAccount of [
+      null,
+      {},
+      { accountId },
+      // Ambiguous: both v1 signature and v2 proof, or extra fields.
+      { accountId, signature: v1Sig, proof: v2Proof },
+      { accountId, signature: v1Sig, protocolVersion: 1 },
+      { accountId, signature: v1Sig, protocolVersion: 2 },
+      { accountId, proof: v2Proof, protocolVersion: 2 },
+      { accountId, proof: v2Proof, extra: true },
+      // Flat v2 fields without `proof` wrapper.
+      { accountId, ...v2Proof },
+      // Missing/malformed/wrong-version proof.
+      { accountId, proof: null },
+      { accountId, proof: {} },
+      { accountId, proof: { ...v2Proof, protocolVersion: 1 } },
+      { accountId, proof: { ...v2Proof, protocolVersion: 3 } },
+      { accountId, proof: { ...v2Proof, protocolVersion: '2' } },
+      { accountId, proof: { ...v2Proof, extra: 1 } },
+      // Out-of-bounds or non-canonical v2 sizes.
+      {
+        accountId,
+        proof: {
+          ...v2Proof,
+          publicKey: b64uOfBytes(PQ_PROOF_SIZES.publicKeyBytes - 1),
+        },
+      },
+      {
+        accountId,
+        proof: {
+          ...v2Proof,
+          publicKey: b64uOfBytes(PQ_PROOF_SIZES.publicKeyBytes + 1),
+        },
+      },
+      { accountId, proof: { ...v2Proof, publicKey: nonCanonicalPub } },
+      { accountId, proof: { ...v2Proof, publicKey: `${v2Proof.publicKey}=` } },
+      {
+        accountId,
+        proof: {
+          ...v2Proof,
+          signature: b64uOfBytes(PQ_PROOF_SIZES.signatureBytes - 1),
+        },
+      },
+      {
+        accountId,
+        proof: {
+          ...v2Proof,
+          signature: b64uOfBytes(PQ_PROOF_SIZES.signatureBytes + 1),
+        },
+      },
+      {
+        accountId,
+        proof: { ...v2Proof, signature: 'A'.repeat(20_000) },
+      },
+    ]) {
+      expect(
+        parse('inbox/register', { ...signed, ownerPub, account: badAccount }),
+        JSON.stringify(badAccount)
+      ).toBeNull()
+    }
   })
 })
 
@@ -380,6 +493,20 @@ describe('request ceiling', () => {
     )
     const register = { ...signed, deviceId: 'A'.repeat(22), templates }
     expect(legacyBody(register)).toBeLessThan(BUDDIES_LIMITS.requestBytes)
+
+    const registerV2 = {
+      ...signed,
+      ownerPub: b64uOfBytes(32),
+      account: {
+        accountId: id('A'),
+        proof: {
+          protocolVersion: PQ_PROOF_PROTOCOL_VERSION,
+          publicKey: b64uOfBytes(PQ_PROOF_SIZES.publicKeyBytes),
+          signature: b64uOfBytes(PQ_PROOF_SIZES.signatureBytes),
+        },
+      },
+    }
+    expect(legacyBody(registerV2)).toBeLessThan(BUDDIES_LIMITS.requestBytes)
   })
 })
 

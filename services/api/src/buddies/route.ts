@@ -1,8 +1,11 @@
 import { Hono } from 'hono'
+import { eq } from 'drizzle-orm'
+import { verifyProof } from '@shared/pq/proofs'
 import type { AppContext, AppEnv, Environment } from '../types'
 import { captureFailure } from '../sentry'
 import { bytesToBase64Url, sha256Bytes } from '../crypto'
 import {
+  BUDDIES_ACCOUNT_LINK_OP,
   BUDDIES_ALWAYS_ALLOWED_OPS,
   BUDDIES_BLOB_GET_OP,
   BUDDIES_BLOB_PUT_OP,
@@ -14,6 +17,7 @@ import {
   BUDDIES_LIVE_EXPIRES_HEADER,
   BUDDIES_LIVE_KEY_EPOCH_HEADER,
   BUDDIES_LIVE_OP,
+  BUDDIES_LIVE_PROOF_VERSION_HEADER,
   BUDDIES_LIVE_SESSION_HEADER,
   BUDDIES_LIVE_SESSION_OPS,
   BUDDIES_NOTIFICATION_SERVICE_CLIENT,
@@ -58,6 +62,8 @@ import {
   type Envelope,
 } from './envelope'
 import { inboxLinkMessage } from '../accounts/contracts'
+import { accountInboxes, accountProofs, accounts } from '../accounts/schema'
+import { sessionProofRefusal } from '../accounts/proofPolicy'
 import {
   accountsDb,
   confirmInboxLink,
@@ -340,8 +346,69 @@ type InboxAccount =
       keyEpoch: number | null
       /** The linked account's current key epoch in D1, when already linked. */
       linkedKeyEpoch: number | null
+      /** Committed minimum proof version for the account in D1 (2 once migrated). */
+      minimumProofVersion: number | null
     }
   | Refusal
+
+const findInboxAccountWithProof = (
+  db: ReturnType<typeof accountsDb>,
+  inboxId: string
+) =>
+  db
+    .select({
+      id: accounts.id,
+      status: accounts.status,
+      keyEpoch: accounts.keyEpoch,
+      minimumVersion: accountProofs.minimumVersion,
+    })
+    .from(accountInboxes)
+    .innerJoin(accounts, eq(accounts.id, accountInboxes.accountId))
+    .leftJoin(accountProofs, eq(accountProofs.accountId, accounts.id))
+    .where(eq(accountInboxes.inboxId, inboxId))
+    .get()
+
+const findAccountWithProof = (
+  db: ReturnType<typeof accountsDb>,
+  accountId: string
+) =>
+  db
+    .select({
+      id: accounts.id,
+      accountPub: accounts.accountPub,
+      status: accounts.status,
+      keyEpoch: accounts.keyEpoch,
+      minimumVersion: accountProofs.minimumVersion,
+      proofPublicKey: accountProofs.publicKey,
+      proofGeneration: accountProofs.generation,
+      proofKeyEpoch: accountProofs.keyEpoch,
+    })
+    .from(accounts)
+    .leftJoin(accountProofs, eq(accountProofs.accountId, accounts.id))
+    .where(eq(accounts.id, accountId))
+    .get()
+
+/**
+ * Whether `inboxId` is linked in D1 to an account with committed v2+ proof
+ * minimum. Used to fence legacy owner-signed requests and live upgrades
+ * while preserving unlinked and unmigrated v1 inboxes.
+ */
+const hasInboxProofMinimum = async (
+  env: Environment,
+  inboxId: string
+): Promise<boolean> => {
+  if (!env.ACCOUNTS_DB) return false
+  const row = await accountsDb(env.ACCOUNTS_DB)
+    .select({ minimum: accountProofs.minimumVersion })
+    .from(accountInboxes)
+    .innerJoin(
+      accountProofs,
+      eq(accountProofs.accountId, accountInboxes.accountId)
+    )
+    .where(eq(accountInboxes.inboxId, inboxId))
+    .get()
+  return row != null && row.minimum >= 2
+}
 
 /**
  * Checks `inbox/register` against the accounts database (witness-work ADR
@@ -351,6 +418,11 @@ type InboxAccount =
  * with a successor recorded (`conflict`). `keyEpoch` is the
  * account's epoch as read with the key that verified the proof (ADR 0039).
  *
+ * Accounts with committed `account_proofs.minimum_version >= 2` reject legacy
+ * Ed25519 `inboxLinkMessage` proofs with `426 upgrade_required` even while
+ * `auth:legacy` is on, and verify v2 ML-DSA-65 `account.proof` strictly
+ * against the committed D1 key without fallback.
+ *
  * A legacy registration of an inbox first linked before its account's key
  * changed is `key_changed`, proof or not (`ownedByOldKey`): it would only
  * keep the old key's inbox from ageing out. A bearer one goes ahead, so the
@@ -359,13 +431,16 @@ type InboxAccount =
 const checkInboxAccount = async (
   db: ReturnType<typeof accountsDb>,
   call: Signed<BuddiesPayloads['inbox/register']>,
-  bearer: boolean
+  bearerAccount: AccountAuth | null
 ): Promise<InboxAccount> => {
   // A replaced inbox (ADR 0039 §5) is never registered again.
   if (await findSuccessorAccount(db, call.inboxId)) return fail('conflict')
-  if (!bearer && (await isOldKeyLink(db, call.inboxId))) return KEY_CHANGED
-  const linked = await findInboxAccount(db, call.inboxId)
+  if (!bearerAccount && (await isOldKeyLink(db, call.inboxId)))
+    return KEY_CHANGED
+  const linked = await findInboxAccountWithProof(db, call.inboxId)
   if (linked?.status === 'suspended') return fail('suspended')
+  if (!call.account && (linked?.minimumVersion ?? 1) >= 2)
+    return fail('upgrade_required')
   if (!call.account)
     return {
       ok: true,
@@ -373,18 +448,62 @@ const checkInboxAccount = async (
       claim: null,
       keyEpoch: null,
       linkedKeyEpoch: linked?.keyEpoch ?? null,
+      minimumProofVersion: linked?.minimumVersion ?? null,
     }
-  const account = await findAccount(db, call.account.accountId)
+  const account = await findAccountWithProof(db, call.account.accountId)
   if (!account) return fail('unknown_account')
-  const valid = await verifyEd25519(
-    account.accountPub,
-    inboxLinkMessage(account.id, call.inboxId, call.ownerPub),
-    call.account.signature
+  if (
+    bearerAccount != null &&
+    account.minimumVersion != null &&
+    (bearerAccount.proofVersion ?? 1) < account.minimumVersion
   )
-  if (!valid) return fail('bad_signature')
+    return fail('upgrade_required')
+  const message = inboxLinkMessage(account.id, call.inboxId, call.ownerPub)
+  if (call.account.version === 1) {
+    if (account.minimumVersion != null) return fail('upgrade_required')
+    const valid = await verifyEd25519(
+      account.accountPub,
+      message,
+      call.account.signature
+    )
+    if (!valid) return fail('bad_signature')
+  } else {
+    if (account.minimumVersion == null) return fail('bad_signature')
+    if (account.minimumVersion !== 2) return fail('upgrade_required')
+    if (
+      account.proofPublicKey == null ||
+      account.proofGeneration == null ||
+      account.proofKeyEpoch !== account.keyEpoch
+    )
+      return fail('bad_signature')
+    const verified = await verifyProof(
+      call.account.proof,
+      {
+        operation: BUDDIES_ACCOUNT_LINK_OP,
+        subjectId: account.id,
+        peerId: call.inboxId,
+        keyEpoch: account.keyEpoch,
+        keyGeneration: account.proofGeneration,
+        payloadBytes: message,
+      },
+      account.proofPublicKey
+    )
+    if (!verified.ok) {
+      if (verified.reason === 'provider_unavailable') return fail('disabled')
+      if (
+        verified.reason === 'key_mismatch' ||
+        verified.reason === 'verification_failed' ||
+        verified.reason === 'invalid_trusted_key'
+      )
+        return fail('bad_signature')
+      return fail('bad_request')
+    }
+  }
   if (linked && linked.id !== account.id) return fail('conflict')
   if (account.status === 'suspended') return fail('suspended')
   const { keyEpoch } = account
+  const minimumProofVersion =
+    account.minimumVersion ?? linked?.minimumVersion ?? null
   return linked
     ? {
         ok: true,
@@ -392,6 +511,7 @@ const checkInboxAccount = async (
         claim: null,
         keyEpoch,
         linkedKeyEpoch: linked.keyEpoch,
+        minimumProofVersion,
       }
     : {
         ok: true,
@@ -399,6 +519,7 @@ const checkInboxAccount = async (
         claim: account.id,
         keyEpoch,
         linkedKeyEpoch: null,
+        minimumProofVersion,
       }
 }
 
@@ -421,8 +542,8 @@ const refuseBearerRegistration = (
  * is written only after the inbox accepted the owner-signed registration, so it
  * takes both the owner key and the account key. The answer carries `accountId`
  * once the inbox belongs to an account. Without the accounts database (or while
- * it fails) a legacy registration works as before accounts, without links; a
- * bearer one, which exists to link the inbox, answers `disabled` (or fails
+ * it fails) only a legacy v1 registration may proceed unlinked. A bearer
+ * or v2 registration answers `disabled` (or fails
  * with 500) instead, so the app retries.
  *
  * The inbox lets bearer requests act as the owner only for a link the
@@ -444,19 +565,21 @@ const registerInbox = async (
   account: AccountAuth | null
 ): Promise<Outcome> => {
   const db = env.ACCOUNTS_DB ? accountsDb(env.ACCOUNTS_DB) : null
-  if (account && !db) return fail('disabled')
+  const requiresLink = account != null || call.account?.version === 2
+  if (requiresLink && !db) return fail('disabled')
   let check: InboxAccount = {
     ok: true,
     linked: null,
     claim: null,
     keyEpoch: null,
     linkedKeyEpoch: null,
+    minimumProofVersion: null,
   }
   if (db) {
     try {
-      check = await checkInboxAccount(db, call, account != null)
+      check = await checkInboxAccount(db, call, account)
     } catch (error) {
-      if (account) throw error
+      if (requiresLink) throw error
       console.warn('buddies: accounts database unavailable; registering unlinked')
       captureFailure(error, 'inbox/register')
     }
@@ -466,14 +589,15 @@ const registerInbox = async (
   const result = await stub.register(
     call,
     check.linked,
-    check.keyEpoch ?? check.linkedKeyEpoch
+    check.keyEpoch ?? check.linkedKeyEpoch,
+    check.minimumProofVersion ?? 1
   )
   if (!result.ok) return result
   if (db && check.linked && check.keyEpoch != null) {
     try {
       await confirmInboxLink(db, call.inboxId, check.linked, check.keyEpoch)
     } catch (error) {
-      if (account) throw error
+      if (requiresLink) throw error
       console.warn('buddies: confirming an inbox link failed')
       captureFailure(error, 'inbox/register')
     }
@@ -489,15 +613,20 @@ const registerInbox = async (
         account?.sessionId ?? null
       )
     } catch (error) {
-      if (account) throw error
+      if (requiresLink) throw error
       console.warn('buddies: linking an inbox failed')
       captureFailure(error, 'inbox/register')
       return ok({ body: {} })
     }
+    const winnerMinimum =
+      owner.id === check.claim
+        ? (check.minimumProofVersion ?? 1)
+        : ((await findAccountWithProof(db, owner.id))?.minimumVersion ?? 1)
     await stub.confirmAccount(
       owner.id,
       owner.status === 'suspended',
-      owner.keyEpoch
+      owner.keyEpoch,
+      winnerMinimum
     )
     if (owner.id !== check.claim) return fail('conflict')
   }
@@ -673,12 +802,10 @@ const runSigned = async <K extends BuddiesSignedOp>(
   const call = signedCall(op, envelope, now)
   if (!call.ok) return call
   if (isStale(call.value.ts, now)) return { ok: false, error: 'stale' }
-  if (
-    !caller.account &&
-    isOwnerOp(op) &&
-    (await ownedByOldKey(env, call.value.inboxId))
-  )
-    return KEY_CHANGED
+  if (!caller.account && isOwnerOp(op)) {
+    if (await ownedByOldKey(env, call.value.inboxId)) return KEY_CHANGED
+    if (await hasInboxProofMinimum(env, call.value.inboxId)) return fail('upgrade_required')
+  }
   if (caller.linkedOnly) {
     // `admitCaller` lets only `inbox/sync` through this way.
     if (op !== 'inbox/sync') return fail('upgrade_required')
@@ -760,6 +887,7 @@ const deleteWithSuccessor = async (
       inboxId,
       accountId: account.accountId,
       ...(account.keyEpoch != null ? { keyEpoch: account.keyEpoch } : {}),
+      ...(account.proofVersion === 2 ? { proofVersion: 2 as const } : {}),
     })
   } catch (error) {
     // A retry records it again, and answers `ok` if the inbox did go.
@@ -800,6 +928,7 @@ const runByAccount = async <K extends BuddiesOwnerOp>(
     ...fields,
     accountId: account.accountId,
     ...(account.keyEpoch != null ? { keyEpoch: account.keyEpoch } : {}),
+    ...(account.proofVersion === 2 ? { proofVersion: 2 as const } : {}),
   })
   if (op === 'inbox/delete' && outcome.ok)
     await recordBuddiesDeleted(env, fields.inboxId, account)
@@ -882,16 +1011,32 @@ const LIVE_INTERNAL_HEADERS = [
   BUDDIES_LIVE_ACCOUNT_HEADER,
   BUDDIES_LIVE_SESSION_HEADER,
   BUDDIES_LIVE_KEY_EPOCH_HEADER,
+  BUDDIES_LIVE_PROOF_VERSION_HEADER,
   BUDDIES_LIVE_EXPIRES_HEADER,
   LIVE_TICKET_HEADER,
 ] as const
 
 /**
+ * Rechecks a bearer/ticket caller's committed proof policy against D1 right
+ * before forwarding to `BuddyInbox.fetch`, closing any race across earlier
+ * awaits and fencing unguarded v1 tickets if the account already committed v2.
+ */
+const liveProofRefusal = async (
+  env: Environment,
+  account: AccountAuth
+): Promise<Response | null> => {
+  if (!env.ACCOUNTS_DB) return null
+  const refusal = await sessionProofRefusal(env.ACCOUNTS_DB, account)
+  return refusal ? errorResponse(refusal) : null
+}
+
+/**
  * The upgrade as the inbox DO gets it. A bearer one names the token's account,
- * session, and key epoch in internal headers, which the DO trusts; any copy a
- * client sent is dropped, so a legacy upgrade never carries one. Nor does any
- * native upgrade carry `BUDDIES_LIVE_EXPIRES_HEADER` or `LIVE_TICKET_HEADER`:
- * only browser sockets close when their token expires, or hold a ticket.
+ * session, key epoch, and committed proof version in internal headers, which
+ * the DO trusts; any copy a client sent is dropped, so a legacy upgrade never
+ * carries one. Nor does any native upgrade carry `BUDDIES_LIVE_EXPIRES_HEADER`
+ * or `LIVE_TICKET_HEADER`: only browser sockets close when their token expires,
+ * or hold a ticket.
  */
 const liveRequest = (request: Request, account: AccountAuth | null): Request => {
   if (
@@ -906,6 +1051,8 @@ const liveRequest = (request: Request, account: AccountAuth | null): Request => 
     headers.set(BUDDIES_LIVE_SESSION_HEADER, account.sessionId)
     if (account.keyEpoch != null)
       headers.set(BUDDIES_LIVE_KEY_EPOCH_HEADER, String(account.keyEpoch))
+    if (account.proofVersion === 2)
+      headers.set(BUDDIES_LIVE_PROOF_VERSION_HEADER, '2')
   }
   return new Request(request, { headers })
 }
@@ -969,11 +1116,15 @@ const handleLive = async (c: AppContext): Promise<Response> => {
         internal[BUDDIES_LIVE_KEY_EPOCH_HEADER] = String(
           caller.account!.keyEpoch
         )
+      if (caller.account!.proofVersion === 2)
+        internal[BUDDIES_LIVE_PROOF_VERSION_HEADER] = '2'
       const request = forwardedLiveRequest(c.req.raw, internal, [
         ...LIVE_INTERNAL_HEADERS,
       ])
       const fields = readHeaderFields(BUDDIES_LIVE_OP, request.headers, now)
       if (!fields.ok) return errorResponse(fields.error)
+      const refused = await liveProofRefusal(c.env, caller.account!)
+      if (refused) return refused
       return acceptLiveSubprotocol(
         await inbox(c.env, fields.value.inboxId).fetch(request)
       )
@@ -982,12 +1133,16 @@ const handleLive = async (c: AppContext): Promise<Response> => {
     if (caller.account) {
       const fields = readHeaderFields(BUDDIES_LIVE_OP, c.req.raw.headers, now)
       if (!fields.ok) return errorResponse(fields.error)
+      const refused = await liveProofRefusal(c.env, caller.account)
+      if (refused) return refused
       inboxId = fields.value.inboxId
     } else {
       const call = readLiveCall(c.req.raw.headers, now)
       if (!call.ok) return errorResponse(call.error)
       if (isStale(call.value.ts, now)) return errorResponse('stale')
       if (await ownedByOldKey(c.env, call.value.inboxId)) return keyChanged()
+      if (await hasInboxProofMinimum(c.env, call.value.inboxId))
+        return errorResponse('upgrade_required')
       inboxId = call.value.inboxId
     }
     return await inbox(c.env, inboxId).fetch(
@@ -1035,6 +1190,7 @@ const blobPutCall = (
           ...fields.value,
           accountId: account.accountId,
           ...(account.keyEpoch != null ? { keyEpoch: account.keyEpoch } : {}),
+          ...(account.proofVersion === 2 ? { proofVersion: 2 as const } : {}),
         })
       : fields
   }
@@ -1059,8 +1215,11 @@ const handleBlobPut = async (c: AppContext): Promise<Response> => {
     const { account } = admission.caller
     const call = blobPutCall(c.req.raw.headers, Date.now(), account)
     if (!call.ok) return errorResponse(call.error)
-    if (!account && (await ownedByOldKey(c.env, call.value.inboxId)))
-      return keyChanged()
+    if (!account) {
+      if (await ownedByOldKey(c.env, call.value.inboxId)) return keyChanged()
+      if (await hasInboxProofMinimum(c.env, call.value.inboxId))
+        return errorResponse('upgrade_required')
+    }
     if (call.value.bytes > BUDDIES_LIMITS.blobBytes)
       return errorResponse('too_large')
     const body = await readBlobBody(c.req.raw, call.value.bytes)

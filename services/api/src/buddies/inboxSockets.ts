@@ -75,3 +75,21 @@ export const closeBuddySocketsForSessionsEnded = (
     (stub) => stub.closeForSessionsEnded({ sessionIds })
   )
 }
+
+/**
+ * Tells every Buddies inbox linked to `accountId` to reconcile its committed
+ * proof minimum against authoritative D1 (`BuddyInbox.reconcileProof`),
+ * closing obsolete live sockets and fencing future v1/legacy admissions.
+ */
+export const reconcileBuddyInboxesForProof = (
+  env: Environment,
+  accountId: string
+): Promise<void> =>
+  notifyAccountInboxes(
+    env,
+    accountId,
+    'buddies proof reconcile',
+    async (stub) => {
+      await stub.reconcileProof(accountId)
+    }
+  )

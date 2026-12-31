@@ -2304,4 +2304,712 @@ describe('HTTP continuity probe report client', () => {
       expect(serialized).not.toContain(secret)
     }
   })
+
+  it.each(['headers', 'body', 'overflow'] as const)(
+    'bounds waits for %s and ignores late upgrade responses',
+    async (phase) => {
+      vi.useFakeTimers()
+      try {
+        const onUpgradeRequired = vi.fn()
+        const cancel = vi.fn(() => new Promise<void>(() => {}))
+        let respond!: (response: Response) => void
+        const delayed = new Promise<Response>((resolve) => {
+          respond = resolve
+        })
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            if (phase === 'overflow') controller.enqueue(new Uint8Array(9000))
+          },
+          cancel,
+        })
+        const h = makeHarness(120, {
+          maxRetries: 0,
+          timeoutMs: 25,
+          onUpgradeRequired,
+          intercept: () =>
+            phase === 'headers'
+              ? delayed
+              : new Response(stream, {
+                  status: phase === 'body' ? 426 : 200,
+                  headers: { 'content-type': 'application/json' },
+                }),
+        })
+        const settled = vi.fn()
+        const request = h.client
+          .report({
+            ...h.fixture.binding,
+            localComparison: 'matched',
+            objectGeneration: 1,
+            sessionId: h.fixture.readSessionId,
+          })
+          .then(settled, settled)
+        await vi.advanceTimersByTimeAsync(26)
+        expect(h.server.calls).toHaveLength(1)
+        const finishedByDeadline = settled.mock.calls.length
+        if (phase === 'headers') respond(new Response(stream, { status: 426 }))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(finishedByDeadline).toBe(1)
+        await request
+        expect(settled).toHaveBeenCalledWith(
+          expect.objectContaining(
+            phase === 'overflow'
+              ? { code: 'response_too_large' }
+              : { kind: 'timeout' }
+          )
+        )
+        expect(onUpgradeRequired).not.toHaveBeenCalled()
+        expect(cancel).toHaveBeenCalledTimes(1)
+        expect(stream.locked).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+
+  it.each(['abort', 'dispose', 'external'] as const)(
+    'stops a pending 426 body on %s without an upgrade callback or retry',
+    async (mode) => {
+      vi.useFakeTimers()
+      try {
+        const controller = new AbortController()
+        let disposed = false
+        const cancel = vi.fn(async () => {
+          throw new Error('cleanup failed')
+        })
+        const stream = new ReadableStream<Uint8Array>({ cancel })
+        const onUpgradeRequired = vi.fn()
+        const h = makeHarness(121, {
+          maxRetries: 2,
+          timeoutMs: 100,
+          retryBaseDelayMs: 500,
+          retryMaxDelayMs: 500,
+          onUpgradeRequired,
+          isDisposed: () => disposed,
+          signal: controller.signal,
+          intercept: () => new Response(stream, { status: 426 }),
+        })
+        const settled = vi.fn()
+        const request = h.client
+          .report({
+            ...h.fixture.binding,
+            localComparison: 'matched',
+            objectGeneration: 1,
+            sessionId: h.fixture.readSessionId,
+          })
+          .then(settled, settled)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(stream.locked).toBe(true)
+        if (mode === 'abort') controller.abort()
+        else if (mode === 'dispose') h.client.dispose()
+        else disposed = true
+        await vi.advanceTimersByTimeAsync(mode === 'external' ? 100 : 0)
+        expect(settled).toHaveBeenCalledWith(
+          expect.objectContaining(
+            mode === 'abort'
+              ? { kind: 'cancelled' }
+              : { code: 'client_disposed' }
+          )
+        )
+        await request
+        expect(h.server.calls).toHaveLength(1)
+        expect(h.resolveSessionBearer).toHaveBeenCalledTimes(1)
+        expect(cancel).toHaveBeenCalledTimes(1)
+        expect(stream.locked).toBe(false)
+        expect(onUpgradeRequired).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+
+  it('bounds never-settling resolveSessionBearer on timeout, abort, and disposal without stale fetch, retry, upgrade callback, listener leaks, or unhandled rejections', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      let lateRejectTimeout!: (error: Error) => void
+      const timeoutUpgrade = vi.fn()
+      const hungTimeout = makeHarness(100, {
+        timeoutMs: 25,
+        maxRetries: 0,
+        onUpgradeRequired: timeoutUpgrade,
+        resolveSessionBearer: () =>
+          new Promise((_resolve, reject) => {
+            lateRejectTimeout = reject
+          }),
+      })
+      await expect(
+        hungTimeout.client.report({
+          ...hungTimeout.fixture.binding,
+          localComparison: 'matched',
+          objectGeneration: 1,
+          sessionId: hungTimeout.fixture.readSessionId,
+        })
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        kind: 'timeout',
+        status: null,
+        serverCode: null,
+      })
+      expect(hungTimeout.resolveSessionBearer).toHaveBeenCalledTimes(1)
+      expect(hungTimeout.server.calls).toHaveLength(0)
+      expect(timeoutUpgrade).not.toHaveBeenCalled()
+      lateRejectTimeout(new HttpError('client', 426, 'upgrade_required'))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(hungTimeout.server.calls).toHaveLength(0)
+      expect(timeoutUpgrade).not.toHaveBeenCalled()
+
+      let lateResolveFirstTry!: (session: ResolvedProbeBearerSession) => void
+      const retryUpgrade = vi.fn()
+      let resolverCalls = 0
+      const retryAfterHung = makeHarness(101, {
+        timeoutMs: 25,
+        maxRetries: 1,
+        onUpgradeRequired: retryUpgrade,
+        resolveSessionBearer: ({ sessionId }) => {
+          resolverCalls += 1
+          if (resolverCalls === 1) {
+            return new Promise((resolve) => {
+              lateResolveFirstTry = resolve
+            })
+          }
+          return Promise.resolve({
+            sessionId,
+            accountId: retryAfterHung.fixture.accountId,
+            keyEpoch: 2,
+            keyGeneration: 3,
+            protocolVersion: 2,
+            sessionAccepted: true,
+            authorization: `Bearer ${retryAfterHung.readToken}`,
+          })
+        },
+      })
+      const recovered = await retryAfterHung.client.report({
+        ...retryAfterHung.fixture.binding,
+        localComparison: 'matched',
+        objectGeneration: 4,
+        sessionId: retryAfterHung.fixture.readSessionId,
+      })
+      expect(recovered).toEqual({
+        objectGeneration: 4,
+        outcome: 'passed',
+        deduplicated: false,
+      })
+      expect(retryAfterHung.resolveSessionBearer).toHaveBeenCalledTimes(2)
+      expect(retryAfterHung.server.calls).toHaveLength(1)
+      lateResolveFirstTry({
+        sessionId: retryAfterHung.fixture.readSessionId,
+        accountId: retryAfterHung.fixture.accountId,
+        keyEpoch: 2,
+        keyGeneration: 3,
+        protocolVersion: 2,
+        sessionAccepted: true,
+        authorization: `Bearer ${retryAfterHung.readToken}`,
+      })
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(retryAfterHung.server.calls).toHaveLength(1)
+      expect(retryUpgrade).not.toHaveBeenCalled()
+
+      for (const mode of ['clientSignal', 'callSignal'] as const) {
+        const controller = new AbortController()
+        const addSpy = vi.spyOn(controller.signal, 'addEventListener')
+        const removeSpy = vi.spyOn(controller.signal, 'removeEventListener')
+        let started!: () => void
+        const waitStarted = new Promise<void>((resolve) => {
+          started = resolve
+        })
+        let lateRejectAbort!: (error: Error) => void
+        const abortUpgrade = vi.fn()
+        const abortHarness = makeHarness(mode === 'clientSignal' ? 102 : 103, {
+          timeoutMs: 10_000,
+          maxRetries: 2,
+          signal: mode === 'clientSignal' ? controller.signal : undefined,
+          onUpgradeRequired: abortUpgrade,
+          resolveSessionBearer: () =>
+            new Promise((_resolve, reject) => {
+              lateRejectAbort = reject
+              started()
+            }),
+        })
+        const run = abortHarness.client
+          .report({
+            ...abortHarness.fixture.binding,
+            localComparison: 'matched',
+            objectGeneration: 1,
+            sessionId: abortHarness.fixture.readSessionId,
+            ...(mode === 'callSignal' ? { signal: controller.signal } : {}),
+          })
+          .catch((error: unknown) => error)
+
+        await waitStarted
+        controller.abort()
+
+        expect(await run).toMatchObject({
+          name: 'HttpError',
+          kind: 'cancelled',
+          status: null,
+          serverCode: null,
+        })
+        expect(abortHarness.resolveSessionBearer).toHaveBeenCalledTimes(1)
+        expect(abortHarness.server.calls).toHaveLength(0)
+        expect(abortUpgrade).not.toHaveBeenCalled()
+        expect(addSpy).toHaveBeenCalledTimes(1)
+        expect(removeSpy).toHaveBeenCalledTimes(1)
+
+        lateRejectAbort(new HttpError('client', 426, 'upgrade_required'))
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        expect(abortHarness.server.calls).toHaveLength(0)
+        expect(abortUpgrade).not.toHaveBeenCalled()
+      }
+
+      const normalSignalController = new AbortController()
+      const normalAddSpy = vi.spyOn(
+        normalSignalController.signal,
+        'addEventListener'
+      )
+      const normalRemoveSpy = vi.spyOn(
+        normalSignalController.signal,
+        'removeEventListener'
+      )
+      const normalHarness = makeHarness(104, {
+        signal: normalSignalController.signal,
+      })
+      await expect(
+        normalHarness.client.report({
+          ...normalHarness.fixture.binding,
+          localComparison: 'matched',
+          objectGeneration: 2,
+          sessionId: normalHarness.fixture.readSessionId,
+        })
+      ).resolves.toEqual({
+        objectGeneration: 2,
+        outcome: 'passed',
+        deduplicated: false,
+      })
+      expect(normalAddSpy).toHaveBeenCalledTimes(1)
+      expect(normalRemoveSpy).toHaveBeenCalledTimes(1)
+
+      let disposeStarted!: () => void
+      const waitDisposeStarted = new Promise<void>((resolve) => {
+        disposeStarted = resolve
+      })
+      let lateRejectDispose!: (error: Error) => void
+      const disposeUpgrade = vi.fn()
+      const disposeHarness = makeHarness(105, {
+        timeoutMs: 10_000,
+        maxRetries: 2,
+        onUpgradeRequired: disposeUpgrade,
+        resolveSessionBearer: () =>
+          new Promise((_resolve, reject) => {
+            lateRejectDispose = reject
+            disposeStarted()
+          }),
+      })
+      const disposeRun = disposeHarness.client
+        .report({
+          ...disposeHarness.fixture.binding,
+          localComparison: 'matched',
+          objectGeneration: 1,
+          sessionId: disposeHarness.fixture.readSessionId,
+        })
+        .catch((error: unknown) => error)
+      await waitDisposeStarted
+      disposeHarness.client.dispose()
+      expect(await disposeRun).toMatchObject({
+        name: 'ContinuityProbeReportError',
+        code: 'client_disposed',
+      })
+      expect(disposeHarness.resolveSessionBearer).toHaveBeenCalledTimes(1)
+      expect(disposeHarness.server.calls).toHaveLength(0)
+      expect(disposeUpgrade).not.toHaveBeenCalled()
+      lateRejectDispose(new HttpError('client', 426, 'upgrade_required'))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(disposeHarness.server.calls).toHaveLength(0)
+      expect(disposeUpgrade).not.toHaveBeenCalled()
+
+      let extDisposed = false
+      let extStarted!: () => void
+      const waitExtStarted = new Promise<void>((resolve) => {
+        extStarted = resolve
+      })
+      let lateRejectExt!: (error: Error) => void
+      const extUpgrade = vi.fn()
+      const extDisposeHarness = makeHarness(106, {
+        timeoutMs: 25,
+        maxRetries: 2,
+        isDisposed: () => extDisposed,
+        onUpgradeRequired: extUpgrade,
+        resolveSessionBearer: () =>
+          new Promise((_resolve, reject) => {
+            lateRejectExt = reject
+            extStarted()
+          }),
+      })
+      const extRun = extDisposeHarness.client
+        .report({
+          ...extDisposeHarness.fixture.binding,
+          localComparison: 'matched',
+          objectGeneration: 1,
+          sessionId: extDisposeHarness.fixture.readSessionId,
+        })
+        .catch((error: unknown) => error)
+      await waitExtStarted
+      extDisposed = true
+      expect(await extRun).toMatchObject({
+        name: 'ContinuityProbeReportError',
+        code: 'client_disposed',
+      })
+      expect(extDisposeHarness.resolveSessionBearer).toHaveBeenCalledTimes(1)
+      expect(extDisposeHarness.server.calls).toHaveLength(0)
+      expect(extUpgrade).not.toHaveBeenCalled()
+      lateRejectExt(new Error('late_bearer_failure'))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+
+      const sharedFixture = createSyntheticContinuityProbeFixture(107)
+      let resolveShared!: (session: ResolvedProbeBearerSession) => void
+      const sharedPromise = new Promise<ResolvedProbeBearerSession>(
+        (resolve) => {
+          resolveShared = resolve
+        }
+      )
+      const sharedResolver = vi.fn(() => sharedPromise)
+      const sharedToken = 'syn_shared_report_token'
+      const sharedServer = createMockReportServer({
+        writeToken: sharedToken,
+        readToken: sharedToken,
+      })
+      const sharedController = new AbortController()
+      const makeSharedClient = (signal?: AbortSignal) =>
+        createHttpContinuityProbeReportClient({
+          baseUrl: BASE_URL,
+          expectedAccountId: sharedFixture.accountId,
+          expectedKeyEpoch: 2,
+          expectedKeyGeneration: 3,
+          resolveSessionBearer: sharedResolver,
+          getActiveIdentity: () => ({
+            accountId: sharedFixture.accountId,
+            keyEpoch: 2,
+            keyGeneration: 3,
+            protocolVersion: 2,
+            sessionAccepted: true,
+          }),
+          getCurrentAttempt: () => ({ ...sharedFixture.binding }),
+          fetchImpl: sharedServer.fetchImpl,
+          signal,
+          timeoutMs: 10_000,
+          maxRetries: 0,
+        })
+      const cancelledClient = makeSharedClient(sharedController.signal)
+      const survivingClient = makeSharedClient()
+
+      const cancelledRun = cancelledClient
+        .report({
+          ...sharedFixture.binding,
+          localComparison: 'matched',
+          objectGeneration: 3,
+          sessionId: sharedFixture.readSessionId,
+        })
+        .catch((error: unknown) => error)
+      const survivingRun = survivingClient.report({
+        ...sharedFixture.binding,
+        localComparison: 'matched',
+        objectGeneration: 3,
+        sessionId: sharedFixture.readSessionId,
+      })
+
+      await Promise.resolve()
+      sharedController.abort()
+      expect(await cancelledRun).toMatchObject({
+        name: 'HttpError',
+        kind: 'cancelled',
+      })
+      expect(sharedServer.calls).toHaveLength(0)
+
+      resolveShared({
+        sessionId: sharedFixture.readSessionId,
+        accountId: sharedFixture.accountId,
+        keyEpoch: 2,
+        keyGeneration: 3,
+        protocolVersion: 2,
+        sessionAccepted: true,
+        authorization: `Bearer ${sharedToken}`,
+      })
+      expect(await survivingRun).toEqual({
+        objectGeneration: 3,
+        outcome: 'passed',
+        deduplicated: false,
+      })
+      expect(sharedResolver).toHaveBeenCalledTimes(2)
+      expect(sharedServer.calls).toHaveLength(1)
+
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  it('synchronously verifies attempt, identity, and abort before bearer resolution on retries', async () => {
+    let currentAttempt: ActiveProbeReportAttempt | null = null
+    const attemptDriftRetry = makeHarness(108, {
+      maxRetries: 1,
+      getCurrentAttempt: () => currentAttempt,
+      intercept: (_call, attempt) => {
+        if (attempt === 1) {
+          currentAttempt = null
+          return jsonResponse(
+            { ok: false, error: 'unavailable', code: 'unavailable' },
+            503
+          )
+        }
+        return null
+      },
+    })
+    currentAttempt = { ...attemptDriftRetry.fixture.binding }
+    await expect(
+      attemptDriftRetry.client.report({
+        ...attemptDriftRetry.fixture.binding,
+        localComparison: 'matched',
+        objectGeneration: 1,
+        sessionId: attemptDriftRetry.fixture.readSessionId,
+      })
+    ).rejects.toMatchObject({
+      name: 'ContinuityProbeReportError',
+      code: 'attempt_mismatch',
+    })
+    expect(attemptDriftRetry.resolveSessionBearer).toHaveBeenCalledTimes(1)
+    expect(attemptDriftRetry.server.calls).toHaveLength(1)
+
+    const abortController = new AbortController()
+    let activeChecks = 0
+    const abortAtIdentityCheck = makeHarness(109, {
+      maxRetries: 1,
+      signal: abortController.signal,
+      getActiveIdentity: () => {
+        activeChecks += 1
+        if (activeChecks === 4) {
+          abortController.abort()
+        }
+        return {
+          accountId: abortAtIdentityCheck.fixture.accountId,
+          keyEpoch: 2,
+          keyGeneration: 3,
+          protocolVersion: 2,
+          sessionAccepted: true,
+        }
+      },
+    })
+    await expect(
+      abortAtIdentityCheck.client.report({
+        ...abortAtIdentityCheck.fixture.binding,
+        localComparison: 'matched',
+        objectGeneration: 1,
+        sessionId: abortAtIdentityCheck.fixture.readSessionId,
+      })
+    ).rejects.toMatchObject({
+      name: 'HttpError',
+      kind: 'cancelled',
+    })
+    expect(abortAtIdentityCheck.server.calls).toHaveLength(0)
+  })
+
+  it('prefers client_disposed when external isDisposed flips during streaming or non-streaming response overflow', async () => {
+    let externalDisposed = false
+    let streamCancelled = false
+    let pullStep = 0
+    const disposeMidOverflowStream = makeHarness(110, {
+      maxRetries: 2,
+      isDisposed: () => externalDisposed,
+      intercept: () => {
+        const stream = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pullStep += 1
+            if (pullStep === 1) {
+              controller.enqueue(new Uint8Array(600).fill(0x20))
+              return
+            }
+            externalDisposed = true
+            controller.enqueue(new Uint8Array(600).fill(0x20))
+          },
+          cancel() {
+            streamCancelled = true
+          },
+        })
+        return new Response(stream, {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      },
+    })
+    await expect(
+      disposeMidOverflowStream.client.report({
+        ...disposeMidOverflowStream.fixture.binding,
+        localComparison: 'matched',
+        objectGeneration: 1,
+        sessionId: disposeMidOverflowStream.fixture.readSessionId,
+      })
+    ).rejects.toMatchObject({
+      name: 'ContinuityProbeReportError',
+      code: 'client_disposed',
+      status: null,
+    })
+    expect(streamCancelled).toBe(true)
+    expect(disposeMidOverflowStream.server.calls).toHaveLength(1)
+
+    let disposedOnCancel = false
+    const disposeDuringCancelOverflow = makeHarness(111, {
+      maxRetries: 2,
+      isDisposed: () => disposedOnCancel,
+      intercept: () => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new Uint8Array(
+                CONTINUITY_PROBE_REPORT_LIMITS.maxResponseJsonBytes + 64
+              ).fill(0x20)
+            )
+          },
+          cancel() {
+            disposedOnCancel = true
+          },
+        })
+        return new Response(stream, {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      },
+    })
+    await expect(
+      disposeDuringCancelOverflow.client.report({
+        ...disposeDuringCancelOverflow.fixture.binding,
+        localComparison: 'matched',
+        objectGeneration: 1,
+        sessionId: disposeDuringCancelOverflow.fixture.readSessionId,
+      })
+    ).rejects.toMatchObject({
+      name: 'ContinuityProbeReportError',
+      code: 'client_disposed',
+      status: null,
+    })
+    expect(disposedOnCancel).toBe(true)
+    expect(disposeDuringCancelOverflow.server.calls).toHaveLength(1)
+
+    let nonStreamDisposed = false
+    const disposeNonStreamOverflow = makeHarness(112, {
+      maxRetries: 2,
+      isDisposed: () => nonStreamDisposed,
+      intercept: () =>
+        ({
+          status: 200,
+          type: 'basic',
+          redirected: false,
+          url: `${BASE_URL}${CONTINUITY_PROBE_REPORT_PATH}`,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          body: null,
+          arrayBuffer: async () => {
+            nonStreamDisposed = true
+            return new Uint8Array(
+              CONTINUITY_PROBE_REPORT_LIMITS.maxResponseJsonBytes + 16
+            ).fill(0x20).buffer
+          },
+        }) as unknown as Response,
+    })
+    await expect(
+      disposeNonStreamOverflow.client.report({
+        ...disposeNonStreamOverflow.fixture.binding,
+        localComparison: 'matched',
+        objectGeneration: 1,
+        sessionId: disposeNonStreamOverflow.fixture.readSessionId,
+      })
+    ).rejects.toMatchObject({
+      name: 'ContinuityProbeReportError',
+      code: 'client_disposed',
+      status: null,
+    })
+    expect(disposeNonStreamOverflow.server.calls).toHaveLength(1)
+  })
+
+  it('does not retry 410 attempt_timed_out/gone or 409 stale_attempt/probe_cleanup_incomplete and sanitizes error payloads', async () => {
+    const cases: Array<{
+      status: 409 | 410
+      code: string
+      expectedServerCode: string | null
+    }> = [
+      {
+        status: 410,
+        code: 'attempt_timed_out',
+        expectedServerCode: 'attempt_timed_out',
+      },
+      {
+        status: 410,
+        code: 'gone',
+        expectedServerCode: 'gone',
+      },
+      {
+        status: 409,
+        code: 'stale_attempt',
+        expectedServerCode: 'stale_attempt',
+      },
+      {
+        status: 409,
+        code: 'probe_cleanup_incomplete',
+        expectedServerCode: 'probe_cleanup_incomplete',
+      },
+      {
+        status: 410,
+        code: 'internal_expired_secret',
+        expectedServerCode: null,
+      },
+      {
+        status: 409,
+        code: 'internal_conflict_secret',
+        expectedServerCode: null,
+      },
+    ]
+
+    for (const [index, testCase] of cases.entries()) {
+      const h = makeHarness(120 + index, {
+        maxRetries: 2,
+        intercept: () =>
+          jsonResponse(
+            {
+              ok: false,
+              error: testCase.code,
+              code: testCase.code,
+              detail: `sensitive_${h.fixture.accountId}_${h.readToken}`,
+            },
+            testCase.status
+          ),
+      })
+
+      const caught = await h.client
+        .report({
+          ...h.fixture.binding,
+          localComparison: 'matched',
+          objectGeneration: 2,
+          sessionId: h.fixture.readSessionId,
+        })
+        .catch((error: unknown) => error)
+
+      expect(caught).toBeInstanceOf(HttpError)
+      expect(caught).toMatchObject({
+        name: 'HttpError',
+        kind: 'client',
+        status: testCase.status,
+        serverCode: testCase.expectedServerCode,
+        body: null,
+      })
+      expect(h.server.calls).toHaveLength(1)
+      expect(h.resolveSessionBearer).toHaveBeenCalledTimes(1)
+
+      const serialized = `${String(caught)} ${JSON.stringify(caught)}`
+      expect(serialized).not.toContain('sensitive_')
+      expect(serialized).not.toContain('internal_expired_secret')
+      expect(serialized).not.toContain('internal_conflict_secret')
+      expect(serialized).not.toContain(h.fixture.accountId)
+      expect(serialized).not.toContain(h.fixture.readSessionId)
+      expect(serialized).not.toContain(h.readToken)
+    }
+  })
 })

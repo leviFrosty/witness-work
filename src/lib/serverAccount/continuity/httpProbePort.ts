@@ -12,10 +12,19 @@ import {
   type ContinuityProbeCodecFailureReason,
   type ContinuityProbeOperation,
 } from '@shared/continuity/probe'
-import { concatBytes, fromUtf8, utf8 } from '@/lib/bytes'
+import { fromUtf8, utf8 } from '@/lib/bytes'
 import { HttpError, request } from '@/lib/http/request'
 import { ACCOUNT_TIMEOUT_MS } from '@/lib/serverAccount/client'
 import { makeProbeHandle } from '@/lib/serverAccount/continuity/probe'
+import {
+  awaitWithAbortSignal,
+  createAbortError,
+} from '@/lib/serverAccount/continuity/probeAbort'
+import {
+  awaitProbeResponse,
+  cancelProbeBody,
+  readProbeResponseBytes,
+} from '@/lib/serverAccount/continuity/probeResponse'
 import type {
   ContinuityProbePort,
   ContinuityProbePutResult,
@@ -28,7 +37,6 @@ import {
 } from '@/lib/serverAccount/session'
 
 const BEARER_HEADER_PATTERN = /^Bearer [!-~]{1,4096}$/
-const CONTENT_LENGTH_PATTERN = /^\d{1,12}$/
 const MAX_ALLOWED_RETRIES = 2
 const DEFAULT_IDEMPOTENT_RETRIES = 1
 const ALLOWED_PUT_METADATA_KEYS = new Set([
@@ -203,6 +211,7 @@ const SAFE_PROBE_ERRORS = new Set([
   'stale_attempt',
   'attempt_timed_out',
   'attempt_terminal',
+  'gone',
   'probe_conflict',
   'probe_already_deleted',
 ])
@@ -226,78 +235,6 @@ function isRedirectError(error: unknown): boolean {
     error = error.cause
   }
   return false
-}
-
-async function cancelBody(response: Response): Promise<void> {
-  try {
-    await response.body?.cancel?.()
-  } catch {}
-}
-
-async function readBoundedBytes(
-  response: Response,
-  maxBytes: number,
-  rejectOnOverflow: boolean
-): Promise<Uint8Array> {
-  const rawLength = response.headers.get('content-length')
-  if (rawLength !== null) {
-    const trimmed = rawLength.trim()
-    if (!CONTENT_LENGTH_PATTERN.test(trimmed)) {
-      await cancelBody(response)
-      if (rejectOnOverflow) {
-        throw new ProbeTransportFailure('response_too_large', response.status)
-      }
-      return new Uint8Array(0)
-    }
-    const declared = Number(trimmed)
-    if (!Number.isSafeInteger(declared) || declared > maxBytes) {
-      await cancelBody(response)
-      if (rejectOnOverflow) {
-        throw new ProbeTransportFailure('response_too_large', response.status)
-      }
-      return new Uint8Array(0)
-    }
-  }
-
-  if (response.body && typeof response.body.getReader === 'function') {
-    const reader = response.body.getReader()
-    const chunks: Uint8Array[] = []
-    let total = 0
-    try {
-      while (true) {
-        const next = await reader.read()
-        if (next.done) break
-        const chunk =
-          next.value instanceof Uint8Array
-            ? next.value
-            : new Uint8Array(next.value)
-        total += chunk.byteLength
-        if (total > maxBytes) {
-          await reader.cancel().catch(() => undefined)
-          if (rejectOnOverflow) {
-            throw new ProbeTransportFailure(
-              'response_too_large',
-              response.status
-            )
-          }
-          return new Uint8Array(0)
-        }
-        chunks.push(chunk)
-      }
-    } finally {
-      reader.releaseLock()
-    }
-    return chunks.length === 1 ? chunks[0] : concatBytes(...chunks)
-  }
-
-  const buffer = new Uint8Array(await response.arrayBuffer())
-  if (buffer.byteLength > maxBytes) {
-    if (rejectOnOverflow) {
-      throw new ProbeTransportFailure('response_too_large', response.status)
-    }
-    return new Uint8Array(0)
-  }
-  return buffer
 }
 
 export function createHttpContinuityProbePort(
@@ -404,18 +341,35 @@ export function createHttpContinuityProbePort(
     assertIdentityMatches(active)
   }
 
+  function verifyDispatchState(attemptSignal?: AbortSignal): void {
+    if (attemptSignal?.aborted) {
+      throw createAbortError()
+    }
+    verifyActiveIdentity()
+    if (attemptSignal?.aborted) {
+      throw createAbortError()
+    }
+  }
+
   async function resolveAndVerifyBearer(
     requestedSessionId: unknown,
-    operation: ContinuityProbeOperation
+    operation: ContinuityProbeOperation,
+    attemptSignal?: AbortSignal
   ): Promise<string> {
     if (!isContinuityProbeCanonicalId16(requestedSessionId)) {
       throw new ContinuityProbeClientError('invalid_session')
     }
-    verifyActiveIdentity()
-    const resolved = await options.resolveSessionBearer({
-      sessionId: requestedSessionId,
-      operation,
-    })
+    verifyDispatchState(attemptSignal)
+    const pending = Promise.resolve(
+      options.resolveSessionBearer({
+        sessionId: requestedSessionId,
+        operation,
+      })
+    )
+    const resolved = await awaitWithAbortSignal(pending, attemptSignal)
+    if (attemptSignal?.aborted) {
+      throw createAbortError()
+    }
     if (!resolved || !isPlainObject(resolved)) {
       throw new ContinuityProbeClientError('session_unavailable')
     }
@@ -433,6 +387,7 @@ export function createHttpContinuityProbePort(
     ) {
       throw new ContinuityProbeClientError('session_unavailable')
     }
+    verifyDispatchState(attemptSignal)
     return resolved.authorization
   }
 
@@ -463,14 +418,19 @@ export function createHttpContinuityProbePort(
     const url = `${baseUrl}${continuityProbePath(operation)}`
     const idempotent = operation !== 'put'
     const hardenedFetch: typeof fetch = async (input, init) => {
+      const attemptSignal = init?.signal ?? undefined
       let currentAuthorization: string
       try {
         currentAuthorization = await resolveAndVerifyBearer(
           requestedSessionId,
-          operation
+          operation,
+          attemptSignal
         )
-        verifyActiveIdentity()
+        verifyDispatchState(attemptSignal)
       } catch (error) {
+        if (attemptSignal?.aborted) {
+          throw createAbortError()
+        }
         if (error instanceof ContinuityProbeClientError) {
           throw new ProbeTransportFailure(error.code, error.status)
         }
@@ -479,19 +439,22 @@ export function createHttpContinuityProbePort(
         if (failure.failure === 'upgrade') throw failure
         throw new ProbeTransportFailure('session_unavailable', null)
       }
-      if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+      if (attemptSignal?.aborted) throw createAbortError()
       let response: Response
       try {
-        response = await baseFetch(input, {
-          ...init,
-          headers: {
-            ...(init?.headers as Record<string, string> | undefined),
-            authorization: currentAuthorization,
-          },
-          redirect: 'error',
-          cache: 'no-store',
-          credentials: 'omit',
-        })
+        response = await awaitProbeResponse(
+          baseFetch(input, {
+            ...init,
+            headers: {
+              ...(init?.headers as Record<string, string> | undefined),
+              authorization: currentAuthorization,
+            },
+            redirect: 'error',
+            cache: 'no-store',
+            credentials: 'omit',
+          }),
+          attemptSignal
+        )
       } catch (error) {
         if (isRedirectError(error)) {
           throw new ProbeTransportFailure('redirect_rejected', null)
@@ -504,7 +467,7 @@ export function createHttpContinuityProbePort(
         response.type === 'opaqueredirect' ||
         isRedirectStatus(response.status)
       ) {
-        await cancelBody(response)
+        cancelProbeBody(response)
         throw new ProbeTransportFailure(
           'redirect_rejected',
           response.status || null
@@ -517,21 +480,26 @@ export function createHttpContinuityProbePort(
         (response.status !== 200 &&
           (response.status < 400 || response.status > 599))
       ) {
-        await cancelBody(response)
+        cancelProbeBody(response)
         throw new ProbeTransportFailure('unexpected_status', response.status)
       }
       if (
         response.status === 200 &&
         !isJsonContentType(response.headers.get('content-type'))
       ) {
-        await cancelBody(response)
+        cancelProbeBody(response)
         throw new ProbeTransportFailure('unexpected_content_type', 200)
       }
-      const bytes = await readBoundedBytes(
+      const body = await readProbeResponseBytes(
         response,
         CONTINUITY_PROBE_LIMITS.maxResponseJsonBytes,
-        response.status === 200
+        attemptSignal
       )
+      if (attemptSignal?.aborted) throw createAbortError()
+      if (body === null && response.status === 200) {
+        throw new ProbeTransportFailure('response_too_large', response.status)
+      }
+      const bytes = body ?? new Uint8Array(0)
       const headers = new Headers()
       const contentType = response.headers.get('content-type')
       if (contentType) headers.set('content-type', contentType)

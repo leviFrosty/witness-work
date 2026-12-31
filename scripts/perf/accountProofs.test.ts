@@ -231,6 +231,7 @@ it.runIf(process.env.WW_MEASURE_ACCOUNT_PROOFS === '1')(
                 accountId,
                 keyGeneration: 1,
                 keyEpoch: 0,
+                assertCurrentCommitment: () => {},
                 sign: (ctx) => signProof(ctx, pq),
               },
             })

@@ -32,6 +32,7 @@ import {
   type ContinuityObservationKind,
   type ContinuityOperationOptions,
   type ContinuityPlatform,
+  type ContinuityProbePhase,
   type ObservationResult,
   type ObserveCleanDeviceRecoveryInput,
   type ObserveFreshV2LoginInput,
@@ -196,7 +197,7 @@ const attemptIsLiveSql = (attemptId: string, now: number) => sql`EXISTS (
  * Columns in schema order: id, scope_key, observation_kind, dedup_key, outcome,
  * created_at.
  */
-const insertObservationIfLive = (
+export const insertObservationIfLive = (
   db: ContinuityDb,
   scopeKey: string,
   kind: ContinuityObservationKind,
@@ -313,10 +314,17 @@ const prepareAttemptObservation = async (
  * Deferred promotion statements placed at the end of a passing observation's
  * atomic `db.batch(...)`.
  */
-const promoteAttemptToVerifiedStatements = (
+export const promoteAttemptToVerifiedStatements = (
   db: ContinuityDb,
-  attempt: AttemptContext,
-  now: number
+  attempt: Pick<
+    AttemptContext,
+    'id' | 'assignmentId' | 'appBuild' | 'deviceMode'
+  >,
+  now: number,
+  guards?: {
+    attemptGuardSql?: ReturnType<typeof sql>
+    assignmentGuardSql?: ReturnType<typeof sql>
+  }
 ): [BatchItem<'sqlite'>, BatchItem<'sqlite'>] => [
   db
     .update(continuityAttempts)
@@ -344,7 +352,8 @@ const promoteAttemptToVerifiedStatements = (
         eq(continuityAttempts.probeReadStatus, 'passed'),
         eq(continuityAttempts.probeDeleteStatus, 'passed'),
         eq(continuityAttempts.membershipStatus, 'passed'),
-        eq(continuityAttempts.clientResultStatus, 'passed')
+        eq(continuityAttempts.clientResultStatus, 'passed'),
+        ...(guards?.attemptGuardSql ? [guards.attemptGuardSql] : [])
       )
     ),
   db
@@ -380,7 +389,8 @@ const promoteAttemptToVerifiedStatements = (
           SELECT 1 FROM ${continuityAttempts}
           WHERE id = ${attempt.id}
             AND status = 'verified'
-        )`
+        )`,
+        ...(guards?.assignmentGuardSql ? [guards.assignmentGuardSql] : [])
       )
     ),
 ]
@@ -398,7 +408,7 @@ const readAttemptOutcome = async (db: ContinuityDb, attempt: AttemptContext) => 
   }
 }
 
-interface AtomicIncidentParams {
+export interface AtomicIncidentParams {
   db: ContinuityDb
   incidentClass: ContinuityIncidentClass
   summaryCode: string
@@ -417,7 +427,31 @@ interface AtomicIncidentParams {
     kind: ContinuityObservationKind
     dedupKey: string
   }
+  /**
+   * Optional additional observation dedup entries written inside the same
+   * atomic transaction (used when `transactionGuardSql` is provided).
+   */
+  extraObservations?: {
+    scopeKey: string
+    kind: ContinuityObservationKind
+    dedupKey: string
+    outcome: 'passed' | 'failed' | 'pre_existing'
+    guardSql?: ReturnType<typeof sql>
+  }[]
   attemptFailureSet?: Partial<typeof continuityAttempts.$inferInsert>
+  /**
+   * Optional transactional SQL guard. When supplied, the incident insert runs
+   * first gated by `transactionGuardSql AND notDup`; all rollout pause,
+   * attempt/assignment failure, observation, and owner-alert writes are gated
+   * on this transaction actually having inserted the incident so a pre-batch
+   * race leaves zero DB mutations.
+   */
+  transactionGuardSql?: ReturnType<typeof sql>
+  /**
+   * Optional read-only snapshot statements appended to the same atomic
+   * `db.batch(...)` and returned in `snapshotResults`.
+   */
+  snapshotStatements?: BatchItem<'sqlite'>[]
 }
 
 /**
@@ -425,13 +459,15 @@ interface AtomicIncidentParams {
  * starts, bumps `state_version` + `sticky_incident_total`, and durably queues
  * the sanitized owner alert row in D1 inside ONE atomic `db.batch(...)`.
  */
-const recordConfirmedIncidentAtomic = async (
+export const recordConfirmedIncidentAtomic = async (
   params: AtomicIncidentParams
 ): Promise<{
+  inserted: boolean
   deduplicated: boolean
   incidentNumber: number
   stickyIncidentTotal: number
   alert: SanitizedOwnerAlertRecord | null
+  snapshotResults?: unknown[]
 }> => {
   const {
     db,
@@ -453,124 +489,6 @@ const recordConfirmedIncidentAtomic = async (
       AND incident_class = ${incidentClass}
       AND dedup_key = ${dedupKey}
   )`
-
-  const statements: BatchItem<'sqlite'>[] = [
-    ...(params.extraBeforeStatements ?? []),
-    db
-      .insert(continuityRolloutState)
-      .values({
-        id: CONTINUITY_ROLLOUT_STATE_ID,
-        migrationVersion: CONTINUITY_MIGRATION_VERSION,
-        status: 'disabled',
-        stateVersion: 0,
-        stageOrder: 0,
-        stickyIncidentTotal: 0,
-        updatedAt: new Date(now),
-      })
-      .onConflictDoNothing({ target: continuityRolloutState.id }),
-    db
-      .update(continuityRolloutState)
-      .set({
-        status: 'paused',
-        pauseReason,
-        pausedAt: sql`COALESCE(${continuityRolloutState.pausedAt}, ${now})`,
-        stickyIncidentTotal: sql`${continuityRolloutState.stickyIncidentTotal} + 1`,
-        stateVersion: sql`${continuityRolloutState.stateVersion} + 1`,
-        updatedAt: new Date(now),
-      })
-      .where(
-        and(eq(continuityRolloutState.id, CONTINUITY_ROLLOUT_STATE_ID), notDup)
-      ),
-  ]
-
-  if (params.observation) {
-    statements.push(
-      insertObservationIfLive(
-        db,
-        params.observation.scopeKey,
-        params.observation.kind,
-        params.observation.dedupKey,
-        'failed',
-        now,
-        attemptId ?? undefined
-      )
-    )
-  }
-
-  if (attemptId) {
-    statements.push(
-      db
-        .update(continuityAttempts)
-        .set({
-          status: 'failed',
-          failureCode: summaryCode,
-          lastObservedAt: new Date(now),
-          completedAt: sql`COALESCE(${continuityAttempts.completedAt}, ${now})`,
-          ...params.attemptFailureSet,
-        })
-        .where(
-          and(
-            eq(continuityAttempts.id, attemptId),
-            inArray(continuityAttempts.status, [
-              'started',
-              'verifying',
-              'verified',
-            ]),
-            notDup
-          )
-        )
-    )
-  }
-
-  if (assignmentId != null) {
-    statements.push(
-      db
-        .update(continuityAssignments)
-        .set({
-          outcome: 'failed',
-          hadIncident: true,
-          lastIncidentClass: incidentClass,
-          lastActivityAt: new Date(now),
-          updatedAt: new Date(now),
-        })
-        .where(
-          and(
-            eq(continuityAssignments.id, assignmentId),
-            attemptId
-              ? eq(continuityAssignments.currentAttemptId, attemptId)
-              : sql`1`,
-            notDup
-          )
-        )
-    )
-  }
-
-  const incidentInsertIndex = statements.length
-  statements.push(
-    db
-      .insert(continuityIncidents)
-      .values({
-        incidentClass,
-        summaryCode,
-        cohortId,
-        assignmentId,
-        migrationVersion: CONTINUITY_MIGRATION_VERSION,
-        platform,
-        appBuild,
-        hadPriorData,
-        dedupKey,
-        triggeredPause: true,
-        createdAt: new Date(now),
-      })
-      .onConflictDoNothing({
-        target: [
-          continuityIncidents.migrationVersion,
-          continuityIncidents.incidentClass,
-          continuityIncidents.dedupKey,
-        ],
-      })
-  )
-
   const incidentIdSubquery = sql`(
     SELECT id FROM ${continuityIncidents}
     WHERE migration_version = ${CONTINUITY_MIGRATION_VERSION}
@@ -578,78 +496,432 @@ const recordConfirmedIncidentAtomic = async (
       AND dedup_key = ${dedupKey}
   )`
 
-  statements.push(
-    db
-      .update(continuityRolloutState)
-      .set({
-        // Preserve any already-latched lower bound; if upgrading/racing a legacy
-        // incident pause where pause_incident_id was already set without
-        // pause_first_incident_id, latch conservatively to 1 so a new incident
-        // can never narrow the conservative bound.
-        pauseFirstIncidentId: sql`CASE
-          WHEN ${continuityRolloutState.pauseFirstIncidentId} IS NOT NULL
-            THEN ${continuityRolloutState.pauseFirstIncidentId}
-          WHEN ${continuityRolloutState.pauseIncidentId} IS NOT NULL
-            THEN 1
-          ELSE ${incidentIdSubquery}
-        END`,
-        pauseIncidentId: sql`CASE
-          WHEN ${continuityRolloutState.pauseIncidentId} IS NULL
-            OR ${continuityRolloutState.pauseIncidentId} < ${incidentIdSubquery}
-          THEN ${incidentIdSubquery}
-          ELSE ${continuityRolloutState.pauseIncidentId}
-        END`,
-      })
-      .where(
-        and(
-          eq(continuityRolloutState.id, CONTINUITY_ROLLOUT_STATE_ID),
-          eq(continuityRolloutState.status, 'paused'),
-          // Only update pause incident bounds when THIS batch actually inserted
-          // the incident (owner-alert row is inserted atomically right below,
-          // so its absence uniquely identifies a brand-new, non-deduped incident).
-          sql`NOT EXISTS (
-            SELECT 1 FROM ${continuityOwnerAlerts}
-            WHERE incident_id = ${incidentIdSubquery}
-          )`
+  const statements: BatchItem<'sqlite'>[] = []
+  let incidentInsertIndex: number
+
+  if (params.transactionGuardSql) {
+    const incidentJustInsertedSql = sql`(
+      EXISTS (
+        SELECT 1 FROM ${continuityIncidents}
+        WHERE migration_version = ${CONTINUITY_MIGRATION_VERSION}
+          AND incident_class = ${incidentClass}
+          AND dedup_key = ${dedupKey}
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM ${continuityOwnerAlerts}
+        WHERE incident_id = ${incidentIdSubquery}
+      )
+    )`
+
+    incidentInsertIndex = statements.length
+    statements.push(
+      db.insert(continuityIncidents).select(
+        sql`SELECT
+            NULL,
+            ${incidentClass},
+            ${summaryCode},
+            ${cohortId},
+            ${assignmentId},
+            ${CONTINUITY_MIGRATION_VERSION},
+            ${platform},
+            ${appBuild},
+            ${hadPriorData ? 1 : 0},
+            ${dedupKey},
+            1,
+            ${now},
+            NULL,
+            NULL
+          WHERE ${params.transactionGuardSql}
+            AND ${notDup}
+          ON CONFLICT (migration_version, incident_class, dedup_key) DO NOTHING`
+      )
+    )
+
+    // Columns of `continuity_rollout_state` in schema order (17 columns).
+    statements.push(
+      db.insert(continuityRolloutState).select(
+        sql`SELECT
+            ${CONTINUITY_ROLLOUT_STATE_ID},
+            ${CONTINUITY_MIGRATION_VERSION},
+            'disabled',
+            0,
+            NULL,
+            0,
+            NULL,
+            NULL,
+            NULL,
+            NULL,
+            NULL,
+            NULL,
+            NULL,
+            NULL,
+            0,
+            ${now},
+            NULL
+          WHERE ${incidentJustInsertedSql}
+          ON CONFLICT (id) DO NOTHING`
+      )
+    )
+
+    statements.push(
+      db
+        .update(continuityRolloutState)
+        .set({
+          status: 'paused',
+          pauseReason,
+          pausedAt: sql`COALESCE(${continuityRolloutState.pausedAt}, ${now})`,
+          stickyIncidentTotal: sql`${continuityRolloutState.stickyIncidentTotal} + 1`,
+          stateVersion: sql`${continuityRolloutState.stateVersion} + 1`,
+          updatedAt: new Date(now),
+        })
+        .where(
+          and(
+            eq(continuityRolloutState.id, CONTINUITY_ROLLOUT_STATE_ID),
+            incidentJustInsertedSql
+          )
+        )
+    )
+
+    for (const obs of params.extraObservations ?? []) {
+      statements.push(
+        db.insert(continuityObservations).select(
+          sql`SELECT
+              NULL,
+              ${obs.scopeKey},
+              ${obs.kind},
+              ${obs.dedupKey},
+              ${obs.outcome},
+              ${now}
+            WHERE ${incidentJustInsertedSql}
+              ${obs.guardSql ? sql`AND ${obs.guardSql}` : sql``}
+            ON CONFLICT (scope_key, observation_kind, dedup_key) DO NOTHING`
         )
       )
-  )
+    }
 
-  // Columns of `continuity_owner_alerts` in schema order (17 columns).
-  statements.push(
-    db.insert(continuityOwnerAlerts).select(
-      sql`SELECT
-          NULL,
-          i.id,
-          i.incident_class,
-          i.summary_code,
-          i.cohort_id,
-          i.platform,
-          i.app_build,
-          i.had_prior_data,
-          s.sticky_incident_total,
-          ${now},
-          'pending',
-          0,
-          ${CONTINUITY_DEFAULTS.alertMaxAttempts},
-          ${now},
-          NULL,
-          NULL,
-          NULL
-        FROM continuity_incidents AS i
-        INNER JOIN continuity_rollout_state AS s
-          ON s.id = ${CONTINUITY_ROLLOUT_STATE_ID}
-        WHERE i.migration_version = ${CONTINUITY_MIGRATION_VERSION}
-          AND i.incident_class = ${incidentClass}
-          AND i.dedup_key = ${dedupKey}
-        ON CONFLICT (incident_id) DO NOTHING`
+    if (params.observation) {
+      statements.push(
+        db.insert(continuityObservations).select(
+          sql`SELECT
+              NULL,
+              ${params.observation.scopeKey},
+              ${params.observation.kind},
+              ${params.observation.dedupKey},
+              'failed',
+              ${now}
+            WHERE ${incidentJustInsertedSql}
+            ON CONFLICT (scope_key, observation_kind, dedup_key) DO NOTHING`
+        )
+      )
+    }
+
+    if (attemptId) {
+      statements.push(
+        db
+          .update(continuityAttempts)
+          .set({
+            status: 'failed',
+            failureCode: summaryCode,
+            lastObservedAt: new Date(now),
+            completedAt: sql`COALESCE(${continuityAttempts.completedAt}, ${now})`,
+            ...params.attemptFailureSet,
+          })
+          .where(
+            and(eq(continuityAttempts.id, attemptId), incidentJustInsertedSql)
+          )
+      )
+    }
+
+    if (assignmentId != null) {
+      statements.push(
+        db
+          .update(continuityAssignments)
+          .set({
+            outcome: 'failed',
+            hadIncident: true,
+            lastIncidentClass: incidentClass,
+            lastActivityAt: new Date(now),
+            updatedAt: new Date(now),
+          })
+          .where(
+            and(
+              eq(continuityAssignments.id, assignmentId),
+              attemptId
+                ? eq(continuityAssignments.currentAttemptId, attemptId)
+                : sql`1`,
+              incidentJustInsertedSql
+            )
+          )
+      )
+    }
+
+    statements.push(
+      db
+        .update(continuityRolloutState)
+        .set({
+          pauseFirstIncidentId: sql`CASE
+            WHEN ${continuityRolloutState.pauseFirstIncidentId} IS NOT NULL
+              THEN ${continuityRolloutState.pauseFirstIncidentId}
+            WHEN ${continuityRolloutState.pauseIncidentId} IS NOT NULL
+              THEN 1
+            ELSE ${incidentIdSubquery}
+          END`,
+          pauseIncidentId: sql`CASE
+            WHEN ${continuityRolloutState.pauseIncidentId} IS NULL
+              OR ${continuityRolloutState.pauseIncidentId} < ${incidentIdSubquery}
+            THEN ${incidentIdSubquery}
+            ELSE ${continuityRolloutState.pauseIncidentId}
+          END`,
+        })
+        .where(
+          and(
+            eq(continuityRolloutState.id, CONTINUITY_ROLLOUT_STATE_ID),
+            eq(continuityRolloutState.status, 'paused'),
+            incidentJustInsertedSql
+          )
+        )
     )
-  )
+
+    statements.push(
+      db.insert(continuityOwnerAlerts).select(
+        sql`SELECT
+            NULL,
+            i.id,
+            i.incident_class,
+            i.summary_code,
+            i.cohort_id,
+            i.platform,
+            i.app_build,
+            i.had_prior_data,
+            s.sticky_incident_total,
+            ${now},
+            'pending',
+            0,
+            ${CONTINUITY_DEFAULTS.alertMaxAttempts},
+            ${now},
+            NULL,
+            NULL,
+            NULL
+          FROM continuity_incidents AS i
+          INNER JOIN continuity_rollout_state AS s
+            ON s.id = ${CONTINUITY_ROLLOUT_STATE_ID}
+          WHERE i.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+            AND i.incident_class = ${incidentClass}
+            AND i.dedup_key = ${dedupKey}
+            AND ${incidentJustInsertedSql}
+          ON CONFLICT (incident_id) DO NOTHING`
+      )
+    )
+  } else {
+    statements.push(
+      ...(params.extraBeforeStatements ?? []),
+      db
+        .insert(continuityRolloutState)
+        .values({
+          id: CONTINUITY_ROLLOUT_STATE_ID,
+          migrationVersion: CONTINUITY_MIGRATION_VERSION,
+          status: 'disabled',
+          stateVersion: 0,
+          stageOrder: 0,
+          stickyIncidentTotal: 0,
+          updatedAt: new Date(now),
+        })
+        .onConflictDoNothing({ target: continuityRolloutState.id }),
+      db
+        .update(continuityRolloutState)
+        .set({
+          status: 'paused',
+          pauseReason,
+          pausedAt: sql`COALESCE(${continuityRolloutState.pausedAt}, ${now})`,
+          stickyIncidentTotal: sql`${continuityRolloutState.stickyIncidentTotal} + 1`,
+          stateVersion: sql`${continuityRolloutState.stateVersion} + 1`,
+          updatedAt: new Date(now),
+        })
+        .where(
+          and(eq(continuityRolloutState.id, CONTINUITY_ROLLOUT_STATE_ID), notDup)
+        )
+    )
+
+    if (params.observation) {
+      statements.push(
+        insertObservationIfLive(
+          db,
+          params.observation.scopeKey,
+          params.observation.kind,
+          params.observation.dedupKey,
+          'failed',
+          now,
+          attemptId ?? undefined
+        )
+      )
+    }
+
+    if (attemptId) {
+      statements.push(
+        db
+          .update(continuityAttempts)
+          .set({
+            status: 'failed',
+            failureCode: summaryCode,
+            lastObservedAt: new Date(now),
+            completedAt: sql`COALESCE(${continuityAttempts.completedAt}, ${now})`,
+            ...params.attemptFailureSet,
+          })
+          .where(
+            and(
+              eq(continuityAttempts.id, attemptId),
+              inArray(continuityAttempts.status, [
+                'started',
+                'verifying',
+                'verified',
+              ]),
+              notDup
+            )
+          )
+      )
+    }
+
+    if (assignmentId != null) {
+      statements.push(
+        db
+          .update(continuityAssignments)
+          .set({
+            outcome: 'failed',
+            hadIncident: true,
+            lastIncidentClass: incidentClass,
+            lastActivityAt: new Date(now),
+            updatedAt: new Date(now),
+          })
+          .where(
+            and(
+              eq(continuityAssignments.id, assignmentId),
+              attemptId
+                ? eq(continuityAssignments.currentAttemptId, attemptId)
+                : sql`1`,
+              notDup
+            )
+          )
+      )
+    }
+
+    incidentInsertIndex = statements.length
+    statements.push(
+      db
+        .insert(continuityIncidents)
+        .values({
+          incidentClass,
+          summaryCode,
+          cohortId,
+          assignmentId,
+          migrationVersion: CONTINUITY_MIGRATION_VERSION,
+          platform,
+          appBuild,
+          hadPriorData,
+          dedupKey,
+          triggeredPause: true,
+          createdAt: new Date(now),
+        })
+        .onConflictDoNothing({
+          target: [
+            continuityIncidents.migrationVersion,
+            continuityIncidents.incidentClass,
+            continuityIncidents.dedupKey,
+          ],
+        })
+    )
+
+    statements.push(
+      db
+        .update(continuityRolloutState)
+        .set({
+          // Preserve any already-latched lower bound; if upgrading/racing a legacy
+          // incident pause where pause_incident_id was already set without
+          // pause_first_incident_id, latch conservatively to 1 so a new incident
+          // can never narrow the conservative bound.
+          pauseFirstIncidentId: sql`CASE
+            WHEN ${continuityRolloutState.pauseFirstIncidentId} IS NOT NULL
+              THEN ${continuityRolloutState.pauseFirstIncidentId}
+            WHEN ${continuityRolloutState.pauseIncidentId} IS NOT NULL
+              THEN 1
+            ELSE ${incidentIdSubquery}
+          END`,
+          pauseIncidentId: sql`CASE
+            WHEN ${continuityRolloutState.pauseIncidentId} IS NULL
+              OR ${continuityRolloutState.pauseIncidentId} < ${incidentIdSubquery}
+            THEN ${incidentIdSubquery}
+            ELSE ${continuityRolloutState.pauseIncidentId}
+          END`,
+        })
+        .where(
+          and(
+            eq(continuityRolloutState.id, CONTINUITY_ROLLOUT_STATE_ID),
+            eq(continuityRolloutState.status, 'paused'),
+            // Only update pause incident bounds when THIS batch actually inserted
+            // the incident (owner-alert row is inserted atomically right below,
+            // so its absence uniquely identifies a brand-new, non-deduped incident).
+            sql`NOT EXISTS (
+              SELECT 1 FROM ${continuityOwnerAlerts}
+              WHERE incident_id = ${incidentIdSubquery}
+            )`
+          )
+        )
+    )
+
+    // Columns of `continuity_owner_alerts` in schema order (17 columns).
+    statements.push(
+      db.insert(continuityOwnerAlerts).select(
+        sql`SELECT
+            NULL,
+            i.id,
+            i.incident_class,
+            i.summary_code,
+            i.cohort_id,
+            i.platform,
+            i.app_build,
+            i.had_prior_data,
+            s.sticky_incident_total,
+            ${now},
+            'pending',
+            0,
+            ${CONTINUITY_DEFAULTS.alertMaxAttempts},
+            ${now},
+            NULL,
+            NULL,
+            NULL
+          FROM continuity_incidents AS i
+          INNER JOIN continuity_rollout_state AS s
+            ON s.id = ${CONTINUITY_ROLLOUT_STATE_ID}
+          WHERE i.migration_version = ${CONTINUITY_MIGRATION_VERSION}
+            AND i.incident_class = ${incidentClass}
+            AND i.dedup_key = ${dedupKey}
+          ON CONFLICT (incident_id) DO NOTHING`
+      )
+    )
+  }
+
+  const snapshotStartIndex = statements.length
+  if (params.snapshotStatements?.length) {
+    statements.push(...params.snapshotStatements)
+  }
 
   const results = await db.batch(
     statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]
   )
   const inserted = batchChanges(results[incidentInsertIndex]) > 0
+  const snapshotResults = params.snapshotStatements?.length
+    ? results.slice(snapshotStartIndex)
+    : undefined
+
+  if (!inserted && params.transactionGuardSql) {
+    return {
+      inserted: false,
+      deduplicated: false,
+      incidentNumber: 0,
+      stickyIncidentTotal: 0,
+      alert: null,
+      snapshotResults,
+    }
+  }
 
   const [incidentRow, stateRow] = await Promise.all([
     db
@@ -675,10 +947,12 @@ const recordConfirmedIncidentAtomic = async (
 
   if (!inserted) {
     return {
+      inserted: false,
       deduplicated: true,
       incidentNumber,
       stickyIncidentTotal,
       alert: null,
+      snapshotResults,
     }
   }
 
@@ -697,10 +971,12 @@ const recordConfirmedIncidentAtomic = async (
     : null
 
   return {
+    inserted: true,
     deduplicated: false,
     incidentNumber,
     stickyIncidentTotal,
     alert,
+    snapshotResults,
   }
 }
 
@@ -1629,6 +1905,82 @@ export const observeReadRevisions = async (
 }
 
 /**
+ * Shared `observeIsolatedProbe` phase-order WHERE clause (`write` -> `read` ->
+ * `delete`). When `expectedGeneration` is supplied for `read` or `delete`,
+ * also enforces `probe_generation = expectedGeneration` atomically in SQL.
+ */
+export const probePhaseOrderCondition = (
+  phase: ContinuityProbePhase,
+  expectedGeneration?: number
+) =>
+  phase === 'write'
+    ? and(
+        eq(continuityAttempts.probeWriteStatus, 'pending'),
+        eq(continuityAttempts.probeReadStatus, 'pending'),
+        eq(continuityAttempts.probeDeleteStatus, 'pending')
+      )
+    : phase === 'read'
+      ? and(
+          eq(continuityAttempts.probeWriteStatus, 'passed'),
+          eq(continuityAttempts.probeReadStatus, 'pending'),
+          eq(continuityAttempts.probeDeleteStatus, 'pending'),
+          ...(expectedGeneration !== undefined
+            ? [eq(continuityAttempts.probeGeneration, expectedGeneration)]
+            : [])
+        )
+      : and(
+          eq(continuityAttempts.probeWriteStatus, 'passed'),
+          eq(continuityAttempts.probeReadStatus, 'passed'),
+          eq(continuityAttempts.probeDeleteStatus, 'pending'),
+          ...(expectedGeneration !== undefined
+            ? [eq(continuityAttempts.probeGeneration, expectedGeneration)]
+            : [])
+        )
+
+/**
+ * Shared `EXISTS` predicate mirroring `probePhaseOrderCondition` for guarding
+ * observation inserts in the same atomic `db.batch(...)`.
+ */
+export const probePhaseOrderGuardSql = (
+  attemptId: string,
+  phase: ContinuityProbePhase,
+  expectedGeneration?: number
+) =>
+  phase === 'write'
+    ? sql`EXISTS (
+        SELECT 1 FROM ${continuityAttempts}
+        WHERE id = ${attemptId}
+          AND probe_write_status = 'pending'
+          AND probe_read_status = 'pending'
+          AND probe_delete_status = 'pending'
+      )`
+    : phase === 'read'
+      ? sql`EXISTS (
+          SELECT 1 FROM ${continuityAttempts}
+          WHERE id = ${attemptId}
+            AND probe_write_status = 'passed'
+            AND probe_read_status = 'pending'
+            AND probe_delete_status = 'pending'
+            ${
+              expectedGeneration !== undefined
+                ? sql`AND probe_generation = ${expectedGeneration}`
+                : sql``
+            }
+        )`
+      : sql`EXISTS (
+          SELECT 1 FROM ${continuityAttempts}
+          WHERE id = ${attemptId}
+            AND probe_write_status = 'passed'
+            AND probe_read_status = 'passed'
+            AND probe_delete_status = 'pending'
+            ${
+              expectedGeneration !== undefined
+                ? sql`AND probe_generation = ${expectedGeneration}`
+                : sql``
+            }
+        )`
+
+/**
  * Records a server-observed isolated probe phase (`write` -> `read` -> `delete`)
  * tracked on the SAME opaque `probeObjectToken` in strict order, verifying
  * checksum and generation parity on `read` and confirmed cleanup on `delete`.
@@ -1868,49 +2220,8 @@ export const observeIsolatedProbe = async (
       }
     }
 
-    const orderCondition =
-      input.phase === 'write'
-        ? and(
-            eq(continuityAttempts.probeWriteStatus, 'pending'),
-            eq(continuityAttempts.probeReadStatus, 'pending'),
-            eq(continuityAttempts.probeDeleteStatus, 'pending')
-          )
-        : input.phase === 'read'
-          ? and(
-              eq(continuityAttempts.probeWriteStatus, 'passed'),
-              eq(continuityAttempts.probeReadStatus, 'pending'),
-              eq(continuityAttempts.probeDeleteStatus, 'pending')
-            )
-          : and(
-              eq(continuityAttempts.probeWriteStatus, 'passed'),
-              eq(continuityAttempts.probeReadStatus, 'passed'),
-              eq(continuityAttempts.probeDeleteStatus, 'pending')
-            )
-
-    const orderGuardSql =
-      input.phase === 'write'
-        ? sql`EXISTS (
-            SELECT 1 FROM ${continuityAttempts}
-            WHERE id = ${attempt.id}
-              AND probe_write_status = 'pending'
-              AND probe_read_status = 'pending'
-              AND probe_delete_status = 'pending'
-          )`
-        : input.phase === 'read'
-          ? sql`EXISTS (
-              SELECT 1 FROM ${continuityAttempts}
-              WHERE id = ${attempt.id}
-                AND probe_write_status = 'passed'
-                AND probe_read_status = 'pending'
-                AND probe_delete_status = 'pending'
-            )`
-          : sql`EXISTS (
-              SELECT 1 FROM ${continuityAttempts}
-              WHERE id = ${attempt.id}
-                AND probe_write_status = 'passed'
-                AND probe_read_status = 'passed'
-                AND probe_delete_status = 'pending'
-            )`
+    const orderCondition = probePhaseOrderCondition(input.phase)
+    const orderGuardSql = probePhaseOrderGuardSql(attempt.id, input.phase)
 
     const [promoteAttempt, promoteAssignment] =
       promoteAttemptToVerifiedStatements(db, attempt, now)

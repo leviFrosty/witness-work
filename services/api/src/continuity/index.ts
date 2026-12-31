@@ -36,6 +36,7 @@ export {
   CONTINUITY_PAUSE_REASONS,
   CONTINUITY_PLATFORMS,
   CONTINUITY_PROBE_PHASES,
+  CONTINUITY_PROBE_RECORD_STATES,
   CONTINUITY_RECOVERY_METHODS,
   CONTINUITY_ROLLOUT_STATE_ID,
   CONTINUITY_ROLLOUT_STATUSES,
@@ -82,6 +83,7 @@ export type {
   ContinuityPauseReason,
   ContinuityPlatform,
   ContinuityProbePhase,
+  ContinuityProbeRecordState,
   ContinuityRecoveryMethod,
   ContinuityRolloutStatus,
   ExpansionGateStatus,
@@ -160,3 +162,28 @@ export {
 } from './alerts'
 
 export { createContinuityAdminRoutes } from './admin'
+
+export {
+  CONTINUITY_PROBE_MAX_BYTES,
+  CONTINUITY_PROBE_MIN_BYTES,
+  CONTINUITY_PROBE_STORE_DEFAULTS,
+  cleanupExpiredContinuityProbes,
+  deleteContinuityProbe,
+  getContinuityProbe,
+  isPositiveSafeGeneration,
+  putContinuityProbe,
+  readContinuityProbeReceipt,
+  type CleanupExpiredContinuityProbesOptions,
+  type CleanupExpiredContinuityProbesResult,
+  type ContinuityProbeBindingInput,
+  type ContinuityProbeReceipt,
+  type ContinuityProbeStoreErrorCode,
+  type DeleteContinuityProbeInput,
+  type DeleteContinuityProbeResult,
+  type GetContinuityProbeInput,
+  type GetContinuityProbeResult,
+  type PutContinuityProbeInput,
+  type PutContinuityProbeResult,
+  type ReadContinuityProbeReceiptInput,
+  type ReadContinuityProbeReceiptResult,
+} from './probeStore'

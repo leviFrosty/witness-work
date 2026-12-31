@@ -88,6 +88,14 @@ export type ContinuityCheckStatus = (typeof CONTINUITY_CHECK_STATUSES)[number]
 export const CONTINUITY_PROBE_PHASES = ['write', 'read', 'delete'] as const
 export type ContinuityProbePhase = (typeof CONTINUITY_PROBE_PHASES)[number]
 
+export const CONTINUITY_PROBE_RECORD_STATES = [
+  'active',
+  'deleted',
+  'expired',
+] as const
+export type ContinuityProbeRecordState =
+  (typeof CONTINUITY_PROBE_RECORD_STATES)[number]
+
 export const CONTINUITY_OBSERVATION_KINDS = [
   'cohort_member_batch',
   'start_failure',

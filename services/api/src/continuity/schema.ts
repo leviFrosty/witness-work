@@ -18,6 +18,7 @@ import {
   CONTINUITY_OBSERVATION_KINDS,
   CONTINUITY_PAUSE_REASONS,
   CONTINUITY_PLATFORMS,
+  CONTINUITY_PROBE_RECORD_STATES,
   CONTINUITY_RECOVERY_METHODS,
   CONTINUITY_ROLLOUT_STATUSES,
 } from './contracts'
@@ -453,5 +454,72 @@ export const continuityOwnerAlerts = sqliteTable(
       t.deliveryStatus,
       t.nextRetryAt
     ),
+  ]
+)
+
+/**
+ * Isolated encrypted probe storage for post-quantum continuity roundtrips
+ * (migration version 2). Completely separate from user backup/sync/photo
+ * slots and R2 buckets.
+ *
+ * Enforces one immutable probe per attempt (`UNIQUE(attempt_id)`), with a
+ * strictly positive monotonic server-assigned `object_generation` that is
+ * never reused even after pruning. Ciphertext (`blob_b64`) is wiped to NULL
+ * on authorized delete or bounded orphan expiry, and tombstones prevent
+ * resurrection after delete.
+ *
+ * Records only objective server-observed write/read/delete/absence receipts;
+ * never infers client plaintext match or marks continuity verification passed.
+ */
+export const continuityProbes = sqliteTable(
+  'continuity_probes',
+  {
+    /** Strictly positive, monotonic server-assigned generation (>= 1). */
+    objectGeneration: integer('object_generation').primaryKey({
+      autoIncrement: true,
+    }),
+    /** One immutable probe per attempt; tombstone prevents resurrection after delete. */
+    attemptId: text('attempt_id')
+      .notNull()
+      .references(() => continuityAttempts.id),
+    /** Pseudonymous account id bound at write; never logged or surfaced. */
+    accountId: text('account_id').notNull(),
+    migrationVersion: integer('migration_version')
+      .notNull()
+      .default(CONTINUITY_MIGRATION_VERSION),
+    /** Key epoch bound to account, proof, session, and attempt at write. */
+    keyEpoch: integer('key_epoch').notNull(),
+    /** Committed `account_proofs.generation` bound at write. */
+    committedGeneration: integer('committed_generation').notNull(),
+    state: text('state', { enum: CONTINUITY_PROBE_RECORD_STATES })
+      .notNull()
+      .default('active'),
+    /** Canonical b64u of the opaque encrypted probe blob (1..4096 bytes); NULL once cleared. */
+    blobB64: text('blob_b64'),
+    /** Original ciphertext byte length while active; NULL once cleared. */
+    blobSize: integer('blob_size'),
+    /** Live v2 session that created the probe; distinct session required for verify GET. */
+    writeSessionId: text('write_session_id').notNull(),
+    writtenAt: integer('written_at', { mode: 'timestamp_ms' }).notNull(),
+    /** First distinct live v2 session observed reading the active probe. */
+    readSessionId: text('read_session_id'),
+    readAt: integer('read_at', { mode: 'timestamp_ms' }),
+    readCount: integer('read_count').notNull().default(0),
+    /** Live v2 session observed performing authorized DELETE on an active probe. */
+    deleteSessionId: text('delete_session_id'),
+    deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
+    /** Post-delete GET confirmation by original write or authorized delete session. */
+    postDeleteAbsenceConfirmedAt: integer('post_delete_absence_confirmed_at', {
+      mode: 'timestamp_ms',
+    }),
+    /** Bounded orphan expiry timestamp: <= MIN(attempt.deadline_at, written_at + ttl). */
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    /** Set only when swept by bounded orphan cleanup (never records a delete receipt). */
+    expiredAt: integer('expired_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    uniqueIndex('continuity_probes_attempt_uniq').on(t.attemptId),
+    index('continuity_probes_account_idx').on(t.accountId, t.migrationVersion),
+    index('continuity_probes_state_expires_idx').on(t.state, t.expiresAt),
   ]
 )

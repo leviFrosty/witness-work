@@ -23,6 +23,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -31,10 +32,15 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const CONTINUITY_RUN_ID_PATTERN = /^continuity-[a-zA-Z0-9]{6}$/
+
+export const isPrivateContinuityRunId = (value) =>
+  typeof value === 'string' && CONTINUITY_RUN_ID_PATTERN.test(value)
+
 // An opt-in test run owns its state, vars, process group and persistence.
 // Reject unsafe or missing scoped directories instead of using the default.
 const runId = process.env.WW_VERIFY_RUN_ID
-if (runId !== undefined && !/^continuity-[a-zA-Z0-9]{6}$/.test(runId))
+if (runId !== undefined && !isPrivateContinuityRunId(runId))
   throw new Error('Invalid verification run id')
 const VERIFY_DIR = join(ROOT, '.verify', runId ?? '')
 if (runId && !lstatSync(VERIFY_DIR).isDirectory())
@@ -89,8 +95,12 @@ const fail = (message, code = 1) => {
 const readState = () => {
   if (!existsSync(STATE_PATH)) return null
   try {
-    return JSON.parse(readFileSync(STATE_PATH, 'utf8'))
+    const state = JSON.parse(readFileSync(STATE_PATH, 'utf8'))
+    if (runId && state.persistDir !== DEFAULT_PERSIST)
+      fail('private continuity runs require their own persistence directory')
+    return state
   } catch {
+    if (runId) fail('unreadable private continuity worker state')
     return null
   }
 }
@@ -189,14 +199,16 @@ const gitSha = () => {
   }
 }
 
-const parseFlags = (args) => {
+export const parseFlags = (args) => {
   const flags = {}
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (!arg.startsWith('--')) continue
     const [name, inline] = arg.slice(2).split('=', 2)
+    if (name === 'enable-continuity-probe-routes' && Object.hasOwn(flags, name))
+      throw new Error('duplicate --enable-continuity-probe-routes')
     if (inline !== undefined) flags[name] = inline
-    else if (args[i + 1] && !args[i + 1].startsWith('--')) flags[name] = args[++i]
+    else if (args[i + 1] !== undefined && !args[i + 1].startsWith('--')) flags[name] = args[++i]
     else flags[name] = true
   }
   return flags
@@ -226,13 +238,19 @@ const quoteEnv = (value) => {
     : JSON.stringify(text)
 }
 
-const writeVarsFile = (flags, previousTokens, vars = {}) => {
-  const fromFile = flags['secrets-from']
+export const buildVarsFile = (
+  flags,
+  previousTokens = {},
+  vars = {},
+  env = process.env
+) => {
+  const isolated = isPrivateContinuityRunId(env.WW_VERIFY_RUN_ID)
+  const fromFile = !isolated && flags['secrets-from']
     ? readAllowlistedEnvFile(resolve(String(flags['secrets-from'])))
     : {}
   const optional = {}
-  for (const name of OPTIONAL_SECRETS) {
-    const value = process.env[name] || fromFile[name]
+  for (const name of isolated ? [] : OPTIONAL_SECRETS) {
+    const value = env[name] || fromFile[name]
     if (value) optional[name] = value
   }
   // Synthetic per-state tokens; reused across restarts (and from the persist
@@ -264,16 +282,22 @@ const writeVarsFile = (flags, previousTokens, vars = {}) => {
     ...OPTIONAL_SECRETS.filter((n) => n !== 'APPLE_TEAM_ID' && optional[n]).map(
       (name) => `${name}=${quoteEnv(optional[name])}`
     ),
-    // Non-secret overrides of wrangler.toml vars (`up --photo-limit-bytes`).
+    // Non-secret overrides of wrangler.toml vars (`up --photo-limit-bytes`, test-only continuity probe routes).
     ...Object.entries(vars).map(([name, value]) => `${name}=${quoteEnv(value)}`),
   ]
-  writeFileSync(VARS_PATH, `${lines.join('\n')}\n`, { mode: 0o600 })
   return {
+    content: `${lines.join('\n')}\n`,
     tokens,
     configured: Object.fromEntries(OPTIONAL_SECRETS.map((n) => [n, Boolean(optional[n])])),
     // Not a secret: where `pnpm test:e2e` serves its fake RevenueCat.
     revenueCatApiUrl: optional.REVENUECAT_API_URL ?? null,
   }
+}
+
+const writeVarsFile = (flags, previousTokens, vars = {}) => {
+  const { content, ...result } = buildVarsFile(flags, previousTokens, vars)
+  writeFileSync(VARS_PATH, content, { mode: 0o600 })
+  return result
 }
 
 /** True only when `pid` is still the wrangler we launched (guards pid reuse). */
@@ -358,12 +382,49 @@ const photoLimitFlag = (flags) => {
   return String(value)
 }
 
+/**
+ * `--enable-continuity-probe-routes`: strictly test-scoped opt-in that sets
+ * `CONTINUITY_PROBE_ROUTES_ENABLED=true` only in the generated vars file of a
+ * private `WW_VERIFY_RUN_ID=continuity-*` local dev worker under `NODE_ENV=test`.
+ */
+export const resolveContinuityProbeRoutesEnabled = (flags, env = process.env) => {
+  if (
+    isPrivateContinuityRunId(env.WW_VERIFY_RUN_ID) &&
+    (flags['persist-to'] !== undefined || flags['secrets-from'] !== undefined)
+  ) {
+    throw new Error('private continuity runs cannot use --persist-to or --secrets-from')
+  }
+  const value = flags['enable-continuity-probe-routes']
+  if (value === undefined) return false
+  if (value !== true) {
+    throw new Error('--enable-continuity-probe-routes takes no value')
+  }
+  if (env.NODE_ENV !== 'test' || !isPrivateContinuityRunId(env.WW_VERIFY_RUN_ID)) {
+    throw new Error(
+      '--enable-continuity-probe-routes requires NODE_ENV=test and a private continuity-* WW_VERIFY_RUN_ID'
+    )
+  }
+  return true
+}
+
+const continuityProbeRoutesFlag = (flags) => {
+  try {
+    return resolveContinuityProbeRoutesEnabled(flags)
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error))
+  }
+}
+
 async function up(args) {
   const flags = parseFlags(args)
   const photoLimitBytes = photoLimitFlag(flags)
+  const continuityProbeRoutesEnabled = continuityProbeRoutesFlag(flags)
   const existing = readState()
+  if (runId && existsSync(DEFAULT_PERSIST) && !lstatSync(DEFAULT_PERSIST).isDirectory())
+    fail('expected a private continuity persistence directory')
   const sameVars =
-    photoLimitBytes == null || photoLimitBytes === (existing?.photoLimitBytes ?? null)
+    (photoLimitBytes == null || photoLimitBytes === (existing?.photoLimitBytes ?? null)) &&
+    continuityProbeRoutesEnabled === (existing?.continuityProbeRoutesEnabled ?? false)
   if (
     existing &&
     isOurWrangler(existing.pid) &&
@@ -375,11 +436,12 @@ async function up(args) {
     return
   }
   if (existing && isOurWrangler(existing.pid)) {
-    console.error(
-      sameVars
-        ? `verify: recorded pid ${existing.pid} is alive but unhealthy; restarting it`
+    const restartReason = !sameVars
+      ? continuityProbeRoutesEnabled !== Boolean(existing?.continuityProbeRoutesEnabled)
+        ? `verify: restarting pid ${existing.pid} with continuity probe routes ${continuityProbeRoutesEnabled ? 'enabled' : 'disabled'}`
         : `verify: restarting pid ${existing.pid} with --photo-limit-bytes ${photoLimitBytes}`
-    )
+      : `verify: recorded pid ${existing.pid} is alive but unhealthy; restarting it`
+    console.error(restartReason)
     await killTree(existing.pid)
   }
   if (!existsSync(WRANGLER_BIN)) fail('wrangler is not installed; run `pnpm install --frozen-lockfile`')
@@ -397,11 +459,15 @@ async function up(args) {
     : existing?.persistDir ?? DEFAULT_PERSIST
   mkdirSync(persistDir, { recursive: true })
 
+  const workerEnv = runId
+    ? { HOME: process.env.HOME, PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, NODE_ENV: process.env.NODE_ENV }
+    : process.env
+
   // The accounts database's migrations, into this run's local D1 (idempotent).
   const migrate = spawnSync(
     process.execPath,
     [WRANGLER_BIN, 'd1', 'migrations', 'apply', 'ww-accounts-dev', '--env', 'dev', '--local', '--persist-to', persistDir],
-    { cwd: ROOT, encoding: 'utf8', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' } }
+    { cwd: ROOT, encoding: 'utf8', env: { ...workerEnv, CI: '1', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' } }
   )
   if (migrate.status !== 0) fail(`applying the accounts migrations failed:\n${migrate.stderr || migrate.stdout}`)
 
@@ -419,7 +485,12 @@ async function up(args) {
   const { tokens, configured, revenueCatApiUrl } = writeVarsFile(
     flags,
     { ...persisted, ...existing?.tokens },
-    { ...(photoLimitBytes ? { SYNC_PHOTO_LIMIT_BYTES: photoLimitBytes } : {}) }
+    {
+      ...(photoLimitBytes ? { SYNC_PHOTO_LIMIT_BYTES: photoLimitBytes } : {}),
+      ...(continuityProbeRoutesEnabled
+        ? { CONTINUITY_PROBE_ROUTES_ENABLED: 'true' }
+        : {}),
+    }
   )
   writeFileSync(secretsPath, `${JSON.stringify(tokens, null, 2)}\n`, { mode: 0o600 })
 
@@ -450,7 +521,7 @@ async function up(args) {
     detached: true, // own process group: `down` kills exactly this tree
     stdio: ['ignore', log, log],
     env: {
-      ...process.env,
+      ...workerEnv,
       // Keep real credentials out of the worker; only the vars file feeds it.
       CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
       WRANGLER_SEND_METRICS: 'false',
@@ -479,6 +550,7 @@ async function up(args) {
     configured,
     revenueCatApiUrl,
     photoLimitBytes,
+    continuityProbeRoutesEnabled,
   }
   writeFileSync(STATE_PATH, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
 
@@ -743,10 +815,21 @@ function kv(args) {
   else console.log(`verify: kv ${action} ${key} ok`)
 }
 
-const [command, ...rest] = process.argv.slice(2)
-const commands = { up, doctor, down, url, kv }
-if (!commands[command]) {
-  console.error('usage: node scripts/verify/dev.mjs <up|doctor|url|kv|down> [flags]')
-  process.exit(2)
+const isMain = () => {
+  if (!process.argv[1]) return false
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(resolve(process.argv[1]))
+  } catch {
+    return false
+  }
 }
-await commands[command](rest)
+
+if (isMain()) {
+  const [command, ...rest] = process.argv.slice(2)
+  const commands = { up, doctor, down, url, kv }
+  if (!commands[command]) {
+    console.error('usage: node scripts/verify/dev.mjs <up|doctor|url|kv|down> [flags]')
+    process.exit(2)
+  }
+  await commands[command](rest)
+}

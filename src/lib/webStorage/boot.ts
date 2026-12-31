@@ -1,3 +1,4 @@
+import { DEFAULT_MMKV_CHECKPOINT_STORE_ID } from '@/lib/serverAccount/continuity/checkpointNamespace'
 import {
   requestPersistentStorage,
   type StorageStatus,
@@ -47,6 +48,15 @@ export type WebStorageLaunch = {
 export function createWebStorageBoot(env: Environment) {
   let status: Promise<StorageStatus | undefined> | undefined
   let launch: WebStorageLaunch | undefined
+  let writerActive = false
+  let stoodDown = false
+  let writerEpoch = 0
+
+  const deactivateWriter = () => {
+    stoodDown = true
+    writerActive = false
+    writerEpoch += 1
+  }
 
   const session = <T>(
     action: (s: NonNullable<Environment['session']>) => T
@@ -71,6 +81,7 @@ export function createWebStorageBoot(env: Environment) {
   })
 
   async function standDown() {
+    deactivateWriter()
     await env.stores.stopWriting()
     await env.photos.stopWriting()
 
@@ -78,6 +89,7 @@ export function createWebStorageBoot(env: Environment) {
   }
 
   async function clearAllWebData() {
+    deactivateWriter()
     try {
       const local = globalThis.localStorage
       if (local) {
@@ -130,17 +142,26 @@ export function createWebStorageBoot(env: Environment) {
     const takeOver = session((s) => s.getItem(TAKE_OVER_KEY)) === '1'
     session((s) => s.removeItem(TAKE_OVER_KEY))
 
+    let acquired = false
     const activeTab = await claimTab({
       locks: env.locks,
       name: env.lockName,
       takeOver,
+      onWriterAcquired: () => {
+        acquired = true
+      },
       onTakenOver: standDown,
     })
+    env.stores.markDurableNamespace(DEFAULT_MMKV_CHECKPOINT_STORE_ID)
     await env.stores.hydrate()
 
-    env.stores.onVersionChange(reload)
+    env.stores.onVersionChange(() => {
+      deactivateWriter()
+      reload()
+    })
     launch = { activeTab, tookOver: takeOver && activeTab }
     if (!activeTab) {
+      deactivateWriter()
       await env.stores.stopWriting()
       await env.photos.stopWriting()
       return launch
@@ -148,6 +169,13 @@ export function createWebStorageBoot(env: Environment) {
 
     if (await finishPendingWipe()) return new Promise<never>(() => {})
     await noteSignedOutData()
+
+    if (stoodDown) {
+      await env.stores.stopWriting()
+    } else if (acquired && env.stores.mode() === 'ready') {
+      writerActive = true
+      writerEpoch += 1
+    }
 
     const flush = () => void env.stores.flush()
     env.on('document', 'visibilitychange', () => env.isHidden() && flush())
@@ -188,10 +216,14 @@ export function createWebStorageBoot(env: Environment) {
     storageStatus: () => status ?? Promise.resolve(undefined),
 
     launch: () => launch,
+    isActiveWriter: () => writerActive && !stoodDown,
+    writerEpoch: () => writerEpoch,
     stores: env.stores,
     photos: env.photos,
   }
 }
+
+export type WebStorageBoot = ReturnType<typeof createWebStorageBoot>
 
 const browser = typeof window !== 'undefined' && typeof document !== 'undefined'
 

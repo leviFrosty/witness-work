@@ -454,4 +454,35 @@ describe('storeDatabase', () => {
     })
     expect(blocked).not.toHaveBeenCalled()
   })
+
+  it('does not flip back to ready if stopWriting is called while hydrate is still opening', async () => {
+    const factory = new IDBFactory()
+    let finishOpen!: () => void
+    const origOpen = factory.open.bind(factory)
+    vi.spyOn(factory, 'open').mockImplementation((...args) => {
+      const req = {} as IDBOpenDBRequest
+      finishOpen = () => {
+        const real = origOpen(...args)
+        real.onupgradeneeded = req.onupgradeneeded
+        real.onsuccess = (ev) => {
+          Object.defineProperty(req, 'result', { value: real.result })
+          req.onsuccess?.(ev)
+        }
+        real.onerror = (ev) => {
+          Object.defineProperty(req, 'error', { value: real.error })
+          req.onerror?.(ev)
+        }
+      }
+      return req
+    })
+
+    const db = open(factory)
+    const hydrating = db.hydrate()
+    expect(db.mode()).toBe('hydrating')
+    await db.stopWriting()
+    expect(db.mode()).toBe('stopped')
+    finishOpen()
+    await hydrating
+    expect(db.mode()).toBe('stopped')
+  })
 })

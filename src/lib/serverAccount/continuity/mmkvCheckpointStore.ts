@@ -1,13 +1,11 @@
 import { MMKV } from 'react-native-mmkv'
+import {
+  DEFAULT_MMKV_CHECKPOINT_STORE_ID,
+  mmkvCheckpointLockScope,
+} from '@/lib/serverAccount/continuity/checkpointNamespace'
 import type { CheckpointStore } from '@/lib/serverAccount/continuity/types'
 
-export const DEFAULT_MMKV_CHECKPOINT_STORE_ID = 'account-continuity-checkpoint'
-
-export function mmkvCheckpointLockScope(
-  id = DEFAULT_MMKV_CHECKPOINT_STORE_ID
-): string {
-  return `mmkv:${id}`
-}
+export { DEFAULT_MMKV_CHECKPOINT_STORE_ID, mmkvCheckpointLockScope }
 
 export function createMmkvCheckpointStore(
   id = DEFAULT_MMKV_CHECKPOINT_STORE_ID

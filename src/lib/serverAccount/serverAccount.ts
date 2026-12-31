@@ -5,6 +5,11 @@ import type {
   ServerAccountInfo,
 } from '@/lib/serverAccount/client'
 import {
+  CommittedAccountLifecycleError,
+  createCommitmentGateHelper,
+  type AccountCommitmentLifecycleGate,
+} from '@/lib/serverAccount/committedAccountLifecycleGate'
+import {
   type AccountSigningKey,
   deriveAccountSigningKey,
   signInboxLink,
@@ -65,6 +70,8 @@ export type ServerAccountDeps = {
   now: () => number
 
   onKeyChanged?: () => void
+
+  commitmentLifecycle?: AccountCommitmentLifecycleGate
 }
 
 export type ServerAccountCheck =
@@ -88,6 +95,8 @@ const isDisabled = (error: unknown) =>
   error instanceof HttpError && error.serverCode === 'disabled'
 
 export function createServerAccount(deps: ServerAccountDeps) {
+  const commitmentGate = createCommitmentGateHelper(deps.commitmentLifecycle)
+
   const noteLastAccount = (accountId: string) => {
     if (deps.lastAccount && deps.lastAccount.get() !== accountId)
       deps.lastAccount.set(accountId)
@@ -138,28 +147,61 @@ export function createServerAccount(deps: ServerAccountDeps) {
     call: { retry?: boolean; accountId?: string } = {}
   ): Promise<ServerAccountSession> {
     const key = deriveAccountSigningKey(accountKey)
-    const known = cached(accountKey)
+    const stored = deps.storage.get()
+    const lastKnownAccountId =
+      stored?.accountId ?? deps.lastAccount?.get() ?? null
+    const known = stored?.accountPub === key.publicKey ? stored : null
+    const needsTransition =
+      !stored ||
+      stored.accountPub !== key.publicKey ||
+      stored.accountId === null ||
+      (call.accountId !== undefined &&
+        lastKnownAccountId !== null &&
+        lastKnownAccountId !== call.accountId)
+    const transition = needsTransition
+      ? commitmentGate.beginForwardTransition()
+      : null
     if (
       !call.retry &&
       known &&
       !known.accountId &&
       (known.unavailableUntil ?? 0) > deps.now()
-    )
+    ) {
+      commitmentGate.finishTransitionSafe(transition)
       throw new AccountSessionError('unavailable', {
         serverCode: 'disabled',
       })
+    }
     try {
       const opened = await deps.sessions.ensure(accountKey, call)
+      if (
+        !transition &&
+        ((known?.accountId && known.accountId !== opened.accountId) ||
+          (lastKnownAccountId !== null &&
+            lastKnownAccountId !== opened.accountId))
+      ) {
+        commitmentGate.invalidateForward()
+      }
       if (
         known?.accountId !== opened.accountId ||
         known.status !== opened.status
       )
         remember(key, opened)
       else noteLastAccount(opened.accountId)
+      commitmentGate.finishTransitionForward(transition)
       return session(key, opened.accountId)
     } catch (error) {
+      commitmentGate.finishTransitionSafe(transition)
+      if (error instanceof CommittedAccountLifecycleError) throw error
       if (isDisabled(error)) markUnavailable(key)
-      throw toAccountSessionError(error)
+      const sessionError = toAccountSessionError(error)
+      if (
+        sessionError.failure === 'keyRetired' ||
+        sessionError.failure === 'signedOut'
+      ) {
+        commitmentGate.invalidateTeardown()
+      }
+      throw sessionError
     }
   }
 
@@ -185,28 +227,38 @@ export function createServerAccount(deps: ServerAccountDeps) {
   }
 
   function forget() {
+    commitmentGate.invalidateTeardown()
     deps.storage.set(null)
     deps.sessions.forget()
   }
 
   async function close(): Promise<void> {
-    await deps.sessions.close().catch(() => undefined)
-    deps.storage.set(null)
+    const transition = commitmentGate.beginTeardownTransition()
+    try {
+      await deps.sessions.close().catch(() => undefined)
+      deps.storage.set(null)
+    } finally {
+      commitmentGate.finishTransitionSafe(transition)
+    }
   }
 
-  function changeKey<T>(
+  async function changeKey<T>(
     swap: () => Promise<T>,
     keys?: { from?: Uint8Array | null; to?: Uint8Array | null }
   ): Promise<T> {
-    return deps.sessions
-      .changeKey(async () => {
+    const transition = commitmentGate.beginForwardTransition()
+    try {
+      const result = await deps.sessions.changeKey(async () => {
         deps.storage.set(null)
         return swap()
       }, keys)
-      .then((result) => {
-        deps.onKeyChanged?.()
-        return result
-      })
+      commitmentGate.finishTransitionForward(transition)
+      deps.onKeyChanged?.()
+      return result
+    } catch (error) {
+      commitmentGate.finishTransitionSafe(transition)
+      throw error
+    }
   }
 
   async function rekeyed(
@@ -220,17 +272,24 @@ export function createServerAccount(deps: ServerAccountDeps) {
       tokens?: RekeyedTokens
     }
   ): Promise<void> {
-    const from = deriveAccountSigningKey(fromKey).publicKey
-    const to = deriveAccountSigningKey(toKey).publicKey
-    await deps.sessions.repoint?.(from, to, tokens)
-    const known = deps.storage.get()
-    deps.storage.set({
-      accountPub: to,
-      accountId,
-      ...(known?.accountId === accountId &&
-        known.status && { status: known.status }),
-    })
-    noteLastAccount(accountId)
+    const transition = commitmentGate.beginForwardTransition()
+    try {
+      const from = deriveAccountSigningKey(fromKey).publicKey
+      const to = deriveAccountSigningKey(toKey).publicKey
+      await deps.sessions.repoint?.(from, to, tokens)
+      const known = deps.storage.get()
+      deps.storage.set({
+        accountPub: to,
+        accountId,
+        ...(known?.accountId === accountId &&
+          known.status && { status: known.status }),
+      })
+      noteLastAccount(accountId)
+      commitmentGate.finishTransitionForward(transition)
+    } catch (error) {
+      commitmentGate.finishTransitionSafe(transition)
+      throw error
+    }
   }
 
   const lastAccountId = (): string | null => deps.lastAccount?.get() ?? null
@@ -269,6 +328,7 @@ export function createServerAccount(deps: ServerAccountDeps) {
     try {
       account = await connect(accountKey, call)
     } catch (error) {
+      if (error instanceof CommittedAccountLifecycleError) throw error
       return failedCheck(accountKey, error)
     }
     if (!deps.info) {
@@ -278,11 +338,21 @@ export function createServerAccount(deps: ServerAccountDeps) {
     const key = deriveAccountSigningKey(accountKey)
     try {
       const info = await deps.info(accountKey)
+      if (
+        info.accountId !== account.accountId ||
+        info.accountPub !== key.publicKey
+      ) {
+        commitmentGate.invalidateForward()
+      }
       remember(key, info)
       deps.sessions.noteStatus?.(key.publicKey, info.status)
       return { state: info.status, accountId: info.accountId }
     } catch (error) {
+      if (error instanceof CommittedAccountLifecycleError) throw error
       if (isDisabled(error)) markUnavailable(key)
+      const failure = toAccountSessionError(error).failure
+      if (failure === 'keyRetired' || failure === 'signedOut')
+        commitmentGate.invalidateTeardown()
       return failedCheck(accountKey, error)
     }
   }

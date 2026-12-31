@@ -16,13 +16,22 @@ import {
   type ContinuityProbeReportOutcome,
   type ContinuityProbeReportWireRequest,
 } from '@shared/continuity/probeReport'
-import { concatBytes, fromUtf8, utf8 } from '@/lib/bytes'
+import { fromUtf8, utf8 } from '@/lib/bytes'
 import { HttpError, request, retryAfterMs } from '@/lib/http/request'
 import { ACCOUNT_TIMEOUT_MS } from '@/lib/serverAccount/client'
 import type {
   ActiveProbeIdentity,
   ResolvedProbeBearerSession,
 } from '@/lib/serverAccount/continuity/httpProbePort'
+import {
+  awaitWithAbortSignal,
+  createAbortError,
+} from '@/lib/serverAccount/continuity/probeAbort'
+import {
+  awaitProbeResponse,
+  cancelProbeBody,
+  readProbeResponseBytes,
+} from '@/lib/serverAccount/continuity/probeResponse'
 import type { ContinuityProbeOutcome } from '@/lib/serverAccount/continuity/types'
 import {
   AccountSessionError,
@@ -30,7 +39,6 @@ import {
 } from '@/lib/serverAccount/session'
 
 const BEARER_HEADER_PATTERN = /^Bearer [!-~]{1,4096}$/
-const CONTENT_LENGTH_PATTERN = /^\d{1,12}$/
 const MAX_ALLOWED_RETRIES = 2
 const DEFAULT_IDEMPOTENT_RETRIES = 1
 
@@ -336,90 +344,6 @@ function isRedirectError(error: unknown): boolean {
     error = error.cause
   }
   return false
-}
-
-async function cancelBody(response: Response): Promise<void> {
-  try {
-    await response.body?.cancel?.()
-  } catch {}
-}
-
-async function readBoundedBytes(
-  response: Response,
-  maxBytes: number,
-  rejectOnOverflow: boolean
-): Promise<Uint8Array> {
-  const rawLength = response.headers.get('content-length')
-  if (rawLength !== null) {
-    const trimmed = rawLength.trim()
-    if (!CONTENT_LENGTH_PATTERN.test(trimmed)) {
-      await cancelBody(response)
-      if (rejectOnOverflow) {
-        throw new ReportTransportFailure('response_too_large', response.status)
-      }
-      return new Uint8Array(0)
-    }
-    const declared = Number(trimmed)
-    if (!Number.isSafeInteger(declared) || declared > maxBytes) {
-      await cancelBody(response)
-      if (rejectOnOverflow) {
-        throw new ReportTransportFailure('response_too_large', response.status)
-      }
-      return new Uint8Array(0)
-    }
-  }
-
-  if (response.body && typeof response.body.getReader === 'function') {
-    const reader = response.body.getReader()
-    const chunks: Uint8Array[] = []
-    let total = 0
-    try {
-      while (true) {
-        const next = await reader.read()
-        if (next.done) break
-        const chunk =
-          next.value instanceof Uint8Array
-            ? next.value
-            : new Uint8Array(next.value)
-        total += chunk.byteLength
-        if (total > maxBytes) {
-          await reader.cancel().catch(() => undefined)
-          if (rejectOnOverflow) {
-            throw new ReportTransportFailure(
-              'response_too_large',
-              response.status
-            )
-          }
-          return new Uint8Array(0)
-        }
-        chunks.push(chunk)
-      }
-    } finally {
-      reader.releaseLock()
-    }
-    return chunks.length === 1 ? chunks[0] : concatBytes(...chunks)
-  }
-
-  if (typeof response.arrayBuffer === 'function') {
-    const buffer = new Uint8Array(await response.arrayBuffer())
-    if (buffer.byteLength > maxBytes) {
-      if (rejectOnOverflow) {
-        throw new ReportTransportFailure('response_too_large', response.status)
-      }
-      return new Uint8Array(0)
-    }
-    return buffer
-  }
-
-  const text = await response.text()
-  const bytes = utf8(text)
-  if (bytes.byteLength > maxBytes) {
-    if (rejectOnOverflow) {
-      throw new ReportTransportFailure('response_too_large', response.status)
-    }
-    return new Uint8Array(0)
-  }
-  return bytes
 }
 
 function isDisabledErrorBody(bytes: Uint8Array): boolean {
@@ -823,18 +747,39 @@ export function createHttpContinuityProbeReportClient(
     }
   }
 
-  async function resolveAndVerifyBearer(
-    requestedSessionId: string,
-    bound: Readonly<ContinuityProbeReportWireRequest>
-  ): Promise<string> {
+  function verifyDispatchState(
+    bound: Readonly<ContinuityProbeReportWireRequest>,
+    attemptSignal?: AbortSignal
+  ): void {
     assertNotDisposed()
+    if (attemptSignal?.aborted) {
+      throw createAbortError()
+    }
     assertCurrentAttemptMatches(bound)
     verifyActiveIdentity()
-    const resolved = await options.resolveSessionBearer({
-      sessionId: requestedSessionId,
-      operation: 'report',
-    })
     assertNotDisposed()
+    if (attemptSignal?.aborted) {
+      throw createAbortError()
+    }
+  }
+
+  async function resolveAndVerifyBearer(
+    requestedSessionId: string,
+    bound: Readonly<ContinuityProbeReportWireRequest>,
+    attemptSignal?: AbortSignal
+  ): Promise<string> {
+    verifyDispatchState(bound, attemptSignal)
+    const pending = Promise.resolve(
+      options.resolveSessionBearer({
+        sessionId: requestedSessionId,
+        operation: 'report',
+      })
+    )
+    const resolved = await awaitWithAbortSignal(pending, attemptSignal)
+    assertNotDisposed()
+    if (attemptSignal?.aborted) {
+      throw createAbortError()
+    }
     assertCurrentAttemptMatches(bound)
     if (!resolved || !isPlainObject(resolved)) {
       throw new ContinuityProbeReportError('session_unavailable')
@@ -853,7 +798,7 @@ export function createHttpContinuityProbeReportClient(
     ) {
       throw new ContinuityProbeReportError('session_unavailable')
     }
-    verifyActiveIdentity()
+    verifyDispatchState(bound, attemptSignal)
     return resolved.authorization
   }
 
@@ -881,30 +826,35 @@ export function createHttpContinuityProbeReportClient(
     const url = `${baseUrl}${continuityProbeReportPath()}`
     const combinedController = new AbortController()
     const forwardAbort = () => combinedController.abort()
-    const attachedSignals: AbortSignal[] = [disposeController.signal]
-    if (options.signal) attachedSignals.push(options.signal)
-    if (callSignal) attachedSignals.push(callSignal)
-    for (const sig of attachedSignals) {
-      if (sig.aborted) {
-        combinedController.abort()
-      } else {
+    const sourceSignals: AbortSignal[] = [disposeController.signal]
+    if (options.signal) sourceSignals.push(options.signal)
+    if (callSignal) sourceSignals.push(callSignal)
+    const attachedSignals: AbortSignal[] = []
+    if (sourceSignals.some((sig) => sig.aborted)) {
+      combinedController.abort()
+    } else {
+      for (const sig of sourceSignals) {
         sig.addEventListener('abort', forwardAbort, { once: true })
+        attachedSignals.push(sig)
       }
     }
 
     const hardenedFetch: typeof fetch = async (input, init) => {
+      const attemptSignal = init?.signal ?? undefined
       let currentAuthorization: string
       try {
         currentAuthorization = await resolveAndVerifyBearer(
           requestedSessionId,
-          bound
+          bound,
+          attemptSignal
         )
-        assertNotDisposed()
-        assertCurrentAttemptMatches(bound)
-        verifyActiveIdentity()
+        verifyDispatchState(bound, attemptSignal)
       } catch (error) {
         if (isClientDisposed()) {
           throw new ReportTransportFailure('client_disposed', null)
+        }
+        if (attemptSignal?.aborted) {
+          throw createAbortError()
         }
         if (error instanceof ContinuityProbeReportError) {
           throw new ReportTransportFailure(error.code, error.status)
@@ -917,22 +867,25 @@ export function createHttpContinuityProbeReportClient(
       if (isClientDisposed()) {
         throw new ReportTransportFailure('client_disposed', null)
       }
-      if (init?.signal?.aborted) {
-        throw new DOMException('Aborted', 'AbortError')
+      if (attemptSignal?.aborted) {
+        throw createAbortError()
       }
 
       let response: Response
       try {
-        response = await baseFetch(input, {
-          ...init,
-          headers: {
-            ...(init?.headers as Record<string, string> | undefined),
-            authorization: currentAuthorization,
-          },
-          redirect: 'error',
-          cache: 'no-store',
-          credentials: 'omit',
-        })
+        response = await awaitProbeResponse(
+          baseFetch(input, {
+            ...init,
+            headers: {
+              ...(init?.headers as Record<string, string> | undefined),
+              authorization: currentAuthorization,
+            },
+            redirect: 'error',
+            cache: 'no-store',
+            credentials: 'omit',
+          }),
+          attemptSignal
+        )
       } catch (error) {
         if (isClientDisposed()) {
           throw new ReportTransportFailure('client_disposed', null)
@@ -944,7 +897,7 @@ export function createHttpContinuityProbeReportClient(
       }
 
       if (isClientDisposed()) {
-        await cancelBody(response)
+        cancelProbeBody(response)
         throw new ReportTransportFailure('client_disposed', null)
       }
       if (
@@ -953,7 +906,7 @@ export function createHttpContinuityProbeReportClient(
         response.type === 'opaqueredirect' ||
         isRedirectStatus(response.status)
       ) {
-        await cancelBody(response)
+        cancelProbeBody(response)
         throw new ReportTransportFailure(
           'redirect_rejected',
           response.status || null
@@ -966,26 +919,39 @@ export function createHttpContinuityProbeReportClient(
         (response.status !== 200 &&
           (response.status < 400 || response.status > 599))
       ) {
-        await cancelBody(response)
+        cancelProbeBody(response)
         throw new ReportTransportFailure('unexpected_status', response.status)
       }
       if (
         response.status === 200 &&
         !isJsonContentType(response.headers.get('content-type'))
       ) {
-        await cancelBody(response)
+        cancelProbeBody(response)
         throw new ReportTransportFailure('unexpected_content_type', 200)
       }
 
-      const bytes = await readBoundedBytes(
-        response,
-        CONTINUITY_PROBE_REPORT_LIMITS.maxResponseJsonBytes,
-        response.status === 200
-      )
-
+      let body: Uint8Array | null
+      try {
+        body = await readProbeResponseBytes(
+          response,
+          CONTINUITY_PROBE_REPORT_LIMITS.maxResponseJsonBytes,
+          attemptSignal,
+          isClientDisposed
+        )
+      } catch (error) {
+        if (isClientDisposed()) {
+          throw new ReportTransportFailure('client_disposed', null)
+        }
+        throw error
+      }
       if (isClientDisposed()) {
         throw new ReportTransportFailure('client_disposed', null)
       }
+      if (attemptSignal?.aborted) throw createAbortError()
+      if (body === null && response.status === 200) {
+        throw new ReportTransportFailure('response_too_large', response.status)
+      }
+      const bytes = body ?? new Uint8Array(0)
 
       if (response.status === 503 && isDisabledErrorBody(bytes)) {
         throw new NonRetryableDisabledError(
@@ -1041,11 +1007,11 @@ export function createHttpContinuityProbeReportClient(
       }
       responseText = response.data
     } catch (error) {
-      if (error instanceof ReportTransportFailure) {
-        throw new ContinuityProbeReportError(error.clientCode, error.status)
-      }
       if (isClientDisposed()) {
         throw new ContinuityProbeReportError('client_disposed')
+      }
+      if (error instanceof ReportTransportFailure) {
+        throw new ContinuityProbeReportError(error.clientCode, error.status)
       }
       if (error instanceof NonRetryableDisabledError) {
         throw new HttpError('server', 503, 'disabled', error.retryAfterMs)

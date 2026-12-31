@@ -1687,4 +1687,497 @@ describe('HTTP continuity probe port', () => {
     })
     expect(onUpgradeRequired).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['headers', 'body', 'overflow'] as const)(
+    'bounds waits for %s and ignores late upgrade responses',
+    async (phase) => {
+      vi.useFakeTimers()
+      try {
+        const onUpgradeRequired = vi.fn()
+        const cancel = vi.fn(() => new Promise<void>(() => {}))
+        let respond!: (response: Response) => void
+        const delayed = new Promise<Response>((resolve) => {
+          respond = resolve
+        })
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            if (phase === 'overflow') controller.enqueue(new Uint8Array(9000))
+          },
+          cancel,
+        })
+        const h = makeHarness(120, {
+          maxRetries: 0,
+          timeoutMs: 25,
+          onUpgradeRequired,
+          intercept: () =>
+            phase === 'headers'
+              ? delayed
+              : new Response(stream, {
+                  status: phase === 'body' ? 426 : 200,
+                  headers: { 'content-type': 'application/json' },
+                }),
+        })
+        const settled = vi.fn()
+        const request = h.port
+          .put(h.handle, h.fixture.blobBytes, {
+            ...h.fixture.binding,
+            sessionId: h.fixture.writeSessionId,
+          })
+          .then(settled, settled)
+        await vi.advanceTimersByTimeAsync(26)
+        expect(h.server.calls).toHaveLength(1)
+        const finishedByDeadline = settled.mock.calls.length
+        if (phase === 'headers') respond(new Response(stream, { status: 426 }))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(finishedByDeadline).toBe(1)
+        await request
+        expect(settled).toHaveBeenCalledWith(
+          expect.objectContaining(
+            phase === 'overflow'
+              ? { code: 'response_too_large' }
+              : { kind: 'timeout' }
+          )
+        )
+        expect(onUpgradeRequired).not.toHaveBeenCalled()
+        expect(cancel).toHaveBeenCalledTimes(1)
+        expect(stream.locked).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+
+  it('bounds never-settling resolveSessionBearer on timeout and abort while preserving session sharing, listener cleanup, and safe late rejects', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const fixture = createSyntheticContinuityProbeFixture(90)
+      const handle = makeProbeHandle(
+        fixture.binding.attemptId,
+        fixture.binding.probeObjectToken
+      )
+      const getActiveIdentity = () => ({
+        accountId: fixture.accountId,
+        keyEpoch: 2,
+        keyGeneration: 3,
+        sessionAccepted: true,
+        protocolVersion: 2,
+      })
+
+      let lateRejectPut!: (error: Error) => void
+      const putUpgrade = vi.fn()
+      const putFetch = vi.fn()
+      const putResolver = vi.fn(
+        () =>
+          new Promise<ResolvedProbeBearerSession | null>((_resolve, reject) => {
+            lateRejectPut = reject
+          })
+      )
+      const hungPutPort = createHttpContinuityProbePort({
+        baseUrl: BASE_URL,
+        expectedAccountId: fixture.accountId,
+        expectedKeyEpoch: 2,
+        expectedKeyGeneration: 3,
+        timeoutMs: 25,
+        maxRetries: 2,
+        retryBaseDelayMs: 0,
+        retryMaxDelayMs: 0,
+        getActiveIdentity,
+        onUpgradeRequired: putUpgrade,
+        resolveSessionBearer: putResolver,
+        fetchImpl: putFetch,
+      })
+      await expect(
+        hungPutPort.put(handle, fixture.blobBytes, {
+          ...fixture.binding,
+          sessionId: fixture.writeSessionId,
+        })
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        kind: 'timeout',
+        status: null,
+        serverCode: null,
+      })
+      expect(putResolver).toHaveBeenCalledTimes(1)
+      expect(putFetch).not.toHaveBeenCalled()
+      expect(putUpgrade).not.toHaveBeenCalled()
+      lateRejectPut(new HttpError('client', 426, 'upgrade_required'))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(putFetch).not.toHaveBeenCalled()
+      expect(putUpgrade).not.toHaveBeenCalled()
+
+      let lateResolveDeleteTry1!: (session: ResolvedProbeBearerSession) => void
+      let deleteResolverCalls = 0
+      const deleteUpgrade = vi.fn()
+      const deleteServer = createMockProbeServer({
+        writeToken: 'syn_retry_delete_token',
+        readToken: 'syn_retry_delete_read_token',
+      })
+      const retryDeletePort = createHttpContinuityProbePort({
+        baseUrl: BASE_URL,
+        expectedAccountId: fixture.accountId,
+        expectedKeyEpoch: 2,
+        expectedKeyGeneration: 3,
+        timeoutMs: 25,
+        maxRetries: 1,
+        retryBaseDelayMs: 0,
+        retryMaxDelayMs: 0,
+        getActiveIdentity,
+        onUpgradeRequired: deleteUpgrade,
+        resolveSessionBearer: ({ sessionId }) => {
+          deleteResolverCalls += 1
+          if (deleteResolverCalls === 1) {
+            return new Promise((resolve) => {
+              lateResolveDeleteTry1 = resolve
+            })
+          }
+          return Promise.resolve({
+            sessionId,
+            accountId: fixture.accountId,
+            keyEpoch: 2,
+            keyGeneration: 3,
+            protocolVersion: 2,
+            sessionAccepted: true,
+            authorization: 'Bearer syn_retry_delete_token',
+          })
+        },
+        fetchImpl: deleteServer.fetchImpl,
+      })
+      await expect(
+        retryDeletePort.delete(handle, {
+          ...fixture.binding,
+          sessionId: fixture.writeSessionId,
+        })
+      ).resolves.toBeUndefined()
+      expect(deleteResolverCalls).toBe(2)
+      expect(deleteServer.calls).toHaveLength(1)
+      lateResolveDeleteTry1({
+        sessionId: fixture.writeSessionId,
+        accountId: fixture.accountId,
+        keyEpoch: 2,
+        keyGeneration: 3,
+        protocolVersion: 2,
+        sessionAccepted: true,
+        authorization: 'Bearer syn_retry_delete_token',
+      })
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(deleteServer.calls).toHaveLength(1)
+      expect(deleteUpgrade).not.toHaveBeenCalled()
+
+      const abortController = new AbortController()
+      const addSpy = vi.spyOn(abortController.signal, 'addEventListener')
+      const removeSpy = vi.spyOn(abortController.signal, 'removeEventListener')
+      let started!: () => void
+      const waitStarted = new Promise<void>((resolve) => {
+        started = resolve
+      })
+      let lateRejectAbort!: (error: Error) => void
+      const abortUpgrade = vi.fn()
+      const abortFetch = vi.fn()
+      const abortResolver = vi.fn(
+        () =>
+          new Promise<ResolvedProbeBearerSession | null>((_resolve, reject) => {
+            lateRejectAbort = reject
+            started()
+          })
+      )
+      const abortPort = createHttpContinuityProbePort({
+        baseUrl: BASE_URL,
+        expectedAccountId: fixture.accountId,
+        expectedKeyEpoch: 2,
+        expectedKeyGeneration: 3,
+        signal: abortController.signal,
+        timeoutMs: 10_000,
+        maxRetries: 2,
+        retryBaseDelayMs: 0,
+        retryMaxDelayMs: 0,
+        getActiveIdentity,
+        onUpgradeRequired: abortUpgrade,
+        resolveSessionBearer: abortResolver,
+        fetchImpl: abortFetch,
+      })
+      const abortRun = abortPort
+        .delete(handle, {
+          ...fixture.binding,
+          sessionId: fixture.writeSessionId,
+        })
+        .catch((error: unknown) => error)
+      await waitStarted
+      abortController.abort()
+      expect(await abortRun).toMatchObject({
+        name: 'HttpError',
+        kind: 'cancelled',
+        status: null,
+        serverCode: null,
+      })
+      expect(abortResolver).toHaveBeenCalledTimes(1)
+      expect(abortFetch).not.toHaveBeenCalled()
+      expect(abortUpgrade).not.toHaveBeenCalled()
+      expect(addSpy).toHaveBeenCalledTimes(1)
+      expect(removeSpy).toHaveBeenCalledTimes(1)
+      lateRejectAbort(new HttpError('client', 426, 'upgrade_required'))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(abortFetch).not.toHaveBeenCalled()
+      expect(abortUpgrade).not.toHaveBeenCalled()
+
+      let resolveShared!: (session: ResolvedProbeBearerSession) => void
+      const sharedPromise = new Promise<ResolvedProbeBearerSession>(
+        (resolve) => {
+          resolveShared = resolve
+        }
+      )
+      const sharedResolver = vi.fn(() => sharedPromise)
+      const sharedServer = createMockProbeServer({
+        writeToken: 'syn_shared_port_token',
+        readToken: 'syn_shared_port_token',
+      })
+      const sharedController = new AbortController()
+      const makeSharedPort = (signal?: AbortSignal) =>
+        createHttpContinuityProbePort({
+          baseUrl: BASE_URL,
+          expectedAccountId: fixture.accountId,
+          expectedKeyEpoch: 2,
+          expectedKeyGeneration: 3,
+          signal,
+          timeoutMs: 10_000,
+          maxRetries: 0,
+          getActiveIdentity,
+          resolveSessionBearer: sharedResolver,
+          fetchImpl: sharedServer.fetchImpl,
+        })
+      const cancelledPort = makeSharedPort(sharedController.signal)
+      const survivingPort = makeSharedPort()
+
+      const cancelledOp = cancelledPort
+        .delete(handle, {
+          ...fixture.binding,
+          sessionId: fixture.writeSessionId,
+        })
+        .catch((error: unknown) => error)
+      const survivingOp = survivingPort.delete(handle, {
+        ...fixture.binding,
+        sessionId: fixture.writeSessionId,
+      })
+
+      await Promise.resolve()
+      sharedController.abort()
+      expect(await cancelledOp).toMatchObject({
+        name: 'HttpError',
+        kind: 'cancelled',
+      })
+      expect(sharedServer.calls).toHaveLength(0)
+
+      resolveShared({
+        sessionId: fixture.writeSessionId,
+        accountId: fixture.accountId,
+        keyEpoch: 2,
+        keyGeneration: 3,
+        protocolVersion: 2,
+        sessionAccepted: true,
+        authorization: 'Bearer syn_shared_port_token',
+      })
+      await expect(survivingOp).resolves.toBeUndefined()
+      expect(sharedResolver).toHaveBeenCalledTimes(2)
+      expect(sharedServer.calls).toHaveLength(1)
+
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  it.each(['identity', 'paused', 'abort'] as const)(
+    'synchronously revalidates %s after bearer resolution before dispatch on initial and retry tries',
+    async (kind) => {
+      for (const onRetry of [false, true]) {
+        const fixture = createSyntheticContinuityProbeFixture(onRetry ? 96 : 95)
+        const handle = makeProbeHandle(
+          fixture.binding.attemptId,
+          fixture.binding.probeObjectToken
+        )
+        const abortController = new AbortController()
+        let attemptSeen = 0
+        let releaseBearer!: () => void
+        let bearerPending!: () => void
+        const waitForBearer = new Promise<void>((resolve) => {
+          bearerPending = resolve
+        })
+        let alive = true
+        const server = createMockProbeServer({
+          writeToken: 'syn_sync_check_token',
+          readToken: 'syn_sync_check_token',
+          intercept: (_op, _call, count) =>
+            onRetry && count === 1
+              ? jsonResponse({ ok: false, error: 'unavailable' }, 503)
+              : null,
+        })
+        const onUpgradeRequired = vi.fn()
+        const port = createHttpContinuityProbePort({
+          baseUrl: BASE_URL,
+          expectedAccountId: fixture.accountId,
+          expectedKeyEpoch: 2,
+          expectedKeyGeneration: 3,
+          maxRetries: onRetry ? 1 : 0,
+          retryBaseDelayMs: 0,
+          retryMaxDelayMs: 0,
+          signal: kind === 'abort' ? abortController.signal : undefined,
+          onUpgradeRequired,
+          getActiveIdentity: () =>
+            !alive && kind === 'identity'
+              ? null
+              : {
+                  accountId: fixture.accountId,
+                  keyEpoch: 2,
+                  keyGeneration: 3,
+                  protocolVersion: 2,
+                  sessionAccepted: true,
+                },
+          paused: () => !alive && kind === 'paused',
+          resolveSessionBearer: ({ sessionId }) => {
+            attemptSeen += 1
+            if (onRetry && attemptSeen === 1) {
+              return Promise.resolve({
+                sessionId,
+                accountId: fixture.accountId,
+                keyEpoch: 2,
+                keyGeneration: 3,
+                protocolVersion: 2,
+                sessionAccepted: true,
+                authorization: 'Bearer syn_sync_check_token',
+              })
+            }
+            return new Promise((resolve) => {
+              releaseBearer = () =>
+                resolve({
+                  sessionId,
+                  accountId: fixture.accountId,
+                  keyEpoch: 2,
+                  keyGeneration: 3,
+                  protocolVersion: 2,
+                  sessionAccepted: true,
+                  authorization: 'Bearer syn_sync_check_token',
+                })
+              bearerPending()
+            })
+          },
+          fetchImpl: server.fetchImpl,
+        })
+
+        const run = port
+          .delete(handle, {
+            ...fixture.binding,
+            sessionId: fixture.writeSessionId,
+          })
+          .catch((error: unknown) => error)
+
+        await waitForBearer
+        releaseBearer()
+        queueMicrotask(() => {
+          alive = false
+          if (kind === 'abort') abortController.abort()
+        })
+
+        const caught = await run
+        expect(server.calls).toHaveLength(onRetry ? 1 : 0)
+        if (kind === 'identity') {
+          expect(caught).toMatchObject({
+            name: 'ContinuityProbeClientError',
+            code: 'identity_mismatch',
+          })
+        } else if (kind === 'paused') {
+          expect(caught).toBeInstanceOf(AccountSessionError)
+          expect(caught).toMatchObject({
+            failure: 'upgrade',
+            status: 426,
+            serverCode: 'upgrade_required',
+          })
+          expect(onUpgradeRequired).not.toHaveBeenCalled()
+        } else {
+          expect(caught).toMatchObject({
+            name: 'HttpError',
+            kind: 'cancelled',
+          })
+        }
+      }
+    }
+  )
+
+  it('does not retry 410 attempt_timed_out/gone or 409 stale_attempt and sanitizes error payloads', async () => {
+    const cases: Array<{
+      status: 409 | 410
+      code: string
+      expectedServerCode: string | null
+    }> = [
+      {
+        status: 410,
+        code: 'attempt_timed_out',
+        expectedServerCode: 'attempt_timed_out',
+      },
+      {
+        status: 410,
+        code: 'gone',
+        expectedServerCode: 'gone',
+      },
+      {
+        status: 409,
+        code: 'stale_attempt',
+        expectedServerCode: 'stale_attempt',
+      },
+      {
+        status: 410,
+        code: 'internal_probe_gone_secret',
+        expectedServerCode: null,
+      },
+      {
+        status: 409,
+        code: 'internal_probe_conflict_secret',
+        expectedServerCode: null,
+      },
+    ]
+
+    for (const [index, testCase] of cases.entries()) {
+      const h = makeHarness(100 + index, {
+        maxRetries: 2,
+        intercept: () =>
+          jsonResponse(
+            {
+              ok: false,
+              error: testCase.code,
+              code: testCase.code,
+              detail: `sensitive_${h.fixture.accountId}_${h.writeToken}`,
+            },
+            testCase.status
+          ),
+      })
+
+      const caught = await h.port
+        .delete(h.handle, {
+          ...h.fixture.binding,
+          sessionId: h.fixture.writeSessionId,
+        })
+        .catch((error: unknown) => error)
+
+      expect(caught).toBeInstanceOf(HttpError)
+      expect(caught).toMatchObject({
+        name: 'HttpError',
+        kind: 'client',
+        status: testCase.status,
+        serverCode: testCase.expectedServerCode,
+        body: null,
+      })
+      expect(h.server.calls).toHaveLength(1)
+      expect(h.resolveSessionBearer).toHaveBeenCalledTimes(1)
+
+      const serialized = `${String(caught)} ${JSON.stringify(caught)}`
+      expect(serialized).not.toContain('sensitive_')
+      expect(serialized).not.toContain('internal_probe_gone_secret')
+      expect(serialized).not.toContain('internal_probe_conflict_secret')
+      expect(serialized).not.toContain(h.fixture.accountId)
+      expect(serialized).not.toContain(h.fixture.writeSessionId)
+      expect(serialized).not.toContain(h.writeToken)
+    }
+  })
 })

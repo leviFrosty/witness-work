@@ -10,10 +10,8 @@ import { captureFailure } from '../sentry'
 import { isPlainObject } from '../buddies/contracts'
 import {
   isWebSocketUpgrade,
-  parseEnvelope,
   readBlobBody,
   readBodyText,
-  readEnvelopeText,
 } from '../buddies/envelope'
 import {
   buddiesErrorResponse,
@@ -31,7 +29,8 @@ import {
   type RequireAccountOptions,
   parseJsonOrNull,
 } from './auth'
-import { accountForKey, guarded, refuseAtEdge, verifyEnvelope } from './signed'
+import { guarded, refuseAtEdge } from './signed'
+import { readAccountProof } from './proofReader'
 import { admitLiveTicket } from './liveTickets'
 import { cachedSessionCapabilities, sessionStates } from './sessionStore'
 import { accountSupporterStatus } from './supporter'
@@ -286,39 +285,42 @@ const handleStatus = guarded('sync', async (c) => {
 })
 
 /**
- * `sync/request`: `{ requested: true, payload, signature }` asks the
- * account's phones to switch to Cloud Sync (the web sets it; witness-work
- * ADR 0040 §5); `{ requested: false }` withdraws it. Setting is bearer and a
- * self-signed envelope (op `sync/request`) by the token's own account, as
- * `backup/delete` is, so a leaked token alone can't move the User's phones;
- * it needs Cloud Sync on and an entitled account. Withdrawing always works.
- * Not in the activity log: it changes no one's access.
+ * Setting a switch request requires the live session's own signing key.
+ * Withdrawing is bearer-only, even while Cloud Sync is switched off.
  */
 const handleSwitchRequest = guarded('sync/request', async (c) => {
   if (!c.env.ACCOUNTS_DB) return buddiesErrorResponse('disabled')
-  const who = await caller(c, 'read')
+  const who = await caller(c, 'read', { requireLiveSession: true })
   if ('refusal' in who) return who.refusal
   const { accountId } = who.account
-  const text = await readEnvelopeText(c.req.raw)
-  const body = parseJsonOrNull(text)
+  const body = await readPlainJson(c)
   if (!isPlainObject(body) || typeof body.requested !== 'boolean')
     return buddiesErrorResponse('bad_request')
-  let nonce: string | null = null
-  if (body.requested) {
-    const verified = await verifyEnvelope('sync/request', parseEnvelope(text!))
-    if ('refusal' in verified) return verified.refusal
-    const found = await accountForKey(c.env, verified.payload.accountPub)
-    if ('refusal' in found) return found.refusal
-    if (found.account.id !== accountId) return buddiesErrorResponse('forbidden')
-    nonce = verified.payload.nonce
-    const refused =
-      unavailableHere(c.env) ?? (await refuseUnentitled(c.env, who.account))
-    if (refused) return refused
-  }
+  const { requested, ...envelope } = body
+  const callerInfo = changeCaller(who.account)
   const index = syncIndex(c.env, accountId)
-  if (nonce == null) return c.json({ ok: true, requestedAt: await index.clearRequest() })
-  const set = await index.setRequest({ accountId, nonce })
-  if (!set.ok) return buddiesErrorResponse(set.error)
+  if (!requested) {
+    if (Object.keys(envelope).length) return buddiesErrorResponse('bad_request')
+    const cleared = await index.changeRequest({ accountId, caller: callerInfo, signed: null })
+    if (!cleared.ok) return refusedChange(cleared)
+    return c.json({ ok: true, requestedAt: null })
+  }
+
+  const call = await readAccountProof(c, 'sync/request', envelope)
+  if ('refusal' in call) return call.refusal
+  if (!call.accountId) return buddiesErrorResponse('unknown_account')
+  if (call.accountId !== accountId) return buddiesErrorResponse('forbidden')
+  if ((callerInfo.proofVersion === 2) !== !!call.proof)
+    return buddiesErrorResponse('upgrade_required')
+  if (call.proof && call.proof.keyEpoch !== callerInfo.keyEpoch)
+    return buddiesErrorResponse('unauthorized')
+  const refused = unavailableHere(c.env) ?? (await refuseUnentitled(c.env, who.account))
+  if (refused) return refused
+  const { nonce, accountPub } = call.payload
+  const set = await index.changeRequest({
+    accountId, caller: callerInfo, signed: { accountPub, proof: call.proof, nonce },
+  })
+  if (!set.ok) return refusedChange(set)
   return c.json({ ok: true, requestedAt: set.value })
 })
 

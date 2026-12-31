@@ -21,6 +21,7 @@ import { reserveProof } from '../test/proofGuard'
 import { backupObjectKey } from './contracts'
 import { issueTicket } from './passkeyTokens'
 import { createAccountsRoutes } from './route'
+import { AccountSync } from './syncDO'
 import { accountProofs } from './schema'
 import { accountsDb } from './store'
 import { accessTokenKeys, verifyAccessToken } from './tokens'
@@ -362,6 +363,107 @@ describe('account session proof dispatch', () => {
       body: { sessionId: (opened.body as { sessionId: string }).sessionId },
     })
     expect((await post('/sessions', await sign({ ticket }))).status).toBe(403)
+  })
+})
+
+describe('Cloud Sync switch proofs', () => {
+  const open = async () => {
+    const f = await fixture()
+    const response = await post('/sessions', await f.sign({
+      appVersion: '1.47.0', capabilities: ['sync-everyone'],
+    }), dev)
+    expect(response.status).toBe(201)
+    const { accessToken, sessionId } = response.body
+    const ask = (fields: object) => post('/sync/request', fields, bearer(accessToken))
+    const set = async () => ({ requested: true, ...await f.sign({}, 'sync/request') })
+    return { ...f, ask, set, sessionId }
+  }
+
+  it('sets only with the current operation and credential, withdraws with a bearer and remembers the nonce', async () => {
+    const { a, ask, sign, set } = await open()
+    const envelope = await set()
+    expect((await ask({ ...envelope, signature: 'legacy' })).status).toBe(400)
+    expect((await ask({ ...envelope, keyGeneration: 2 })).status).toBe(401)
+    expect((await ask({ requested: true, ...await sign({}, 'backup/delete') })).status).toBe(401)
+    expect((await ask({ requested: true, ...await accountEnvelope('sync/request', a.key) })).status).toBe(426)
+    const accepted = await ask(envelope)
+    expect(accepted).toMatchObject({ status: 200, body: { requestedAt: expect.any(Number) } })
+    for (const body of [{ ...envelope, requested: false }, { requested: false, protocolVersion: 2 }])
+      expect((await ask(body)).status).toBe(400)
+    expect(h.syncIndexes.storage(a.accountId).query('SELECT requested_at FROM sync_request'))
+      .toEqual([{ requested_at: accepted.body.requestedAt }])
+    await h.kv.put('sync:enabled', 'false')
+    expect(await ask({ requested: false })).toMatchObject({ status: 200, body: { requestedAt: null } })
+    await h.kv.put('sync:enabled', 'on')
+    expect(await ask(envelope)).toMatchObject({ status: 409, body: { code: 'replay' } })
+    expect(h.syncIndexes.storage(a.accountId).query('SELECT requested_at FROM sync_request')).toEqual([])
+  })
+
+  it('rejects a proof presented with a different account bearer', async () => {
+    const { set } = await open()
+    const other = await openTestSession(app, h.env)
+    const result = await post('/sync/request', await set(), bearer(other.accessToken))
+    expect(result.status).toBe(403)
+  })
+
+  it('blocks a legacy request when the minimum commits between verification and the object call', async () => {
+    const { a, activateFixture } = await fixture(false)
+    const request = { requested: true, ...await accountEnvelope('sync/request', a.key) }
+    const ask = (body: object) => post('/sync/request', body, bearer(a.accessToken))
+    await h.kv.put('sync:entitlement', 'everyone')
+    const opened = await openTestSession(app, h.env, a.key, {
+      appVersion: '1.47.0', capabilities: ['sync-everyone'],
+    })
+    expect((await ask({ ...request, proof: null })).status).toBe(400)
+    expect((await ask({ ...request, keyGeneration: 1 })).status).toBe(400)
+    const change = AccountSync.prototype.changeRequest
+    vi.spyOn(AccountSync.prototype, 'changeRequest').mockImplementationOnce(async function (this: AccountSync, args) {
+      await activateFixture()
+      return change.call(this, args)
+    })
+    const result = await post('/sync/request', request, bearer(opened.accessToken))
+    expect(result).toMatchObject({ status: 426, body: { code: 'upgrade_required' } })
+    expect(h.syncIndexes.storage(a.accountId).query(
+      "SELECT name FROM sqlite_master WHERE name IN ('request_nonce','sync_request')"
+    )).toEqual([])
+  })
+
+  it('never recreates purged sync state while the account row still exists', async () => {
+    const { a, ask, set } = await open()
+    expect((await ask(await set())).status).toBe(200)
+    await h.syncIndexes.object(a.accountId).purgeAll({ accountId: a.accountId })
+    expect((await ask(await set())).status).toBe(401)
+    expect((await ask({ requested: false })).status).toBe(401)
+    expect(h.syncIndexes.storage(a.accountId).tables()).toEqual([])
+  })
+
+  it.each(['generation', 'publicKey', 'keyEpoch', 'withdrawal', 'withdrawalRekey'])('checks %s again inside the object before mutation', async (race) => {
+    const { a, ask, set, sessionId } = await open()
+    expect((await ask(await set())).status).toBe(200)
+    const storage = h.syncIndexes.storage(a.accountId)
+    const rows = () => [
+      storage.query('SELECT * FROM sync_request'),
+      storage.query('SELECT * FROM request_nonce'),
+    ]
+    const before = rows()
+    const change = AccountSync.prototype.changeRequest
+    vi.spyOn(AccountSync.prototype, 'changeRequest').mockImplementationOnce(function (this: AccountSync, args) {
+      const db = h.accountsDb!.db
+      if (race === 'generation')
+        db.prepare('UPDATE account_proofs SET generation = 4 WHERE account_id = ?').run(a.accountId)
+      else if (race === 'publicKey')
+        db.prepare('UPDATE account_proofs SET public_key = ? WHERE account_id = ?').run('rotated', a.accountId)
+      else if (race === 'keyEpoch')
+        db.prepare('UPDATE account_proofs SET key_epoch = key_epoch + 1 WHERE account_id = ?').run(a.accountId)
+      else db.prepare('UPDATE account_sessions SET revoked_at = ?, ended_reason = ? WHERE id = ?')
+        .run(Date.now(), race === 'withdrawalRekey' ? 'key_changed' : 'revoked', sessionId)
+      return change.call(this, args)
+    })
+    const result = await ask(race.startsWith('withdrawal') ? { requested: false } : await set())
+    expect(result.status).toBe(401)
+    if (race === 'keyEpoch' || race === 'withdrawalRekey')
+      expect(result.body).toMatchObject({ reason: 'key_changed' })
+    expect(rows()).toEqual(before)
   })
 })
 

@@ -75,16 +75,18 @@ export const keySignedWith = (
     `A signed envelope; \`signature\` is the account key’s signature over \`ww-account/v1\\n${op}\\n\` followed by the decoded \`payload\` bytes.${more}`,
   );
 
+const committedAccountEnvelope = z.strictObject({
+  protocolVersion: z.literal(2),
+  accountId,
+  keyEpoch: z.number().int().nonnegative(),
+  keyGeneration: z.number().int().positive(),
+  payload: b64u("Exact UTF-8 JSON bytes, at most 186 KiB").min(1).max(253952),
+  proof: b64u("ML-DSA-65 signature under the committed key").length(4412),
+}).meta({ title: "Committed account" });
+
 export const accountProofEnvelope = z.union([
   signedEnvelopeSchema.meta({ title: "Unmigrated account" }),
-  z.strictObject({
-    protocolVersion: z.literal(2),
-    accountId,
-    keyEpoch: z.number().int().nonnegative(),
-    keyGeneration: z.number().int().positive(),
-    payload: b64u("Exact UTF-8 JSON bytes, at most 186 KiB").min(1).max(253952),
-    proof: b64u("ML-DSA-65 signature under the committed key").length(4412),
-  }).meta({ title: "Committed account" }),
+  committedAccountEnvelope,
 ]);
 
 export const accountProofDescription = (op: string) =>
@@ -1721,30 +1723,20 @@ ${readTier}`,
 export const syncSwitchRequestDocs = describeRoute({
   tags: ["Accounts"],
   summary: "Ask the account’s phones to turn on Cloud Sync",
-  description: `\`{ "requested": true, "payload", "signature" }\` records that a browser asked the account’s phones to switch to Cloud Sync (witness-work ADR 0040 §5); phones read \`requestedAt\` in \`GET /accounts/v1/sync\` and switch. Setting is a bearer request **and** a signed envelope: \`signature\` is the account key’s signature over \`ww-account/v1\\nsync/request\\n\` followed by the decoded \`payload\` bytes (\`accountPub\`, \`ts\`, \`nonce\`), and the key must be the token’s own account (\`forbidden\` otherwise), so a leaked token alone can’t move the User’s phones. It needs Cloud Sync on and an entitled account. Each envelope is good once (409 \`replay\` for a reused nonce), so a captured one can’t ask again after a withdrawal. Asking again while it stands keeps \`requestedAt\` and restarts its 30 days.
+  description: `Send \`requested: true\` alongside the account proof to ask the account’s phones to switch to Cloud Sync. The live bearer and proof must belong to the same account. ${accountProofDescription("sync/request")} The payload contains \`accountPub\`, \`ts\` and a fresh \`nonce\`. Setting requires Cloud Sync and entitlement. Reusing a nonce returns 409. Asking again keeps the original time and renews the 30-day request.
 
-\`{ "requested": false }\` withdraws it: bearer only, always works, idempotent.
+Send only \`{ "requested": false }\` with a live bearer to withdraw, even when Cloud Sync is disabled.
 
 It clears itself once every live phone session of the account (\`ios\`, \`android\` or \`dev\`) has written a slot since \`requestedAt\`, or 30 days after it was last asked for. Phones never clear it. Not in the activity log.
 
 ${readTier}`,
   security: [{ bearerAuth: [] }],
   requestBody: jsonBody(
-    z.object({
-      requested: z
-        .boolean()
-        .meta({
-          description: "`true` sets the request, `false` withdraws it.",
-        }),
-      payload: z.string().optional().meta({
-        description:
-          "With `requested: true`: base64url of the JSON `{ accountPub, ts, nonce }` (`ts` within 5 minutes of the server’s clock).",
-      }),
-      signature: z.string().optional().meta({
-        description:
-          "With `requested: true`: the account key’s Ed25519 signature, base64url.",
-      }),
-    }),
+    z.union([
+      z.strictObject({ requested: z.literal(false) }),
+      z.object({ requested: z.literal(true), payload: z.string(), signature: z.string() }),
+      committedAccountEnvelope.extend({ requested: z.literal(true) }),
+    ]),
     "Set (signed) or withdraw.",
   ),
   responses: {
@@ -1771,9 +1763,13 @@ ${readTier}`,
     409: errorResponse("This envelope was already used; sign a new one.", [
       "replay",
     ]),
+    413: errorResponse("The proof payload exceeds its limit.", ["too_large"]),
     429: bearerReadErrors[429],
     ...internal,
-    ...syncOff,
+    503: errorResponse(
+      "Cloud Sync, storage or sessions are disabled, or the proof provider or Supporter check is unavailable.",
+      ["disabled", "unavailable"],
+    ),
   },
 });
 

@@ -532,6 +532,7 @@ export type ContinuityHandoffLineageEntry = {
   attemptId: string
   challenge: string
   probeObjectToken: string
+  skippedAttemptIds?: string[]
 }
 
 export type ContinuityBaselineHandoffMetadata = {
@@ -542,11 +543,20 @@ export type ContinuityBaselineHandoffMetadata = {
   sourceProbeObjectToken: string
   sourceBeforeBaselineSeal: string
   lineage: ContinuityHandoffLineageEntry[]
+  skippedAttemptIds?: string[]
   handedOffAt: number
   targetKeyEpoch: number
   targetKeyGeneration: number
   stickyIncidentPresent: boolean
   stickyIncidentCount: number
+}
+
+export type ContinuityPendingHandoff = {
+  destination: ContinuityAttemptBinding
+  skippedAttemptIds: string[]
+  sourceBeforeBaselineSeal: string
+  targetKeyEpoch: number
+  targetKeyGeneration: number
 }
 
 export type ContinuityCheckpointState = {
@@ -575,4 +585,5 @@ export type ContinuityCheckpointState = {
   latchedFailureReasons: ContinuityVerdictReason[]
   reloadAudit: ContinuityReloadAudit
   baselineHandoff: ContinuityBaselineHandoffMetadata | null
+  pendingHandoff?: ContinuityPendingHandoff
 }

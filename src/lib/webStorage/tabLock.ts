@@ -8,6 +8,7 @@ type Options = {
 
   takeOver?: boolean
 
+  onWriterAcquired?: () => void
   onTakenOver: () => Promise<void> | void
   writerTimeoutMs?: number
 }
@@ -23,6 +24,7 @@ export function claimTab({
   name = ACTIVE_TAB_LOCK,
   takeOver = false,
   onTakenOver,
+  onWriterAcquired,
   writerTimeoutMs = WRITER_TIMEOUT_MS,
 }: Options): Promise<boolean> {
   if (!locks?.request) return Promise.resolve(true)
@@ -31,6 +33,7 @@ export function claimTab({
   let cancelWriter: (() => void) | undefined
   let active = false
   let lost = false
+  let forced = false
 
   const release = () => {
     releaseWriter?.()
@@ -42,6 +45,7 @@ export function claimTab({
       if (lost) return done(false)
       const waiting = new AbortController()
       const timer = setTimeout(() => {
+        forced = true
         waiting.abort()
         if (lost) return
         void locks.request(writer, { steal: true }, hold).catch(() => {})
@@ -83,6 +87,7 @@ export function claimTab({
             return
           }
           active = true
+          if (!forced) onWriterAcquired?.()
           resolve(true)
 
           return forever()

@@ -75,6 +75,7 @@ describe('claimTab', () => {
 
   it('takes over anyway from a tab that never lets go', async () => {
     const name = lockName()
+    const acquired = vi.fn()
     await claimTab({
       locks: navigator.locks,
       name,
@@ -87,8 +88,10 @@ describe('claimTab', () => {
         takeOver: true,
         onTakenOver: vi.fn(),
         writerTimeoutMs: 50,
+        onWriterAcquired: acquired,
       })
     ).toBe(true)
+    expect(acquired).not.toHaveBeenCalled()
   })
 
   it('resolves false and does not leak the writer lock when stolen while waiting for the previous writer', async () => {

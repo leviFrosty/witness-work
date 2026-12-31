@@ -267,4 +267,29 @@ describe('web storage boot', () => {
     expect(readOnlyStorage.persisted).not.toHaveBeenCalled()
     expect(readOnlyStorage.persist).not.toHaveBeenCalled()
   })
+
+  it('tracks active writer ownership across boot, standby, takeover, and wipe', async () => {
+    const profile = browserProfile()
+    const first = profile.tab()
+    expect(first.boot.isActiveWriter()).toBe(false)
+
+    await first.boot.prepare()
+    expect(first.boot.isActiveWriter()).toBe(true)
+    const firstEpoch = first.boot.writerEpoch()
+    expect(firstEpoch).toBeGreaterThan(0)
+
+    const standby = profile.tab()
+    await standby.boot.prepare()
+    expect(standby.boot.isActiveWriter()).toBe(false)
+
+    standby.boot.takeOverHere()
+    const second = profile.tab(standby.session)
+    await second.boot.prepare()
+    await vi.waitFor(() => expect(first.boot.isActiveWriter()).toBe(false))
+    expect(first.boot.writerEpoch()).toBeGreaterThan(firstEpoch)
+    expect(second.boot.isActiveWriter()).toBe(true)
+
+    await second.boot.clearAllWebData()
+    expect(second.boot.isActiveWriter()).toBe(false)
+  })
 })

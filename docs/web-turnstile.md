@@ -69,7 +69,9 @@ version: 1, action, type, … }` with exactly the fields its type allows. The
 
 ## Headers
 
-`web/verify-frame/src/headers.ts`, written into the frame's `_headers`:
+`web/verify-frame/src/headers.ts` (sharing `DENIED_FEATURES` and origin
+collection with the maps frame via `web/frameHeaders.mjs`), written into the
+frame's `_headers`:
 `default-src 'none'`; `script-src 'self' https://challenges.cloudflare.com`;
 `style-src 'self'`; `frame-src https://challenges.cloudflare.com`;
 `frame-ancestors` set to the app origins above; `base-uri`, `form-action` and
@@ -86,7 +88,8 @@ pnpm web:deploy:verify:beta --dry-run      # the plan, with anything that refuse
 pnpm web:deploy:verify:beta
 ```
 
-`beta` deploys a clean checkout whose `HEAD` is pushed, so a branch's app half
+`beta` deploys a clean checkout whose `HEAD` is pushed (via the shared frame
+deploy helpers in `scripts/web-frame.mjs`), so a branch's app half
 can be checked against its frame before it lands; the Beta ship deploys it
 from `main` (`scripts/build-beta.sh`). It uses wrangler's own login.
 `production` needs the typed `SHIP-PROD-<version>` (dry runs too), the tagged
@@ -165,10 +168,3 @@ tokens, fails web sign-up and recovery-key sign-in. In this order:
   any host and skips ww-api's host check, so it can't show the hostname check
   or the settings above. That needs a real widget (see "Before any production
   web deploy").
-
-## Follow-ups
-
-- `scripts/web-verify.mjs` and `web/verify-frame/src/headers.ts` repeat parts
-  of the maps frame's (`scripts/web-maps.mjs`, `web/maps-frame/src/headers.ts`):
-  the build, the production gates and the denied-features list. Fold them into
-  one shared frame module once both frames have shipped.

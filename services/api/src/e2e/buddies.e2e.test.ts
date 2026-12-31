@@ -31,7 +31,7 @@ import { BUDDIES_LIMITS } from '../buddies/contracts'
 
 /**
  * Two synthetic identities pair through the live relay following the
- * protocol's pairing sequence (docs/buddies-protocol.md), with read-backs via
+ * protocol's pairing sequence (`../../docs/buddies-protocol.md`), with read-backs via
  * `inbox/sync` after every write. Blobs are random bytes: the relay is blind.
  */
 

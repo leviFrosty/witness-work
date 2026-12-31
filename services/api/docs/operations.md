@@ -51,7 +51,7 @@ curl -sX POST "$BASE/admin/accounts/status" \
 
 - `/admin/accounts/status` records `account_status_events` and propagates suspension to each of the account's inboxes. If `inboxesFailed > 0`, resend the same request.
 - Routes checking `requireAccount({ requireActive: true })` and Buddies bearer writer ops see the change immediately in the handling isolate and within 30 s elsewhere.
-- **Usage resets**: `pnpm run admin:reset-usage [--beta] <accountId>` resets Scribe AI windows and daily paper pages; pass `--notes-import <meterId>` while `scribe:legacy-notes-import` is on to reset the legacy Notes Import meter.
+- **Usage resets**: `pnpm run admin:reset-usage [--beta] <accountId>` resets Scribe AI windows and daily paper pages.
 
 ## Turning Off Backward Compatibility (`auth:legacy`)
 
@@ -62,13 +62,11 @@ Pick `X.Y.Z` as the first version that opens sessions **and** sends `x-buddies-c
 ```bash
 # 1. Raise the app-wide floor so apps show Update Required before hitting 426
 wrangler kv key put --binding NOTES_KV app:min-version '{"minVersion":"X.Y.Z"}'
-# 2. Raise Notes Import's floor (pre-session builds read this, not app:min-version)
-wrangler kv key put --binding NOTES_KV notes-import:min-version '{"minVersion":"X.Y.Z"}'
-# 3. Refuse pre-session auth (426 upgrade_required)
+# 2. Refuse pre-session auth (426 upgrade_required)
 wrangler kv key put --binding NOTES_KV auth:legacy off
 ```
 
-Add `--env beta` for Beta (step 3 is already off via var). **Rollback** in reverse order: delete `auth:legacy` (restores `AUTH_LEGACY` var; use `put auth:legacy on --env beta` on Beta), then restore or delete `app:min-version` and `notes-import:min-version`.
+Add `--env beta` for Beta (step 2 is already off via var). **Rollback** in reverse order: delete `auth:legacy` (restores `AUTH_LEGACY` var; use `put auth:legacy on --env beta` on Beta), then restore or delete `app:min-version`.
 
 ## Secrets & Rotation
 
@@ -110,14 +108,14 @@ wrangler secret delete ACCOUNT_TOKEN_SECRET_PREVIOUS [--env beta]
 
 ### Cloudflare Turnstile (Web sign-up & recovery)
 - Managed widget runs only inside the Turnstile frame (`../../docs/web-turnstile.md`): hostname `verify.witnesswork.app` (prod) or `verify-beta.witnesswork.app` (Beta).
-- Put site key in `TURNSTILE_SITE_KEY`, bare hostname in `TURNSTILE_HOSTNAMES`, and secret in `TURNSTILE_SECRET_KEY`. **Beta has no Turnstile widget yet**, so web sign-up/recovery return `disabled` until configured.
+- Put site key in `TURNSTILE_SITE_KEY`, bare hostname in `TURNSTILE_HOSTNAMES`, and secret in `TURNSTILE_SECRET_KEY`. Both production (`[vars]`) and Beta (`[env.beta.vars]`) have Turnstile site keys and hostnames configured in `wrangler.toml`.
 - **Local dev** defaults to Cloudflare's always-pass test keys (`1x00000000000000000000AA` / `1x0000000000000000000000000000000AA`). Override with `TURNSTILE_SECRET_KEY=2x0000000000000000000000000000000AA` (always fail) or `3x…` (already spent) when testing failures.
 - **Beta QA bypass**: `[env.beta.vars]` sets `TURNSTILE_QA_BYPASS = "on"` and secret `TURNSTILE_QA_BYPASS_TOKEN` (1Password Agents vault: `"ww-api Turnstile QA bypass token (beta)"`). Passed in the JSON body as `turnstileToken`, never a header. Prod has no switch (`src/environments.test.ts` pins it).
 
 ### Sentry source maps, sampling & redaction
 - **Source maps**: `release: SENTRY_RELEASE` (git commit SHA). `pnpm run deploy` / `deploy:beta` and CI build with `--outdir dist` and run `pnpm run sentry:sourcemaps` (`.sentryclirc`: org `levi-wilkerson`, project `ww-proxy`). Requires `SENTRY_AUTH_TOKEN` with `project:releases` scope (CI repo secret; locally export or put in `~/.sentryclirc`). `wrangler.toml` also sets `upload_source_maps = true` for Cloudflare stack traces.
-- **Trace sampling**: 100% on local dev, Notes Import, and `/attestation/v1/*` (except status); 10% on prod/Beta routine routes (`/geocode`, `/autocomplete`, `/health`, status); 0% on contact link pages (`/c`, `/c/:payload`, `/contacts`).
-- **Redaction (`src/sentry.ts`)**: `ALLOWED_HEADERS` keeps only `content-type` and `content-length`. `SECRET_QUERY_PARAMETERS` redacts `token`, `apiKey`, `q`, `qq`, `at`, `in` (case-insensitive, percent-decoded). `beforeSend` strips Drizzle/D1 `Failed query:`/`params:`/`D1_…:` strings as a backstop behind `captureFailure`.
+- **Trace sampling (`src/sentry.ts`)**: 100% (`1`) on local dev and Notes Import (`/notes-import`, `/notes-import/*` except `/notes-import/status`); 5% (`0.05`) on `/attestation/*` (except `/attestation/v1/status`); 0% (`0`) on `/health`, `/app/v1/config`, `/app/v1/weather`, `/accounts/v1/supporter`, and contact link pages (`/c`, `/c/:payload`, `/contacts`); 0.5% (`0.005`) on high-volume routes (`/accounts/v1/sync*`, `/buddies/v1/*`, `/spaces/v1/*`); 10% (`0.1`) on all other routes.
+- **Redaction (`src/sentry.ts`)**: `ALLOWED_HEADERS` keeps only `content-type` and `content-length`. `SECRET_QUERY_PARAMETERS` redacts `token`, `apiKey`, `q`, `qq`, `at`, `in`, `lat`, `lon` (case-insensitive, percent-decoded). `beforeSend` strips Drizzle/D1 `Failed query:`/`params:`/`D1_…:` strings as a backstop behind `captureFailure`.
 
 ## R2 Buckets & Lifecycle Rules
 
@@ -143,12 +141,12 @@ All KV switches live in `NOTES_KV` (edge-cached 60 s) and are documented with CL
 - `buddies:enabled`, `buddies:photos`
 - `sync:enabled`, `sync:entitlement`, `sync:changes`, `sync:photos`, `sync:platform-sealing`
 - `spaces:enabled`, `spaces:maxMembers`, `spaces:guests`
-- `accounts:web-signup`, `route-planning:enabled`, `app:min-version`, `auth:legacy`
+- `accounts:web-signup`, `route-planning:enabled`, `places:require-auth`, `app:min-version`, `auth:legacy`
 - Scribe AI switches: see [`scribe-ai-operations.md`](./scribe-ai-operations.md)
 
 **Known pre-production gaps:**
 - **Buddies**: turning `auth:legacy` off is required before prod rollout (legacy requests are unattested); the protocol's durable push outbox (6 h retries, outcome history, deferred alerts inside 60 s spacing, `apns-expiration`) is not built yet (currently 1 attempt + 1 retry).
-- **Beta integrations**: Beta RevenueCat webhook and Beta Turnstile widget are not yet created.
+- **Beta integrations**: Beta RevenueCat webhook is not yet created.
 
 ## App Store Ratings Cron
 

@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { describeRoute } from 'hono-openapi'
 import {
   errorResponse,
-  jsonBody,
   jsonResponse,
   rateLimitedResponse,
   serverErrorResponse,
@@ -92,7 +91,7 @@ export const appConfigDocs = describeRoute({
           .object({
             sealing: z.boolean().meta({
               description:
-                'Whether an iCloud or Google Drive folder may switch to sealed (end-to-end encrypted) files (witness-work ADR 0067 §6). KV `sync:platform-sealing`: `off` pauses new switches; absent or unreadable is on. Folders already sealed stay sealed.',
+                'Whether an iCloud or Google Drive folder may switch to sealed (end-to-end encrypted) files (witness-work ADR 0071 §6). KV `sync:platform-sealing`: `off` pauses new switches; absent or unreadable is on. Folders already sealed stay sealed.',
             }),
           })
           .meta({
@@ -363,27 +362,3 @@ export const shortHandoffPageDocs = shortPathDocs(
   'The handoff landing page.',
   [langParameter]
 )
-
-export const notesImportAdminResetDocs = describeRoute({
-  tags: ['Admin'],
-  summary: 'Reset a Notes Import meter',
-  description:
-    'Resets one meter’s rolling allowance and its Empty Import rows, keeping permanent replay and refinement records. Used by `pnpm run admin:reset-usage --notes-import`; answers only while KV `scribe:legacy-notes-import` is on.',
-  security: [{ adminToken: [] }],
-  requestBody: jsonBody(
-    z.object({
-      meterId: z
-        .string()
-        .regex(/^[A-Za-z0-9_-]{8,64}$/)
-        .meta({
-          description: 'The account id, or the install id without an account.',
-        }),
-    })
-  ),
-  responses: {
-    200: jsonResponse('Reset.', z.object({ ok: z.literal(true) })),
-    400: errorResponse('Invalid JSON or `meterId`.', ['bad_request']),
-    404: errorResponse('Missing or wrong admin token.', ['not_found']),
-    ...rateLimitedResponse,
-  },
-})

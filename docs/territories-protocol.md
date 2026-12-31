@@ -1,6 +1,6 @@
 # Territories protocol v1
 
-The wire contract for shared Territories: how a territory maps onto ww-api's Shared Spaces (`services/api/src/spaces`), the scoped mode Shared Spaces gains for it, guest links that open in a browser, hand-offs, and the Buddies events that invite people. Design and rationale: [ADR 0046](./adr/0047-shared-territories-are-scoped-record-spaces.md). Everything not restated here works exactly as in the [Shared Cars protocol](./shared-cars-protocol.md): transport, encoding, ids, member values, wraps, the key chain, trusted keys, rekeys, the device keyring, invitations, the roster. Read that first.
+The wire contract for shared Territories: how a territory maps onto ww-api's Shared Spaces (`services/api/src/spaces`), the scoped mode Shared Spaces gains for it, guest links that open in a browser, hand-offs, and the Buddies events that invite people. Design and rationale: [ADR 0047](./adr/0047-shared-territories-are-scoped-record-spaces.md). Everything not restated here works exactly as in the [Shared Cars protocol](./shared-cars-protocol.md): transport, encoding, ids, member values, wraps, the key chain, trusted keys, rekeys, the device keyring, invitations, the roster. Read that first.
 
 The server stays **blind**. It sees opaque scope ids (one per street), record id prefixes, counts, sizes and times. It never sees a territory, a street name, an address, an outcome, a name, or which accounts are on a space.
 
@@ -151,6 +151,8 @@ While the hold is a pending invite, nobody writes `S`. So once a street is hande
 | `member/remove`                      | anyone but self                           | —   | —   | their onward members                     | —   | —                         |
 | `link/create`                        | unheld streets                            | —   | —   | their streets only                       | —   | —                         |
 | `link/end`                           | any                                       | —   | —   | own                                      | —   | —                         |
+| `link/expiry`                        | any                                       | —   | —   | own                                      | —   | —                         |
+| `member/rotate`                      | yes                                       | yes | yes | yes                                      | yes | —                         |
 | `leave`                              | refused (`bad_request`); `delete` instead | yes | yes | yes, which gives every street back first | yes | —                         |
 | `rekey`, `delete`                    | yes                                       | —   | —   | —                                        | —   | —                         |
 | `sync`, `put`, `live`                | yes                                       | yes | yes | yes                                      | yes | `guest/sync`, `guest/put` |
@@ -163,7 +165,7 @@ All are `POST {BASE}/spaces/v1/{op}` with a JSON body, under [Shared Cars' respo
 
 ### Reused as is
 
-`sync`, `put`, `invite/create`, `invite/delete`, `join`, `leave`, `member/remove`, `rekey`, `delete`, and `GET /spaces/v1/live` keep their bodies and answers. In a scoped space they also follow the rules below. On spaces without a mode nothing changes.
+`sync`, `put`, `invite/create`, `invite/delete`, `join`, `leave`, `member/remove`, `member/rotate`, `rekey`, `delete`, and `GET /spaces/v1/live` keep their bodies and answers. In a scoped space they also follow the rules below (and `member/rotate` updates the member's id across ownership, scopes, holders, and links). Ownership-transfer ops (`transfer/create`, `transfer/cancel`, `transfer/claim`) apply only to unscoped spaces and answer `bad_request` on scoped spaces, since a territory's owner never changes. On spaces without a mode nothing changes.
 
 ### Changes in scoped spaces
 
@@ -230,6 +232,7 @@ All are `POST {BASE}/spaces/v1/{op}` with a JSON body, under [Shared Cars' respo
 | `handoff/end`    | owner, or `S`'s holder                         | `scopeId`                                                                            | `{ ok, seq }` | Idempotent: an unheld street is `ok`. See [Hand-off](#hand-off-take-back-give-back).                                                                                                                                                                                              |
 | `link/create`    | owner (unheld streets), holder (their streets) | `linkId`, `verifier`, `scopes` (1–30), `expiresAt`, `epoch`                          | `{ ok, seq }` | `expiresAt` must be after now and at most 30 days + 5 min ahead (`bad_request`). `epoch` must be current (`stale_key`). 10 open links per space and 30 created per rolling day (`limit`). An identical retry by the creator is `ok`; any other reuse of a `linkId` is `conflict`. |
 | `link/end`       | the link's creator, or the owner               | `linkId`                                                                             | `{ ok, seq }` | Idempotent; unknown, ended or expired is `ok`.                                                                                                                                                                                                                                    |
+| `link/expiry`    | the link's creator, or the owner               | `linkId`, `expiresAt`                                                                | `{ ok, seq }` | Moves an open link's `expiresAt` (after now and at most 30 days + 5 min ahead, `bad_request`; unknown, ended, or expired is `not_found`; anyone else is `forbidden`). Refused when suspended.                                                                                     |
 
 `handoff/end S` does, in one step:
 
@@ -279,13 +282,14 @@ Shared Cars' limits apply, plus:
 | Guest requests                          | 120 a minute per IP                                              |
 | Guest syncs, puts per link              | 120 and 30 a minute; 2,000 records a rolling day                 |
 | Guest put                               | 20 records, 64 KiB body, 4 KiB blob each                         |
+| Guest record stamps                     | At most 5 minutes past the server's clock (`guestStampSkewMs`)   |
 | `guest/sync` page                       | 500 records                                                      |
 
 ### Kill switches
 
 - `spaces:enabled` (KV, else `SPACES_ENABLED`) as today, for everything.
 - `spaces:guests` (KV, else the `SPACES_GUESTS` var: dev `"true"`, prod `"false"`) for the guest ops only, so the public surface can be turned off alone. `link/create` still works while it's off, and the guest page says links are paused while `guest/sync` answers `disabled`.
-- **Production today:** `spaces:enabled` is absent and `SPACES_ENABLED` is `"false"`, so Shared Spaces is off. Beta testing needs both keys set to `"true"` in production KV. That doesn't show Shared Cars to anyone: its app flag stays off.
+- No app feature flag gates Territories (see [Merge](#merge)).
 
 No Supporter check: Territories are free.
 
@@ -302,7 +306,7 @@ Sent through the relay's ordinary `event/put`, exactly like the [`car.*` events]
 
 - `title` is the territory's display title (≤ 100). `streets` lists the shared streets' names (≤ 30 names of ≤ 80), empty for the whole territory. `handoff` is a bool.
 - `eventId = SHA-256("ww-spaces/v1/territory-event|" + kind + "|" + senderInboxId + "|" + recipientInboxId + "|" + (inviteId or scopeId + "|" + since))[0..16]`.
-- **Templates** (they name no one): `territory.invite` "A buddy shared a territory with you" / "Open Territories to see it."; `territory.reply` "A buddy joined your shared territory"; `territory.handoff` "A buddy handed you a street". That's 3 more of the relay's 32 (22 at most).
+- **Templates** (they name no one): `territory.invite` "A buddy shared a territory with you" / "Open Territories to see it."; `territory.reply` "A buddy joined your shared territory"; `territory.handoff` "A buddy handed you a street". Those 3 kinds count toward the relay's 96-template cap (`BUDDIES_LIMITS.templates = 96`).
 - **Named alerts** on Android, worded by the app: "Anna shared a territory with you", "Anna handed you a street", "Joe joined your territory". The iOS Notification Service Extension keeps the templates in v1, so no native build is needed.
 - The relay adds `territory.invite` and `territory.handoff` to its immediate kinds.
 - **Tray entry:** "Anna shared 12 · North Hill with you" or "Anna handed you Oak Street", with Join (Accept for a hand-off) and Decline.
@@ -328,7 +332,7 @@ Only sharing with buddies and handing off need Buddies: they travel as Buddies e
 - **Member values** come from the account key, as always, so they don't change when Buddies is set up later.
 - **Member record.** `name` is the Profile name, as on the Buddy Card (empty when the User has none; the guest page then shows only the territory's title). `tag` is `memberTag(spaceId, inboxId)` with the inbox id Buddies derives from the same key (`HKDF(seed, "", "ww-buddies/v1/inbox-id", 16)`, `deriveInboxId`), registered or not. No photo. Once Buddies is set up, the member is the same `memberId` with the same `tag`; the name follows the Profile name as for any rename, and `g.<linkId>`'s `from` keeps the name the link was made with.
 - **Roster.** The space is in `memberships` from seeding, as for anyone. When Buddies starts on a device that has territory spaces, the device saves the roster soon after, so they join it like any other.
-- **Runtime.** Sync, live sockets and seeding run whenever Territories is on, with or without Buddies. Pushes, invitations, hand-offs and the roster still need Buddies running.
+- **Runtime.** Sync, live sockets and seeding run with or without Buddies. Pushes, invitations, hand-offs and the roster still need Buddies running.
 - **The Share screen** shows Set Up Buddies in place of the buddy list, and the Hand Off screen does the same, so the needs-Buddies refusal isn't reachable from a link.
 
 ### Sharing with buddies
@@ -441,7 +445,7 @@ A territory is in exactly one place at a time on a device: its space, or the per
 
 - **First share.** When the territory moves into a space (seeding), it leaves the personal list, and the device writes `h` again with `shared: true` and `space: { id, owner, at }` (only if `h` is older than the space's creation, the owner's `joinedAt`). Other devices hide a territory whose `h` says `shared` until its space reaches them, through the roster or the mark's `space` ([Another of the User's devices](#another-of-the-users-devices)), unless they edited it after the mark, in which case their next restamp writes it back. Its personal records stay, frozen, and nothing else reads them. `space` is a known field, so writing `h` again without the mark drops it; marks written before it existed have none.
 - **While shared,** the space is the source of truth. Personal sync never deletes or marks a territory this device sees in a space, and never shows a personal copy beside one: a view replaces a personal territory with the same id (`placeView`).
-- **When the share ends,** the owner's devices keep the territory personal, as now ([Returning](#returning-a-territory)); the restamp writes `h` without `shared` and every record that changed, so it comes back on every device, returned. A device with a stale space (the flag off, or it hasn't heard `gone` yet) leaves the newer personal records alone instead of marking them again.
+- **When the share ends,** the owner's devices keep the territory personal, as now ([Returning](#returning-a-territory)); the restamp writes `h` without `shared` and every record that changed, so it comes back on every device, returned. A device with a stale space (one that hasn't heard `gone` yet) leaves the newer personal records alone instead of marking them again.
 - **Deleted while shared,** the device that deleted it tombstones `h`, and the other devices' finished copies are dropped.
 - A territory shared before this shipped has no personal records; it comes back on a new device only through the roster, as before.
 
@@ -456,105 +460,6 @@ A device with territory privacy mode (or data protection mode) on keeps no door 
 
 A door record is about 360 bytes of JSON; a territory of 40 streets and 5,000 doors with locations and descriptions is about 1.8 MB, against 20 MiB a Cloud Sync snapshot and 20 MiB a Backup. Tombstones are kept like every sync tombstone: checking out a territory again tombstones each of its doors (about 70 bytes each), so a territory worked many times grows by that each round. A deleted territory or street shrinks to one tombstone.
 
-## Migration from the prototype
-
-The territories store goes from version 1 to 2. Its migrate step removes everything the dev harness simulated, since none of it reached anyone:
-
-- territories with `received` are deleted;
-- `people` and `shares` are cleared;
-- `handoff`, `workedBy`, and door `by` are cleared;
-- street, door and do-not-call ids that aren't UUIDs get new UUIDs.
-
-What's left are the User's own territories, still unshared. The prototype was only behind the `territories` flag, so only test devices have any.
-
-## Prototype behaviour that changes
-
-| Where                                                               | Today                                                          | With the real thing                                                                                                                                                                                                                              |
-| ------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lib/sharing.ts` `GUEST_LINK_BASE`, `guestLinkUrl`                  | `https://witnesswork.app/t/<token>`                            | Wrong host and path: the web app's host per variant, `/territories/guest#…` ([URL](#guest-links)). The website apex is for app links (ADR 0042), and a token in the path would reach server logs.                                                |
-| `TerritoryShare.token` in the store                                 | A random token saved in MMKV                                   | Removed. `L` derives from the root seed and is never saved.                                                                                                                                                                                      |
-| `TerritoryShareLinkScreen`, `GuestLinkQrCard`                       | The link exists the moment it's made, offline too              | Needs a connection; the QR shows after `link/create` and `g.` land. The creator picks how long it lasts (1 day by default, their last choice after that, at most 30 days); the creator or the owner can change it afterwards with `link/expiry`. |
-| `useHandOffStreet`, `TerritoryHandoffScreen`                        | Immediate, offline, to anyone                                  | Needs a connection; pending until the buddy accepts; only active buddies. Undo is `handoff/end`.                                                                                                                                                 |
-| `StreetActionChips`                                                 | Owner hands off; members can't share                           | Unchanged, now enforced by the server too. A holder's Share stays; Hand Off never appears for them.                                                                                                                                              |
-| `TerritoryShareScreen` scope picker                                 | Any number of people                                           | 10 people a territory, open invitations and holders' onward people included. Whole members can't share.                                                                                                                                          |
-| `TerritoryReceived`, `TerritoryReceivedSection`, `useLeaveReceived` | Made by the dev harness                                        | Derived from spaces. Leave is `leave`, Give Back is `handoff/end`. An ended item keeps no door records.                                                                                                                                          |
-| `TerritoryCardPhotoRow` on received territories                     | Photo shown                                                    | No photo: it isn't shared.                                                                                                                                                                                                                       |
-| `TerritoryStreet.next`                                              | Part of the street                                             | Device-only; never shared.                                                                                                                                                                                                                       |
-| `PreviewBuildNote` and the `share.previewBuild*` strings            | Shown                                                          | Removed once the real paths work.                                                                                                                                                                                                                |
-| `src/app/dev-harness/territorySharing.ts`                           | Writes fake people into the store                              | Must never touch a space. Rework it to drive `fakeSpacesServer` in tests, or remove it.                                                                                                                                                          |
-| Owner privacy mode while shared                                     | Copy says sharing carries only worked streets and do-not-calls | Now true for the whole group, guests included ([Privacy mode](#territory-privacy-mode)).                                                                                                                                                         |
-
-## Build plan
-
-Three workstreams, in parallel against this contract. Backend (`services/api`) lands on `main` with the app half; the API deploy workflow puts it on Beta, and the Beta ship waits for it (`scripts/release-api.sh --env beta`).
-
-### 1. Backend (ww-api, `services/api`)
-
-**Files:** `src/spaces/contracts.ts` (mode, grammar, new ops and parsers, guest limits), `src/spaces/spaceDO.ts` (schema, permissions, filters, new methods), `src/spaces/route.ts` (new member ops, guest routes without bearer), `src/spaces/switches.ts` (`spaces:guests`), `src/spaces/openapi.ts`, new `src/spaces/scoped.test.ts` and `src/spaces/guest.test.ts`, `src/buddies/contracts.ts` (immediate kinds), `wrangler.toml` (the `SPACES_GUESTS` var and a `SPACES_GUEST_LIMITER` rate-limit binding, in both envs), `AGENTS.md` (Shared Spaces section, KV commands).
-
-**Order:**
-
-1. Schema, added with `IF NOT EXISTS` and guarded `ALTER TABLE`, so existing spaces start cleanly: `space.mode`; `member.scopes` (JSON or NULL) and `member.invited_by`; `invite.scopes` and `invite.handoff`; `record.scope` with an index on `(scope, seq)`; new tables `holder (scope_id PK, member_id, invite_id, since)`, `link (link_id PK, created_by, verifier, scopes, created_at, expires_at, ended_at)`, and per-link counters like `member_put`. No new Durable Object class or migration tag.
-2. `create` with mode; the id grammar; read and write permissions in `put` and `sync`; the extra `sync` fields.
-3. `invite/create` and `join` with scopes and hand-off; `invite/delete` and expiry clearing holds; owner `leave` refused; holder rules in `leave` and `member/remove`.
-4. `member/scopes`, `handoff/create`, `handoff/end`, `link/create`, `link/end`.
-5. Guest ops: switch, per-IP limiter before any Durable Object call, link check, per-link limits, record rules.
-6. OpenAPI for every new and changed op; `AGENTS.md`.
-
-**Acceptance:**
-
-- Every existing spaces test passes unchanged (spaces without a mode behave exactly as before).
-- Tests cover each cell of the [permission tables](#who-reads-and-writes-which-records), each `handoff/end` effect, a holder's hand-off refused both ways, owner `leave` refused, a guest reading and writing only its streets, `gone` reasons, every limit, and `not_found` being identical for an unknown space, link, or token.
-- Nothing logs or reports a token, link token, verifier, IP, or blob.
-- `pnpm test` and typecheck pass; `verify-ww-api` drives a scoped space and a guest link against the local Worker.
-- Rollout: deployed to production from `main` by the API deploy workflow; `spaces:enabled` and `spaces:guests` set to `"true"` in production KV when the owner approves Beta testing.
-
-### 2. App (sharing and sync)
-
-**Files:** `src/lib/sharedSpaces/` (client: new ops, mode, scoped sync fields, `guestSync`/`guestPut`; new `scopes.ts`: scope ids, scope key, link derivations, URL build and parse; `records.ts`: grammar and client-side permission mirror; vectors), new `src/app/territories/` runtime beside `TerritorySharingProvider.tsx` (engine, store of shared territories, projection to `Territory`, seeding, invitations, hand-off, links, endings, live), `src/features/territories/` hooks and screens, Buddies event handling and tray rows, `src/lib/platformCapabilities.ts` (`territorySharing: ['ios', 'android']`), the territories store migration, `docs/feature-flags.md`, `docs/analytics.md`, Help Center answers in `services/marketing/content/help/`.
-
-Reuse `src/lib/sharedSpaces` (client, crypto, keyring, keyTrust, live, invite secrets) as is. `src/app/sharedCars/engine` is car-specific: copy what fits into the territory engine, and only extract shared pieces where that's mechanical.
-
-**Order:**
-
-1. **`src/lib/sharedSpaces` first, pushed early**, because the guest page imports it: `scopes.ts` with the derivations, guest client calls, client ops, vectors.
-2. Territory records: codecs per kind, the projection from records to today's `Territory` shape (one view of personal and shared territories, as Mileage has), merge rules 1–5, privacy mode.
-3. Engine: seeding, sync, put, outbox, live socket, rekey, roster entries.
-4. Sharing: Buddies events and templates, tray entries and Android named alerts, whole and street shares, `member/scopes`, stop sharing, received territories, leave.
-5. Links: create, show again, end, keep `g.` current.
-6. Hand-off: hand off, pending, take back, give back, onward shares, what the giver sees.
-7. Returning, ending, refused writes, migration of prototype data; retire the harness's fake sharing.
-8. Remove `PreviewBuildNote` and its strings. Turn the `territories` flag on for Beta in PostHog (release condition `app_variant = beta`; register `app_variant` as a person property for flags if it isn't). Document the flag in `docs/feature-flags.md`.
-9. Analytics, documented in `docs/analytics.md`, no ids, names or addresses: `territory_shared` (`scope`: `whole` \| `streets`, `people`), `territory_invite_answered` (`answer`, `handoff`), `territory_link_created` (`streets`), `territory_link_ended` (by the User only), `territory_handoff` (`action`: `handed` \| `taken_back` \| `given_back`), `territory_sync_failed` (`reason`, once per UTC day per reason).
-10. Help Center: sharing a territory, guest links (what guests see, 24 hours, ending one), handing off a street, privacy mode with sharing; `minAppVersion` set, iOS and Android.
-11. Readme architecture diagram: only if it needs the guest page's calls to `/spaces/v1` shown.
-
-**Acceptance:**
-
-- Vitest: vectors, merge rules (same record, same house, do-not-call wins, tombstones, undo), privacy mode both ways, projection, migration, and engine flows against `fakeSpacesServer` with scoped mode added to it.
-- On two iOS simulators against the local API (`verify-witnesswork`, Buddies staging): share whole and street-only, record live both ways, hand off, onward share by the holder with the giver seeing it, take back, give back, return; a hand-off by the holder never offered. One Android pass for the invitation alert, since Android words it in JS.
-- typecheck, lint, `pnpm testFinal` pass. Screenshots before and after for the share screen, a received territory, and a handed-off street.
-
-### 3. Guest web page
-
-**Files:** `src/app/launch/start.web.ts` (on the web, `/territories/guest` loads the guest root as its own chunk, without the app or its storage unlock, sign-in, and app-lock gates), new `src/app/territory-guest/TerritoryGuestRoot.web.tsx` (with a native `TerritoryGuestRoot.tsx` that renders nothing), new `src/features/territories/guest/` (fragment parsing and URL clearing, `localStorage` store, session: sync, put, polling, outbox, clock), a presentational `components/sharing/GuestPageBody.tsx` shared with the in-app preview `TerritoryGuestScreen`, guest strings in `src/locales/en-US.json`, and a dev script `scripts/verify/territory-guest-link.mjs` that makes a scoped space and link on the dev API with a dev session and prints the URL.
-
-**Order:**
-
-1. Route and root: minimal providers (theme from the system, i18n from the browser, safe area, toasts). No account, sync, Buddies, app storage, or session replay.
-2. Clear the fragment first; then link parsing and the `localStorage` store. Until the app workstream's `scopes.ts` lands, build against `fakeSpacesServer`.
-3. States: loading, invalid (`not_found`), ended and expired (`gone` with `reason`), paused (`disabled`), offline banner with queued records.
-4. Name step, then the street picker, the recorder (`GuestStreetRecorder`), worked, and do-not-calls (shown on the guest's streets, with the address and date only), honoring `houseRecords`. "Recorded by" from `byName`. Ends-at time always visible.
-5. Polling and the outbox; `stale_key` handling; Forget This Link.
-6. Events through `analytics`, following the web's consent rules, with the link redacted: `territory_guest_page_opened` (`state`: `ready` \| `ended` \| `expired` \| `invalid` \| `paused`), `territory_guest_named`, `territory_guest_first_record` (once per guest and link), `territory_guest_link_shared` (`method`). Documented in `docs/analytics.md`.
-
-**Acceptance:**
-
-- Playwright through `wwv web test`, Chromium at phone size first, and once at desktop size: open a link from the dev script, give a name, record doors, see another person's record arrive (put through the dev script), end the link and see the ended state; an expired and an unknown link; WebKit once for Safari on iPhone.
-- The URL holds no fragment after load, and no request, log, or analytics event carries `L`, the link token, or the fragment.
-- Works with no account in a fresh browser profile; 44 pt targets; no hover-only actions.
-- Unit tests for parsing, storage, the outbox, clock correction, and the state machine.
-
 ## Deferred
 
 - Card photos in sync and backups: a card photo stays on the device that took it.
@@ -563,6 +468,6 @@ Reuse `src/lib/sharedSpaces` (client, crypto, keyring, keyTrust, live, invite se
 - Named alerts in the iOS Notification Service Extension (templates meanwhile).
 - Per-member street keys, so a street-only member couldn't read other streets even with the server's help.
 - Signed membership changes (as ADR 0056 notes for cars).
-- Card photos on shared territories, a guest map, and extending a link.
+- Card photos on shared territories and a guest map.
 - Turnstile on guest ops, if links leak and abuse shows up; it isn't configured in production yet.
 - Territories in the web app for signed-in users (`territorySharing` is iOS and Android).

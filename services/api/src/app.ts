@@ -17,31 +17,7 @@ import {
   handleLegacyContactLinkRequest,
 } from "./contactLink";
 import {
-  handleNotesImportRequest,
-  handleNotesImportStatusRequest,
-  handleNotesImportUsageRequest,
-  handleNotesImportKickoffRequest,
-  handleNotesImportTranscribeRequest,
-  handleNotesImportEventsRequest,
-  handleNotesImportResultRequest,
-  handleNotesImportCancelRequest,
-  handleNotesImportDestroyRequest,
-  handleNotesImportAdminResetRequest,
-} from "./notesImport/route";
-import {
-  cancelDocs as notesImportCancelDocs,
-  destroyDocs as notesImportDestroyDocs,
-  eventsDocs as notesImportEventsDocs,
-  kickoffDocs as notesImportKickoffDocs,
-  legacyImportDocs as notesImportLegacyDocs,
-  resultDocs as notesImportResultDocs,
-  statusDocs as notesImportStatusDocs,
-  transcribeDocs as notesImportTranscribeDocs,
-  usageDocs as notesImportUsageDocs,
-} from "./notesImport/openapi";
-import {
   ATTESTATION_BASE_PATH,
-  deprecatedPath,
   handleAttestationChallengeRequest,
   handleAttestationRegisterRequest,
   handleAttestationStatusRequest,
@@ -49,9 +25,6 @@ import {
 } from "./attestation/route";
 import {
   challengeDocs as attestationChallengeDocs,
-  legacyAttestDocs,
-  legacyChallengeDocs,
-  legacyVerifyDocs,
   registerDocs as attestationRegisterDocs,
   statusDocs as attestationStatusDocs,
   verifyDocs as attestationVerifyDocs,
@@ -65,8 +38,12 @@ import {
   handleScribeUsageRequest,
 } from "./scribe/route";
 import { handleScribeAdminResetRequest } from "./scribe/admin";
-import { legacyAdminGate, notesImportCutover } from "./scribe/legacy";
 import {
+  handleLegacyNotesImportStatusRequest,
+  notesImportCutover,
+} from "./scribe/legacy";
+import {
+  legacyNotesImportStatusDocs,
   scribeAdminResetDocs,
   scribeStatusDocs,
   scribeStepDocs,
@@ -109,7 +86,6 @@ import {
   shortBuddyInvitePageDocs,
   shortContactLinkDocs,
   shortHandoffPageDocs,
-  notesImportAdminResetDocs,
 } from "./openapi/coreDocs";
 
 export const app = new Hono<AppEnv>();
@@ -170,10 +146,11 @@ app.use("*", securityHeaders());
 // apex passthrough.
 app.use("*", cors());
 
-// Scribe AI's hard cutover (src/scribe/legacy.ts): every Notes Import route
-// but `GET /notes-import/status` is 426 unless KV `scribe:legacy-notes-import`
-// is on, before its rate limit, auth, or kill switch. Registered before them
-// so it runs first.
+// Retired Notes Import routes (src/scribe/legacy.ts): every `/notes-import`
+// and `/notes-import/*` request answers 426 `upgrade_required` (404 on
+// `GET /notes-import/usage`), except `GET /notes-import/status` which stays
+// for v1.42–1.44.1 clients reading attestation capabilities. Registered before
+// rate limiters so 426/404 answers don't spend a bucket.
 app.use("/notes-import", notesImportCutover());
 app.use("/notes-import/*", notesImportCutover());
 
@@ -181,13 +158,7 @@ app.use("/notes-import/*", notesImportCutover());
 app.use("/geocode", rateLimit("places"));
 app.use("/autocomplete", rateLimit("places"));
 app.use("/places/*", rateLimit("places"));
-app.use("/notes-import", rateLimit("notes-import"));
-// The usage read counts in the read edge tier instead (in its handler), so
-// opening the composer on every device never spends the imports' bucket.
-app.use(
-  "/notes-import/*",
-  rateLimit("notes-import", ["/notes-import/usage"])
-);
+app.use("/notes-import/status", rateLimit("notes-import"));
 app.use("/attestation/*", rateLimit("attestation"));
 // Scribe AI's model calls; status and usage count in the read edge tier (in
 // their handlers) instead.
@@ -244,70 +215,13 @@ app.post(
   attestationVerifyDocs,
   handleAttestationVerifyRequest
 );
-// Notes Import: availability probe, the metered calls, and its run routes.
+// Legacy Notes Import availability probe, kept for v1.42–1.44.1 clients that
+// read attestation capabilities from it before opening account sessions.
 app.get(
   "/notes-import/status",
-  notesImportStatusDocs,
-  handleNotesImportStatusRequest
+  legacyNotesImportStatusDocs,
+  handleLegacyNotesImportStatusRequest
 );
-app.get(
-  "/notes-import/usage",
-  notesImportUsageDocs,
-  handleNotesImportUsageRequest
-);
-// The attestation routes' old paths, for deployed apps: same handlers, plus a
-// `Deprecation` header. Remove once the minimum app version uses the new ones.
-app.post(
-  "/notes-import/challenge",
-  legacyChallengeDocs,
-  deprecatedPath("/notes-import/challenge", attestationPath("challenge")),
-  handleAttestationChallengeRequest
-);
-app.post(
-  "/notes-import/attest",
-  legacyAttestDocs,
-  deprecatedPath("/notes-import/attest", attestationPath("register")),
-  handleAttestationRegisterRequest
-);
-app.post(
-  "/notes-import/verify",
-  legacyVerifyDocs,
-  deprecatedPath("/notes-import/verify", attestationPath("verify")),
-  handleAttestationVerifyRequest
-);
-// Streaming import: attested kickoff → SSE progress stream → result snapshot.
-app.post(
-  "/notes-import/kickoff",
-  notesImportKickoffDocs,
-  handleNotesImportKickoffRequest
-);
-app.post(
-  "/notes-import/transcribe",
-  notesImportTranscribeDocs,
-  handleNotesImportTranscribeRequest
-);
-app.get(
-  "/notes-import/:importId/events",
-  notesImportEventsDocs,
-  handleNotesImportEventsRequest
-);
-app.get(
-  "/notes-import/:importId/result",
-  notesImportResultDocs,
-  handleNotesImportResultRequest
-);
-app.post(
-  "/notes-import/:importId/cancel",
-  notesImportCancelDocs,
-  handleNotesImportCancelRequest
-);
-app.post(
-  "/notes-import/:importId/destroy",
-  notesImportDestroyDocs,
-  handleNotesImportDestroyRequest
-);
-// Legacy synchronous path (fallback during cutover).
-app.post("/notes-import", notesImportLegacyDocs, handleNotesImportRequest);
 // Scribe AI (witness-work docs/scribe-ai-protocol.md): the public status, the
 // account's usage windows, one model step over SSE, paper pages, and
 // territory notes. Bearer account sessions; metered per account in the
@@ -335,13 +249,6 @@ app.post(
   "/admin/scribe/reset",
   scribeAdminResetDocs,
   handleScribeAdminResetRequest
-);
-// Notes Import's reset is reachable only while its routes are (legacy on).
-app.post(
-  "/admin/notes-import/reset",
-  notesImportAdminResetDocs,
-  legacyAdminGate(),
-  handleNotesImportAdminResetRequest
 );
 // Account moderation: look up and suspend accounts (token auth; 404 fail-closed).
 app.route("/admin/accounts", createAccountsAdminRoutes());

@@ -20,7 +20,7 @@ Each device syncs through one option (ADR 0030): Cloud Sync (end-to-end encrypte
 
 ## How to get to it (user POV)
 
-- Settings → App → "iCloud Sync" (iOS) / "Google Drive Sync" (Android). Sync is free (ADR 0040): no Supporter gate on any option.
+- Settings → Sync (under Account in `PreferencesSection`). Sync is free (ADR 0040): no Supporter gate on any option.
 - Onboarding → "Pick up where you left off" → the cloud option.
 - The notification bell, after another device rebuilt the data or when a choice is needed.
 
@@ -28,10 +28,11 @@ Each device syncs through one option (ADR 0030): Cloud Sync (end-to-end encrypte
 
 ### Cloud Sync
 
-Needs the sync routes on the local worker. The local worker has Cloud Sync on; its entitlement is `supporter` until you open it to everyone, from `services/api`:
+Needs the sync routes on the local worker. The local worker has Cloud Sync on, and `SYNC_ENTITLEMENT = "everyone"` is already the default in `[env.dev.vars]`; override it or flip the kill switch from `services/api`:
 
 ```bash
-node scripts/verify/dev.mjs kv put sync:entitlement everyone   # free for everyone
+node scripts/verify/dev.mjs kv put sync:entitlement supporter   # gate to Supporters only
+node scripts/verify/dev.mjs kv put sync:entitlement everyone    # free for everyone (default in dev)
 node scripts/verify/dev.mjs kv put sync:enabled false           # kill switch
 node scripts/verify/dev.mjs kv delete sync:enabled              # back on
 ```

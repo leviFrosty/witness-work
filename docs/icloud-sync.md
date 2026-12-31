@@ -32,7 +32,9 @@ categories, custom field definitions, mileage (cars, fuels, price and car setup
 histories, trips, and one shared tombstone list in the optional `mileageStore`
 slice), the Pet Companion (its pet and room records and their tombstones in the
 optional `petStore` slice; hearts aren't stored, every device replays them from
-the records above, ADR 0030), the User's own territories that aren't in a
+the records above, ADR 0030), the Spiritual Routine (`routineEntries`,
+`readingPlans`, `routineNotes`, and tombstones in the optional `routineStore`
+slice), the User's own territories that aren't in a
 shared space (their streets, door records, do-not-calls and returned state, as
 records with tombstones in the optional `territoryStore` slice; card photos stay
 on the device, see
@@ -44,7 +46,9 @@ read (e.g. a filter from a newer version) is skipped with its stamp, leaving the
 local copy as is, rather than failing the payload.
 Photo references travel even when photo transfer is off; local filesystem paths
 and photo metadata do not. Device identity, onboarding progress, sync controls,
-address prefill, data protection mode, and analytics consent remain local.
+address prefill, device-local `dataProtectionMode`, and analytics consent remain
+local; `preferences.dataProtectionAccount` (`{ on, at }`) syncs across devices
+so other devices are asked whether to follow (ADR 0068).
 `syncPreferencePolicy.ts` is the incoming/outgoing exclusion policy.
 
 Buddies isn't in the payload: its key is in iCloud Keychain, and buddies,
@@ -449,7 +453,7 @@ switching, `components/CloudSyncDefault.tsx`).
     published yet. A transport switch, an account key change and leaving an
     account clear the baseline; the next publish then records a new one and
     deletes nothing.
-  - **Storage full** (2 GB an account): the photo stays on this device, its
+  - **Storage full** (200 MB free, 5 GB for Supporters; ADR 0062, `SYNC_PHOTO_LIMITS`): the photo stays on this device, its
     bookkeeping entry says `storage-full`, and it shows “Not synced: storage
     full” (contact, profile and note photos); Settings → Account shows
     “Storage full” and the usage. It retries on foreground and when the
@@ -519,9 +523,17 @@ switching, `components/CloudSyncDefault.tsx`).
   this device's file there: it holds nothing newer than the switch, and
   tombstones win over anything not strictly newer, so it can't bring back a
   record deleted later. A switch never touches another device's file or slot.
-- Settings explains the security difference: Cloud Sync is end-to-end
-  encrypted; WitnessWork doesn't encrypt iCloud or Drive sync end to end. On
-  iCloud/Drive it says this device syncs only with devices on the same option.
+- **Platform sealing (iCloud and Google Drive)** ([ADR 0071](./adr/0071-icloud-and-google-drive-sync-are-sealed-with-the-account-key.md)):
+  `createSealedTransport` (`src/lib/syncTransport/sealed/sealedTransport.ts`) wraps
+  the iCloud and Google Drive transports so snapshots and photos are sealed end to
+  end with keys derived from the account key once `GET /app/v1/config` reports
+  `platformSync.sealing: true` and every active device in the folder (written in
+  the last 30 days) advertises the same key. Settings shows the folder's sealing
+  status (`PlatformSealingSection.tsx`), iCloud/Drive storage usage and photo
+  breakdown (`PlatformSyncStorageSection`, `usePlatformSyncStorage`), and a
+  recovery card with an option to open system settings or switch to Cloud Sync
+  when iCloud is unavailable (`SyncUnavailableCard`). On iCloud/Drive, Settings
+  still notes that this device syncs only with devices on the same option.
 
 ## Files and validation
 

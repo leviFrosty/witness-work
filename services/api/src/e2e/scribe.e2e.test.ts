@@ -40,7 +40,6 @@ const SCRIBE_KEYS = [
   'scribe:enabled',
   'scribe:limits',
   'scribe:protocol-min',
-  'scribe:legacy-notes-import',
 ] as const
 
 /** Restores the Scribe AI keys a test changed. */
@@ -212,9 +211,7 @@ describe.skipIf(!LOCAL)('on an account session', () => {
     })
   })
 
-  it('cuts Notes Import over to 426, keeping its status', async () => {
-    restore = kvSnapshot()
-    localKv('delete', 'scribe:legacy-notes-import')
+  it('answers retired Notes Import routes with 426, 404 on usage, and keeps status', async () => {
     const routes: [string, string][] = [
       ['POST', '/notes-import/kickoff'],
       ['POST', '/notes-import'],
@@ -232,9 +229,13 @@ describe.skipIf(!LOCAL)('on an account session', () => {
     // Older composers read usage on open; a 404 keeps the app usable.
     const usage = await http('GET', '/notes-import/usage', { headers: bearer(session.accessToken) })
     expect([usage.status, usage.body.code]).toEqual([404, 'not_found'])
-    expect((await http('GET', '/notes-import/status')).status).toBe(200)
-    localKv('put', 'scribe:legacy-notes-import', 'on')
-    expect((await http('GET', '/notes-import/usage', { headers: bearer(session.accessToken) })).status).toBe(200)
+    const status = await http('GET', '/notes-import/status')
+    expect(status.status).toBe(200)
+    expect(status.body).toMatchObject({
+      available: false,
+      reason: 'upgrade_required',
+      capabilities: { appAttest: expect.any(Object) },
+    })
   })
 
   it.skipIf(!ADMIN_TOKEN)('resets an account’s windows through the admin route', async () => {

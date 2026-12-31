@@ -213,7 +213,7 @@ beforeEach(() => {
   runtime.appState = 'active'
 })
 
-describe('sealed Google Drive sync (ADR 0067)', () => {
+describe('sealed Google Drive sync (ADR 0071)', () => {
   it('switches the folder to sealed files and keeps syncing', async () => {
     const phone = await device('phone', { accountKey: 1 })
     phone.useContacts.setState({

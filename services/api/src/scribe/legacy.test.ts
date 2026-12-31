@@ -1,25 +1,25 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }))
 
 import { app } from '../app'
-import { makeMemoryKv, type MemoryKv } from '../test/memoryKv'
 import type { Environment } from '../types'
 
 /**
- * The hard cutover (protocol: Legacy cutover): with KV
- * `scribe:legacy-notes-import` off or absent, every Notes Import route but
- * `GET /notes-import/status` is 426 before its rate limit, auth, or kill
- * switch, except `GET /notes-import/usage`, which is 404; with it on, they
- * answer as before.
+ * Retired Notes Import compatibility layer:
+ * - Every `/notes-import` and `/notes-import/*` route except
+ *   `GET /notes-import/status` and `GET /notes-import/usage` answers 426
+ *   `upgrade_required` (no `Retry-After`) before rate limits or auth.
+ * - `GET /notes-import/usage` answers 404 so older composers don't cover the
+ *   whole app with Update Required.
+ * - `GET /notes-import/status` answers 200 `{ available: false, reason:
+ *   'upgrade_required', capabilities }` with `Cache-Control: no-store` so
+ *   v1.42–1.44.1 clients can still read attestation providers.
  */
 
 const ORIGIN = 'https://ww-proxy.leviwilkerson.com'
 const IMPORT_ID = `imp_${'0'.repeat(40)}`
 
-const USAGE: [string, string] = ['GET', '/notes-import/usage']
-
-/** The routes that answer 426 while the legacy routes are off. */
 const ROUTES: [string, string][] = [
   ['POST', '/notes-import/challenge'],
   ['POST', '/notes-import/attest'],
@@ -34,24 +34,15 @@ const ROUTES: [string, string][] = [
   ['POST', '/notes-import/status'],
 ]
 
-let kv: MemoryKv
 let env: Environment
 let rateLimit: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
-  kv = makeMemoryKv()
   rateLimit = vi.fn(async () => ({ success: true }))
   env = {
     APP_ATTEST_ENVIRONMENT: 'production',
-    NOTES_KV: kv,
     RATE_LIMITER: { limit: rateLimit },
-    OPENROUTER_API_KEY: 'or-test',
   } as unknown as Environment
-  vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }))
-})
-
-afterEach(() => {
-  vi.unstubAllGlobals()
 })
 
 const call = (method: string, path: string, headers: Record<string, string> = {}) =>
@@ -65,40 +56,69 @@ const call = (method: string, path: string, headers: Record<string, string> = {}
     { waitUntil: () => undefined, passThroughOnException: () => undefined } as never
   )
 
-describe('legacy off (absent or off)', () => {
+describe('retired Notes Import compatibility', () => {
   it.each(ROUTES)('%s %s → 426 upgrade_required', async (method, path) => {
-    for (const value of [null, 'off']) {
-      if (value) await kv.put('scribe:legacy-notes-import', value)
-      const response = await call(method, path, { authorization: 'Bearer not-a-token' })
-      expect(response.status).toBe(426)
-      expect(response.headers.get('retry-after')).toBeNull()
-      expect(await response.json()).toEqual({
-        ok: false,
-        error: 'Update required',
-        code: 'upgrade_required',
-      })
-    }
+    const response = await call(method, path, { authorization: 'Bearer not-a-token' })
+    expect(response.status).toBe(426)
+    expect(response.headers.get('retry-after')).toBeNull()
+    expect(await response.json()).toEqual({
+      ok: false,
+      error: 'Update required',
+      code: 'upgrade_required',
+    })
     // Refused before the family's rate limit counts it.
     expect(rateLimit).not.toHaveBeenCalled()
   })
 
   it('answers GET /notes-import/usage 404, as before the route, so older composers stay open', async () => {
-    for (const value of [null, 'off']) {
-      if (value) await kv.put('scribe:legacy-notes-import', value)
-      const response = await call(...USAGE, { authorization: 'Bearer not-a-token' })
-      expect(response.status).toBe(404)
-      expect(await response.json()).toMatchObject({ ok: false, code: 'not_found' })
-    }
+    const response = await call('GET', '/notes-import/usage', {
+      authorization: 'Bearer not-a-token',
+    })
+    expect(response.status).toBe(404)
+    expect(await response.json()).toMatchObject({ ok: false, code: 'not_found' })
     expect(rateLimit).not.toHaveBeenCalled()
   })
 
-  it('keeps GET /notes-import/status', async () => {
+  it('keeps GET /notes-import/status reporting upgrade_required and attestation capabilities', async () => {
     const response = await call('GET', '/notes-import/status')
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ capabilities: { appAttest: expect.any(Object) } })
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({
+      available: false,
+      reason: 'upgrade_required',
+      capabilities: {
+        appAttest: { protocolVersions: [1, 2] },
+      },
+    })
+    expect(rateLimit).toHaveBeenCalledWith({ key: 'notes-import:198.18.0.7' })
   })
 
-  it('hides /admin/notes-import/reset', async () => {
+  it('includes Play Integrity in GET /notes-import/status capabilities when configured', async () => {
+    env = {
+      ...env,
+      ANDROID_PACKAGE_NAME: 'com.leviwilkerson.jwtime',
+      PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER: '53605912655',
+      PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON: JSON.stringify({
+        client_email: 'sa@example.iam.gserviceaccount.com',
+        private_key: '-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----\n',
+      }),
+    } as unknown as Environment
+    const response = await call('GET', '/notes-import/status')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      available: false,
+      reason: 'upgrade_required',
+      capabilities: {
+        appAttest: { protocolVersions: [1, 2] },
+        playIntegrity: {
+          protocolVersions: [1],
+          cloudProjectNumber: '53605912655',
+        },
+      },
+    })
+  })
+
+  it('answers 404 for removed /admin/notes-import/reset', async () => {
     const response = await call('POST', '/admin/notes-import/reset', { 'x-ww-admin-token': 'x' })
     expect(response.status).toBe(404)
   })
@@ -106,30 +126,5 @@ describe('legacy off (absent or off)', () => {
   it('leaves other routes alone', async () => {
     const response = await call('GET', '/attestation/v1/status')
     expect(response.status).toBe(200)
-  })
-})
-
-describe('legacy on', () => {
-  beforeEach(async () => {
-    await kv.put('scribe:legacy-notes-import', 'on')
-  })
-
-  it.each([USAGE, ...ROUTES].filter(([method, path]) => !(method === 'POST' && path === '/notes-import/status')))(
-    '%s %s answers as before',
-    async (method, path) => {
-      const response = await call(method, path)
-      expect(response.status).not.toBe(426)
-      expect(response.status).not.toBe(404)
-      // The family's rate limit runs again (usage has none of its own).
-      if (path !== '/notes-import/usage') expect(rateLimit).toHaveBeenCalled()
-    }
-  )
-
-  it('counts a failed KV read as off, like the account legacy switch', async () => {
-    env = { ...env, NOTES_KV: { get: async () => Promise.reject(new Error('kv down')) } } as never
-    expect((await call('POST', '/notes-import/kickoff', { authorization: 'Bearer x' })).status).toBe(426)
-    expect((await call('POST', '/notes-import/kickoff')).status).toBe(426)
-    expect((await call('GET', '/notes-import/usage', { authorization: 'Bearer x' })).status).toBe(404)
-    expect((await call('GET', '/notes-import/status')).status).not.toBe(426)
   })
 })

@@ -1,9 +1,11 @@
 ---
-status: accepted
-superseded-by: [0027]
+status: superseded
+superseded-by: [0027, 0032, 0038]
 ---
 
 # Notes-import identity and request authentication
+
+> Superseded by [ADR 0027](./0027-account-sessions-attest-once-then-bearer-tokens.md), [ADR 0032](./0032-scribe-ai-agent-harness.md), and [ADR 0038](./0038-passkeys-and-web-accounts.md): Scribe AI replaced Notes Import and authenticates through attested/passkey server-account bearer sessions.
 
 ## Context
 

@@ -7,6 +7,7 @@ import {
   jsonResponse,
   rateLimitedResponse,
 } from '../openapi/schemas'
+import { attestationProvidersShape } from '../attestation/openapi'
 import { DEFAULT_SCRIBE_LIMITS, DEFAULT_SCRIBE_MODEL } from './config'
 import { TRANSCRIBE_MAX_BYTES } from './transcribe'
 import {
@@ -433,6 +434,27 @@ export const scribeAdminResetDocs = describeRoute({
     ),
     400: errorResponse('Invalid JSON or account id.', ['bad_request']),
     404: errorResponse('Missing or wrong admin token.', ['not_found']),
+    ...rateLimitedResponse,
+  },
+})
+
+// --- GET /notes-import/status (deprecated compatibility) ------------------------
+
+export const legacyNotesImportStatusDocs = describeRoute({
+  tags: ['Attestation'],
+  summary: 'Accepted attestation providers (legacy Notes Import path)',
+  description:
+    'Deprecated compatibility probe kept for v1.42–1.44.1 apps that read attestation `capabilities` from `/notes-import/status` before opening account sessions. Always reports Notes Import unavailable (`available: false`, `reason: "upgrade_required"`) with `Cache-Control: no-store`. Newer apps read `GET /attestation/v1/status`.',
+  deprecated: true,
+  responses: {
+    200: jsonResponse(
+      'Retired Notes Import status with accepted attestation providers.',
+      z.object({
+        available: z.literal(false),
+        reason: z.literal('upgrade_required'),
+        capabilities: z.object(attestationProvidersShape),
+      })
+    ),
     ...rateLimitedResponse,
   },
 })

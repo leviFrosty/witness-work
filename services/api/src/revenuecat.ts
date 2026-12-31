@@ -38,11 +38,6 @@ export interface SupporterCheckArgs {
   apiKey: string
   appUserId: string
   /**
-   * @deprecated Ignored. Supporter status no longer keys on one entitlement
-   * name (witness-work ADR 0014); kept so existing callers still compile.
-   */
-  entitlementId?: string
-  /**
    * Injectable for tests; defaults to the global fetch as it was before
    * Sentry wrapped it. Never pass the wrapped global.
    */

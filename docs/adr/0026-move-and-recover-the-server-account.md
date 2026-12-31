@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0040]
 ---
 
 # Move the server account to another phone, recover it, and back it up
+
+> Partly superseded by [ADR 0040](./0040-sync-is-free-and-cloud-sync-carries-photos.md): Cloud Sync is free for everyone and carries photos across platforms.
 
 ## Context
 

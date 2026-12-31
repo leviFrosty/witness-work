@@ -5,7 +5,7 @@ import { LIVE_EXPIRED_CLOSE } from '../liveSubprotocol'
 
 /**
  * Buddies relay wire contract (protocol v1). The source of truth is
- * `docs/buddies-protocol.md`; this module holds the constants, error codes, and
+ * `../../docs/buddies-protocol.md` (repo root `docs/buddies-protocol.md`); this module holds the constants, error codes, and
  * payload validation that the route and both Durable Objects share.
  *
  * Everything here treats blobs as opaque ciphertext. Nothing in this module

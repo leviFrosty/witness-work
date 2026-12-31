@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0072]
 ---
 
 # Navigation placement rules
+
+> Partly superseded by [ADR 0072](./0072-home-shortcuts-and-wide-sidebar-navigation.md): compact navigation uses a 4-tab bar with Home shortcut cards for Territories and Buddies, Schedule drops its Buddies row, Contacts puts `List | Map` inside `RootHeader` on compact and stays list-only on wide, and the wide sidebar exposes separate `Map` and `Territories` tabs.
 
 ## Context
 

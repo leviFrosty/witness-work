@@ -1,6 +1,6 @@
 # Feature flags
 
-Use `useFeatureFlag('buddies')` from `@/lib/featureFlags` to control feature
+Use `useFeatureFlag('shared-cars')` from `@/lib/featureFlags` to control feature
 visibility. Add future keys to the `FeatureFlag` string union for type-checked
 call sites. The app root mounts `useInitializeFeatureFlags()` once; consumers
 read a shared Zustand store without making their own flag requests.
@@ -21,14 +21,23 @@ gate. Turning one off reaches only devices that load flags, so the backend
 keeps its own kill switch. `useFeatureFlagValue` is unchanged (it still returns
 `undefined` until values load).
 
+**GDPR gate** (`isBlockedByGdpr` in `src/lib/featureFlags.ts`): when
+`dataProtectionMode` is on and `analyticsEnabled` is off, flag polling stops and
+any loaded flags and payloads are cleared (`status: 'idle'`). Turning analytics
+back on or leaving Data Protection Mode resumes flag loading immediately.
+Default-on flags stay enabled while polling is blocked; fail-closed flags stay
+off.
+
 Scribe AI uses the `scribe-ai` flag, default on (create it in PostHog only to
-turn Scribe AI off for some or all users; set it to `false`). `useScribeEnabled()`
-(`@/hooks/useScribeEnabled`) reads it. It gates every entry point, the Supporter
-benefits' Scribe AI perk, the startup status check, attestation preparation and
-the Tools section's probes. ww-api's `scribe:enabled` is the
-real kill switch: `GET /scribe/v1/status` returning `enabled: false` hides
-Scribe AI even with the flag on (`docs/scribe-ai-protocol.md`). Dev builds:
-`__WW_DEV__.setFlag('scribe-ai', false)`.
+turn Scribe AI off for some or all users; set it to `false`).
+`useScribeOffered()` (`@/hooks/useScribeEnabled`) reads
+`useFeatureFlag('scribe-ai')`, and `useScribeEnabled()` checks both
+`useScribeOffered()` and the user's `scribeAiEnabled` preference. Together they
+gate every entry point, the Supporter benefits' Scribe AI perk, the startup
+status check, attestation preparation and the Tools section's probes. ww-api's
+`scribe:enabled` is the real kill switch: `GET /scribe/v1/status` returning
+`enabled: false` hides Scribe AI even with the flag on
+(`docs/scribe-ai-protocol.md`). Dev builds: `__WW_DEV__.setFlag('scribe-ai', false)`.
 
 Scribe AI replaced Notes Import, so the app no longer reads the `notes-import`
 and `notes-import-android` flags; archive them in PostHog once no supported app
@@ -90,11 +99,12 @@ on, its JSON payload becomes one tray item, which bumps the bell's unread count:
 - Text is a string, or an object keyed by language (`es`) or locale (`pt-br`)
   with `en` as the fallback. Translate it yourself; the app has no strings for
   it.
-- `platforms` (`ios`, `android`) limits where it shows; omit it for both.
+- `platforms` (`ios`, `android`, `web`) limits where it shows; omit it for all
+  platforms.
 - `link` adds a button; only `https` URLs are used.
 - Target people with the flag's release conditions. Turning the flag off
   removes the item on the next flag refresh (launch, or returning to the app
-  after 10 minutes).
+  after 6 hours, `FLAG_RELOAD_INTERVAL_MS` in `src/lib/featureFlags.ts`).
 - Dev builds: `__WW_DEV__.setFlag('announcement', true)` and
   `__WW_DEV__.setFlagPayload('announcement', {…})` preview one locally.
 

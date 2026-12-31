@@ -5,19 +5,22 @@ sandboxed frame on its own origin: `https://maps.witnesswork.app` in
 production, `https://maps-beta.witnesswork.app` for Beta, which local
 development borrows (ADR 0042 §1). The
 frame gets only coordinates and pin styles by `postMessage`, never names or
-notes. ww-api serves three things for it:
+notes. ww-api serves these routes for maps and places:
 
 | Route | Auth | What |
 | --- | --- | --- |
 | `POST /maps/v1/mapkit-tokens` | Bearer | A 30-minute MapKit JS token for the frame |
-| `GET /places/v1/search` | None (per-IP) | Points of interest and addresses near a coordinate (HERE Discover) |
-| `GET /places/v1/reverse-geocode` | None (per-IP) | Nearest postal address for a coordinate (HERE Reverse Geocode) |
+| `POST /maps/v1/addresses` | Bearer | OpenStreetMap house-number address points inside a territory outline (Overpass) |
+| `GET /places/v1/search` | Public (per-IP; optional `places:require-auth`) | Points of interest and addresses near a coordinate (HERE Discover) |
+| `GET /places/v1/reverse-geocode` | Public (per-IP; optional `places:require-auth`) | Nearest postal address for a coordinate (HERE Reverse Geocode) |
 | `POST /route-planning/directions` | Bearer | Driving legs with road shapes (HERE Routing); unchanged, already shipped for Android |
 
 Code: `src/maps/` (`route.ts` handlers, `mapkitToken.ts` signing and config,
-`placeSearch.ts` HERE Discover, `config.ts` limits, `openapi.ts` docs). The
+`placeSearch.ts` HERE Discover, `reverseGeocode.ts` HERE Reverse Geocode,
+`territoryAddresses.ts` Overpass territory addresses, `shared.ts` shared
+parsers/fetch helpers, `config.ts` limits, `openapi.ts` docs). The
 reference for every field is `/docs` (tags **Maps** and **Places**). CORS for
-the web app's origins is a separate change (witness-work ADR 0038 §10).
+the web app's origins is handled globally in `src/cors.ts` (witness-work ADR 0038 §10).
 
 ## MapKit JS tokens
 
@@ -199,6 +202,21 @@ longitude }`, so a pick needs no second request.
 Sentry already redacts `q` and `at` from every URL it records, and HERE is
 called with the `fetch` captured before Sentry wraps it.
 
+## Territory addresses
+
+`POST /maps/v1/addresses` (`src/maps/territoryAddresses.ts`)
+
+Lists OpenStreetMap house-number address points (`addr:housenumber` with
+`addr:street` or `addr:place`) inside a territory polygon outline via Overpass
+(`OVERPASS_URL`, defaulting to `https://overpass-api.de/api/interpreter`).
+Bearer-authenticated (`requireActive: true`), limited to 6/min and 60/day per
+account in `RoutePlanningQuota` (`territory-addresses:account:<accountId>`).
+The outline (3–200 points, bounding box ≤ 3,000 m per side) is normalized to
+5 decimal places and sent in a form POST body (using uninstrumented `fetch`).
+Successful responses (`maxAddresses: 3,000`) are cached in the edge Cache API
+for 7 days (`604,800` s) under a SHA-256 hash of the normalized outline;
+clients still receive `Cache-Control: no-store`.
+
 ## Directions
 
 `POST /route-planning/directions` (see `src/routePlanning/`) already covers
@@ -217,17 +235,23 @@ coordinates it's sent.
 - **The origin comes from config, never the request alone.** A caller may
   only pick among the worker's own allowed origins (exact match), so no one
   can mint a token for another site.
-- **POI search is public and per-IP limited, like `/autocomplete`.** It isn't
-  user-scoped (no account data goes in or out), it spends HERE transactions
-  like the other place routes, and it shares their `places` bucket so the
-  ceiling per IP for HERE search stays where it was. Unlike them, it takes
-  only its own parameters and shapes the answer, so the route can't be used
-  as a general HERE proxy and the client never depends on HERE's raw format.
+- **Places routes are public and per-IP limited by default, with an optional
+  auth gate.** `/places/v1/search`, `/places/v1/reverse-geocode`, `/geocode`,
+  and `/autocomplete` share the per-IP `places` bucket (60/min), and KV switch
+  `places:require-auth` (`true`/`on`) can optionally require a Bearer account
+  session on all four once older builds are retired. Unlike `/geocode` and
+  `/autocomplete`, `/places/v1/search` and `/places/v1/reverse-geocode` shape
+  the answer so the client never depends on HERE's raw format.
 - **Discover over Browse or Autosuggest.** Discover takes free text ("coffee",
   "kingdom hall", or an address) and answers complete places with positions,
   so a pick needs no lookup. Browse needs category ids, and Autosuggest
   returns query suggestions that need a second call.
-- **No caching** of HERE results, matching `/geocode` and `/autocomplete`.
+- **Edge caching with hashed keys:** `/geocode` and `/places/v1/reverse-geocode`
+  cache `200` responses in the colo Cache API for 30 days (`2,592,000` s) under
+  SHA-256 keys (so addresses and coordinates never appear in cache URLs), and
+  `/maps/v1/addresses` caches for 7 days (`604,800` s) under a SHA-256 of the
+  normalized outline; clients always receive `Cache-Control: no-store`.
+  `/autocomplete` and `/places/v1/search` are not cached.
 
 ## Verifying locally
 

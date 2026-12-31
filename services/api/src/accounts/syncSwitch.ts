@@ -26,7 +26,7 @@ export const SYNC_PHOTOS_KEY = 'sync:photos'
 export const SYNC_CHANGES_KEY = 'sync:changes'
 /**
  * `sync:platform-sealing`: `"off"` (or `"false"`) pauses new iCloud and Google
- * Drive folders from switching to sealed files (witness-work ADR 0067 §6);
+ * Drive folders from switching to sealed files (witness-work ADR 0071 §6);
  * anything else, absent, or unreadable leaves it on. Folders already sealed
  * stay sealed either way.
  */

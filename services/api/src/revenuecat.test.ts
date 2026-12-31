@@ -25,7 +25,6 @@ const call = (status: number, body: unknown) =>
   isSupporter({
     apiKey: 'sk_test',
     appUserId: 'uuid-123',
-    entitlementId: 'Supporter',
     fetchImpl: fakeFetch(status, body),
     nowMs: NOW,
   })

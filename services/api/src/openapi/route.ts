@@ -7,7 +7,7 @@ import { componentSchemaObjects } from './schemas'
 export const OPENAPI_PATH = '/openapi.json'
 export const DOCS_PATH = '/docs'
 
-const REPO_URL = 'https://github.com/leviFrosty/ww-api'
+const REPO_URL = 'https://github.com/leviFrosty/witness-work'
 
 /** Tag order and blurbs; every documented route uses one of these. */
 export const OPENAPI_TAGS = [
@@ -19,24 +19,19 @@ export const OPENAPI_TAGS = [
   {
     name: 'Places',
     description:
-      'HERE Geocoding & Search. `/geocode` and `/autocomplete` proxy HERE: the worker injects its own `apiKey` and forwards every other query parameter unchanged. `/places/v1/search` (points of interest) reads only its own parameters and shapes the answer.',
+      'HERE Geocoding & Search. `/geocode` and `/autocomplete` proxy HERE with a strict query parameter allowlist (`q`, `qq`, `limit`, `in`, `at`, `lang`, `types`) and inject the worker’s `apiKey`; `/geocode` and `/places/v1/reverse-geocode` cache `200` responses at the edge for 30 days under hashed keys. `/places/v1/search` (points of interest) and `/places/v1/reverse-geocode` read only their own parameters and shape the answer. Optional KV gate `places:require-auth` can require a Bearer session on all four.',
   },
   {
     name: 'Attestation',
     description:
-      'Device attestation for the whole API: App Attest on iOS, Play Integrity on Android. Get a challenge, register an App Attest key, and prove the path with `verify`; each protected route then checks an assertion signed for its own `purpose`. These routes lived under `/notes-import/` until 2026-10; the old paths still work, marked deprecated.',
-  },
-  {
-    name: 'Notes Import',
-    description:
-      'Turns pasted or photographed notes into contacts, visits, and time entries with a model. Every metered call is authenticated with App Attest (iOS) or Play Integrity (Android). Design: [docs/notes-import-streaming-durable-objects.md](' +
-      REPO_URL +
-      '/blob/main/docs/notes-import-streaming-durable-objects.md).',
+      'Device attestation for the whole API: App Attest on iOS, Play Integrity on Android. Get a challenge, register an App Attest key, and prove the path with `verify`; each protected route then checks an assertion signed for its own `purpose`. `GET /notes-import/status` stays as a deprecated alias for older apps reading attestation capabilities.',
   },
   {
     name: 'Scribe AI',
     description:
-      'The tool-calling assistant: the app runs the loop and its own tools; each model step is one stateless bearer request streamed back as SSE, metered per account in usage units (session, weekly, and monthly windows). ww-api stores no conversation content. The wire contract is witness-work’s [docs/scribe-ai-protocol.md](https://github.com/leviFrosty/witness-work/blob/main/docs/scribe-ai-protocol.md).',
+      'The tool-calling assistant: the app runs the loop and its own tools; each model step is one stateless bearer request streamed back as SSE, metered per account in usage units (session and weekly windows for Supporters; weekly window for free accounts, with a larger welcome first week). ww-api stores no conversation content. The wire contract is witness-work’s [docs/scribe-ai-protocol.md](' +
+      REPO_URL +
+      '/blob/main/docs/scribe-ai-protocol.md).',
   },
   {
     name: 'Buddies',
@@ -53,7 +48,11 @@ export const OPENAPI_TAGS = [
   {
     name: 'Shared Spaces',
     description:
-      'A blind, end-to-end encrypted store shared by up to 10 members, one per shared car (witness-work ADR 0037). The server holds sealed records under random ids, members as token hashes, wrapped keys, and invites, and never learns what a space is or which accounts are on it. Every op is `POST /spaces/v1/{op}` with a bearer token; ids and member tokens travel in bodies, never URLs. The wire contract is witness-work’s [docs/shared-cars-protocol.md](https://github.com/leviFrosty/witness-work/blob/main/docs/shared-cars-protocol.md).',
+      'A blind, end-to-end encrypted store shared by up to 10 members, backing Shared Cars (witness-work ADR 0056) and Shared Territories (witness-work ADR 0047). The server holds sealed records under random ids, members as token hashes, wrapped keys, and invites, and never learns what a space is or which accounts are on it. Every op is `POST /spaces/v1/{op}` with a bearer token (or a guest link token on `guest/sync` and `guest/put`); ids and tokens travel in bodies, never URLs. The wire contracts are witness-work’s [docs/shared-cars-protocol.md](' +
+      REPO_URL +
+      '/blob/main/docs/shared-cars-protocol.md) and [docs/territories-protocol.md](' +
+      REPO_URL +
+      '/blob/main/docs/territories-protocol.md).',
   },
   {
     name: 'Passkeys',
@@ -105,13 +104,13 @@ const DOCUMENTATION = {
   info: {
     title: 'WitnessWork API',
     version: '1',
-    description: `The backend for the [WitnessWork](https://github.com/leviFrosty/witness-work) app: a Cloudflare Worker built with Hono. Source: [ww-api](${REPO_URL}).
+    description: `The backend for the [WitnessWork](${REPO_URL}) app: a Cloudflare Worker built with Hono. Source: [services/api](${REPO_URL}/tree/main/services/api).
 
-**Errors.** Every JSON error uses one envelope: \`{ "ok": false, "error", "code", "retryAfter"? }\`. Read \`code\`; \`error\` repeats it, except on attestation, Notes Import, and route planning, where it is a human-readable message. Every 429 and 503 sends \`Retry-After\`.
+**Errors.** Every JSON error uses one envelope: \`{ "ok": false, "error", "code", "retryAfter"? }\`. Read \`code\`; \`error\` repeats it, except on attestation, Scribe AI, and route planning, where it is a human-readable message. Every 429 and 503 sends \`Retry-After\`.
 
 **Signed requests.** Buddies and accounts ops send \`{ "payload", "signature" }\`: \`payload\` is the request’s fields as base64url-encoded UTF-8 JSON, and \`signature\` is an Ed25519 signature over the op’s context line followed by those exact bytes. Each op lists its decoded \`payload\` fields. Older app builds send the same values as \`p\` and \`s\` (headers \`x-buddies-p\`/\`x-buddies-s\`, \`x-ww-p\`/\`x-ww-s\`), which are still accepted.
 
-**Rate limits.** Places, Notes Import, attestation, route planning, app config, and admin routes each count in their own per-IP bucket of 60 requests a minute. Buddies has its own per-caller tiers, documented on each op.
+**Rate limits.** Places, Scribe AI, attestation, route planning, maps, app config, and admin routes each count in their own per-IP bucket of 60 requests a minute. Buddies has its own per-caller tiers, documented on each op.
 
 **CORS.** Only the web app's own origins (an exact list per environment) may call from a browser, on every route. Allowed request headers: \`authorization\`, \`content-type\`, \`if-match\`, \`if-none-match\`, \`sentry-trace\`, \`baggage\`, \`x-ww-*\`, and \`x-buddies-*\`. Exposed response headers: \`ETag\`, \`Retry-After\`, \`Date\`, \`WWW-Authenticate\`, and \`x-ww-updated-at\`. No credentials (cookies). Preflights aren't rate limited; a disallowed origin, method, or header gets 403. Browsers authenticate live sockets with \`Sec-WebSocket-Protocol\` entries (see each socket).`,
     license: { name: 'See repository', url: REPO_URL },

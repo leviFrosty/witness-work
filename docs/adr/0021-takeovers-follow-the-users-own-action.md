@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0034]
 ---
 
 # Takeovers follow the User's own action; buddies' news is quiet and lives in the notification bell
+
+> Partly superseded by [ADR 0034](./0034-unlocks-arrive-as-toasts.md): earned badges and pet unlocks arrive as unlock toasts instead of full-screen takeovers, opening the full-screen moment on tap.
 
 ## Context
 
@@ -32,7 +35,7 @@ It also found takeovers set off by data the User didn't just create:
 
 Opening the app into a celebration you didn't cause feels abrupt.
 
-Buddies' social news (`badge.new`, `badge.reaction`) arrives as ordinary alerts: a sound, a banner even inside the app, and a red number on the bell and app icon. That is louder than news about a friend should be. The goals, in order: social moments should be fun, engaging, and should not pull anyone out of their day. The research behind this decision, with sources, is in [`docs/research/buddies-social-ux.md`](../research/buddies-social-ux.md).
+Buddies' social news (`badge.new`, `badge.reaction`) arrives as ordinary alerts: a sound, a banner even inside the app, and a red number on the bell and app icon. That is louder than news about a friend should be. The goals, in order: social moments should be fun, engaging, and should not pull anyone out of their day. The research behind this decision, with sources, was in `docs/research/buddies-social-ux.md` (pruned in #1378).
 
 ## Decision
 

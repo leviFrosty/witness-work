@@ -62,7 +62,7 @@ vi.mock('cloudflare:workers', () => ({
 
 /**
  * The Buddies relay on account sessions (witness-work ADR 0027,
- * "Authentication (sessions)" in docs/buddies-protocol.md): bearer requests
+ * "Authentication (sessions)" in `../../docs/buddies-protocol.md`): bearer requests
  * for every op class, the legacy switch, and per-account limits. The legacy
  * (signed) behavior is covered by the other Buddies tests, which run with the
  * switch on.

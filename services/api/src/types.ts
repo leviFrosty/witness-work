@@ -42,16 +42,13 @@ export interface Environment {
   /** PostHog ingestion host. Default `https://us.i.posthog.com`. */
   POSTHOG_HOST?: string;
 
-  // --- Notes Import ------------------------------------------------------
+  // --- Shared KV & Attestation -------------------------------------------
 
   /**
-   * KV namespace backing Notes Import. Stores ONLY non-content metadata:
-   * legacy App Attest identity/challenge compatibility records and short-lived
-   * SSE subscribe tokens. New App Attest lifecycle state is authoritative in
-   * `APP_ATTEST_IDENTITY`.
-   * Never notes text or model output (ADR 0008). The per-identity credit meter
-   * moved OUT of KV into the `NotesImportIndex` DO (atomic, strongly consistent).
-   * Also holds the public App Store ratings sweep (`app-store-ratings:*`).
+   * Shared KV namespace for runtime feature switches, caches (Scribe AI
+   * provider health and suggestions, APNs provider token, App Store ratings
+   * sweep), and legacy App Attest v1 compatibility records. Authoritative App
+   * Attest lifecycle state lives in `APP_ATTEST_IDENTITY`.
    */
   NOTES_KV: KVNamespace;
 
@@ -61,23 +58,6 @@ export interface Environment {
    */
   APP_ATTEST_IDENTITY: DurableObjectNamespace<
     import('./appAttest/identityDO').AppAttestIdentity
-  >;
-
-  /**
-   * Per-import Durable Object: runs the streaming model call in the background
-   * and streams progress to the client over SSE (one instance per importId).
-   */
-  NOTES_IMPORT_RUN: DurableObjectNamespace<
-    import('./notesImport/runDO').NotesImportRun
-  >;
-
-  /**
-   * Per-user Durable Object (one instance per install uuid): enforces the
-   * N-concurrent-imports cap, backs the app's active-imports list, and owns the
-   * atomic free-credit meter (moved here from KV so check-then-charge can't race).
-   */
-  NOTES_IMPORT_INDEX: DurableObjectNamespace<
-    import('./notesImport/indexDO').NotesImportIndex
   >;
 
   /**
@@ -133,15 +113,15 @@ export interface Environment {
   IOS_ADDITIONAL_BUNDLE_IDS?: string;
 
   // --- Android / Play Integrity (ADR 0017) -------------------------------
-  // Android Notes Import stays unavailable until the first three are all set.
+  // Android Play Integrity stays unavailable until the first three are all set.
 
   /** Android application id whose tokens are accepted, e.g. `com.leviwilkerson.jwtime`. */
   ANDROID_PACKAGE_NAME?: string;
 
   /**
    * Google Cloud project number linked to the app in Play Console. Not
-   * secret: advertised on GET /notes-import/status so the app can prepare
-   * standard integrity requests.
+   * secret: advertised on GET /attestation/v1/status (and legacy
+   * GET /notes-import/status) so the app can prepare standard integrity requests.
    */
   PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER?: string;
 
@@ -160,96 +140,6 @@ export interface Environment {
    * Play Console before Play returns them.
    */
   PLAY_INTEGRITY_REQUIRED_DEVICE_VERDICT?: string;
-
-  /** @deprecated Ignored; Supporter status follows witness-work ADR 0014. */
-  REVENUECAT_ENTITLEMENT_ID?: string;
-
-  /** Override the model slug. Default `openai/gpt-6-luna`. */
-  NOTES_IMPORT_MODEL?: string;
-
-  /**
-   * Comma-separated OpenRouter provider allowlist, in routing-priority order
-   * (drives both `only` and `order`). Pins inference to vetted **Western** ZDR
-   * hosts (ADR 0008) — keep it Western-only; `zdr: true` enforces retention
-   * separately. Default `azure` (the only OpenRouter host for GPT-6 Luna). Previously `fireworks,digitalocean` (Fireworks preferred for
-   * genuine reasoning, DigitalOcean the large 429 fallback; DeepInfra excluded —
-   * mislabels reasoning).
-   */
-  NOTES_IMPORT_PROVIDERS?: string;
-
-  /** Hard reject notes longer than this many characters. Default 100000. */
-  NOTES_IMPORT_MAX_CHARS?: string;
-
-  /** `maxOutputTokens` ceiling for the model call. Default 16000. */
-  NOTES_IMPORT_MAX_OUTPUT_TOKENS?: string;
-
-  /** Free-tier imports per fixed window. -1 unlimited, 0 none, default 5. */
-  NOTES_IMPORT_FREE_CREDITS?: string;
-
-  /** Supporter imports per fixed window. -1 unlimited, 0 none, default -1. */
-  NOTES_IMPORT_FREE_CREDITS_SUPPORTER?: string;
-
-  /** Free-tier lifetime refinements per content hash. Default 5. */
-  NOTES_IMPORT_MAX_REFINEMENTS?: string;
-
-  /** Supporter lifetime refinements per content hash. Default -1. */
-  NOTES_IMPORT_MAX_REFINEMENTS_SUPPORTER?: string;
-
-  /** Fixed import-window duration in days; positive fractions allowed. Default 30. */
-  NOTES_IMPORT_WINDOW_DAYS?: string;
-
-  /**
-   * Minimum app version (`major.minor.patch`) allowed to use Notes Import;
-   * surfaced as `minAppVersion` on GET /notes-import/status. KV
-   * `notes-import:min-version` overrides. Unset = no floor.
-   */
-  NOTES_IMPORT_MIN_APP_VERSION?: string;
-
-  /** Rolling window (seconds) for counting free Empty Imports. Default 604800 (7d). */
-  NOTES_IMPORT_EMPTY_WINDOW_SECONDS?: string;
-
-  /** Free Empty Imports per window before they charge a credit again. Default 5. */
-  NOTES_IMPORT_EMPTY_WINDOW_LIMIT?: string;
-
-  /** Max concurrent in-flight imports per identity (non-Supporter). Default 2. */
-  NOTES_IMPORT_ACTIVE_CAP?: string;
-
-  /** Max concurrent in-flight imports per identity (Supporter). Default 5. */
-  NOTES_IMPORT_ACTIVE_CAP_SUPPORTER?: string;
-
-  /** Seconds a finished import's result is retained for reconnect. Default 3600. */
-  NOTES_IMPORT_RESULT_RETENTION_SECONDS?: string;
-
-  /** TTL of a subscribe capability token. Default 3600. */
-  NOTES_IMPORT_SUBSCRIBE_TOKEN_TTL_SECONDS?: string;
-
-  /**
-   * OpenRouter reasoning effort. For `deepseek-v4-flash` only `high` and `xhigh`
-   * are valid; `xhigh` is the model's max ("Think Max"). DEFAULT `xhigh`. `max`
-   * is accepted here but coerced to `xhigh` (raw `max` is invalid on OpenRouter
-   * and silently degrades). `off`/`none`/empty disables. The model co-emits
-   * reasoning + strict structured output; a buggy ZDR host's parser may misroute
-   * the JSON into the reasoning channel, which the run DO recovers.
-   */
-  NOTES_IMPORT_REASONING_EFFORT?: string;
-
-  /**
-   * Vision model slug for Import from Paper page transcription. Must accept
-   * image input on the ZDR provider allowlist. Default: NOTES_IMPORT_MODEL.
-   */
-  NOTES_IMPORT_TRANSCRIBE_MODEL?: string;
-
-  /** Largest accepted page image in decoded bytes. Default 4194304 (4 MiB). */
-  NOTES_IMPORT_TRANSCRIBE_MAX_BYTES?: string;
-
-  /** `maxOutputTokens` for one page transcription. Default 8000. */
-  NOTES_IMPORT_TRANSCRIBE_MAX_OUTPUT_TOKENS?: string;
-
-  /** Pages per identity per rolling day (non-Supporter). Default 40. */
-  NOTES_IMPORT_TRANSCRIBE_PAGES_PER_DAY?: string;
-
-  /** Pages per identity per rolling day (Supporter). Default 200. */
-  NOTES_IMPORT_TRANSCRIBE_PAGES_PER_DAY_SUPPORTER?: string;
 
   /**
    * When set, a request carrying header `x-ww-dev-bypass: <this value>` skips
@@ -695,12 +585,12 @@ export interface HealthCheckResponse {
   deployedAt: string;
 }
 
-/** Notes Import's error body: the shared envelope (src/errors.ts) plus extras. */
+/** Attestation's error body: the shared envelope (src/errors.ts) plus extras. */
 export interface ErrorResponse {
   ok: false;
   /** Human-readable message, kept for shipped builds; branch on `code`. */
   error: string;
-  /** Stable machine-readable code so the app can branch (e.g. show the paywall). */
+  /** Stable machine-readable code so the app can branch. */
   code: string;
   /** Seconds to wait before retrying; repeats the `Retry-After` header. */
   retryAfter?: number;
@@ -714,10 +604,7 @@ export interface ErrorResponse {
     | import('./playIntegrity/errors').PlayIntegrityAction;
   /**
    * Underlying error detail, surfaced ONLY to dev-bypass callers (i.e. DEV app
-   * builds) so the real cause of an otherwise-opaque failure (e.g. `model_error`)
-   * is visible on-device. Never populated for attested production requests.
+   * builds). Never populated for attested production requests.
    */
   detail?: string;
-  /** Required authoritative state on structured usage denials. */
-  credits?: import('./credits').CreditsSnapshot;
 }

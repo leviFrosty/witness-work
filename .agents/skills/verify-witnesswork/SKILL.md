@@ -312,7 +312,7 @@ Defaults depend on the machine's RAM; env vars always win, and `wwv status` prin
 | `WW_VERIFY_MAX_IOS`, `WW_VERIFY_MAX_ANDROID`                   | 2, 2                  | 2, 2                  |
 | `WW_VERIFY_MAX_BUILDS`                                         | 1                     | 1                     |
 | `WW_VERIFY_LEASE_IDLE_MIN`                                     | 15                    | 30                    |
-| `WW_VERIFY_WARM` (per platform), `WW_VERIFY_WARM_HOURS`        | 1, 2                  | 2, 12                 |
+| `WW_VERIFY_WARM` (per platform), `WW_VERIFY_WARM_HOURS`        | 1, 1                  | 2, 2                  |
 | `WW_VERIFY_WARM_MIN` (per platform)                            | 0                     | 0                     |
 | `WW_VERIFY_KEEP_BUILDS` (cached builds per platform)           | 6                     | 6                     |
 | `WW_VERIFY_MEMORY_BUDGET_GB`                                   | all of RAM            | 70% of RAM            |
@@ -384,6 +384,6 @@ For Buddies between two people, bring up a second device with `wwv up --platform
 - `scripts/perf/run.mjs` profiles a commit's Release build through the same build slots, leases and install records (see `docs/perf/README.md`). `wwv up` reinstalls the dev client over it.
 - `src/app/dev-harness/` holds the dev-only in-app API, scenarios and reset. It is installed from `initializeApp` under `__DEV__` and is absent from release bundles.
 - `e2e/maestro/` holds the shared flows.
-- Backend: the `verify-ww-api` skill, for `services/api` (`scripts/verify/dev.mjs`, `pnpm test:e2e`, `pnpm fuzz:buddies`).
+- Backend: the `verify-ww-api` skill, for `services/api` (`services/api/scripts/verify/dev.mjs`, `pnpm test:e2e`, `pnpm fuzz:buddies`).
 
 Keep this skill honest with `/maintain-verification-skill` when features change.

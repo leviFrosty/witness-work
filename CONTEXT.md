@@ -1,6 +1,6 @@
 # WitnessWork
 
-WitnessWork is an iOS and Android app that helps a Jehovah's Witness track their personal field-ministry activity — time spent, conversations had, contacts visited, and progress toward monthly and annual goals. The glossary below pins the language used across the codebase.
+WitnessWork is an iOS, Android and web app that helps a Jehovah's Witness track their personal field-ministry activity — time spent, conversations had, contacts visited, and progress toward monthly and annual goals. The glossary below pins the language used across the codebase.
 
 ## Language
 
@@ -165,7 +165,7 @@ A User-defined structured attribute on Contacts (e.g. "Language", "Best time to 
 _Avoid_: "extra field", "user field" (Custom Field is the canonical term).
 
 **Saved View**:
-A named filter + sort combination for the Contacts list (e.g. "Bible studies", "Spanish territory"), switched to with one tap from the Contacts screen. A Supporter feature: building filters stays free, saving them as a view needs Supporter access, and a lapse keeps the views but hides them and stops applying them. References Custom Fields by definition id, so renaming or archiving a field keeps the view working. Doesn't capture the search text.
+A named filter + sort combination for the Contacts list (e.g. "Bible studies", "Spanish territory"), switched to with one tap from the Contacts screen. Free for all Users (no Supporter gate). References Custom Fields by definition id, so renaming or archiving a field keeps the view working. Doesn't capture the search text.
 _Avoid_: "view" alone near the Contacts List/Map switch — that's the Contacts workspace (`contactsView`), not a Saved View; "smart list", "saved search".
 
 ### Plans
@@ -213,7 +213,7 @@ The single-use QR code that carries a **Buddies Invite** for in-person pairing, 
 _Avoid_: "Buddy code", "QR invite", "pairing code".
 
 **Buddies Invite**:
-A single-use link (or its **Buddies Code**) that lets one person request to become the User's buddy. Expires after 7 days; counts against the five-buddy limit while open.
+A single-use link (or its **Buddies Code**) that lets one person request to become the User's buddy. Expires after 7 days; up to 5 invites can be open at once (`maxOpenInvites = 5`), and open invites count against the 50-buddy cap (`MAX_BUDDIES = 50`).
 _Avoid_: "buddy request" for the link itself (the request is what the invitee sends back after accepting).
 
 **Ask to Join**:
@@ -393,7 +393,7 @@ _Avoid_: "legacy supporter" (sounds deprecated), "existing supporter" (administr
 ### Badges
 
 **Badge**:
-A keepsake the User earns on-device for a steady habit: one **Badge Level** of a **Badge Collection**, or a **One-time Badge**. Every Badge counts calendar months, never hours, goals, or minutes, so every **Publisher** role earns at the same pace (ADR 0052), and none depends on an unbroken run of months; the **Service Streak** is separate, and no Badge reads it. Once earned it is never revoked, even when the records behind it are deleted. Badges reached by history (a device's first evaluation, an Import, a restore, or any month older than last month) are stored quietly with one summary. A Badge earned live is announced to buddies; it's celebrated full screen only when the User's own action just earned it, and otherwise waits on a New badge card at the top of Home (ADR 0021). Shown on the User's **Profile**, the Badges screen, and the **Buddy Card**; the Show badges preference hides them everywhere without forgetting them.
+A keepsake the User earns on-device for a steady habit: one **Badge Level** of a **Badge Collection**, or a **One-time Badge**. Every Badge counts calendar months, never hours, goals, or minutes, so every **Publisher** role earns at the same pace (ADR 0052), and none depends on an unbroken run of months; the **Service Streak** is separate, and no Badge reads it. Once earned it is never revoked, even when the records behind it are deleted. Badges reached by history (a device's first evaluation, an Import, a restore, or any month older than last month) are stored quietly with one summary. A Badge earned live is announced to buddies; right after the User's own action it drops in as an **Unlock Toast** (tapping opens the full-screen celebration), and otherwise—or if not acted on—waits in the notifications tray via `useBadgeNotifications` (ADR 0021, ADR 0034). Shown on the User's **Profile**, the Badges screen, and the **Buddy Card**; the Show badges preference hides them everywhere without forgetting them.
 _Avoid_: "achievement", "award", "trophy", "reward" (and **Achievement Tier**, the monthly-goal celebration); "badge" for the app icon's unread count (say "app icon badge") or for UI pills and labels (`SinceBadge`, `StreakBadge`, the Buddies Alpha badge).
 
 **Badge Collection**:

@@ -45,7 +45,7 @@ MMKV's binary format isn't readable from Swift, so JS computes a small derived *
 | `targets/widgets/SnapshotLoader.swift`                                           | Reads `snapshot.json` from the App Group container. App Group resolved from the widget's bundle id.                                   |
 | `targets/widgets/SnapshotDay.swift`                                              | Moves a snapshot from the day it was built for (`builtOn`) to each timeline entry's date. See [Day rollover](#day-rollover).          |
 | `targets/widgets/Theme.swift`                                                    | Widget-only spacing scale + app-matched colors (accent green, warn, error, staleness palette). Tighter than the in-app theme.         |
-| `targets/widgets/WidgetURLs.swift`                                               | Centralized factory for widget → app deep link URLs. Mirrors the route table in `src/lib/linking.ts`.                                 |
+| `targets/widgets/WidgetURLs.swift`                                               | Centralized factory for widget → app deep link URLs. Mirrors the route table in `src/features/contacts/lib/linking.ts`.               |
 | `targets/widgets/WidgetsBundle.swift`                                            | `@main WidgetBundle` referencing every widget and the Live Activity.                                                                  |
 | `targets/widgets/ReportWidget.swift`                                             | Service-report card (always this month) plus a publisher state machine and the lock screen views.                                     |
 | `targets/widgets/CalendarWidget.swift`                                           | Month calendar (medium: current week, large: month), with buddy badges. Locked placeholder for publishers.                            |
@@ -126,7 +126,7 @@ Widgets deep-link into the app via the `witnesswork://` scheme declared in `app.
 **Building it.** `planPetWidget` (`src/app/widgets/petWidget.ts`, pure) works out the timeline without drawing:
 
 - The next 48 hours, densely: the start of the current period (today's midnight, or the last Live window boundary), each local midnight, and with a Live window each time-of-day boundary (6:00, 9:00, 17:00, 20:00). Each day is computed from its date (`localMidnight`), so a day where DST skips midnight starts at 01:00 without moving the others.
-- Then, until the pet would die (61 days), each midnight its hearts, mood, gold or gift change and each first of the month (sign, season). These stand for whole days, so the window shows as at noon.
+- Then, until the pet would die (122 days, `PET_TIMELINE_DAYS = MONTHLY_HOLD_MAX_DAYS + QUIET_DAYS_UNTIL_DEATH + 1`), each midnight its hearts, mood, gold or gift change and each first of the month (sign, season). These stand for whole days, so the window shows as at noon.
 - At each it replays hearts for that day with the same active days and wakes (`simulateLifeAhead`, one replay; no new activity), the lamp's streak and the wall sign on that day (`streakAt`, `signAt`), and the window's time and season, and drops states identical to the one before.
 - At most 12: the 48 hours first, then the later days whose change matters most (dying, falling asleep, a new mood, other hearts, the month), in date order.
 

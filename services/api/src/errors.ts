@@ -6,13 +6,13 @@
  * ```
  *
  * - `code` is always the stable, machine-readable code. Clients read it first.
- * - `error` is the same code on every route except attestation, Notes Import,
+ * - `error` is the same code on every route except attestation, Scribe AI,
  *   and route planning, where shipped app builds already read `code` and
  *   `error` keeps its human-readable message.
  * - `retryAfter` (seconds) repeats the `Retry-After` header. Every 429 and 503
  *   sends both, except quotas that a wait can't free (documented per route).
  *
- * Routes may add their own fields (`reason`, `action`, `credits`, …) beside
+ * Routes may add their own fields (`reason`, `action`, …) beside
  * these; none of them ever drops a field an older build reads.
  */
 export interface ApiErrorBody {

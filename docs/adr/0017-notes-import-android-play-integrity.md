@@ -1,10 +1,12 @@
 ---
 status: accepted
-superseded-by: [0027]
+superseded-by: [0027, 0032, 0038]
 ---
 
 # Notes Import on Android uses Play Integrity where iOS uses App Attest
 
+> Partly superseded by [ADR 0027](./0027-account-sessions-attest-once-then-bearer-tokens.md), [ADR 0032](./0032-scribe-ai-agent-harness.md), and [ADR 0038](./0038-passkeys-and-web-accounts.md): Play Integrity attests once per server-account session (and passkeys cover web/cross-device sign-in), while Scribe AI replaced Notes Import.
+>
 > Hosts updated since: ww-api now lives in `services/api` and deploys through the API deploy workflow to Beta and production, with no deployed dev Worker, see [readme.md#environments](../../readme.md#environments).
 
 ## Context

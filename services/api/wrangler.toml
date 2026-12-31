@@ -115,11 +115,6 @@ crons = ["17 * * * *"]
 REGIONAL_WEATHER_ENABLED = "false"
 # "Continue on the web" on the contact and Buddies invite pages.
 WEB_APP_ORIGIN = "https://beta.app.witnesswork.app"
-# Named environments do not inherit the production model override.
-NOTES_IMPORT_MODEL = "openai/gpt-6-luna"
-NOTES_IMPORT_REASONING_EFFORT = "low"
-NOTES_IMPORT_PROVIDERS = "azure"
-NOTES_IMPORT_MAX_OUTPUT_TOKENS = "32000"
 # TestFlight builds attest in Apple's production App Attest environment.
 APP_ATTEST_ENVIRONMENT = "production"
 # Count RevenueCat Billing (web) sandbox subscriptions as Supporter: Beta's web
@@ -127,16 +122,6 @@ APP_ATTEST_ENVIRONMENT = "production"
 REVENUECAT_COUNT_WEB_SANDBOX = "true"
 # The WitnessWork Beta app (witness-work app.config.ts, beta variant).
 IOS_BUNDLE_ID = "com.leviwilkerson.jwtimebeta"
-# Deprecated and ignored: Supporter status follows witness-work ADR 0014.
-REVENUECAT_ENTITLEMENT_ID = "Supporter"
-# Runtime-limit env fallbacks. Named environments do not inherit [vars], so all
-# five are explicitly repeated here. KV `notes-import:limits` overrides each
-# field independently for this environment.
-NOTES_IMPORT_FREE_CREDITS = "3"
-NOTES_IMPORT_FREE_CREDITS_SUPPORTER = "-1"
-NOTES_IMPORT_MAX_REFINEMENTS = "5"
-NOTES_IMPORT_MAX_REFINEMENTS_SUPPORTER = "-1"
-NOTES_IMPORT_WINDOW_DAYS = "30"
 # Buddies kill-switch fallback when KV `buddies:enabled` is absent. On in Beta.
 BUDDIES_ENABLED = "true"
 # Buddies photo blobs fallback when KV `buddies:photos` is absent. On in Beta.
@@ -223,16 +208,8 @@ OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 binding = "NOTES_KV"
 id = "ec4bcbb940de46748011bcdbb6a48e1c"
 
-# Notes Import streaming DOs (separate Beta namespaces; bindings + migrations are
-# NOT inherited from prod, so they are repeated here — keep in sync).
-[[env.beta.durable_objects.bindings]]
-name = "NOTES_IMPORT_RUN"
-class_name = "NotesImportRun"
-
-[[env.beta.durable_objects.bindings]]
-name = "NOTES_IMPORT_INDEX"
-class_name = "NotesImportIndex"
-
+# Durable Objects (separate Beta namespaces; bindings + migrations are NOT
+# inherited from prod, so they are repeated here — keep in sync).
 [[env.beta.durable_objects.bindings]]
 name = "APP_ATTEST_IDENTITY"
 class_name = "AppAttestIdentity"
@@ -379,6 +356,10 @@ new_sqlite_classes = ["AccountApproval"]
 tag = "v13"
 new_sqlite_classes = ["RegionalWeather"]
 
+[[env.beta.migrations]]
+tag = "v14"
+deleted_classes = ["NotesImportRun", "NotesImportIndex"]
+
 [[env.beta.ratelimits]]
 name = "RATE_LIMITER"
 namespace_id = "3001"   # distinct from prod's 1001 and dev's 2001
@@ -497,27 +478,12 @@ crons = ["17 * * * *"]
 REGIONAL_WEATHER_ENABLED = "false"
 # "Continue on the web" on the contact and Buddies invite pages.
 WEB_APP_ORIGIN = "http://localhost:8081"
-# Named environments do not inherit the production model override.
-NOTES_IMPORT_MODEL = "openai/gpt-6-luna"
-NOTES_IMPORT_REASONING_EFFORT = "low"
-NOTES_IMPORT_PROVIDERS = "azure"
-NOTES_IMPORT_MAX_OUTPUT_TOKENS = "32000"
 # Explicitly permits development App Attest receipts and the simulator bypass.
 APP_ATTEST_ENVIRONMENT = "development"
 # Dev iOS bundle id (witness-work app.config.ts IS_DEV branch).
 IOS_BUNDLE_ID = "com.leviwilkerson.jwtimedev"
-# Deprecated and ignored: Supporter status follows witness-work ADR 0014.
-REVENUECAT_ENTITLEMENT_ID = "Supporter"
 # Count RevenueCat Billing (web) sandbox subscriptions as Supporter. Never in [vars].
 REVENUECAT_COUNT_WEB_SANDBOX = "true"
-# Runtime-limit env fallbacks. Named environments do not inherit [vars], so all
-# five are explicitly repeated here. KV `notes-import:limits` overrides each
-# field independently for this environment.
-NOTES_IMPORT_FREE_CREDITS = "3"
-NOTES_IMPORT_FREE_CREDITS_SUPPORTER = "-1"
-NOTES_IMPORT_MAX_REFINEMENTS = "5"
-NOTES_IMPORT_MAX_REFINEMENTS_SUPPORTER = "-1"
-NOTES_IMPORT_WINDOW_DAYS = "30"
 # Buddies kill-switch fallback when KV `buddies:enabled` is absent. On in dev.
 BUDDIES_ENABLED = "true"
 # Buddies photo blobs fallback when KV `buddies:photos` is absent. On in dev.
@@ -576,7 +542,7 @@ WEB_APP_ORIGINS = "http://localhost:8081,http://localhost:8082,http://localhost:
 # (unset: 5,000,000,000) override the free and Supporter photo storage; the
 # verify launcher passes the free one for a tiny limit locally.
 SYNC_PHOTOS = "on"
-# Android Notes Import (witness-work ADR 0017). Stays off until the package,
+# Android Play Integrity (witness-work ADR 0017). Stays off until the package,
 # the Cloud project number, and the PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON secret
 # are all set. Dev builds (com.leviwilkerson.jwtimedev) aren't on Play, so test
 # real tokens here with a Play-installed com.leviwilkerson.jwtime build.
@@ -603,7 +569,7 @@ MAPKIT_JS_ORIGINS = "https://maps-beta.witnesswork.app"
 # The Overpass API interpreter POST /maps/v1/addresses asks for OpenStreetMap
 # house numbers (src/maps/territoryAddresses.ts). Public; the default if unset.
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
-# Anonymous Notes Import usage events (src/analytics.ts). Off on dev so test
+# Anonymous server-side usage events (src/analytics.ts). Off on dev so test
 # runs stay out of the production dashboards; uncomment to check delivery
 # (events carry `environment: development`).
 # POSTHOG_PROJECT_TOKEN = "phc_rTisLfzXzn6yTmrKVKU8dnHNeyd7HNi4Sq6HDhAayt25"
@@ -613,16 +579,8 @@ OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 binding = "NOTES_KV"
 id = "9a9f6d4e4ce3441fb8322aadf19d4904"
 
-# Notes Import streaming DOs (separate dev namespaces; bindings + migrations are
-# NOT inherited from prod, so they are repeated here — keep in sync).
-[[env.dev.durable_objects.bindings]]
-name = "NOTES_IMPORT_RUN"
-class_name = "NotesImportRun"
-
-[[env.dev.durable_objects.bindings]]
-name = "NOTES_IMPORT_INDEX"
-class_name = "NotesImportIndex"
-
+# Durable Objects (separate dev namespaces; bindings + migrations are NOT
+# inherited from prod, so they are repeated here — keep in sync).
 [[env.dev.durable_objects.bindings]]
 name = "APP_ATTEST_IDENTITY"
 class_name = "AppAttestIdentity"
@@ -768,6 +726,10 @@ new_sqlite_classes = ["SharedSpace"]
 tag = "v13"
 new_sqlite_classes = ["RegionalWeather"]
 
+[[env.dev.migrations]]
+tag = "v14"
+deleted_classes = ["NotesImportRun", "NotesImportIndex"]
+
 [[env.dev.ratelimits]]
 name = "RATE_LIMITER"
 namespace_id = "2001"   # distinct from prod's 1001
@@ -874,21 +836,6 @@ IOS_BUNDLE_ID = "com.leviwilkerson.jwtime"
 # bound to the bundle id it attested with; its assertions verify only against
 # that id. Pre-binding keys default to IOS_BUNDLE_ID. Not set for [env.dev].
 IOS_ADDITIONAL_BUNDLE_IDS = "com.leviwilkerson.jwtimebeta"
-# Deprecated and ignored: Supporter status follows witness-work ADR 0014.
-REVENUECAT_ENTITLEMENT_ID = "Supporter"
-# Notes Import knobs — all optional; see src/notesImport/config.ts for defaults.
-NOTES_IMPORT_MODEL = "openai/gpt-6-luna"
-NOTES_IMPORT_REASONING_EFFORT = "low"
-NOTES_IMPORT_MAX_OUTPUT_TOKENS = "32000"
-NOTES_IMPORT_PROVIDERS = "azure"   # Western ZDR, priority order (ADR 0008)
-# NOTES_IMPORT_MAX_CHARS = "100000"
-# Runtime-limit env fallbacks. Keep all five explicit here and under
-# [env.dev.vars]; one malformed/missing KV field falls through independently.
-NOTES_IMPORT_FREE_CREDITS = "3"
-NOTES_IMPORT_FREE_CREDITS_SUPPORTER = "-1"
-NOTES_IMPORT_MAX_REFINEMENTS = "5"
-NOTES_IMPORT_MAX_REFINEMENTS_SUPPORTER = "-1"
-NOTES_IMPORT_WINDOW_DAYS = "30"
 # Buddies kill-switch fallback when KV `buddies:enabled` is absent. Off in prod
 # until App Attest / auth:legacy cutover completes (see docs/operations.md).
 BUDDIES_ENABLED = "false"
@@ -952,7 +899,7 @@ WEB_APP_ORIGINS = "https://app.witnesswork.app"
 # Cloud Sync photos' switch fallback when KV `sync:photos` is absent (on).
 # Repeated under [env.beta] and [env.dev.vars].
 SYNC_PHOTOS = "on"
-# Android Notes Import via Play Integrity (witness-work ADR 0017; details in
+# Android Play Integrity (witness-work ADR 0017; details in
 # docs/attestation.md). Android stays off until the package, the Cloud project number,
 # and the PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON secret are all set; the status
 # endpoint advertises `capabilities.playIntegrity` only then. Not inherited by
@@ -977,7 +924,7 @@ SCRIBE_FREE_WEEKLY = "25000"
 SCRIBE_FREE_WELCOME = "150000"
 SCRIBE_SUPPORTER_SESSION = "200000"
 SCRIBE_SUPPORTER_WEEKLY = "500000"
-# Anonymous Notes Import usage events (src/analytics.ts, docs/scribe-ai-operations.md). The
+# Anonymous server-side usage events (src/analytics.ts, docs/scribe-ai-operations.md). The
 # WitnessWork PostHog project's write-only ingestion token, the same one the
 # app ships, so not a secret. Remove to turn server analytics off.
 # POSTHOG_HOST defaults to https://us.i.posthog.com. Not inherited by [env.dev].
@@ -990,37 +937,12 @@ MAPKIT_JS_ORIGINS = "https://maps.witnesswork.app"
 # house numbers (src/maps/territoryAddresses.ts). Public; the default if unset.
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 
-# Notes Import metadata store (legacy App Attest compatibility state, runtime
-# policy, and short-lived capabilities). Authoritative App Attest identity state
-# lives in APP_ATTEST_IDENTITY. Usage lives in NOTES_IMPORT_INDEX. Holds NO notes
-# text or model output (ADR 0008). Create with:
+# Shared runtime KV store (feature switches, Scribe AI caches, legacy App
+# Attest v1 compatibility state, APNs provider token, App Store ratings).
+# Authoritative App Attest identity state lives in APP_ATTEST_IDENTITY.
+# Create with:
 #   wrangler kv namespace create NOTES_KV
 # then paste the printed id below.
-#
-# Runtime allowance policy (read with cacheTtl 60; KV > env vars above > code
-# defaults per field). Fractions are valid for windowDays; allowance values are
-# integer -1 (unlimited), 0 (none), or positive finite:
-#   wrangler kv key put --binding NOTES_KV notes-import:limits '{"importsFree":3,"importsSupporter":-1,"refinementsFree":5,"refinementsSupporter":-1,"windowDays":30}'
-# Add `--env beta` to edit Beta's separate namespace.
-#
-# Manual feature kill-switch (read by GET /notes-import/status). A JSON record
-# mirroring the status response; flip the app's import entry points with no
-# redeploy. Only `available:false` forces OFF — `available:true` (or an absent
-# key) falls through to the provider check below:
-#   wrangler kv key put --binding NOTES_KV notes-import:enabled '{"available":false,"reason":"down for maintenance"}'  # off
-#   wrangler kv key put --binding NOTES_KV notes-import:enabled '{"available":true,"reason":""}'                       # on
-# (add `--env beta` for the Beta worker). The endpoint also auto-disables when no
-# allowlisted ZDR provider is healthy (OpenRouter metadata, no inference cost),
-# cached under `notes-import:provider-health`.
-#
-# Minimum app version (read by GET /notes-import/status as `minAppVersion`,
-# cacheTtl 60; KV > NOTES_IMPORT_MIN_APP_VERSION var > unset). Bump after a
-# deploy that breaks the contract for older app builds; the app compares it to
-# its own app.config.ts version, disables the Notes Import composer when below,
-# and prompts the user to update. The worker does NOT reject requests itself.
-#   wrangler kv key put --binding NOTES_KV notes-import:min-version '{"minVersion":"1.42.0"}'
-#   wrangler kv key delete --binding NOTES_KV notes-import:min-version   # remove the floor
-# (add `--env beta` for the Beta worker).
 #
 # Buddies kill switch (cacheTtl 60): enabled iff the value is "true"; an absent
 # key falls back to BUDDIES_ENABLED. inbox/delete, slot/remove and slot/leave
@@ -1115,10 +1037,6 @@ OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 #   scribe:limits                JSON, any subset of the limits document
 #   scribe:model                 JSON {model, providers, reasoningEffort, maxOutputTokens, strictTools, fallback}
 #   scribe:provider-health       written by the provider probe
-#   scribe:legacy-notes-import   "on" re-allows /notes-import/*; absent = 426
-#                                (except GET /notes-import/status). Must be "on"
-#                                before a deploy reaches apps without Scribe AI.
-#   wrangler kv key put --binding NOTES_KV scribe:legacy-notes-import on
 # (add `--env beta` for the Beta worker).
 #
 # Also holds the paywall's App Store ratings (`app-store-ratings:state` sweep
@@ -1259,17 +1177,8 @@ bucket_name = "ww-account-sync"
 binding = "ACCOUNT_PHOTOS"
 bucket_name = "ww-account-photos"
 
-# Notes Import streaming — per-import run DO + per-user cap/index DO, each
-# SQLite-backed (event log / active-import set). See
-# docs/notes-import-streaming-durable-objects.md. Repeated under [env.beta] and [env.dev] above.
-[[durable_objects.bindings]]
-name = "NOTES_IMPORT_RUN"
-class_name = "NotesImportRun"
-
-[[durable_objects.bindings]]
-name = "NOTES_IMPORT_INDEX"
-class_name = "NotesImportIndex"
-
+# App Attest identity lifecycle — one SQLite DO per install uuid. Repeated
+# under [env.beta] and [env.dev] above.
 [[durable_objects.bindings]]
 name = "APP_ATTEST_IDENTITY"
 class_name = "AppAttestIdentity"
@@ -1281,7 +1190,7 @@ name = "PLAY_INTEGRITY_CHALLENGES"
 class_name = "PlayIntegrityChallenges"
 
 # Buddies relay — one inbox DO per inboxId, one invite DO per inviteId, both
-# SQLite-backed. See docs/buddies-protocol.md. Repeated under [env.beta] and [env.dev] above.
+# SQLite-backed. See ../../docs/buddies-protocol.md. Repeated under [env.beta] and [env.dev] above.
 [[durable_objects.bindings]]
 name = "BUDDY_INBOX"
 class_name = "BuddyInbox"
@@ -1408,6 +1317,10 @@ new_sqlite_classes = ["AccountApproval"]
 tag = "v13"
 new_sqlite_classes = ["RegionalWeather"]
 
+[[migrations]]
+tag = "v14"
+deleted_classes = ["NotesImportRun", "NotesImportIndex"]
+
 # Workers Logs keep the Worker's own console lines (ops tune from them, for
 # example `buddies: limit hit`), never invocation logs: those would keep every
 # request's IP, URL with its query string, user agent and headers. Traces stay
@@ -1434,7 +1347,7 @@ logs.invocation_logs = false
 # wrangler secret put APNS_PRIVATE_KEY [--env beta]     # .p8 PEM contents: < AuthKey_XXXX.p8
 # Buddies Android pushes (FCM HTTP v1); without it, the relay skips them:
 # jq -c . buddies-fcm-sender.json | wrangler secret put FCM_SERVICE_ACCOUNT_JSON [--env beta]
-# Android Notes Import (ADR 0017): the Play Integrity service-account JSON key:
+# Android Play Integrity (ADR 0017): the Play Integrity service-account JSON key:
 # wrangler secret put PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON [--env beta] < play-integrity-key.json
 # Account session access tokens (ADR 0027); without it, /accounts/v1/sessions* is disabled.
 # A different value per worker, at least 32 characters (openssl rand -base64 32):

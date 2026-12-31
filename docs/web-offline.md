@@ -14,8 +14,12 @@ runs every time:
    `strategies` and `expiration`) into one self-contained file. There's no
    `importScripts`, so nothing loads from another origin.
 2. **Workbox `injectManifest`** writes the precache list into it, with
-   `maximumFileSizeToCacheInBytes` raised to 32 MiB so `canvaskit.wasm` (about
-   8 MB) and the app's chunk (`startApp-…js`, about 5 MB) are kept.
+   `maximumFileSizeToCacheInBytes` raised to 16 MiB (`MAX_PRECACHED_BYTES` in
+   `scripts/web-sw.mjs`), precaching only `index.html`, `favicon.ico`,
+   `launch-splash.js`, the entry and boot chunk groups (`startApp-`,
+   `UnlockedApp-`, `AddTimeScreen-`, `NoteEditorScreen-`), and the four core
+   Inter fonts (`400Regular`, `500Medium`, `600SemiBold`, `700Bold`) — not
+   images, non-core fonts, or `*.wasm`.
 3. **`checkExport`** (`serviceWorker: true`) fails the build if `sw.js` is missing
    or doesn't precache `index.html` and every chunk `index.html` loads.
 
@@ -30,13 +34,15 @@ it with `updateViaCache: 'none'`, so every update check is fresh.
 
 ### What it caches
 
-| Request                                                                        | Strategy                                                               |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| `index.html`, the entry and on-demand chunks, English, fonts, images, `*.wasm` | **Precache**, versioned by the build.                                  |
-| Navigations (`/`, any app route)                                               | **The precached shell**, at once; the network only if it isn't cached. |
-| Chunks that aren't precached (other languages, the session replay recorder)    | **Cache first** once loaded, 120 entries, purged on quota errors.      |
-| ww-api, PostHog, the Help Center, RevenueCat, any other origin                 | **Never** cached; the worker doesn't touch them.                       |
-| `/_csp-report`, `/.well-known/*`, `/sw.js`                                     | **Never** cached.                                                      |
+| Request                                                                                                                                                       | Strategy                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `index.html`, `favicon.ico`, `launch-splash.js`, entry & boot chunks (`startApp-`, `UnlockedApp-`, `AddTimeScreen-`, `NoteEditorScreen-`), 4 core Inter fonts | **Precache**, versioned by the build.                                                            |
+| Navigations (`/`, any app route)                                                                                                                              | **The precached shell**, at once; the network only if it isn't cached.                           |
+| Other JS chunks (`/_expo/static/js/web/*.js`: lazy screens, languages, session replay recorder)                                                               | **Cache first** in `ww-chunks` (`CHUNK_CACHE`), 400 entries, purged on quota errors.             |
+| Hashed `/assets/` (images, audio, non-core fonts)                                                                                                             | **Cache first** in `ww-assets` (`ASSET_CACHE`), 200 entries, purged on quota errors.             |
+| On-demand `*.wasm` (`canvaskit.wasm`, `sql-wasm-browser.wasm`)                                                                                                | **Cache first** in `ww-on-demand-<hash>` (`ON_DEMAND_CACHE`, old revisions cleared on activate). |
+| ww-api, PostHog, the Help Center, RevenueCat, any other origin                                                                                                | **Never** cached; the worker doesn't touch them.                                                 |
+| `/_csp-report`, `/.well-known/*`, `/sw.js`                                                                                                                    | **Never** cached.                                                                                |
 
 ### The guest page
 
@@ -60,28 +66,29 @@ page, so the page then names the files it loaded (`KEEP_FILES`) and the worker
 stores them, from the browser's HTTP cache. A worker under this scope activates
 as soon as it installs; the guest page has no update prompt.
 
-A `Range` request for a precached file (Safari asks for every sound that way)
-is answered from the precache with a `206` holding just those bytes, by the
-same code as the web host (`web/host/src/range.ts`, `docs/web-hosting.md`).
-Workbox's precache route alone would answer with the whole file, which Safari
-won't play, so the range route is registered ahead of it.
+A `Range` request for a cached file (Safari asks for every sound that way)
+is answered from the precache or `ASSET_CACHE` (`ww-assets`) with a `206` holding
+just those bytes, by the same code as the web host (`web/host/src/range.ts`,
+`docs/web-hosting.md`). Workbox's precache route alone would answer with the
+whole file, which Safari won't play, so the range route is registered ahead of it.
 
 A response is stored under a script's URL only if it isn't HTML (`isStorableFile`
 in `web/sw/rules.ts`): Cloudflare answers an unknown path with `index.html`, and
 a cached page under a `.js` URL would keep a tab broken. The app's data never
 passes through the worker: it lives in IndexedDB (`docs/web-storage.md`).
 
-A first visit loads its language before the worker controls the page, so once a
-worker controls it the page asks for the chunks it already loaded again and the
-worker keeps them (`keepLoadedChunks`). Reloading offline right after a first
-visit therefore opens in the User's language.
+A first visit loads its language and initial assets before the worker controls the
+page, so once a worker controls it the page asks for the JS chunks and `/assets/`
+it already loaded again and the worker keeps them (`keepLoadedResources`).
+Reloading offline right after a first visit therefore opens in the User's
+language with those assets ready.
 
-Limits: a language the browser has never loaded needs a connection the first
-time it's picked. If it can't download (offline, or a deploy removed the file),
-the app opens in English instead of failing (`setI18nLocale`) and loads the
-language on the next try. Everything else opens offline: all screens are in the
-entry chunk, and the other on-demand chunks (such as the database's) are
-precached.
+Limits: a language, lazy screen, asset, or `*.wasm` file the browser has never
+loaded needs a connection the first time it's used. If a language can't download
+(offline, or a deploy removed the file), the app opens in English instead of
+failing (`setI18nLocale`) and loads the language on the next try. The shell,
+boot chunks, and core fonts are precached so launches work offline once
+installed.
 
 ## Updates
 
@@ -96,13 +103,15 @@ running one, on the next navigation and when the page asks (a tab coming back
 to the front, and every hour: `createUpdateChecks`).
 
 - **The download waits for the launch.** The new worker's `install` holds its
-  precache (about 16 MB) behind a gate (`web/sw/precacheGate.ts`). The page
-  opens it with `START_PRECACHE` 10 s after launch (`useAfterLaunch`, in
-  `WebOfflineRuntime`), so the launch's own requests (sync, Buddies, the
-  account) have the connection to themselves. It sends it to the worker that's
-  installing then, and to every later one at once. A worker no page opens the
-  gate for (the tab closed, or the app is locked) starts on its own after 60 s.
-  The first visit's worker waits the same way.
+  precache behind a gate (`web/sw/precacheGate.ts`). On a first visit
+  (`hadController === false`), the page opens the gate with `START_PRECACHE` as
+  soon as `'firstScreen'` renders (`useAfterLaunch('firstScreen')`, in
+  `WebOfflineRuntime`). For updates with an existing controller, it waits 10 s
+  after launch (`PRECACHE_AFTER_LAUNCH_MS`), so the launch's own requests
+  (sync, Buddies, the account) have the connection to themselves. It sends it to
+  the worker that's installing then, and to every later one at once. A worker no
+  page opens the gate for (the tab closed, or the app is locked) starts on its
+  own after 60 s.
 - **Then it waits for Reload.** Once downloaded, the new worker **waits**.
   Closing every tab of the app (or the installed app) lets it take over, so the
   next launch opens the new version, again from the device.

@@ -13,7 +13,7 @@ Server-side reference for device attestation (`src/attestation/`, `src/playInteg
 
 - **Purposes**: Every App Attest v2 / Play Integrity assertion signs a `purpose` registered in `ATTESTATION_PURPOSES` (`src/attestation/purposes.ts`). **Never rename a shipped purpose.** (`attestation-verify` also accepts legacy `notes-import-verify`; `account-session` opens sessions.)
 - **Protecting a non-user-scoped route**: Register a purpose, recompute `contentHash`/`requestHash` from the payload and reject mismatches, then call `requireAttestation(ctx, body, purpose)` (`src/attestation/http.ts`; App Attest v2 or Play Integrity, never v1) — or `verifyAttestation` for custom error formatting. User-scoped routes should use account bearer sessions instead of per-request attestation.
-- **Deprecated paths**: `POST /notes-import/challenge`, `/notes-import/attest`, and `/notes-import/verify` delegate to the same handlers with `Deprecation: @1792022400` (2026-10-15), `Link: </attestation/v1/…>; rel="successor-version"`, `notes-import` rate-limit bucket, and log `deprecated path: <old> -> <new>`. Remove only after `minAppVersion` supersedes them and those logs stop.
+- **Retired legacy paths**: `POST /notes-import/challenge`, `/notes-import/attest`, and `/notes-import/verify` have been removed and return `426 upgrade_required`. `GET /notes-import/status` remains as a deprecated compatibility route returning `{ available: false, reason: "upgrade_required", capabilities }` (`Cache-Control: no-store`) for v1.42–1.44.1 builds that read attestation capabilities from it.
 
 ### App Attest Bundle IDs
 
@@ -39,16 +39,11 @@ Opt-in via `attestationProvider: "play-integrity"`. Challenges live in the `PLAY
 
 ## Building Routes on Account Sessions (`src/accounts/auth.ts`)
 
-- `requireAccount(options?)`: Hono middleware setting `c.var.account = { accountId, sessionId, platform }` (read via `accountOf(c)`).
+- `requireAccount(options?)`: Hono middleware setting `c.var.account = { accountId, sessionId, platform, keyEpoch?, capabilities? }` (read via `accountOf(c)`).
   - `{ requireActive: true }`: refuses suspended accounts (`403 suspended`, D1 read cached 30 s per isolate).
-  - `{ requireLiveSession: true }`: uncached D1 check (`liveSessionKeyEpoch`) refusing ended sessions (`401 unauthorized`) and pre-rekey tokens (`401 unauthorized`, `reason: "key_changed"`). Use on security surfaces (`GET /sessions`, `POST /sessions/revoke`, `GET /activity`, `GET /account`, `handoff/open|send`, passkey routes, `account/rekey`, `account/key-history`) and writes of re-sealable data (`sync/put`, `sync/delete`, `sync/photos/put|delete`, `backup/put|delete`). Omit on hot paths and `DELETE /sessions/current`.
+  - `{ requireLiveSession: true }`: uncached D1 check (`liveSessionKeyEpoch`) refusing ended sessions (`401 unauthorized`) and pre-rekey tokens (`401 unauthorized`, `reason: "key_changed"`). Use on security surfaces (`GET /sessions`, `POST /sessions/revoke`, `GET /activity`, `GET /account`, `GET /account/export`, `DELETE /account`, `POST /live/ticket`, `handoff/open|send`, phone-side `approval/*` ops — `claim`, `send`, phone `status`/`cancel` — passkey routes, `account/rekey`, `account/key-history`), writes of re-sealable data (`sync/put`, `sync/delete`, `sync/changes/reseal`, `sync/photos/put|delete`, `backup/put|delete`), and sensitive Buddies owner ops (`BUDDIES_LIVE_SESSION_OPS`: `inbox/delete`, `device/register`, `slot/remove`, `blob/delete`, `inbox/live`). Omit on hot paths and `DELETE /sessions/current`.
 - `authenticateAccount(c, options?)`: imperative form when a route orders its own gates or customizes error shapes.
 - `bearerOrLegacy(c, { bearer, legacy }, options?)` (and `accountCall` in `src/accounts/signed.ts`): `Authorization` header always enforces bearer (`401` on bad token, never falls back); without it, runs `legacy` while `auth:legacy` is on, else `426 upgrade_required`.
 - `isLegacyAuthEnabled(env)` / `refuseLegacyAuth(env)` (`src/accounts/legacySwitch.ts`): for legacy-only paths.
 - **OpenAPI**: declare `security: [{ bearerAuth: [] }]` in the route's `openapi.ts`.
 - **Tests**: `createHarness()` enables sessions by default; use `openTestSession()` (`src/test/accounts.ts`) and `requestJson()`.
-
-## Status Caching (`GET /notes-import/status`)
-
-- Public response is cached per isolate for 30 s (`Cache-Control: no-store` prevents CDN/browser caching); degraded fail-open responses without limits are not cached. Enforcement routes always bypass this cache.
-- OpenRouter metadata probe has a 2 s deadline (headers + body) and caches `{ healthy, checkedAt }` in `NOTES_KV` `notes-import:provider-health` for 5 min (fresh 60 s; stale entries serve immediately while `waitUntil` re-probes).

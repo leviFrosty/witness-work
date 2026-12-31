@@ -1,5 +1,6 @@
 ---
 status: accepted
+supersedes: [0007, 0009, 0010, 0012, 0017, 0018, 0025]
 ---
 
 # Scribe AI is a tool-calling agent: the app owns the tools, the server owns the model, usage is metered in tokens

@@ -29,8 +29,8 @@ Goal counts the user explicitly entered **in hours** can stay as `${goalHours} $
 
 ## Tight UI — the only sanctioned bypass
 
-Calendar squares, contribution-graph tooltips, and widgets use the compact variants instead:
-`formatMinutesCompact` / `useCompactFormattedMinutes` / `formatHoursCompact`.
+Calendar squares, contribution-graph tooltips, and widgets use the compact variant instead:
+`formatMinutesCompact(value, { unit?: 'minutes' | 'hours' })` (defaults to `unit: 'minutes'`; pass `{ unit: 'hours' }` when formatting a raw hour count).
 
 ## Digits and other numbers
 

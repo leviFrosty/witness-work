@@ -1,6 +1,6 @@
 ---
 status: accepted
-supersedes: [0030]
+supersedes: [0011, 0019, 0023, 0026, 0030]
 superseded-by: [0062]
 ---
 

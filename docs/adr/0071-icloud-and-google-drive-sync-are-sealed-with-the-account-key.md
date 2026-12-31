@@ -1,5 +1,6 @@
 ---
-status: proposed
+status: accepted
+supersedes: [0019, 0030]
 ---
 
 # iCloud and Google Drive sync are sealed with the account key

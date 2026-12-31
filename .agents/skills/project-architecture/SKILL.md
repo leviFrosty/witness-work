@@ -8,10 +8,10 @@ description: WitnessWork's three-tier feature architecture (app / features / sha
 Source lives in `src/`, organised into three tiers, enforced at lint time by `eslint-plugin-boundaries`:
 
 - **`src/app/`** — app-tier infra: entry point, navigation, widgets, iCloud sync, deep links. May import from **any** tier.
-- **`src/features/<domain>/`** — one folder per domain (`contacts`, `conversations`, `service-reports`, `map`, `milestones`, `supporter`, `profile`, `plans`, `progress`, `home`, `settings`, `updates`, `onboarding`, …). Each holds the subset of `screens/ components/ hooks/ lib/ stores/ types/ constants/` it actually needs. A feature may import from **shared and itself only**.
-- **Shared tier** — `src/components/` (`ui/` primitives + root composed blocks), `src/lib/`, `src/hooks/`, `src/stores/`, `src/types/`, `src/constants/`, `src/providers/`, `src/contexts/`, `src/assets/`, `src/locales/`, `src/shaders/`, `src/vendor/`. Importable from anywhere; may only import from **shared**.
+- **`src/features/<domain>/`** — one folder per domain (`contacts`, `visits`, `log-visit`, `service-reports`, `map`, `milestones`, `supporter`, `profile`, `plans`, `progress`, `home`, `settings`, `updates`, `onboarding`, `scribe`, …). Each holds the subset of `screens/ components/ hooks/ lib/ stores/ types/ constants/` it actually needs. A feature may import from **shared and itself only**.
+- **Shared tier** — `src/components/` (`ui/` primitives + root composed blocks), `src/lib/`, `src/hooks/`, `src/stores/`, `src/types/`, `src/constants/`, `src/providers/`, `src/contexts/`, `src/assets/`, `src/locales/`, `src/vendor/`. Importable from anywhere; may only import from **shared**.
 
-Page-level orchestrators (`home`, `settings`, `progress`, `plans`, `updates`, `onboarding`) are classified as `app` in the boundaries config so they can compose across domains. `home` is a **pure orchestrator** — don't add components/hooks/lib under `features/home/`; put domain UI in the owning feature and import it.
+Page-level orchestrators and cross-domain flows (`home`, `settings`, `progress`, `plans`, `updates`, `onboarding`, `log-visit`, `scribe`, plus `src/__tests__/`) are classified as `app` in `eslint.config.mjs` so they can compose across domains. `home` is a **pure orchestrator** — don't add components/hooks/lib under `features/home/`; put domain UI in the owning feature and import it.
 
 Imports use the `@/*` alias (= `src/*`). Prefer `@/features/...` / `@/app/...` / `@/components/...` over relative paths.
 

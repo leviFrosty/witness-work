@@ -21,10 +21,13 @@ works on them in the page.
 ## Photos
 
 - **Downscaled in the browser** ([`webImages.ts`](../src/lib/files/webImages.ts)):
-  decode with an `<img>`, draw into a canvas, `toBlob('image/jpeg')`. A contact
-  photo is at most 1024 px on its long side (quality 0.85) and a note photo at
-  most 2048 px (`NOTE_IMAGE_MAX_SIDE`). Images over 120 megapixels or 50 MiB and files that aren't
-  images are refused with `photoPicker_unsupported` / `photoPicker_tooLarge`.
+  decode with an `<img>`, draw into a canvas, `toBlob('image/jpeg')`, using the
+  presets in [`src/lib/photoEncoding.ts`](../src/lib/photoEncoding.ts):
+  `NOTE_PHOTO` (2048 px, quality 0.8), `NOTE_PHOTO_OPTIMIZED` (1280 px,
+  quality 0.6), `AVATAR_PHOTO` (1024 px, quality 0.85), and
+  `AVATAR_PHOTO_OPTIMIZED` (768 px, quality 0.7). Images over 120 megapixels or
+  50 MiB and files that aren't images are refused with
+  `photoPicker_unsupported` / `photoPicker_tooLarge`.
 - **Note and avatar photos sync.** `syncedNotePhotos` and `syncedAvatarPhotos`
   (`src/lib/platformCapabilities.ts`) are both on for the web, so the note
   photo button and the avatar picker's Choose Photo (contacts and profile)
@@ -148,8 +151,10 @@ backups, CSV, contacts and pets: `prepareExport(file)` then `deliverExport`.
   and each export names its own MIME type (`.witnesswork` is
   `application/witnesswork+json`).
 - **No `expo-file-system` path call runs on the web.**
-- **Backups are password-locked on the web.** The account-key lock needs key
-  material the web doesn't have yet (W3).
+- **Backups on the web:** signed-in web users have their account key
+  (`modules/buddies-keychain/index.web.ts`) and can create either
+  account-key-locked or password-locked backups; password-only applies only
+  when signed out.
 
 ## Importing
 

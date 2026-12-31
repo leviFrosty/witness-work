@@ -30,8 +30,8 @@ import { accountsDb } from './store'
  * - `DELETE /accounts/v1/account` (Art. 17): permanently deletes the account
  *   and every server resource tied to it — D1 rows, retired keys, unlinked
  *   RevenueCat rows, R2 backups, Cloud Sync snapshots and photos (bypassing
- *   the 30-day photo soft-delete window), Buddies inboxes and blobs, Scribe
- *   and route-planning meters, and legacy Notes Import indexes.
+ *   the 30-day photo soft-delete window), Buddies inboxes and blobs, and
+ *   Scribe and route-planning meters.
  *
  * Privacy: nothing here logs or reports tokens, keys, account ids, or exports.
  */
@@ -128,13 +128,6 @@ const purgeOptionalDurableObjects = async (
       )
       tasks.push(stub.purge())
     }
-  }
-
-  if (env.NOTES_IMPORT_INDEX) {
-    const stub = env.NOTES_IMPORT_INDEX.get(
-      env.NOTES_IMPORT_INDEX.idFromName(accountId)
-    )
-    tasks.push(stub.purge())
   }
 
   await Promise.all(tasks)

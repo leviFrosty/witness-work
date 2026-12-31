@@ -47,7 +47,7 @@ An unlock follows the action rule (ADR 0021):
 - **Right after the User's own action, in the foreground:** an unlock toast, one per item. Tapping it opens the full-screen moment (the badge celebration, or `PetUnlockReveal`). Swiping it away settles it.
 - **Otherwise:** only the tray lists it. This covers launch, iCloud Sync, the Watch and Siri, and a new month. It also covers an unlock toast that timed out, waited behind a takeover past `CELEBRATION_WINDOW_MS`, or was showing when the app went to the background. Give its tray item the toast's `art` too, so the row previews the same picture (`UnlockArtTile`).
 
-`onClose(reason)` reports why a toast left. `toastAcknowledged(reason)` is true for `opened`, `swiped` and `action`; settle the news only then. The tray hook leaves out any key on screen as a toast (`toastKeys`), so nothing is listed twice.
+`onClose(reason)` reports why a toast left. `toastSettlesUnlock(reason)` is true for `swiped` and `action` (not `opened` — tapping opens the full-screen moment, which settles the unlock itself); settle the news only then. The tray hook leaves out any key on screen as a toast (`toastKeys`), so nothing is listed twice.
 
 | Unlock   | Toast                                                                           | Tray                        | Settled by                                                        |
 | -------- | ------------------------------------------------------------------------------- | --------------------------- | ----------------------------------------------------------------- |
@@ -56,8 +56,8 @@ An unlock follows the action rule (ADR 0021):
 
 ## Developer harness
 
-- `__WW_DEV__.toasts.getState()` lists what's on screen.
-- `__WW_DEV__.toast.success('Copied')` (and the other intents) shows a toast.
+- `__WW_DEV__.stores.toasts.getState()` lists what's on screen.
+- `__WW_DEV__.stores.toast.success('Copied')` (and the other intents) shows a toast.
 - `__WW_DEV__.noteUserAction()`, then `__WW_DEV__.badges.celebrate('yearRound.2')` or `__WW_DEV__.pet.unlock(['hat:beret'])`, shows unlock toasts. Without the action, the same calls go to the tray.
 - `__WW_DEV__.badges.moment(key)` opens a badge's full-screen celebration directly.
 - `__WW_DEV__.pet.reward('soft' | 'save' | 'milestone')` plays the reward stack; `__WW_DEV__.stores.rewardStack.getState().run` reads it back.

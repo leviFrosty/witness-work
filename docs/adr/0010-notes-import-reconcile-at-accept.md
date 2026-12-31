@@ -1,8 +1,11 @@
 ---
 status: accepted
+superseded-by: [0032]
 ---
 
 # Cross-import deduplication happens at Accept time, not at parse time
+
+> Partly superseded by [ADR 0032](./0032-scribe-ai-agent-harness.md): Scribe AI replaced Notes Import with an agent harness whose tools read live local state and propose reviewable writes.
 
 ## Context
 

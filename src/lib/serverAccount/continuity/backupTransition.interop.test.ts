@@ -15,10 +15,11 @@ import {
   CONTINUITY_PROBE_MIGRATION_VERSION,
   CONTINUITY_PROBE_PATHS,
 } from '@shared/continuity/probe'
+import { CONTINUITY_PROBE_REPORT_PATH } from '@shared/continuity/probeReport'
 import { signAccountEnvelope } from '@shared/pq/accountEnvelope'
 import { derivePqKeypairFromSeed, signProof } from '@shared/pq/proofs'
 import { describe, expect, it, vi } from 'vitest'
-import { toB64u, utf8 } from '@/lib/bytes'
+import { fromUtf8, toB64u, utf8 } from '@/lib/bytes'
 import { putBackup } from '@/lib/serverAccount/backupClient'
 import {
   BACKUP_PLAINTEXT_VERSION,
@@ -30,16 +31,25 @@ import type { BearerAccountOptions } from '@/lib/serverAccount/client'
 import { createBackupContinuityAdapter } from '@/lib/serverAccount/continuity/adapters/backupAdapter'
 import {
   deriveProbeKey,
+  openEnvelope,
   sealEnvelope,
   zeroizeBytes,
 } from '@/lib/serverAccount/continuity/crypto'
 import { createHttpContinuityProbePort } from '@/lib/serverAccount/continuity/httpProbePort'
+import {
+  buildContinuityProbeReportEvidence,
+  createHttpContinuityProbeReportClient,
+} from '@/lib/serverAccount/continuity/httpProbeReport'
 import {
   cleanupOrphanedProbe,
   makeProbeHandle,
   runIsolatedProbeRoundtrip,
 } from '@/lib/serverAccount/continuity/probe'
 import { deriveAccountSigningKey } from '@/lib/serverAccount/keys'
+import {
+  AccountSessionError,
+  sessionFailureFor,
+} from '@/lib/serverAccount/session'
 import {
   parseOpenedSession,
   refreshSession,
@@ -378,7 +388,10 @@ it.runIf(process.env.WW_PQ_LOCAL_INTEROP === '1')(
         const enabled = second.up({ enableContinuityProbeRoutes: true })
         expect(enabled.baseUrl).not.toBe(baseUrl)
 
-        for (const path of Object.values(CONTINUITY_PROBE_PATHS)) {
+        for (const path of [
+          ...Object.values(CONTINUITY_PROBE_PATHS),
+          CONTINUITY_PROBE_REPORT_PATH,
+        ]) {
           const disabledRes = await postProbe(baseUrl, path)
           expect(disabledRes.status).toBe(503)
           expect(disabledRes.headers.get('cache-control')).toBe('no-store')
@@ -389,17 +402,19 @@ it.runIf(process.env.WW_PQ_LOCAL_INTEROP === '1')(
           })
         }
 
-        const enabledRes = await postProbe(
-          enabled.baseUrl,
-          CONTINUITY_PROBE_PATHS.put
-        )
-        expect(enabledRes.status).toBe(401)
-        expect(enabledRes.headers.get('cache-control')).toBe('no-store')
-        expect(await enabledRes.json()).toMatchObject({
-          ok: false,
-          error: 'unauthorized',
-          code: 'unauthorized',
-        })
+        for (const path of [
+          CONTINUITY_PROBE_PATHS.put,
+          CONTINUITY_PROBE_REPORT_PATH,
+        ]) {
+          const enabledRes = await postProbe(enabled.baseUrl, path)
+          expect(enabledRes.status).toBe(401)
+          expect(enabledRes.headers.get('cache-control')).toBe('no-store')
+          expect(await enabledRes.json()).toMatchObject({
+            ok: false,
+            error: 'unauthorized',
+            code: 'unauthorized',
+          })
+        }
       })
 
       const health = await fetch(baseUrl + '/health', {
@@ -409,13 +424,18 @@ it.runIf(process.env.WW_PQ_LOCAL_INTEROP === '1')(
       expect(health.status).toBe(200)
       expect(await health.json()).toMatchObject({ status: 'ok' })
 
-      const stillDisabled = await postProbe(baseUrl, CONTINUITY_PROBE_PATHS.put)
-      expect(stillDisabled.status).toBe(503)
-      expect(await stillDisabled.json()).toMatchObject({
-        ok: false,
-        error: 'disabled',
-        code: 'disabled',
-      })
+      for (const path of [
+        CONTINUITY_PROBE_PATHS.put,
+        CONTINUITY_PROBE_REPORT_PATH,
+      ]) {
+        const stillDisabled = await postProbe(baseUrl, path)
+        expect(stillDisabled.status).toBe(503)
+        expect(await stillDisabled.json()).toMatchObject({
+          ok: false,
+          error: 'disabled',
+          code: 'disabled',
+        })
+      }
     })
   },
   180000
@@ -611,9 +631,129 @@ it.runIf(process.env.WW_PQ_LOCAL_INTEROP === '1')(
         probeObjectToken: toB64u(random(16)),
         attemptNumber: 9,
       }
+      const attempt3 = {
+        attemptId: toB64u(random(16)),
+        challenge: toB64u(random(24)),
+        probeObjectToken: toB64u(random(16)),
+        attemptNumber: 11,
+      }
+      const attempt4 = {
+        attemptId: toB64u(random(16)),
+        challenge: toB64u(random(24)),
+        probeObjectToken: toB64u(random(16)),
+        attemptNumber: 13,
+      }
+      const attempt5 = {
+        attemptId: toB64u(random(16)),
+        challenge: toB64u(random(24)),
+        probeObjectToken: toB64u(random(16)),
+        attemptNumber: 14,
+      }
+      const activeIdentity = {
+        accountId,
+        keyEpoch: 0,
+        keyGeneration: 1,
+        protocolVersion: CONTINUITY_PROBE_MIGRATION_VERSION,
+        sessionAccepted: true,
+      }
+      const makeReportClient = (
+        endpointUrl: string,
+        tokensBySession: Map<string, string>,
+        currentAttempt: {
+          attemptId: string
+          challenge: string
+          probeObjectToken: string
+        },
+        recorded: Array<{
+          path: string
+          status: number
+          cacheControl: string | null
+        }>
+      ) =>
+        createHttpContinuityProbeReportClient({
+          baseUrl: endpointUrl,
+          expectedAccountId: accountId,
+          expectedKeyEpoch: 0,
+          expectedKeyGeneration: 1,
+          getActiveIdentity: () => activeIdentity,
+          getCurrentAttempt: () => ({
+            migrationVersion: CONTINUITY_PROBE_MIGRATION_VERSION,
+            attemptId: currentAttempt.attemptId,
+            challenge: currentAttempt.challenge,
+            probeObjectToken: currentAttempt.probeObjectToken,
+          }),
+          resolveSessionBearer: async ({ sessionId }) => {
+            const accessToken = tokensBySession.get(sessionId)
+            if (!accessToken) return null
+            return {
+              ...activeIdentity,
+              sessionId,
+              authorization: 'Bearer ' + accessToken,
+            }
+          },
+          fetchImpl: async (input, init) => {
+            const response = await fetchImpl(input, init)
+            const path = new URL(
+              typeof input === 'string'
+                ? input
+                : input instanceof URL
+                  ? input.href
+                  : input.url
+            ).pathname
+            recorded.push({
+              path,
+              status: response.status,
+              cacheControl: response.headers.get('cache-control'),
+            })
+            return response
+          },
+        })
+
+      const disabledReportCalls: Array<{
+        path: string
+        status: number
+        cacheControl: string | null
+      }> = []
+      const disabledReportClient = makeReportClient(
+        baseUrl,
+        new Map([[v2.sessionId, fresh.accessToken]]),
+        attempt1,
+        disabledReportCalls
+      )
+      await expect(
+        disabledReportClient.report({
+          migrationVersion: CONTINUITY_PROBE_MIGRATION_VERSION,
+          attemptId: attempt1.attemptId,
+          challenge: attempt1.challenge,
+          probeObjectToken: attempt1.probeObjectToken,
+          localComparison: 'matched',
+          objectGeneration: attempt1.attemptNumber,
+          sessionId: v2.sessionId,
+        })
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 503,
+        serverCode: 'disabled',
+      })
+      expect(disabledReportCalls).toEqual([
+        {
+          path: CONTINUITY_PROBE_REPORT_PATH,
+          status: 503,
+          cacheControl: 'no-store',
+        },
+      ])
+
       const sequenceOffset = 40
       const seedTime = Date.now()
       const assignmentId = editFixture((db) => {
+        db.prepare(
+          `INSERT INTO continuity_rollout_state(
+            id, migration_version, status, state_version,
+            active_cohort_id, stage_order,
+            eligible_with_data_population, eligible_no_data_population,
+            population_frozen_at, sticky_incident_total, updated_at
+          ) VALUES (1, ?, 'active', 1, ?, 1, 10, 5, ?, 0, ?)`
+        ).run(CONTINUITY_PROBE_MIGRATION_VERSION, cohortId, seedTime, seedTime)
         db.prepare(
           `INSERT INTO continuity_cohorts(
             cohort_id, migration_version, status, stage_order,
@@ -688,13 +828,77 @@ it.runIf(process.env.WW_PQ_LOCAL_INTEROP === '1')(
       const reader = await openV2Session(probed)
       expect(reader.sessionId).not.toBe(v2.sessionId)
 
-      const activeIdentity = {
-        accountId,
-        keyEpoch: 0,
-        keyGeneration: 1,
-        protocolVersion: CONTINUITY_PROBE_MIGRATION_VERSION,
-        sessionAccepted: true,
+      const legacyUpgradeRequired = vi.fn()
+      const legacyReportCalls: Array<{
+        path: string
+        status: number
+        cacheControl: string | null
+      }> = []
+      const legacyReportClient = createHttpContinuityProbeReportClient({
+        baseUrl: probed.baseUrl,
+        expectedAccountId: accountId,
+        expectedKeyEpoch: 0,
+        expectedKeyGeneration: 1,
+        onUpgradeRequired: legacyUpgradeRequired,
+        getActiveIdentity: () => activeIdentity,
+        getCurrentAttempt: () => ({
+          migrationVersion: CONTINUITY_PROBE_MIGRATION_VERSION,
+          attemptId: attempt1.attemptId,
+          challenge: attempt1.challenge,
+          probeObjectToken: attempt1.probeObjectToken,
+        }),
+        resolveSessionBearer: async ({ sessionId }) => ({
+          ...activeIdentity,
+          sessionId,
+          authorization: 'Bearer ' + v1.accessToken,
+        }),
+        fetchImpl: async (input, init) => {
+          const response = await fetchImpl(input, init)
+          const path = new URL(
+            typeof input === 'string'
+              ? input
+              : input instanceof URL
+                ? input.href
+                : input.url
+          ).pathname
+          legacyReportCalls.push({
+            path,
+            status: response.status,
+            cacheControl: response.headers.get('cache-control'),
+          })
+          return response
+        },
+      })
+      let legacy426Error: unknown
+      try {
+        await legacyReportClient.report({
+          migrationVersion: CONTINUITY_PROBE_MIGRATION_VERSION,
+          attemptId: attempt1.attemptId,
+          challenge: attempt1.challenge,
+          probeObjectToken: attempt1.probeObjectToken,
+          localComparison: 'matched',
+          objectGeneration: attempt1.attemptNumber,
+          sessionId: v1.sessionId,
+        })
+      } catch (error) {
+        legacy426Error = error
       }
+      expect(legacy426Error).toBeInstanceOf(AccountSessionError)
+      expect(legacy426Error).toMatchObject({
+        failure: 'upgrade',
+        status: 426,
+        serverCode: 'upgrade_required',
+      })
+      expect(sessionFailureFor(legacy426Error)).toBe('updateRequired')
+      expect(legacyUpgradeRequired).toHaveBeenCalledTimes(1)
+      expect(legacyReportCalls).toEqual([
+        {
+          path: CONTINUITY_PROBE_REPORT_PATH,
+          status: 426,
+          cacheControl: 'no-store',
+        },
+      ])
+
       const makeProbePort = (
         endpointUrl: string,
         tokensBySession: Map<string, string>,
@@ -797,6 +1001,77 @@ it.runIf(process.env.WW_PQ_LOCAL_INTEROP === '1')(
         },
       ])
 
+      const roundtripReportCalls: Array<{
+        path: string
+        status: number
+        cacheControl: string | null
+      }> = []
+      const roundtripReportClient = makeReportClient(
+        probed.baseUrl,
+        roundtripSessions,
+        attempt1,
+        roundtripReportCalls
+      )
+      await expect(
+        roundtripReportClient.report({
+          migrationVersion: CONTINUITY_PROBE_MIGRATION_VERSION,
+          attemptId: attempt1.attemptId,
+          challenge: attempt1.challenge,
+          probeObjectToken: attempt1.probeObjectToken,
+          localComparison: 'matched',
+          objectGeneration: sequenceOffset + 1,
+          sessionId: reader.sessionId,
+        })
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 409,
+        serverCode: 'conflict',
+      })
+
+      const matchedReport = await roundtripReportClient.reportFromOutcome({
+        attemptId: attempt1.attemptId,
+        challenge: attempt1.challenge,
+        probeObjectToken: attempt1.probeObjectToken,
+        outcome: roundtripOutcome,
+        sessionId: reader.sessionId,
+      })
+      expect(matchedReport).toEqual({
+        objectGeneration: attempt1.attemptNumber,
+        outcome: 'passed',
+        deduplicated: false,
+      })
+
+      const duplicateMatchedReport =
+        await roundtripReportClient.reportFromOutcome({
+          attemptId: attempt1.attemptId,
+          challenge: attempt1.challenge,
+          probeObjectToken: attempt1.probeObjectToken,
+          outcome: roundtripOutcome,
+          sessionId: v2.sessionId,
+        })
+      expect(duplicateMatchedReport).toEqual({
+        objectGeneration: attempt1.attemptNumber,
+        outcome: 'passed',
+        deduplicated: true,
+      })
+      expect(roundtripReportCalls).toEqual([
+        {
+          path: CONTINUITY_PROBE_REPORT_PATH,
+          status: 409,
+          cacheControl: 'no-store',
+        },
+        {
+          path: CONTINUITY_PROBE_REPORT_PATH,
+          status: 200,
+          cacheControl: 'no-store',
+        },
+        {
+          path: CONTINUITY_PROBE_REPORT_PATH,
+          status: 200,
+          cacheControl: 'no-store',
+        },
+      ])
+
       const attempt2SeedTime = Date.now()
       editFixture((db) => {
         const probeRow = db
@@ -829,27 +1104,47 @@ it.runIf(process.env.WW_PQ_LOCAL_INTEROP === '1')(
         const attemptRow = db
           .prepare(
             `SELECT status, probe_write_status, probe_read_status,
-                    probe_delete_status, client_result_status
+                    probe_delete_status, probe_generation,
+                    client_result_status, fresh_v2_login_status,
+                    read_revisions_status, membership_status
              FROM continuity_attempts WHERE id = ?`
           )
           .get(attempt1.attemptId) as Record<string, unknown> | undefined
         expect(attemptRow).toEqual({
-          status: 'started',
-          probe_write_status: 'pending',
-          probe_read_status: 'pending',
-          probe_delete_status: 'pending',
+          status: 'verifying',
+          probe_write_status: 'passed',
+          probe_read_status: 'passed',
+          probe_delete_status: 'passed',
+          probe_generation: attempt1.attemptNumber,
           client_result_status: 'pending',
+          fresh_v2_login_status: 'pending',
+          read_revisions_status: 'pending',
+          membership_status: 'pending',
         })
 
         const assignmentRow = db
           .prepare(
-            'SELECT outcome, verified_at FROM continuity_assignments WHERE id = ?'
+            'SELECT outcome, verified_at, had_incident FROM continuity_assignments WHERE id = ?'
           )
           .get(assignmentId) as Record<string, unknown> | undefined
         expect(assignmentRow).toEqual({
           outcome: 'in_progress',
           verified_at: null,
+          had_incident: 0,
         })
+
+        const rolloutRow = db
+          .prepare(
+            'SELECT status, sticky_incident_total FROM continuity_rollout_state WHERE id = 1'
+          )
+          .get() as Record<string, unknown> | undefined
+        expect(rolloutRow).toEqual({
+          status: 'active',
+          sticky_incident_total: 0,
+        })
+        expect(
+          db.prepare('SELECT id FROM continuity_incidents').all()
+        ).toHaveLength(0)
 
         db.prepare(
           `INSERT INTO continuity_attempts(
@@ -981,6 +1276,46 @@ it.runIf(process.env.WW_PQ_LOCAL_INTEROP === '1')(
         },
       ])
 
+      const orphanReportCalls: Array<{
+        path: string
+        status: number
+        cacheControl: string | null
+      }> = []
+      const orphanReportClient = makeReportClient(
+        recovery.baseUrl,
+        new Map([[cleaner.sessionId, cleaner.accessToken]]),
+        attempt2,
+        orphanReportCalls
+      )
+      await expect(
+        orphanReportClient.reportFromOutcome({
+          attemptId: attempt2.attemptId,
+          challenge: attempt2.challenge,
+          probeObjectToken: attempt2.probeObjectToken,
+          outcome: {
+            status: 'incomplete',
+            cleanup: 'cleaned',
+            objectGeneration: null,
+            checksumMatched: false,
+            cleanupConfirmed: true,
+            reason: 'recovery_attempt_required',
+          },
+          sessionId: cleaner.sessionId,
+        })
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 409,
+        serverCode: 'incomplete_evidence',
+      })
+      expect(orphanReportCalls).toEqual([
+        {
+          path: CONTINUITY_PROBE_REPORT_PATH,
+          status: 409,
+          cacheControl: 'no-store',
+        },
+      ])
+
+      const attempt3SeedTime = Date.now()
       editFixture((db) => {
         const probeRow = db
           .prepare('SELECT * FROM continuity_probes WHERE attempt_id = ?')
@@ -1026,12 +1361,610 @@ it.runIf(process.env.WW_PQ_LOCAL_INTEROP === '1')(
 
         const assignmentRow = db
           .prepare(
-            'SELECT outcome, verified_at FROM continuity_assignments WHERE id = ?'
+            'SELECT outcome, verified_at, had_incident FROM continuity_assignments WHERE id = ?'
           )
           .get(assignmentId) as Record<string, unknown> | undefined
         expect(assignmentRow).toEqual({
           outcome: 'in_progress',
           verified_at: null,
+          had_incident: 0,
+        })
+
+        expect(
+          db.prepare('SELECT id FROM continuity_incidents').all()
+        ).toHaveLength(0)
+
+        db.prepare(
+          `INSERT INTO continuity_attempts(
+            id, assignment_id, account_id, cohort_id, migration_version,
+            attempt_number, is_retry, is_recovery, device_mode,
+            target_key_epoch, had_prior_data, platform, app_build,
+            app_build_sort_key, idempotency_key, challenge,
+            probe_object_token, status, started_at, deadline_at,
+            last_observed_at, remediation_watermark
+          ) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 'returning_device', 0, 1, 'ios', ?, ?, ?, ?, ?, 'started', ?, ?, ?, 0)`
+        ).run(
+          attempt3.attemptId,
+          assignmentId,
+          accountId,
+          cohortId,
+          CONTINUITY_PROBE_MIGRATION_VERSION,
+          attempt3.attemptNumber,
+          appBuild,
+          appBuildSortKey,
+          'interop-attempt-3',
+          attempt3.challenge,
+          attempt3.probeObjectToken,
+          attempt3SeedTime,
+          attempt3SeedTime + 30 * 60_000,
+          attempt3SeedTime
+        )
+        db.prepare(
+          `UPDATE continuity_assignments
+           SET current_attempt_id = ?, attempt_count = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(
+          attempt3.attemptId,
+          attempt3.attemptNumber,
+          attempt3SeedTime,
+          assignmentId
+        )
+      })
+
+      const decryptFailEnv = up({ enableContinuityProbeRoutes: true })
+      const decryptFailWriter = await openV2Session(decryptFailEnv)
+      const decryptFailReader = await openV2Session(decryptFailEnv)
+      expect(decryptFailReader.sessionId).not.toBe(decryptFailWriter.sessionId)
+
+      const decryptFailSessions = new Map<string, string>([
+        [decryptFailWriter.sessionId, decryptFailWriter.accessToken],
+        [decryptFailReader.sessionId, decryptFailReader.accessToken],
+      ])
+      const decryptFailProbeCalls: Array<{
+        path: string
+        status: number
+        cacheControl: string | null
+      }> = []
+      const wrongReadKey = random(32)
+      const decryptFailOutcome = await runIsolatedProbeRoundtrip({
+        port: makeProbePort(
+          decryptFailEnv.baseUrl,
+          decryptFailSessions,
+          decryptFailProbeCalls
+        ),
+        accountId,
+        attemptId: attempt3.attemptId,
+        challenge: attempt3.challenge,
+        probeObjectToken: attempt3.probeObjectToken,
+        writeSessionId: decryptFailWriter.sessionId,
+        writeKey: accountKey,
+        withReadKey: async (run) =>
+          run(new Uint8Array(wrongReadKey), decryptFailReader.sessionId),
+        randomBytes: random,
+        now: Date.now,
+      })
+      expect(decryptFailOutcome).toEqual({
+        status: 'fail',
+        cleanup: 'cleaned',
+        objectGeneration: attempt3.attemptNumber,
+        checksumMatched: false,
+        cleanupConfirmed: true,
+        reason: 'decrypt_failed',
+      })
+      expect(decryptFailProbeCalls.map((call) => call.path)).toEqual([
+        CONTINUITY_PROBE_PATHS.put,
+        CONTINUITY_PROBE_PATHS.get,
+        CONTINUITY_PROBE_PATHS.delete,
+        CONTINUITY_PROBE_PATHS.get,
+      ])
+
+      const decryptFailEvidence = buildContinuityProbeReportEvidence({
+        attemptId: attempt3.attemptId,
+        challenge: attempt3.challenge,
+        probeObjectToken: attempt3.probeObjectToken,
+        outcome: decryptFailOutcome,
+      })
+      expect(decryptFailEvidence).toEqual({
+        migrationVersion: CONTINUITY_PROBE_MIGRATION_VERSION,
+        attemptId: attempt3.attemptId,
+        challenge: attempt3.challenge,
+        probeObjectToken: attempt3.probeObjectToken,
+        localComparison: 'incomplete',
+        objectGeneration: attempt3.attemptNumber,
+      })
+
+      const decryptFailReportCalls: Array<{
+        path: string
+        status: number
+        cacheControl: string | null
+      }> = []
+      const decryptFailReportClient = makeReportClient(
+        decryptFailEnv.baseUrl,
+        decryptFailSessions,
+        attempt3,
+        decryptFailReportCalls
+      )
+      await expect(
+        decryptFailReportClient.reportFromOutcome({
+          attemptId: attempt3.attemptId,
+          challenge: attempt3.challenge,
+          probeObjectToken: attempt3.probeObjectToken,
+          outcome: decryptFailOutcome,
+          sessionId: decryptFailReader.sessionId,
+        })
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 409,
+        serverCode: 'incomplete_evidence',
+      })
+      expect(decryptFailReportCalls).toEqual([
+        {
+          path: CONTINUITY_PROBE_REPORT_PATH,
+          status: 409,
+          cacheControl: 'no-store',
+        },
+      ])
+
+      const attempt4SeedTime = Date.now()
+      editFixture((db) => {
+        const decryptAttemptRow = db
+          .prepare(
+            `SELECT status, probe_write_status, probe_read_status,
+                    probe_delete_status, client_result_status
+             FROM continuity_attempts WHERE id = ?`
+          )
+          .get(attempt3.attemptId) as Record<string, unknown> | undefined
+        expect(decryptAttemptRow).toEqual({
+          status: 'started',
+          probe_write_status: 'pending',
+          probe_read_status: 'pending',
+          probe_delete_status: 'pending',
+          client_result_status: 'pending',
+        })
+
+        const rolloutStillActive = db
+          .prepare(
+            `SELECT status, sticky_incident_total
+             FROM continuity_rollout_state WHERE id = 1`
+          )
+          .get() as Record<string, unknown> | undefined
+        expect(rolloutStillActive).toEqual({
+          status: 'active',
+          sticky_incident_total: 0,
+        })
+        expect(
+          db.prepare('SELECT id FROM continuity_incidents').all()
+        ).toHaveLength(0)
+
+        db.prepare(
+          `INSERT INTO continuity_attempts(
+            id, assignment_id, account_id, cohort_id, migration_version,
+            attempt_number, is_retry, is_recovery, device_mode,
+            target_key_epoch, had_prior_data, platform, app_build,
+            app_build_sort_key, idempotency_key, challenge,
+            probe_object_token, status, started_at, deadline_at,
+            last_observed_at, remediation_watermark
+          ) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 'returning_device', 0, 1, 'ios', ?, ?, ?, ?, ?, 'started', ?, ?, ?, 0)`
+        ).run(
+          attempt4.attemptId,
+          assignmentId,
+          accountId,
+          cohortId,
+          CONTINUITY_PROBE_MIGRATION_VERSION,
+          attempt4.attemptNumber,
+          appBuild,
+          appBuildSortKey,
+          'interop-attempt-4',
+          attempt4.challenge,
+          attempt4.probeObjectToken,
+          attempt4SeedTime,
+          attempt4SeedTime + 30 * 60_000,
+          attempt4SeedTime
+        )
+        db.prepare(
+          `UPDATE continuity_assignments
+           SET current_attempt_id = ?, attempt_count = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(
+          attempt4.attemptId,
+          attempt4.attemptNumber,
+          attempt4SeedTime,
+          assignmentId
+        )
+      })
+
+      const mismatchEnv = up({ enableContinuityProbeRoutes: true })
+      const mismatchWriter = await openV2Session(mismatchEnv)
+      const mismatchReader = await openV2Session(mismatchEnv)
+      expect(mismatchReader.sessionId).not.toBe(mismatchWriter.sessionId)
+
+      const mismatchSessions = new Map<string, string>([
+        [mismatchWriter.sessionId, mismatchWriter.accessToken],
+        [mismatchReader.sessionId, mismatchReader.accessToken],
+      ])
+      const mismatchProbeCalls: Array<{
+        path: string
+        status: number
+        cacheControl: string | null
+      }> = []
+      const mismatchBasePort = makeProbePort(
+        mismatchEnv.baseUrl,
+        mismatchSessions,
+        mismatchProbeCalls
+      )
+      const mismatchPort = {
+        ...mismatchBasePort,
+        put: async (
+          handle: string,
+          blob: Uint8Array,
+          metadata: Parameters<typeof mismatchBasePort.put>[2]
+        ) => {
+          const aad = utf8(
+            `ww-account/v1/continuity-probe\n${metadata.migrationVersion}\n${accountId}\n${metadata.attemptId}\n${metadata.challenge}\n${metadata.probeObjectToken}\n${handle}`
+          )
+          const derived = deriveProbeKey(accountKey)
+          let alteredBlob: Uint8Array
+          try {
+            const parsed = JSON.parse(
+              fromUtf8(openEnvelope(derived, blob, aad))
+            ) as { marker: string } & Record<string, unknown>
+            let nextMarker = toB64u(random(24))
+            if (nextMarker === parsed.marker) nextMarker = toB64u(random(24))
+            alteredBlob = sealEnvelope(
+              derived,
+              utf8(JSON.stringify({ ...parsed, marker: nextMarker })),
+              aad,
+              random(24)
+            )
+          } finally {
+            zeroizeBytes(derived)
+          }
+          return mismatchBasePort.put(handle, alteredBlob, metadata)
+        },
+      }
+      const mismatchOutcome = await runIsolatedProbeRoundtrip({
+        port: mismatchPort,
+        accountId,
+        attemptId: attempt4.attemptId,
+        challenge: attempt4.challenge,
+        probeObjectToken: attempt4.probeObjectToken,
+        writeSessionId: mismatchWriter.sessionId,
+        writeKey: accountKey,
+        withReadKey: async (run) =>
+          run(new Uint8Array(accountKey), mismatchReader.sessionId),
+        randomBytes: random,
+        now: Date.now,
+      })
+      expect(mismatchOutcome).toEqual({
+        status: 'fail',
+        cleanup: 'cleaned',
+        objectGeneration: attempt4.attemptNumber,
+        checksumMatched: false,
+        cleanupConfirmed: true,
+        reason: 'mismatch',
+      })
+      expect(mismatchProbeCalls.map((call) => call.path)).toEqual([
+        CONTINUITY_PROBE_PATHS.put,
+        CONTINUITY_PROBE_PATHS.get,
+        CONTINUITY_PROBE_PATHS.delete,
+        CONTINUITY_PROBE_PATHS.get,
+      ])
+
+      const mismatchEvidence = buildContinuityProbeReportEvidence({
+        attemptId: attempt4.attemptId,
+        challenge: attempt4.challenge,
+        probeObjectToken: attempt4.probeObjectToken,
+        outcome: mismatchOutcome,
+      })
+      expect(mismatchEvidence).toEqual({
+        migrationVersion: CONTINUITY_PROBE_MIGRATION_VERSION,
+        attemptId: attempt4.attemptId,
+        challenge: attempt4.challenge,
+        probeObjectToken: attempt4.probeObjectToken,
+        localComparison: 'mismatch',
+        objectGeneration: attempt4.attemptNumber,
+      })
+
+      const mismatchReportCalls: Array<{
+        path: string
+        status: number
+        cacheControl: string | null
+      }> = []
+      const mismatchReportClient = makeReportClient(
+        mismatchEnv.baseUrl,
+        mismatchSessions,
+        attempt4,
+        mismatchReportCalls
+      )
+      const mismatchReport = await mismatchReportClient.reportFromOutcome({
+        attemptId: attempt4.attemptId,
+        challenge: attempt4.challenge,
+        probeObjectToken: attempt4.probeObjectToken,
+        outcome: mismatchOutcome,
+        sessionId: mismatchReader.sessionId,
+      })
+      expect(mismatchReport).toEqual({
+        objectGeneration: attempt4.attemptNumber,
+        outcome: 'incident_recorded',
+        deduplicated: false,
+      })
+
+      const duplicateMismatchReport =
+        await mismatchReportClient.reportFromOutcome({
+          attemptId: attempt4.attemptId,
+          challenge: attempt4.challenge,
+          probeObjectToken: attempt4.probeObjectToken,
+          outcome: mismatchOutcome,
+          sessionId: mismatchWriter.sessionId,
+        })
+      expect(duplicateMismatchReport).toEqual({
+        objectGeneration: attempt4.attemptNumber,
+        outcome: 'incident_recorded',
+        deduplicated: true,
+      })
+
+      await expect(
+        mismatchReportClient.report({
+          migrationVersion: CONTINUITY_PROBE_MIGRATION_VERSION,
+          attemptId: attempt4.attemptId,
+          challenge: attempt4.challenge,
+          probeObjectToken: attempt4.probeObjectToken,
+          localComparison: 'matched',
+          objectGeneration: attempt4.attemptNumber,
+          sessionId: mismatchWriter.sessionId,
+        })
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 409,
+        serverCode: 'attempt_terminal',
+      })
+      expect(mismatchReportCalls).toEqual([
+        {
+          path: CONTINUITY_PROBE_REPORT_PATH,
+          status: 200,
+          cacheControl: 'no-store',
+        },
+        {
+          path: CONTINUITY_PROBE_REPORT_PATH,
+          status: 200,
+          cacheControl: 'no-store',
+        },
+        {
+          path: CONTINUITY_PROBE_REPORT_PATH,
+          status: 409,
+          cacheControl: 'no-store',
+        },
+      ])
+
+      const attempt5SeedTime = Date.now()
+      editFixture((db) => {
+        const probeRow = db
+          .prepare('SELECT * FROM continuity_probes WHERE attempt_id = ?')
+          .get(attempt4.attemptId) as Record<string, unknown> | undefined
+        expect(probeRow?.object_generation).toBe(sequenceOffset + 4)
+        expect(probeRow?.state).toBe('deleted')
+        expect(probeRow?.blob_b64).toBeNull()
+        expect(probeRow?.read_session_id).toBe(mismatchReader.sessionId)
+        expect(probeRow?.delete_session_id).toBe(mismatchWriter.sessionId)
+        expect(
+          Number(probeRow?.post_delete_absence_confirmed_at)
+        ).toBeGreaterThan(0)
+
+        const attemptRow = db
+          .prepare(
+            `SELECT status, probe_write_status, probe_read_status,
+                    probe_delete_status, probe_generation, failure_code
+             FROM continuity_attempts WHERE id = ?`
+          )
+          .get(attempt4.attemptId) as Record<string, unknown> | undefined
+        expect(attemptRow).toEqual({
+          status: 'failed',
+          probe_write_status: 'passed',
+          probe_read_status: 'failed',
+          probe_delete_status: 'pending',
+          probe_generation: attempt4.attemptNumber,
+          failure_code: 'probe_read_checksum_mismatch',
+        })
+
+        const assignmentRow = db
+          .prepare(
+            `SELECT outcome, verified_at, had_incident, last_incident_class
+             FROM continuity_assignments WHERE id = ?`
+          )
+          .get(assignmentId) as Record<string, unknown> | undefined
+        expect(assignmentRow).toEqual({
+          outcome: 'failed',
+          verified_at: null,
+          had_incident: 1,
+          last_incident_class: 'checksum_mismatch',
+        })
+
+        const rolloutRow = db
+          .prepare(
+            `SELECT status, pause_reason, sticky_incident_total
+             FROM continuity_rollout_state WHERE id = 1`
+          )
+          .get() as Record<string, unknown> | undefined
+        expect(rolloutRow).toEqual({
+          status: 'paused',
+          pause_reason: 'incident_checksum_mismatch',
+          sticky_incident_total: 1,
+        })
+
+        const incidents = db
+          .prepare(
+            'SELECT incident_class, summary_code FROM continuity_incidents ORDER BY id ASC'
+          )
+          .all()
+        expect(incidents).toEqual([
+          {
+            incident_class: 'checksum_mismatch',
+            summary_code: 'probe_read_checksum_mismatch',
+          },
+        ])
+
+        const alerts = db
+          .prepare(
+            'SELECT incident_class, summary_code, delivery_status FROM continuity_owner_alerts ORDER BY id ASC'
+          )
+          .all()
+        expect(alerts).toEqual([
+          {
+            incident_class: 'checksum_mismatch',
+            summary_code: 'probe_read_checksum_mismatch',
+            delivery_status: 'pending',
+          },
+        ])
+
+        db.prepare(
+          `INSERT INTO continuity_attempts(
+            id, assignment_id, account_id, cohort_id, migration_version,
+            attempt_number, is_retry, is_recovery, device_mode,
+            target_key_epoch, had_prior_data, platform, app_build,
+            app_build_sort_key, idempotency_key, challenge,
+            probe_object_token, status, started_at, deadline_at,
+            last_observed_at, remediation_watermark
+          ) VALUES (?, ?, ?, ?, ?, ?, 1, 1, 'returning_device', 0, 1, 'ios', ?, ?, ?, ?, ?, 'started', ?, ?, ?, 0)`
+        ).run(
+          attempt5.attemptId,
+          assignmentId,
+          accountId,
+          cohortId,
+          CONTINUITY_PROBE_MIGRATION_VERSION,
+          attempt5.attemptNumber,
+          appBuild,
+          appBuildSortKey,
+          'interop-attempt-5',
+          attempt5.challenge,
+          attempt5.probeObjectToken,
+          attempt5SeedTime,
+          attempt5SeedTime + 30 * 60_000,
+          attempt5SeedTime
+        )
+        db.prepare(
+          `UPDATE continuity_assignments
+           SET current_attempt_id = ?, attempt_count = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(
+          attempt5.attemptId,
+          attempt5.attemptNumber,
+          attempt5SeedTime,
+          assignmentId
+        )
+      })
+
+      const retryEnv = up({ enableContinuityProbeRoutes: true })
+      const retryWriter = await openV2Session(retryEnv)
+      const retryReader = await openV2Session(retryEnv)
+      expect(retryReader.sessionId).not.toBe(retryWriter.sessionId)
+
+      const retrySessions = new Map<string, string>([
+        [retryWriter.sessionId, retryWriter.accessToken],
+        [retryReader.sessionId, retryReader.accessToken],
+      ])
+      const retryProbeCalls: Array<{
+        path: string
+        status: number
+        cacheControl: string | null
+      }> = []
+      const retryOutcome = await runIsolatedProbeRoundtrip({
+        port: makeProbePort(retryEnv.baseUrl, retrySessions, retryProbeCalls),
+        accountId,
+        attemptId: attempt5.attemptId,
+        challenge: attempt5.challenge,
+        probeObjectToken: attempt5.probeObjectToken,
+        writeSessionId: retryWriter.sessionId,
+        writeKey: accountKey,
+        withReadKey: async (run) =>
+          run(new Uint8Array(accountKey), retryReader.sessionId),
+        randomBytes: random,
+        now: Date.now,
+      })
+      expect(retryOutcome).toEqual({
+        status: 'pass',
+        cleanup: 'cleaned',
+        objectGeneration: attempt5.attemptNumber,
+        checksumMatched: true,
+        cleanupConfirmed: true,
+        reason: 'ok',
+      })
+
+      const retryReportCalls: Array<{
+        path: string
+        status: number
+        cacheControl: string | null
+      }> = []
+      const retryReportClient = makeReportClient(
+        retryEnv.baseUrl,
+        retrySessions,
+        attempt5,
+        retryReportCalls
+      )
+      const retryReport = await retryReportClient.reportFromOutcome({
+        attemptId: attempt5.attemptId,
+        challenge: attempt5.challenge,
+        probeObjectToken: attempt5.probeObjectToken,
+        outcome: retryOutcome,
+        sessionId: retryReader.sessionId,
+      })
+      expect(retryReport).toEqual({
+        objectGeneration: attempt5.attemptNumber,
+        outcome: 'passed',
+        deduplicated: false,
+      })
+
+      editFixture((db) => {
+        const retryAttemptRow = db
+          .prepare(
+            `SELECT status, probe_write_status, probe_read_status,
+                    probe_delete_status, probe_generation, client_result_status
+             FROM continuity_attempts WHERE id = ?`
+          )
+          .get(attempt5.attemptId) as Record<string, unknown> | undefined
+        expect(retryAttemptRow).toEqual({
+          status: 'verifying',
+          probe_write_status: 'passed',
+          probe_read_status: 'passed',
+          probe_delete_status: 'passed',
+          probe_generation: attempt5.attemptNumber,
+          client_result_status: 'pending',
+        })
+
+        const rolloutAfterRetry = db
+          .prepare(
+            `SELECT status, pause_reason, sticky_incident_total
+             FROM continuity_rollout_state WHERE id = 1`
+          )
+          .get() as Record<string, unknown> | undefined
+        expect(rolloutAfterRetry).toEqual({
+          status: 'paused',
+          pause_reason: 'incident_checksum_mismatch',
+          sticky_incident_total: 1,
+        })
+
+        const incidentsAfterRetry = db
+          .prepare(
+            'SELECT incident_class, summary_code FROM continuity_incidents ORDER BY id ASC'
+          )
+          .all()
+        expect(incidentsAfterRetry).toEqual([
+          {
+            incident_class: 'checksum_mismatch',
+            summary_code: 'probe_read_checksum_mismatch',
+          },
+        ])
+
+        const assignmentAfterRetry = db
+          .prepare(
+            `SELECT outcome, verified_at, had_incident, last_incident_class
+             FROM continuity_assignments WHERE id = ?`
+          )
+          .get(assignmentId) as Record<string, unknown> | undefined
+        expect(assignmentAfterRetry).toEqual({
+          outcome: 'failed',
+          verified_at: null,
+          had_incident: 1,
+          last_incident_class: 'checksum_mismatch',
         })
       })
     })

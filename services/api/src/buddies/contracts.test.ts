@@ -79,6 +79,11 @@ describe('ids, keys, and signatures', () => {
 })
 
 describe('blob sizes (decoded bytes)', () => {
+  it('accepts a large base64url roster below the decoded limit', () => {
+    const blob = 'x'.repeat(150_000)
+    expect(parse('roster/put', { ...signed, blob })).not.toBeNull()
+  })
+
   it.each([
     ['roster/put', 128 * 1024, {}],
     ['card/put', 16 * 1024, { slotId: id('S') }],

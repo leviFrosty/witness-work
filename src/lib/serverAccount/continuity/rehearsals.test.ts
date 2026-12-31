@@ -12,6 +12,7 @@ import {
   sealBackup,
 } from '@/lib/serverAccount/backupCrypto'
 import {
+  checkpointStorageKey,
   ContinuityCheckpointError,
   openCheckpoint,
   sealCheckpoint,
@@ -1157,7 +1158,11 @@ describe('synthetic legacy continuity & recovery rehearsals', () => {
       challenge: validChallenge('concurrent_rec_2'),
       probeObjectToken: validProbeObjectToken('concurrent_rec_2'),
     }
+    world.sessionState.sessionProtocolVersion = 1
+    world.floor.protocolFloor = 1
+    world.floor.committedProtocolFloor = 1
     await runner.captureBefore(reconcileRequest)
+    world.commitProtocolV2()
     const reconciled = await runner.verifyAfter(reconcileRequest)
     expect(reconciled.verdict.verdict).toBe('pass')
     expect(reconciled.verdict.commitEligible).toBe(true)
@@ -1592,7 +1597,11 @@ describe('synthetic legacy continuity & recovery rehearsals', () => {
       challenge: validChallenge('retry_auth_fresh_2'),
       probeObjectToken: validProbeObjectToken('retry_auth_fresh_2'),
     }
+    world.sessionState.sessionProtocolVersion = 1
+    world.floor.protocolFloor = 1
+    world.floor.committedProtocolFloor = 1
     expect((await runner3.captureBefore(freshRecoveryReq)).ready).toBe(true)
+    world.commitProtocolV2()
     const freshRecoveryRes = await runner3.resume({
       ...freshRecoveryReq,
       authoritativePhase: 'postcommit',
@@ -2421,7 +2430,11 @@ describe('orphan probe recovery against single-object tombstone storage', () => 
       challenge: validChallenge('fresh_recovery_2'),
       probeObjectToken: validProbeObjectToken('fresh_recovery_2'),
     }
+    activeWorld.sessionState.sessionProtocolVersion = 1
+    activeWorld.floor.protocolFloor = 1
+    activeWorld.floor.committedProtocolFloor = 1
     expect((await baseRunner.captureBefore(freshReq)).ready).toBe(true)
+    activeWorld.commitProtocolV2()
     activeStore.log.length = 0
     const freshRes = await baseRunner.verifyAfter(freshReq)
     expect(freshRes.verdict.verdict).toBe('pass')
@@ -2546,14 +2559,15 @@ describe('orphan probe recovery against single-object tombstone storage', () => 
     let pendingSeen = false
     let crashInjected = false
     const originalWrite = worldAfterSave.checkpointStore.write
+    const req2Key = checkpointStorageKey(req2.accountId, req2.attemptId)
     worldAfterSave.checkpointStore.write = async (k, v) => {
-      if (failOnFinalSave) {
+      if (k === req2Key && failOnFinalSave) {
         failOnFinalSave = false
         crashInjected = true
         throw new Error('simulated crash after onProbeCleaned save')
       }
       await originalWrite(k, v)
-      if (crashInjected) return
+      if (crashInjected || k !== req2Key) return
       const decoded = openCheckpoint(worldAfterSave.currentKey, v, {
         accountId: req2.accountId,
         attemptId: req2.attemptId,
@@ -3316,7 +3330,14 @@ describe('orphan probe recovery against single-object tombstone storage', () => 
       })
 
       const req1 = makeCanonicalReq()
-      expect((await runner.captureBefore(req1)).ready).toBe(true)
+      const req1b = makeCanonicalReq()
+      const req2 = makeCanonicalReq()
+      const req2b = makeCanonicalReq()
+      const req3 = makeCanonicalReq()
+      const reqFresh = makeCanonicalReq()
+      for (const preReq of [req1, req1b, req2, req2b, req3, reqFresh]) {
+        expect((await runner.captureBefore(preReq)).ready).toBe(true)
+      }
       world.commitProtocolV2()
 
       fault = { op: 'delete', status: 503, once: true }
@@ -3340,8 +3361,6 @@ describe('orphan probe recovery against single-object tombstone storage', () => 
         ).state
       ).toBe('deleted')
 
-      const req1b = makeCanonicalReq()
-      expect((await runner.captureBefore(req1b)).ready).toBe(true)
       let getCount1b = 0
       const baseFaultCheck = () => {
         getCount1b += 1
@@ -3377,8 +3396,6 @@ describe('orphan probe recovery against single-object tombstone storage', () => 
       expect(cleanedAfterAbsence.verdict.reasons).toEqual(['probe_incomplete'])
       expect(cleanedAfterAbsence.probeRecovery.requiresFreshAttempt).toBe(true)
 
-      const req2 = makeCanonicalReq()
-      expect((await runner.captureBefore(req2)).ready).toBe(true)
       httpCalls = 0
       fault = { op: 'put', status: 426, once: true }
       await expect(runner.verifyAfter(req2)).rejects.toMatchObject({
@@ -3404,8 +3421,6 @@ describe('orphan probe recovery against single-object tombstone storage', () => 
       expect(afterUpgradeClean.verdict.reasons).toEqual(['probe_incomplete'])
       expect(afterUpgradeClean.probeRecovery.requiresFreshAttempt).toBe(true)
 
-      const req2b = makeCanonicalReq()
-      expect((await runner.captureBefore(req2b)).ready).toBe(true)
       httpCalls = 0
       fault = { op: 'get', status: 426, once: true }
       await expect(runner.verifyAfter(req2b)).rejects.toMatchObject({
@@ -3421,8 +3436,6 @@ describe('orphan probe recovery against single-object tombstone storage', () => 
       expect(afterGet426Clean.verdict.reasons).toEqual(['probe_incomplete'])
       expect(afterGet426Clean.probeRecovery.requiresFreshAttempt).toBe(true)
 
-      const req3 = makeCanonicalReq()
-      expect((await runner.captureBefore(req3)).ready).toBe(true)
       corruptGetOnce = true
       fault = { op: 'delete', status: 426, once: true }
       await expect(runner.verifyAfter(req3)).rejects.toMatchObject({
@@ -3448,8 +3461,6 @@ describe('orphan probe recovery against single-object tombstone storage', () => 
         true
       )
 
-      const reqFresh = makeCanonicalReq()
-      expect((await runner.captureBefore(reqFresh)).ready).toBe(true)
       const freshPass = await runner.verifyAfter(reqFresh)
       expect(freshPass.verdict.verdict).toBe('pass')
       expect(freshPass.verdict.commitEligible).toBe(true)
@@ -3555,7 +3566,14 @@ describe('orphan probe recovery against single-object tombstone storage', () => 
       delete: store.port.delete,
     }
     const runner = world.createRunner({ probePort: gatedPort })
+    const otherAttemptReq = {
+      ...req,
+      attemptId: validAttemptId('parallel_other_2'),
+      challenge: validChallenge('parallel_other_2'),
+      probeObjectToken: validProbeObjectToken('parallel_other_2'),
+    }
     expect((await runner.captureBefore(req)).ready).toBe(true)
+    expect((await runner.captureBefore(otherAttemptReq)).ready).toBe(true)
     world.commitProtocolV2()
 
     const firstPromise = runner.verifyAfter(req)
@@ -3569,12 +3587,6 @@ describe('orphan probe recovery against single-object tombstone storage', () => 
       challenge: validChallenge('different_concurrent_chal'),
     })
 
-    const otherAttemptReq = {
-      ...req,
-      attemptId: validAttemptId('parallel_other_2'),
-      challenge: validChallenge('parallel_other_2'),
-      probeObjectToken: validProbeObjectToken('parallel_other_2'),
-    }
     const otherBefore = await runner.captureBefore(otherAttemptReq)
     expect(otherBefore.ready).toBe(true)
 

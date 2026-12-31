@@ -1,5 +1,15 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath, URL } from 'node:url'
+import {
+  parseContinuityRecoveryHandoffResponse,
+  type ContinuityRecoveryHandoffWireRequest,
+  type ContinuityRecoveryHandoffWireResponse,
+} from '@shared/continuity/recoveryHandoff'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountAuth } from '../accounts/auth'
+import { liveSessionProofRefusal } from '../accounts/proofPolicy'
 import type { SessionPlatform } from '../accounts/schema'
 import { bytesToBase64Url } from '../crypto'
 import { failQueries, makeMemoryD1, type MemoryD1 } from '../test/memoryD1'
@@ -9,16 +19,20 @@ import {
   addDraftCohortMembers,
   beginRecoveryVerificationAttempt,
   canStartMigration,
+  cleanupExpiredContinuityProbes,
   CONTINUITY_CONFIRMATIONS,
   CONTINUITY_MIGRATION_VERSION,
+  CONTINUITY_PROBE_STORE_DEFAULTS,
   continuityDb,
   createDraftCohort,
+  deleteContinuityProbe,
   expandRolloutToCohort,
   freezeCohort,
   freezeMigrationPopulation,
   observeFreshV2Login,
   observeReadRevisions,
   pauseRollout,
+  putContinuityProbe,
   recordConfirmedIncident,
   recordRemediation,
   reopenPreExistingIssue,
@@ -32,6 +46,7 @@ import {
 } from './index'
 import {
   authorizeRecoveryBaselineHandoff,
+  authorizeRecoveryHandoffWire,
   type ContinuityRecoveryHandoffAuthorization,
   type ContinuityRecoveryHandoffAuthorityRequest,
 } from './recoveryAuthority'
@@ -405,6 +420,8 @@ const snapshotAllTables = () => {
     'continuity_incidents',
     'continuity_remediations',
     'continuity_owner_alerts',
+    'continuity_probes',
+    'continuity_recovery_evidence',
   ]
   return Object.fromEntries(
     tables.map((table) => [
@@ -3824,5 +3841,1227 @@ describe('authorizeRecoveryBaselineHandoff', () => {
       expect(batchCalls).toBe(1)
       expect(maxRowsPerStatement).toBeLessThanOrEqual(1)
     })
+  })
+})
+
+describe('authorizeRecoveryHandoffWire', () => {
+  const MIGRATIONS_DIR = fileURLToPath(
+    new URL('../../migrations/accounts', import.meta.url)
+  )
+
+  const makeWireRequest = (params: {
+    auth: AccountAuth
+    source: { attemptId: string; challenge: string; probeObjectToken: string }
+    destination: {
+      attemptId: string
+      challenge: string
+      probeObjectToken: string
+    }
+    targetKeyEpoch?: number
+    targetKeyGeneration?: number
+  }): ContinuityRecoveryHandoffWireRequest => ({
+    accountId: params.auth.accountId,
+    migrationVersion: V2,
+    sessionId: params.auth.sessionId,
+    source: bindingOf(params.source),
+    destination: bindingOf(params.destination),
+    deviceMode: 'returning_device',
+    targetKeyEpoch: params.targetKeyEpoch ?? params.auth.keyEpoch ?? 1,
+    targetKeyGeneration: params.targetKeyGeneration ?? 1,
+  })
+
+  const setupGapHandoff = async (options: {
+    seed: number
+    skippedCount: number
+    platform?: ContinuityPlatform
+    keyEpoch?: number
+    proofGeneration?: number
+    appBuild?: string
+    useSweepTimeout?: boolean
+  }) => {
+    const platform = options.platform ?? 'ios'
+    const keyEpoch = options.keyEpoch ?? 1
+    const proofGeneration = options.proofGeneration ?? 1
+    const appBuild = options.appBuild ?? '1.61.0+1'
+    const accountId = syntheticId(0x41, options.seed)
+    const sessionId = syntheticId(0x51, options.seed)
+
+    seedAccountWithProof({
+      accountId,
+      seed: options.seed + 500,
+      keyEpoch,
+      proofGeneration,
+    })
+    const auth = seedSession({
+      accountId,
+      sessionId,
+      seed: options.seed + 500,
+      platform,
+      keyEpoch,
+    })
+    await setupActiveCohort([
+      {
+        accountId,
+        priorData: true,
+        isCanary: true,
+        platform,
+        appBuild,
+      },
+    ])
+
+    let t = BASE_TIME + 1_000
+    const source = await stageReturning({
+      accountId,
+      keyEpoch,
+      platform,
+      appBuild,
+      idempotencyKey: `wire-src-${options.seed}`,
+      attemptTimeoutMs: 60_000,
+      now: t,
+    })
+
+    const skipped: RecoveryAttempt[] = []
+    for (let i = 0; i < options.skippedCount; i++) {
+      t += 70_000
+      if (options.useSweepTimeout) {
+        const swept = await sweepTimedOutAttempts(env, { now: t - 5_000 })
+        expect(swept.ok).toBe(true)
+      }
+      const rec = await openRecovery({
+        accountId,
+        keyEpoch,
+        platform,
+        appBuild,
+        idempotencyKey: `wire-skip-${options.seed}-${i + 1}`,
+        attemptTimeoutMs: 60_000,
+        now: t,
+      })
+      skipped.push(rec)
+    }
+
+    t += 70_000
+    if (options.useSweepTimeout) {
+      const swept = await sweepTimedOutAttempts(env, { now: t - 5_000 })
+      expect(swept.ok).toBe(true)
+    }
+    const destination = await openRecovery({
+      accountId,
+      keyEpoch,
+      platform,
+      appBuild,
+      idempotencyKey: `wire-dest-${options.seed}`,
+      attemptTimeoutMs: 60_000,
+      now: t,
+    })
+
+    const now = t + 10_000
+    const request = makeWireRequest({
+      auth,
+      source,
+      destination,
+      targetKeyEpoch: keyEpoch,
+      targetKeyGeneration: proofGeneration,
+    })
+
+    return { accountId, sessionId, auth, source, skipped, destination, request, now }
+  }
+
+  const createUpgradedPre0016Db = () => {
+    const migrationFiles = readdirSync(MIGRATIONS_DIR)
+      .filter((name) => name.endsWith('.sql'))
+      .sort()
+    const pre0016Files = migrationFiles.filter((name) => name < '0016_')
+    const mig0016File = migrationFiles.find((name) => name.startsWith('0016_'))
+    if (!mig0016File) throw new Error('expected 0016 migration file')
+    const mig0016Sql = readFileSync(join(MIGRATIONS_DIR, mig0016File), 'utf8')
+
+    const rawDb = new DatabaseSync(':memory:')
+    rawDb.exec('PRAGMA foreign_keys = ON')
+    for (const file of pre0016Files) {
+      rawDb.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'))
+    }
+    const mem = makeMemoryD1()
+    ;(mem as unknown as { db: DatabaseSync }).db.close()
+    ;(mem as unknown as { db: DatabaseSync }).db = rawDb
+    return {
+      d1: mem,
+      apply0016: () => rawDb.exec(mig0016Sql),
+      close: () => rawDb.close(),
+    }
+  }
+
+  const syntheticCiphertext = (length: number, seed = 1): Uint8Array => {
+    const bytes = new Uint8Array(length)
+    for (let i = 0; i < length; i++) {
+      bytes[i] = (seed * 31 + i * 17 + 0x2b) & 0xff
+    }
+    return bytes
+  }
+
+  it.each([0, 1])('requires an already live wire session with %i skips', async (skippedCount) => {
+    const { sessionId, auth, request, now } = await setupGapHandoff({
+      seed: 730,
+      skippedCount,
+    })
+    const changeStart = d1.db.prepare(
+      'UPDATE account_sessions SET created_at = ? WHERE id = ?'
+    )
+    changeStart.run(now + 1, sessionId)
+    expect(await authorizeRecoveryHandoffWire(env, auth, request, { now }))
+      .toEqual({ authorized: false, code: 'session_invalid' })
+    changeStart.run(now, sessionId)
+    expect(await authorizeRecoveryHandoffWire(env, auth, request, { now }))
+      .toMatchObject({ authorized: true })
+  })
+
+  it('rejects malformed adjacent endpoints before SQLite values are coerced', async () => {
+    const { auth, request, source, destination, now } = await setupGapHandoff({
+      seed: 731,
+      skippedCount: 0,
+    })
+    const authorize = () => authorizeRecoveryHandoffWire(env, auth, request, { now })
+    expect(await authorize()).toMatchObject({ authorized: true })
+    d1.db.prepare(
+      'UPDATE continuity_attempts SET started_at = started_at + 0.5 WHERE id = ?'
+    ).run(destination.attemptId)
+    expect(await authorize()).toMatchObject({ authorized: false })
+    d1.db.prepare(
+      'UPDATE continuity_attempts SET started_at = CAST(started_at AS INTEGER) WHERE id = ?'
+    ).run(destination.attemptId)
+    expect(await authorize()).toMatchObject({ authorized: true })
+    d1.db.prepare(
+      'UPDATE continuity_attempts SET completed_at = completed_at + 0.5 WHERE id = ?'
+    ).run(source.attemptId)
+    expect(await authorize()).toMatchObject({ authorized: false })
+  })
+
+  it('authorizes adjacent wire handoffs with skippedAttemptIds=[], canonical wire shape, single read-only batch, and keeps legacy API unchanged', async () => {
+    const { accountId, sessionId, auth, source, destination, request } =
+      await setupStandardHandoff({ seed: 201, keyEpoch: 2, proofGeneration: 3 })
+    const now = BASE_TIME + 110_000
+    const wireRequest = makeWireRequest({
+      auth,
+      source,
+      destination,
+      targetKeyEpoch: 2,
+      targetKeyGeneration: 3,
+    })
+
+    const beforeDb = snapshotAllTables()
+    const batchSpy = vi.spyOn(d1, 'batch')
+    const prepareSpy = vi.spyOn(d1, 'prepare')
+
+    const res = await authorizeRecoveryHandoffWire(env, auth, wireRequest, {
+      now,
+    })
+
+    expect(res).toEqual<ContinuityRecoveryHandoffWireResponse>({
+      authorized: true,
+      accountId,
+      migrationVersion: V2,
+      sessionId,
+      source: bindingOf(source),
+      destination: bindingOf(destination),
+      deviceMode: 'returning_device',
+      targetKeyEpoch: 2,
+      targetKeyGeneration: 3,
+      isRecovery: true,
+      isCurrentAttempt: true,
+      attemptStatus: 'started',
+      deadlineAt: destination.deadlineAt,
+      rolloutStatus: 'active',
+      verificationAndRecoveryOpen: true,
+      stickyIncidentPresent: false,
+      stickyIncidentCount: 0,
+      unremediatedIncidentBlocking: false,
+      skippedAttemptIds: [],
+      verificationStarted: false,
+    })
+    expect(
+      parseContinuityRecoveryHandoffResponse(res, wireRequest, { now })
+    ).toEqual({ ok: true, response: res })
+    expect(Object.keys(res).sort()).toEqual([
+      'accountId',
+      'attemptStatus',
+      'authorized',
+      'deadlineAt',
+      'destination',
+      'deviceMode',
+      'isCurrentAttempt',
+      'isRecovery',
+      'migrationVersion',
+      'rolloutStatus',
+      'sessionId',
+      'skippedAttemptIds',
+      'source',
+      'stickyIncidentCount',
+      'stickyIncidentPresent',
+      'targetKeyEpoch',
+      'targetKeyGeneration',
+      'unremediatedIncidentBlocking',
+      'verificationAndRecoveryOpen',
+      'verificationStarted',
+    ])
+
+    // Strictly one atomic read-only db.batch snapshot, zero mutations.
+    expect(batchSpy).toHaveBeenCalledTimes(1)
+    for (const [query] of prepareSpy.mock.calls) {
+      expect(query.trim().toUpperCase().startsWith('SELECT')).toBe(true)
+    }
+    expect(snapshotAllTables()).toEqual(beforeDb)
+
+    // Legacy method stays strict 18-key API without new wire fields.
+    const legacy = await authorizeRecoveryBaselineHandoff(env, auth, request, {
+      now,
+    })
+    expect(legacy.authorized).toBe(true)
+    expect('skippedAttemptIds' in legacy).toBe(false)
+    expect('verificationStarted' in legacy).toBe(false)
+  })
+
+  it('authorizes 1 and 8 consecutive unused expired gaps (including sweepTimedOutAttempts and chained recovery), rejects 9, and leaves legacy adjacent-only', async () => {
+    // 1 consecutive gap
+    const gap1 = await setupGapHandoff({ seed: 202, skippedCount: 1 })
+    const before1 = snapshotAllTables()
+    const batchSpy1 = vi.spyOn(d1, 'batch')
+    const res1 = await authorizeRecoveryHandoffWire(
+      env,
+      gap1.auth,
+      gap1.request,
+      { now: gap1.now }
+    )
+    expect(res1.authorized).toBe(true)
+    if (res1.authorized) {
+      expect(res1.skippedAttemptIds).toEqual([gap1.skipped[0]!.attemptId])
+      expect(res1.verificationStarted).toBe(false)
+      expect(
+        parseContinuityRecoveryHandoffResponse(res1, gap1.request, {
+          now: gap1.now,
+        })
+      ).toEqual({ ok: true, response: res1 })
+    }
+    expect(batchSpy1).toHaveBeenCalledTimes(1)
+    expect(snapshotAllTables()).toEqual(before1)
+
+    // Legacy method still denies 1-gap as stale_attempt.
+    expect(
+      await authorizeRecoveryBaselineHandoff(env, gap1.auth, gap1.request, {
+        now: gap1.now,
+      })
+    ).toEqual({ authorized: false, code: 'stale_attempt' })
+
+    // 8 consecutive gaps (exact upper bound, via sweepTimedOutAttempts)
+    d1 = makeMemoryD1()
+    env = { ACCOUNTS_DB: d1 }
+    const gap8 = await setupGapHandoff({
+      seed: 203,
+      skippedCount: 8,
+      useSweepTimeout: true,
+    })
+    const before8 = snapshotAllTables()
+    const batchSpy8 = vi.spyOn(d1, 'batch')
+    const res8 = await authorizeRecoveryHandoffWire(
+      env,
+      gap8.auth,
+      gap8.request,
+      { now: gap8.now }
+    )
+    expect(res8.authorized).toBe(true)
+    if (res8.authorized) {
+      expect(res8.skippedAttemptIds).toEqual(
+        gap8.skipped.map((attempt) => attempt.attemptId)
+      )
+      expect(res8.skippedAttemptIds).toHaveLength(8)
+      expect(res8.verificationStarted).toBe(false)
+      expect(
+        parseContinuityRecoveryHandoffResponse(res8, gap8.request, {
+          now: gap8.now,
+        })
+      ).toEqual({ ok: true, response: res8 })
+    }
+    expect(batchSpy8).toHaveBeenCalledTimes(1)
+    expect(snapshotAllTables()).toEqual(before8)
+
+    // Chained recovery gap from skipped[0] (attempt #2) -> dest (attempt #10) skips #3..#9 (7 attempts)
+    const chainedReq = makeWireRequest({
+      auth: gap8.auth,
+      source: gap8.skipped[0]!,
+      destination: gap8.destination,
+    })
+    const resChained = await authorizeRecoveryHandoffWire(
+      env,
+      gap8.auth,
+      chainedReq,
+      { now: gap8.now }
+    )
+    expect(resChained.authorized).toBe(true)
+    if (resChained.authorized) {
+      expect(resChained.skippedAttemptIds).toEqual(
+        gap8.skipped.slice(1).map((attempt) => attempt.attemptId)
+      )
+    }
+
+    // Legacy method still denies 8-gap as stale_attempt.
+    expect(
+      await authorizeRecoveryBaselineHandoff(env, gap8.auth, gap8.request, {
+        now: gap8.now,
+      })
+    ).toEqual({ authorized: false, code: 'stale_attempt' })
+
+    // 9 consecutive gaps -> REJECTED as stale_attempt
+    d1 = makeMemoryD1()
+    env = { ACCOUNTS_DB: d1 }
+    const gap9 = await setupGapHandoff({ seed: 204, skippedCount: 9 })
+    expect(
+      await authorizeRecoveryHandoffWire(env, gap9.auth, gap9.request, {
+        now: gap9.now,
+      })
+    ).toEqual({ authorized: false, code: 'stale_attempt' })
+    expect(
+      await authorizeRecoveryBaselineHandoff(env, gap9.auth, gap9.request, {
+        now: gap9.now,
+      })
+    ).toEqual({ authorized: false, code: 'stale_attempt' })
+  })
+
+  it('reflects destination 0016 verification_started across ACK-lost retries (adjacent and gap) and denies missing/invalid evidence with zero backfill', async () => {
+    // 1. Adjacent ACK-lost verification_started outcome (0 -> 1 before and after probe write)
+    const adj = await setupStandardHandoff({ seed: 205 })
+    const adjNow = BASE_TIME + 110_000
+    const adjReq = makeWireRequest({
+      auth: adj.auth,
+      source: adj.source,
+      destination: adj.destination,
+    })
+
+    const adjBefore = await authorizeRecoveryHandoffWire(
+      env,
+      adj.auth,
+      adjReq,
+      { now: adjNow }
+    )
+    expect(adjBefore.authorized && adjBefore.verificationStarted).toBe(false)
+
+    // Probe written while verification_started = 0 -> reflects actual integer (false)
+    expect(
+      await putContinuityProbe(env, adj.auth, {
+        migrationVersion: V2,
+        attemptId: adj.destination.attemptId,
+        challenge: adj.destination.challenge,
+        probeObjectToken: adj.destination.probeObjectToken,
+        blob: syntheticCiphertext(48, 5),
+        now: adjNow + 500,
+      })
+    ).toMatchObject({ ok: true })
+    const adjProbeOnly = await authorizeRecoveryHandoffWire(
+      env,
+      adj.auth,
+      adjReq,
+      { now: adjNow + 1_000 }
+    )
+    expect(adjProbeOnly.authorized && adjProbeOnly.verificationStarted).toBe(
+      false
+    )
+
+    // Simulate lost ACK after start-verification latched verification_started = 1
+    d1.db
+      .prepare(
+        'UPDATE continuity_recovery_evidence SET verification_started = 1 WHERE attempt_id = ?'
+      )
+      .run(adj.destination.attemptId)
+    const adjAfterAckLoss = await authorizeRecoveryHandoffWire(
+      env,
+      adj.auth,
+      adjReq,
+      { now: adjNow + 2_000 }
+    )
+    expect(adjAfterAckLoss.authorized).toBe(true)
+    if (adjAfterAckLoss.authorized) {
+      expect(adjAfterAckLoss.skippedAttemptIds).toEqual([])
+      expect(adjAfterAckLoss.verificationStarted).toBe(true)
+      expect(
+        parseContinuityRecoveryHandoffResponse(adjAfterAckLoss, adjReq, {
+          now: adjNow + 2_000,
+        })
+      ).toEqual({ ok: true, response: adjAfterAckLoss })
+    }
+
+    // 2. Non-adjacent gap ACK-lost verification_started outcome (probe_created = 0, verification_started = 1)
+    d1 = makeMemoryD1()
+    env = { ACCOUNTS_DB: d1 }
+    const gap = await setupGapHandoff({ seed: 206, skippedCount: 2 })
+    d1.db
+      .prepare(
+        'UPDATE continuity_recovery_evidence SET verification_started = 1 WHERE attempt_id = ?'
+      )
+      .run(gap.destination.attemptId)
+    const gapAfterAckLoss = await authorizeRecoveryHandoffWire(
+      env,
+      gap.auth,
+      gap.request,
+      { now: gap.now }
+    )
+    expect(gapAfterAckLoss.authorized).toBe(true)
+    if (gapAfterAckLoss.authorized) {
+      expect(gapAfterAckLoss.skippedAttemptIds).toEqual(
+        gap.skipped.map((s) => s.attemptId)
+      )
+      expect(gapAfterAckLoss.verificationStarted).toBe(true)
+    }
+
+    // 3. Invalid/corrupted destination 0016 evidence fails closed
+    // Recreate an unguarded evidence table copy in SQLite to simulate storage corruption
+    d1.db.exec(`
+      DROP TRIGGER IF EXISTS continuity_recovery_evidence_guard_insert;
+      DROP TRIGGER IF EXISTS continuity_recovery_evidence_monotonic_update;
+      DROP TRIGGER IF EXISTS continuity_recovery_evidence_no_direct_delete;
+      DROP TRIGGER IF EXISTS continuity_recovery_evidence_probe_insert;
+      ALTER TABLE continuity_recovery_evidence RENAME TO continuity_recovery_evidence_orig;
+      CREATE TABLE continuity_recovery_evidence (
+        attempt_id text PRIMARY KEY NOT NULL,
+        probe_created,
+        verification_started
+      );
+      INSERT INTO continuity_recovery_evidence SELECT * FROM continuity_recovery_evidence_orig;
+      DROP TABLE continuity_recovery_evidence_orig;
+    `)
+    for (const [probeCreated, verificationStarted] of [
+      [0, '1'],
+      [2, 0],
+      [1.0, 0],
+      [0, -1],
+      [null, 0],
+    ] as const) {
+      d1.db
+        .prepare(
+          'UPDATE continuity_recovery_evidence SET probe_created = ?, verification_started = ? WHERE attempt_id = ?'
+        )
+        .run(probeCreated, verificationStarted, gap.destination.attemptId)
+      expect(
+        await authorizeRecoveryHandoffWire(env, gap.auth, gap.request, {
+          now: gap.now,
+        })
+      ).toEqual({ authorized: false, code: 'not_authorized' })
+    }
+    // probe_created = 0 while a probe actually exists in continuity_probes -> denied
+    d1.db
+      .prepare(
+        'UPDATE continuity_recovery_evidence SET probe_created = 0, verification_started = 0 WHERE attempt_id = ?'
+      )
+      .run(gap.destination.attemptId)
+    expect(
+      await putContinuityProbe(env, gap.auth, {
+        migrationVersion: V2,
+        attemptId: gap.destination.attemptId,
+        challenge: gap.destination.challenge,
+        probeObjectToken: gap.destination.probeObjectToken,
+        blob: syntheticCiphertext(32, 9),
+        now: gap.now - 100,
+      })
+    ).toMatchObject({ ok: true })
+    expect(
+      await authorizeRecoveryHandoffWire(env, gap.auth, gap.request, {
+        now: gap.now,
+      })
+    ).toEqual({ authorized: false, code: 'not_authorized' })
+
+    // 4. Real 0000..0015 -> 0016 upgrade: pre-0016 destination (missing evidence) denied with ZERO backfill,
+    //    while legacy authorizeRecoveryBaselineHandoff still authorizes the adjacent handoff.
+    const upgraded = createUpgradedPre0016Db()
+    try {
+      d1 = upgraded.d1
+      env = { ACCOUNTS_DB: d1 }
+      const pre0016Adj = await setupStandardHandoff({ seed: 207 })
+      upgraded.apply0016()
+
+      const preAdjReq = makeWireRequest({
+        auth: pre0016Adj.auth,
+        source: pre0016Adj.source,
+        destination: pre0016Adj.destination,
+      })
+      const preNow = BASE_TIME + 110_000
+      expect(
+        await authorizeRecoveryHandoffWire(env, pre0016Adj.auth, preAdjReq, {
+          now: preNow,
+        })
+      ).toEqual({ authorized: false, code: 'not_authorized' })
+      expect(
+        d1.db
+          .prepare('SELECT COUNT(*) AS n FROM continuity_recovery_evidence')
+          .get()
+      ).toEqual({ n: 0 })
+
+      // Legacy adjacent API remains unaffected on pre-0016 destination
+      expect(
+        (
+          await authorizeRecoveryBaselineHandoff(
+            env,
+            pre0016Adj.auth,
+            pre0016Adj.request,
+            { now: preNow }
+          )
+        ).authorized
+      ).toBe(true)
+
+      // Post-0016 attempt C after pre-0016 skipped attempt B -> denied as stale_attempt (unknown skipped), zero backfill
+      const postDest = await openRecovery({
+        accountId: pre0016Adj.accountId,
+        idempotencyKey: 'post-0016-dest-c',
+        attemptTimeoutMs: 60_000,
+        now: BASE_TIME + 200_000,
+      })
+      expect(
+        d1.db
+          .prepare(
+            'SELECT attempt_id, probe_created, verification_started FROM continuity_recovery_evidence'
+          )
+          .all()
+      ).toEqual([
+        {
+          attempt_id: postDest.attemptId,
+          probe_created: 0,
+          verification_started: 0,
+        },
+      ])
+      const preGapReq = makeWireRequest({
+        auth: pre0016Adj.auth,
+        source: pre0016Adj.source,
+        destination: postDest,
+      })
+      expect(
+        await authorizeRecoveryHandoffWire(env, pre0016Adj.auth, preGapReq, {
+          now: BASE_TIME + 210_000,
+        })
+      ).toEqual({ authorized: false, code: 'stale_attempt' })
+      // Still only postDest in evidence table (pre-0016 attempt B was never backfilled)
+      expect(
+        d1.db
+          .prepare('SELECT COUNT(*) AS n FROM continuity_recovery_evidence')
+          .get()
+      ).toEqual({ n: 1 })
+    } finally {
+      upgraded.close()
+    }
+  })
+
+  it('rejects touched skipped attempts (login, probe including pruned tombstone, verification_started, observation, active/failed) and incident-linked gaps', async () => {
+    // 1. Skipped attempt had a probe written, deleted, and tombstone pruned -> STILL rejected via 0016 probe_created = 1
+    const acct = syntheticId(0x42, 208)
+    const sess = syntheticId(0x52, 208)
+    seedAccountWithProof({ accountId: acct, seed: 708 })
+    const auth = seedSession({ accountId: acct, sessionId: sess, seed: 708 })
+    await setupActiveCohort([{ accountId: acct }])
+    const src = await stageReturning({
+      accountId: acct,
+      idempotencyKey: 'probe-gap-src',
+      attemptTimeoutMs: 60_000,
+      now: BASE_TIME + 1_000,
+    })
+    const skipB = await openRecovery({
+      accountId: acct,
+      idempotencyKey: 'probe-gap-skip',
+      attemptTimeoutMs: 60_000,
+      now: BASE_TIME + 70_000,
+    })
+    const putRes = await putContinuityProbe(env, auth, {
+      migrationVersion: V2,
+      attemptId: skipB.attemptId,
+      challenge: skipB.challenge,
+      probeObjectToken: skipB.probeObjectToken,
+      blob: syntheticCiphertext(40, 2),
+      now: BASE_TIME + 75_000,
+    })
+    if (!putRes.ok) throw new Error(putRes.code)
+    expect(
+      await deleteContinuityProbe(env, auth, {
+        migrationVersion: V2,
+        attemptId: skipB.attemptId,
+        challenge: skipB.challenge,
+        probeObjectToken: skipB.probeObjectToken,
+        objectGeneration: putRes.objectGeneration,
+        now: BASE_TIME + 76_000,
+      })
+    ).toMatchObject({ ok: true, deleted: true })
+    const afterRetention =
+      skipB.deadlineAt +
+      CONTINUITY_PROBE_STORE_DEFAULTS.defaultTombstoneRetentionMs +
+      10_000
+    expect(
+      await cleanupExpiredContinuityProbes(env, {
+        now: afterRetention,
+        tombstoneRetentionMs:
+          CONTINUITY_PROBE_STORE_DEFAULTS.defaultTombstoneRetentionMs,
+      })
+    ).toMatchObject({ ok: true, tombstonesPruned: 1 })
+    const destAfterPrune = await openRecovery({
+      accountId: acct,
+      idempotencyKey: 'probe-gap-dest',
+      attemptTimeoutMs: 60_000,
+      now: afterRetention + 1_000,
+    })
+    expect(
+      await authorizeRecoveryHandoffWire(
+        env,
+        auth,
+        makeWireRequest({ auth, source: src, destination: destAfterPrune }),
+        { now: afterRetention + 5_000 }
+      )
+    ).toEqual({ authorized: false, code: 'stale_attempt' })
+
+    // 2. Skipped attempt had verification_started = 1 (with probe_created = 0 and untouched attempt row)
+    d1 = makeMemoryD1()
+    env = { ACCOUNTS_DB: d1 }
+    const vsGap = await setupGapHandoff({ seed: 209, skippedCount: 1 })
+    d1.db
+      .prepare(
+        'UPDATE continuity_recovery_evidence SET verification_started = 1 WHERE attempt_id = ?'
+      )
+      .run(vsGap.skipped[0]!.attemptId)
+    expect(
+      await authorizeRecoveryHandoffWire(env, vsGap.auth, vsGap.request, {
+        now: vsGap.now,
+      })
+    ).toEqual({ authorized: false, code: 'stale_attempt' })
+
+    // 3. Skipped attempt had a fresh v2 login failure observation
+    d1 = makeMemoryD1()
+    env = { ACCOUNTS_DB: d1 }
+    const loginAcct = syntheticId(0x42, 210)
+    const loginSess = syntheticId(0x52, 210)
+    seedAccountWithProof({ accountId: loginAcct, seed: 710 })
+    const loginAuth = seedSession({
+      accountId: loginAcct,
+      sessionId: loginSess,
+      seed: 710,
+    })
+    await setupActiveCohort([{ accountId: loginAcct }])
+    const loginSrc = await stageReturning({
+      accountId: loginAcct,
+      idempotencyKey: 'login-gap-src',
+      attemptTimeoutMs: 60_000,
+      now: BASE_TIME + 1_000,
+    })
+    const loginSkip = await openRecovery({
+      accountId: loginAcct,
+      idempotencyKey: 'login-gap-skip',
+      attemptTimeoutMs: 60_000,
+      now: BASE_TIME + 70_000,
+    })
+    expect(
+      await observeFreshV2Login(env, {
+        migrationVersion: V2,
+        accountId: loginAcct,
+        attemptId: loginSkip.attemptId,
+        dedupKey: 'login-fail-on-skip',
+        outcome: 'failed',
+        observedProtocolVersion: 2,
+        observedKeyEpoch: 1,
+        freshSignIn: true,
+        now: BASE_TIME + 75_000,
+      })
+    ).toMatchObject({ ok: true })
+    const loginDest = await openRecovery({
+      accountId: loginAcct,
+      idempotencyKey: 'login-gap-dest',
+      attemptTimeoutMs: 60_000,
+      now: BASE_TIME + 140_000,
+    })
+    expect(
+      await authorizeRecoveryHandoffWire(
+        env,
+        loginAuth,
+        makeWireRequest({
+          auth: loginAuth,
+          source: loginSrc,
+          destination: loginDest,
+        }),
+        { now: BASE_TIME + 150_000 }
+      )
+    ).toEqual({ authorized: false, code: 'stale_attempt' })
+
+    // 4. Skipped attempt not expired yet / non-timeout failure / metadata drift
+    d1 = makeMemoryD1()
+    env = { ACCOUNTS_DB: d1 }
+    const driftGap = await setupGapHandoff({ seed: 211, skippedCount: 1 })
+    d1.db
+      .prepare(
+        "UPDATE continuity_attempts SET status = 'failed', failure_code = 'client_error' WHERE id = ?"
+      )
+      .run(driftGap.skipped[0]!.attemptId)
+    expect(
+      await authorizeRecoveryHandoffWire(env, driftGap.auth, driftGap.request, {
+        now: driftGap.now,
+      })
+    ).toEqual({ authorized: false, code: 'stale_attempt' })
+
+    d1.db
+      .prepare(
+        "UPDATE continuity_attempts SET status = 'timed_out', failure_code = 'attempt_timed_out', platform = 'android' WHERE id = ?"
+      )
+      .run(driftGap.skipped[0]!.attemptId)
+    expect(
+      await authorizeRecoveryHandoffWire(env, driftGap.auth, driftGap.request, {
+        now: driftGap.now,
+      })
+    ).toEqual({ authorized: false, code: 'binding_mismatch' })
+
+    // 5. Incident linked to skipped attempt blocks even after remediation & rollout resume
+    d1 = makeMemoryD1()
+    env = { ACCOUNTS_DB: d1 }
+    const incGap = await setupGapHandoff({ seed: 212, skippedCount: 1 })
+    const db = continuityDb(d1)
+    const inc = await recordConfirmedIncident(env, {
+      migrationVersion: V2,
+      incidentClass: 'data_loss',
+      summaryCode: 'gap_skip_incident',
+      dedupKey: `inc-${incGap.skipped[0]!.attemptId}`,
+      accountId: incGap.accountId,
+      attemptId: incGap.skipped[0]!.attemptId,
+      now: incGap.now - 20_000,
+    })
+    if (!inc.ok) throw new Error(inc.code)
+    expect(
+      await authorizeRecoveryHandoffWire(env, incGap.auth, incGap.request, {
+        now: incGap.now,
+      })
+    ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+
+    // Even after remediating and updating watermark on destination, the incident on skipped B keeps the gap blocked!
+    const ack = await acknowledgeIncident(db, {
+      incidentNumber: inc.incidentNumber,
+      acknowledgedCode: 'ack_gap',
+      confirm: CONTINUITY_CONFIRMATIONS.acknowledgeIncident,
+      now: incGap.now - 15_000,
+    })
+    if (!ack.ok) throw new Error(ack.code)
+    const rem = await recordRemediation(db, {
+      incidentNumber: inc.incidentNumber,
+      remediationCode: 'rem_gap',
+      fixedAppBuild: '1.61.0+1',
+      confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+      now: incGap.now - 12_000,
+    })
+    if (!rem.ok) throw new Error(rem.code)
+    const remRow = d1.db
+      .prepare('SELECT id FROM continuity_remediations WHERE incident_id = ?')
+      .get(inc.incidentNumber) as { id: number }
+    d1.db
+      .prepare(
+        "UPDATE continuity_assignments SET outcome = 'in_progress' WHERE account_id = ?"
+      )
+      .run(incGap.accountId)
+    d1.db
+      .prepare(
+        'UPDATE continuity_attempts SET remediation_watermark = ? WHERE id = ?'
+      )
+      .run(remRow.id, incGap.destination.attemptId)
+    expect(
+      await authorizeRecoveryHandoffWire(env, incGap.auth, incGap.request, {
+        now: incGap.now,
+      })
+    ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+  })
+
+  it('enforces canonical shared validation, live session/generation/build/endpoint drift, preserves 426 and paused recovery, and guarantees single atomic snapshot isolation', async () => {
+    const gap = await setupGapHandoff({
+      seed: 213,
+      skippedCount: 1,
+      keyEpoch: 2,
+      proofGeneration: 4,
+    })
+
+    // Canonical shared validation rejects non-canonical IDs, clean_device_restore, extra fields, -0, mutating getters
+    expect(
+      await authorizeRecoveryHandoffWire(
+        env,
+        gap.auth,
+        {
+          ...gap.request,
+          deviceMode: 'clean_device_restore' as 'returning_device',
+        },
+        { now: gap.now }
+      )
+    ).toEqual({ authorized: false, code: 'clean_device_disallowed' })
+
+    expect(
+      await authorizeRecoveryHandoffWire(
+        env,
+        gap.auth,
+        {
+          ...gap.request,
+          accountId: syntheticId(0x99, 999),
+          deviceMode: 'clean_device_restore' as 'returning_device',
+        },
+        { now: gap.now }
+      )
+    ).toEqual({ authorized: false, code: 'binding_mismatch' })
+
+    // Non-canonical 22-char base64url trailing bit (last char 'B' instead of A/Q/g/w)
+    expect(
+      await authorizeRecoveryHandoffWire(
+        env,
+        gap.auth,
+        {
+          ...gap.request,
+          destination: {
+            ...gap.request.destination,
+            attemptId: gap.request.destination.attemptId.slice(0, 21) + 'B',
+          },
+        },
+        { now: gap.now }
+      )
+    ).toEqual({ authorized: false, code: 'binding_mismatch' })
+
+    // Negative zero epoch & invalid options.now
+    expect(
+      await authorizeRecoveryHandoffWire(
+        env,
+        gap.auth,
+        { ...gap.request, targetKeyEpoch: -0 },
+        { now: gap.now }
+      )
+    ).toEqual({ authorized: false, code: 'binding_mismatch' })
+    expect(
+      await authorizeRecoveryHandoffWire(env, gap.auth, gap.request, {
+        now: 8_640_000_000_000_001,
+      })
+    ).toEqual({ authorized: false, code: 'authority_error' })
+
+    // Single-read / throwing getter protection
+    let reads = 0
+    const mutatingReq = {
+      ...gap.request,
+      get sessionId() {
+        reads += 1
+        return reads === 1 ? gap.sessionId : syntheticId(0xee, 1)
+      },
+    }
+    const singleReadRes = await authorizeRecoveryHandoffWire(
+      env,
+      gap.auth,
+      mutatingReq,
+      { now: gap.now }
+    )
+    expect(singleReadRes.authorized).toBe(true)
+    expect(reads).toBe(1)
+
+    // Session, proof generation, epoch, endpoint expiry, and build-floor drift
+    expect(
+      await authorizeRecoveryHandoffWire(
+        env,
+        gap.auth,
+        { ...gap.request, targetKeyGeneration: 5 },
+        { now: gap.now }
+      )
+    ).toEqual({ authorized: false, code: 'binding_mismatch' })
+
+    expect(
+      await authorizeRecoveryHandoffWire(env, gap.auth, gap.request, {
+        now: gap.destination.deadlineAt,
+      })
+    ).toEqual({ authorized: false, code: 'attempt_expired' })
+
+    // Preserves 426 upgrade_required policy at proofPolicy while failing closed with session_invalid here
+    expect(
+      liveSessionProofRefusal({ proofVersion: 1, minimumVersion: 2 }, 1)
+    ).toBe('upgrade_required')
+    expect(
+      liveSessionProofRefusal({ proofVersion: 2, minimumVersion: 3 }, 2)
+    ).toBe('upgrade_required')
+
+    d1.db
+      .prepare(
+        'UPDATE account_proofs SET minimum_version = 3 WHERE account_id = ?'
+      )
+      .run(gap.accountId)
+    expect(
+      await authorizeRecoveryHandoffWire(env, gap.auth, gap.request, {
+        now: gap.now,
+      })
+    ).toEqual({ authorized: false, code: 'session_invalid' })
+    d1.db
+      .prepare(
+        'UPDATE account_proofs SET minimum_version = 2 WHERE account_id = ?'
+      )
+      .run(gap.accountId)
+
+    d1.db
+      .prepare(
+        "UPDATE account_sessions SET revoked_at = ?, ended_reason = 'revoked' WHERE id = ?"
+      )
+      .run(gap.now - 1, gap.sessionId)
+    expect(
+      await authorizeRecoveryHandoffWire(env, gap.auth, gap.request, {
+        now: gap.now,
+      })
+    ).toEqual({ authorized: false, code: 'session_invalid' })
+    d1.db
+      .prepare(
+        'UPDATE account_sessions SET revoked_at = NULL, ended_reason = NULL WHERE id = ?'
+      )
+      .run(gap.sessionId)
+
+    d1.db
+      .prepare(
+        "UPDATE continuity_rollout_state SET min_app_build = '1.62.0+1', min_app_build_sort_key = '000001.000062.000000+000000001' WHERE id = 1"
+      )
+      .run()
+    expect(
+      await authorizeRecoveryHandoffWire(env, gap.auth, gap.request, {
+        now: gap.now,
+      })
+    ).toEqual({ authorized: false, code: 'build_below_minimum' })
+    d1.db
+      .prepare(
+        'UPDATE continuity_rollout_state SET min_app_build = NULL, min_app_build_sort_key = NULL WHERE id = 1'
+      )
+      .run()
+
+    // Paused recovery preserved: manual pause permits both adjacent and non-adjacent gap
+    const db = continuityDb(d1)
+    const stateRow = d1.db
+      .prepare('SELECT state_version FROM continuity_rollout_state WHERE id = 1')
+      .get() as { state_version: number }
+    const paused = await pauseRollout(db, {
+      expectedStateVersion: stateRow.state_version,
+      reason: 'operator_maintenance',
+      now: gap.now - 1_000,
+    })
+    if (!paused.ok) throw new Error(paused.code)
+    const pausedGapRes = await authorizeRecoveryHandoffWire(
+      env,
+      gap.auth,
+      gap.request,
+      { now: gap.now }
+    )
+    expect(pausedGapRes.authorized).toBe(true)
+    if (pausedGapRes.authorized) {
+      expect(pausedGapRes.rolloutStatus).toBe('paused')
+      expect(pausedGapRes.verificationAndRecoveryOpen).toBe(true)
+      expect(pausedGapRes.skippedAttemptIds).toEqual([
+        gap.skipped[0]!.attemptId,
+      ])
+    }
+
+    // Single atomic db.batch snapshot isolation: concurrent mutation right after the single batch
+    // cannot cause a torn read, and the next call observes the mutated state cleanly.
+    const origBatch = d1.batch.bind(d1)
+    let batchCount = 0
+    const batchSpy = vi.spyOn(d1, 'batch').mockImplementation(async (stmts) => {
+      batchCount += 1
+      const results = await origBatch(stmts)
+      // Simulate concurrent session revocation + verification_started latch right after snapshot read
+      d1.db
+        .prepare(
+          'UPDATE continuity_recovery_evidence SET verification_started = 1 WHERE attempt_id = ?'
+        )
+        .run(gap.destination.attemptId)
+      d1.db
+        .prepare(
+          "UPDATE account_sessions SET revoked_at = ?, ended_reason = 'revoked' WHERE id = ?"
+        )
+        .run(gap.now, gap.sessionId)
+      return results
+    })
+
+    const snapRes = await authorizeRecoveryHandoffWire(
+      env,
+      gap.auth,
+      gap.request,
+      { now: gap.now }
+    )
+    expect(batchCount).toBe(1)
+    expect(snapRes.authorized).toBe(true)
+    if (snapRes.authorized) {
+      // Reflects pre-mutation snapshot (verificationStarted: false) with zero follow-up queries
+      expect(snapRes.verificationStarted).toBe(false)
+    }
+
+    batchSpy.mockRestore()
+    // Next call sees the revoked session and denies cleanly
+    expect(
+      await authorizeRecoveryHandoffWire(env, gap.auth, gap.request, {
+        now: gap.now,
+      })
+    ).toEqual({ authorized: false, code: 'session_invalid' })
+
+    // DB failure fails closed with authority_error and reports sanitized Sentry event
+    d1.db
+      .prepare(
+        'UPDATE account_sessions SET revoked_at = NULL, ended_reason = NULL WHERE id = ?'
+      )
+      .run(gap.sessionId)
+    const restoreFail = failQueries(
+      d1,
+      /continuity_recovery_evidence/i,
+      `D1_ERROR: SQLITE_BUSY for ${gap.accountId} ${gap.destination.challenge} ${gap.destination.probeObjectToken}`
+    )
+    const failRes = await authorizeRecoveryHandoffWire(
+      env,
+      gap.auth,
+      gap.request,
+      { now: gap.now }
+    )
+    restoreFail.mockRestore()
+    expect(failRes).toEqual({ authorized: false, code: 'authority_error' })
+    const sentryEvents = await recorder.events()
+    expect(sentryEvents.length).toBeGreaterThan(0)
+    const serializedEvents = JSON.stringify(sentryEvents)
+    expect(serializedEvents).not.toContain(gap.accountId)
+    expect(serializedEvents).not.toContain(gap.destination.challenge)
+    expect(serializedEvents).not.toContain(gap.destination.probeObjectToken)
+  })
+
+  it('preserves incident pause semantics across unaffected cohort, same-cohort other-platform, and remediated pre-gap sticky history', async () => {
+    const gap = await setupGapHandoff({
+      seed: 214,
+      skippedCount: 1,
+      platform: 'ios',
+    })
+
+    // Incident pause on an unrelated cohort (stage-2) keeps both adjacent and gap recovery open
+    const otherCohortInc = await recordConfirmedIncident(env, {
+      migrationVersion: V2,
+      incidentClass: 'data_loss',
+      summaryCode: 'other_cohort_inc',
+      dedupKey: 'wire-other-cohort-inc',
+      cohortId: 'stage-2',
+      platform: 'ios',
+      appBuild: '1.61.0+1',
+      hadPriorData: true,
+      now: gap.now - 5_000,
+    })
+    if (!otherCohortInc.ok) throw new Error(otherCohortInc.code)
+    const otherCohortRes = await authorizeRecoveryHandoffWire(
+      env,
+      gap.auth,
+      gap.request,
+      { now: gap.now }
+    )
+    expect(otherCohortRes.authorized).toBe(true)
+    if (otherCohortRes.authorized) {
+      expect(otherCohortRes.rolloutStatus).toBe('paused')
+      expect(otherCohortRes.skippedAttemptIds).toEqual([
+        gap.skipped[0]!.attemptId,
+      ])
+    }
+
+    // Incident on same cohort (stage-1) different platform ('android'):
+    // - adjacent wire stays open (unaffected in_progress recovery during incident pause)
+    // - non-adjacent gap fails closed (sticky_incident_blocked per recoveryGap cohort incident guard)
+    const sameCohortOtherPlatInc = await recordConfirmedIncident(env, {
+      migrationVersion: V2,
+      incidentClass: 'checksum_mismatch',
+      summaryCode: 'same_cohort_android',
+      dedupKey: 'wire-same-cohort-android',
+      cohortId: 'stage-1',
+      platform: 'android',
+      appBuild: '1.61.0+1',
+      hadPriorData: true,
+      now: gap.now - 2_000,
+    })
+    if (!sameCohortOtherPlatInc.ok) {
+      throw new Error(sameCohortOtherPlatInc.code)
+    }
+    expect(
+      await authorizeRecoveryHandoffWire(env, gap.auth, gap.request, {
+        now: gap.now,
+      })
+    ).toEqual({ authorized: false, code: 'sticky_incident_blocked' })
+
+    const adjReq = makeWireRequest({
+      auth: gap.auth,
+      source: gap.skipped[0]!,
+      destination: gap.destination,
+    })
+    const adjPausedRes = await authorizeRecoveryHandoffWire(
+      env,
+      gap.auth,
+      adjReq,
+      { now: gap.now }
+    )
+    expect(adjPausedRes.authorized).toBe(true)
+    if (adjPausedRes.authorized) {
+      expect(adjPausedRes.rolloutStatus).toBe('paused')
+      expect(adjPausedRes.skippedAttemptIds).toEqual([])
+      expect(adjPausedRes.stickyIncidentPresent).toBe(false)
+      expect(adjPausedRes.stickyIncidentCount).toBe(0)
+    }
+
+    // Remediated account incident BEFORE the gap preserves stickyIncidentPresent: true & stickyIncidentCount: 1
+    d1 = makeMemoryD1()
+    env = { ACCOUNTS_DB: d1 }
+    const acct = syntheticId(0x43, 215)
+    const sess = syntheticId(0x53, 215)
+    seedAccountWithProof({ accountId: acct, seed: 715 })
+    const auth = seedSession({ accountId: acct, sessionId: sess, seed: 715 })
+    await setupActiveCohort([{ accountId: acct }])
+    const src = await stageReturning({
+      accountId: acct,
+      appBuild: '1.61.0+1',
+      idempotencyKey: 'sticky-pre-src',
+      attemptTimeoutMs: 60_000,
+      now: BASE_TIME + 1_000,
+    })
+    const preInc = await recordConfirmedIncident(env, {
+      migrationVersion: V2,
+      incidentClass: 'lockout',
+      summaryCode: 'pre_gap_sticky',
+      dedupKey: 'sticky-pre-gap-inc',
+      accountId: acct,
+      attemptId: src.attemptId,
+      now: BASE_TIME + 5_000,
+    })
+    if (!preInc.ok) throw new Error(preInc.code)
+    const db2 = continuityDb(d1)
+    await acknowledgeIncident(db2, {
+      incidentNumber: preInc.incidentNumber,
+      acknowledgedCode: 'ack_pre_gap',
+      confirm: CONTINUITY_CONFIRMATIONS.acknowledgeIncident,
+      now: BASE_TIME + 10_000,
+    })
+    await recordRemediation(db2, {
+      incidentNumber: preInc.incidentNumber,
+      remediationCode: 'rem_pre_gap',
+      fixedAppBuild: '1.62.0+1',
+      confirm: CONTINUITY_CONFIRMATIONS.recordRemediation,
+      now: BASE_TIME + 15_000,
+    })
+
+    // Open skipped attempt B AFTER remediation (carries remediationWatermark >= rem.id), let it expire unused, then open dest C
+    const skipB = await openRecovery({
+      accountId: acct,
+      appBuild: '1.62.0+1',
+      idempotencyKey: 'sticky-pre-skip',
+      attemptTimeoutMs: 60_000,
+      now: BASE_TIME + 70_000,
+    })
+    const destC = await openRecovery({
+      accountId: acct,
+      appBuild: '1.62.0+1',
+      idempotencyKey: 'sticky-pre-dest',
+      attemptTimeoutMs: 60_000,
+      now: BASE_TIME + 140_000,
+    })
+    const preGapReq = makeWireRequest({
+      auth,
+      source: src,
+      destination: destC,
+    })
+    const preGapRes = await authorizeRecoveryHandoffWire(
+      env,
+      auth,
+      preGapReq,
+      { now: BASE_TIME + 150_000 }
+    )
+    expect(preGapRes.authorized).toBe(true)
+    if (preGapRes.authorized) {
+      expect(preGapRes.rolloutStatus).toBe('paused')
+      expect(preGapRes.skippedAttemptIds).toEqual([skipB.attemptId])
+      expect(preGapRes.stickyIncidentPresent).toBe(true)
+      expect(preGapRes.stickyIncidentCount).toBe(1)
+      expect(preGapRes.unremediatedIncidentBlocking).toBe(false)
+      expect(preGapRes.verificationStarted).toBe(false)
+    }
   })
 })

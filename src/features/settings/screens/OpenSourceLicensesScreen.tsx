@@ -5,7 +5,6 @@ import {
   ExternalLink as ExternalLinkIcon,
   Search as SearchIcon,
 } from 'lucide-react-native'
-import { Input, InputProps } from 'tamagui'
 import Wrapper from '@/components/ui/layout/Wrapper'
 import Text from '@/components/ui/MyText'
 import LucideIcon from '@/components/ui/LucideIcon'
@@ -19,8 +18,7 @@ import i18n from '@/lib/locales'
 import { formatNumber } from '@/lib/numbers'
 import { openURL } from '@/lib/links'
 import openSourceLicenses from '@/features/settings/constants/openSourceLicenses.json'
-import { alignInput } from '@/lib/direction'
-import { inputFontSize } from '@/lib/inputFontSize'
+import SearchInput from '@/components/ui/SearchInput'
 
 type OpenSourcePackage = {
   name: string
@@ -80,26 +78,12 @@ const OpenSourceLicensesScreen = () => {
               size={theme.fontSize('xs')}
               style={{ color: theme.colors.textAlt }}
             />
-            <Input
-              unstyled
+            <SearchInput
               value={search}
               onChangeText={setSearch}
               placeholder={i18n.t('search')}
-              placeholderTextColor={
-                theme.colors.textAlt as InputProps['placeholderTextColor']
-              }
-              clearButtonMode='while-editing'
-              enterKeyHint='search'
               autoCorrect={false}
               autoCapitalize='none'
-              style={{
-                flex: 1,
-                color: theme.colors.text,
-                fontFamily: theme.fonts.regular,
-                fontSize: inputFontSize(theme.fontSize('md')),
-
-                textAlign: alignInput('start'),
-              }}
             />
           </View>
         </View>

@@ -1,5 +1,5 @@
 import type { Ref } from 'react'
-import { ActivityIndicator, Platform, type TextInput, View } from 'react-native'
+import { ActivityIndicator, Platform, TextInput, View } from 'react-native'
 import {
   ArrowUp as ArrowUpIcon,
   Camera as CameraIcon,
@@ -7,7 +7,6 @@ import {
   Square as SquareIcon,
   TriangleAlert as TriangleAlertIcon,
 } from 'lucide-react-native'
-import { TextArea, type InputProps } from 'tamagui'
 import Button from '@/components/ui/Button'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import PointerTooltip from '@/components/ui/PointerTooltip'
@@ -319,18 +318,15 @@ const ScribeComposer = ({
         shadowOpacity: theme.numbers.shadowOpacity,
       }}
     >
-      <TextArea
-        unstyled
+      <TextInput
         ref={inputRef}
         value={value}
         onChangeText={onChangeText}
-        disabled={capturing}
+        editable={!capturing}
         multiline
         accessibilityLabel={i18n.t('scribe_composerPlaceholder')}
         placeholder={i18n.t('scribe_composerPlaceholder')}
-        placeholderTextColor={
-          theme.colors.textAlt as InputProps['placeholderTextColor']
-        }
+        placeholderTextColor={theme.colors.textAlt}
         textAlignVertical='top'
         style={{
           flexShrink: 1,
@@ -344,6 +340,7 @@ const ScribeComposer = ({
           paddingTop: 0,
           paddingBottom: 2,
           paddingHorizontal: 2,
+          ...(Platform.OS === 'web' && { outlineWidth: 0 }),
         }}
       />
       {capturing ? null : paper.unread ? (

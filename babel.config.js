@@ -21,15 +21,6 @@ module.exports = function (api) {
 
       './babel/web-lazy-imports',
       'react-native-reanimated/plugin',
-      [
-        '@tamagui/babel-plugin',
-        {
-          components: ['tamagui'],
-          config: './tamagui.config.ts',
-          logTimings: true,
-        },
-      ],
-
       '@hot-updater/expo/babel-plugin',
     ],
   }

@@ -16,7 +16,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
-import { Portal } from 'tamagui'
+import { Portal } from '@/components/ui/Portal'
 import useTheme from '@/contexts/theme'
 import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import { useTakeoverHold } from '@/hooks/useTakeoverTurn'

@@ -1,7 +1,6 @@
 import { X as XIcon } from 'lucide-react-native'
 import React from 'react'
 import { View } from 'react-native'
-import { XStack } from 'tamagui'
 import Sheet from '@/components/ui/Sheet'
 import { Contact } from '@/types/contact'
 import useTheme from '@/contexts/theme'
@@ -41,7 +40,16 @@ const DismissContactSheet: React.FC<DismissContactSheetProps> = ({
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <XStack ai='center' jc='space-between' px={20} pt={20} pb={10}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 20,
+          paddingTop: 20,
+          paddingBottom: 10,
+        }}
+      >
         <Text
           style={{
             fontSize: theme.fontSize('xl'),
@@ -59,7 +67,7 @@ const DismissContactSheet: React.FC<DismissContactSheetProps> = ({
           icon={XIcon}
           color={theme.colors.text}
         />
-      </XStack>
+      </View>
 
       <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>
         <Text

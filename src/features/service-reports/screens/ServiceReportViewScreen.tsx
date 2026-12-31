@@ -12,8 +12,14 @@ import {
 } from 'lucide-react-native'
 import { noteUserAction } from '@/lib/userAction'
 import LucideIcon from '@/components/ui/LucideIcon'
-import { Alert, Keyboard, Platform, ScrollView, View } from 'react-native'
-import { TextArea } from 'tamagui'
+import {
+  Alert,
+  Keyboard,
+  Platform,
+  ScrollView,
+  TextInput,
+  View,
+} from 'react-native'
 import { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import moment from 'moment'
@@ -768,13 +774,11 @@ const PaperSheet = ({
             accessory={notesAccessory}
           >
             {notesEditing ? (
-              <TextArea
-                unstyled
+              <TextInput
                 value={notesDraft}
                 onChangeText={onChangeNotesDraft}
                 multiline
                 autoFocus
-                autoFocusNative
                 scrollEnabled={false}
                 style={{
                   fontFamily: handwritingFont,
@@ -791,10 +795,6 @@ const PaperSheet = ({
                   borderRadius: 8,
                   backgroundColor: PAPER_BG,
                 }}
-                borderWidth={1}
-                borderColor={PAPER_LINE}
-                borderRadius={8}
-                backgroundColor={PAPER_BG}
               />
             ) : (
               <HandwrittenNote text={notes} fontFamily={handwritingFont} />

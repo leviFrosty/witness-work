@@ -242,7 +242,8 @@ const ColorKeyPreferencesSection = () => {
               value: breakpointValue('weekDays'),
               onChangeText: (value) => setBreakpoint('weekDays', value),
               onEndEditing: commitBreakpoints,
-              type: 'number',
+              inputMode: 'numeric',
+              keyboardType: 'number-pad',
               placeholder: formatPlainNumber(
                 DEFAULT_STALENESS_BREAKPOINTS.weekDays
               ),
@@ -259,7 +260,8 @@ const ColorKeyPreferencesSection = () => {
               value: breakpointValue('monthDays'),
               onChangeText: (value) => setBreakpoint('monthDays', value),
               onEndEditing: commitBreakpoints,
-              type: 'number',
+              inputMode: 'numeric',
+              keyboardType: 'number-pad',
               placeholder: formatPlainNumber(
                 DEFAULT_STALENESS_BREAKPOINTS.monthDays
               ),

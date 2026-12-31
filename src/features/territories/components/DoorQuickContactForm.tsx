@@ -121,8 +121,7 @@ export default function DoorQuickContactForm({
         textAlign='start'
         autoFocus
         maxLength={80}
-        borderWidth={1}
-        borderColor={theme.colors.border}
+        style={{ borderWidth: 1, borderColor: theme.colors.border }}
         testID='door-quick-contact-name'
       />
 
@@ -135,8 +134,7 @@ export default function DoorQuickContactForm({
         onSubmitEditing={draft.onSave}
         textAlign='start'
         maxLength={300}
-        borderWidth={1}
-        borderColor={theme.colors.border}
+        style={{ borderWidth: 1, borderColor: theme.colors.border }}
         testID='door-quick-contact-note'
       />
 

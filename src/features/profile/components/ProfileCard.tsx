@@ -5,7 +5,6 @@ import {
   CloudOff as CloudOffIcon,
 } from 'lucide-react-native'
 import type { AppIcon } from '@/components/ui/LucideIcon'
-import { InputProps } from 'tamagui'
 import moment from 'moment'
 import useTheme from '@/contexts/theme'
 import { usePreferences } from '@/stores/preferences'
@@ -182,13 +181,10 @@ const ProfileCard = ({
             value={name}
             onChangeText={(val) => setProfile({ name: val })}
             placeholder={i18n.t('firstNamePlaceholder')}
-            placeholderTextColor={
-              theme.colors.textAlt as InputProps['placeholderTextColor']
-            }
+            placeholderTextColor={theme.colors.textAlt}
             autoCapitalize='words'
             autoCorrect={false}
             autoFocus={autoFocusName && !name}
-            autoFocusNative={autoFocusName && !name}
             maxLength={40}
             enterKeyHint='done'
             textAlign='start'

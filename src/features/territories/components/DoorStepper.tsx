@@ -95,11 +95,11 @@ export default function DoorStepper({
             maxLength={12}
             testID='door-label'
             textAlign='center'
-            borderWidth={1.5}
-            borderColor={
-              editing ? theme.colors.accent : `${theme.colors.textAlt}55`
-            }
             style={{
+              borderWidth: 1.5,
+              borderColor: editing
+                ? theme.colors.accent
+                : `${theme.colors.textAlt}55`,
               fontFamily: theme.fonts.bold,
               fontSize: 36,
               minHeight: 60,

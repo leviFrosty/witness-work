@@ -19,7 +19,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useNavigation } from '@react-navigation/native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { Portal } from 'tamagui'
+import { Portal } from '@/components/ui/Portal'
 import useTheme from '@/contexts/theme'
 import { findNodeHandle } from '@/lib/findNodeHandle'
 import { VisibilityViewportContext } from '@/contexts/visibilityViewport'

@@ -1,6 +1,5 @@
 import useFormValidation from '@/hooks/useFormValidation'
 import InfoPopover from '@/components/ui/InfoPopover'
-import type { InputRef } from 'tamagui'
 import { useRef, useState } from 'react'
 import {
   Platform,
@@ -81,7 +80,7 @@ const TypeSelectorRow = ({
     'category',
     value === CUSTOM_TYPE_VALUE
   )
-  const customNameInput = useRef<InputRef>(null)
+  const customNameInput = useRef<NativeTextInput>(null)
 
   const addOnBlur = useRef(false)
 
@@ -140,7 +139,7 @@ const TypeSelectorRow = ({
   const handleAddCustomCategory = () => {
     if (!validation.validate()) return
 
-    const input = customNameInput.current as unknown as NativeTextInput | null
+    const input = customNameInput.current
 
     if (input?.isFocused()) {
       addOnBlur.current = true

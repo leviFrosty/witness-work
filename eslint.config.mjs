@@ -32,7 +32,6 @@ const hapticImports = {
 const sheetMessage =
   'Use Sheet from @/components/ui/Sheet, which holds takeovers while open (ADR 0021).'
 const sheetImports = [
-  { group: ['tamagui'], importNames: ['Sheet'], message: sheetMessage },
   {
     group: ['@expo/ui', '@expo/ui/swift-ui'],
     importNames: ['BottomSheet'],
@@ -174,7 +173,6 @@ export default tseslint.config(
       '.hot-updater/**',
       '.verify/**',
       '**/.wrangler/**',
-      '.tamagui/**',
       'ios/**',
       'android/**',
       'dist/**',

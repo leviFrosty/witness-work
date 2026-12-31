@@ -27,7 +27,7 @@ const mark = (label: string) => {
 let next: { kind: 'hold'; ms: number } | { kind: 'drop' } | null = null
 let realFetch: typeof fetch | null = null
 
-const urlOf = (input: Parameters<typeof fetch>[0]) =>
+const urlOf = (input: string | URL | Request) =>
   typeof input === 'string'
     ? input
     : input instanceof URL

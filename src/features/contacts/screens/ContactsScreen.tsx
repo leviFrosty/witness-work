@@ -19,8 +19,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { TextInput, useWindowDimensions, View } from 'react-native'
-import { Input, InputProps } from 'tamagui'
+import { type TextInput, useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { FlashList, FlashListRef } from '@shopify/flash-list'
 import {
@@ -41,7 +40,7 @@ import {
 import useContactsSearchStore from '@/features/contacts/stores/contactsSearchStore'
 import { usePreferences } from '@/stores/preferences'
 import i18n, { TranslationKey } from '@/lib/locales'
-import { inputFontSize } from '@/lib/inputFontSize'
+import SearchInput from '@/components/ui/SearchInput'
 import { analytics } from '@/lib/analytics'
 import RootHeader from '@/components/RootHeader'
 import { ContactsView } from '@/types/homeStack'
@@ -87,7 +86,6 @@ import {
   contactItemIndex,
   ContactsListItem,
 } from '@/features/contacts/lib/suggestedContactsList'
-import { alignInput } from '@/lib/direction'
 import { useFoldColumn } from '@/components/ui/layout/FoldPane'
 import { pageFrame, pageLayout } from '@/components/ui/layout/pageLayout'
 
@@ -101,31 +99,15 @@ const ContactsSearchInput = ({
   ref: RefObject<TextInput | null>
   placeholder: string
 }) => {
-  const theme = useTheme()
   const search = useContactsSearchStore((s) => s.search)
   const setSearch = useContactsSearchStore((s) => s.setSearch)
   return (
-    <Input
-      unstyled
+    <SearchInput
       ref={ref}
       testID='contacts-search'
       value={search}
       onChangeText={setSearch}
-      accessibilityLabel={placeholder}
       placeholder={placeholder}
-      placeholderTextColor={
-        theme.colors.textAlt as InputProps['placeholderTextColor']
-      }
-      clearButtonMode='while-editing'
-      enterKeyHint='search'
-      style={{
-        flex: 1,
-        color: theme.colors.text,
-        fontFamily: theme.fonts.regular,
-        fontSize: inputFontSize(theme.fontSize('md')),
-
-        textAlign: alignInput('start'),
-      }}
     />
   )
 }

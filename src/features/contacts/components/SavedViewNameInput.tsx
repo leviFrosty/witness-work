@@ -1,7 +1,6 @@
 import useFormValidation from '@/hooks/useFormValidation'
 import { useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
-import type { InputRef } from 'tamagui'
+import { type TextInput, View } from 'react-native'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
 import ActionButton from '@/components/ui/ActionButton'
@@ -18,7 +17,7 @@ const SavedViewNameInput = ({ onSave }: { onSave: (name: string) => void }) => {
   const [name, setName] = useState('')
   const canSave = normalizeSavedViewName(name).length > 0
   const validation = useFormValidation({ name: !canSave }, 'saved_view')
-  const inputRef = useRef<InputRef>(null)
+  const inputRef = useRef<TextInput>(null)
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => inputRef.current?.focus())

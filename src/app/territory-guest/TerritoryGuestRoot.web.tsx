@@ -2,12 +2,10 @@ import '../../../env'
 import '@/lib/locales'
 import 'react-native-gesture-handler'
 import { useEffect, useState } from 'react'
-import { useColorScheme, View } from 'react-native'
+import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import SafeAreaProvider from '@/components/ui/layout/SafeAreaProvider'
-import { TamaguiProvider } from 'tamagui'
-import tamaguiConfig from '../../../tamagui.config'
 import ToastHost from '@/components/toast/ToastHost'
 import ThemeProvider from '@/providers/ThemeProvider'
 import LaunchSplash from '@/app/launch/LaunchSplash'
@@ -25,7 +23,6 @@ import TerritoryGuestPage from '@/features/territories/guest/TerritoryGuestPage'
 setAnalyticsEventsAllowed(!isDataProtectionRegion(getLocales()[0]?.regionCode))
 
 export default function TerritoryGuestRoot() {
-  const scheme = useColorScheme()
   const fontsLoaded = useGuestFonts()
   const [translated, setTranslated] = useState(false)
 
@@ -63,15 +60,10 @@ export default function TerritoryGuestRoot() {
       <SafeAreaProvider>
         <GestureHandlerRootView style={{ flex: 1 }}>
           <KeyboardProvider enabled={false} preload={false} preserveEdgeToEdge>
-            <TamaguiProvider
-              defaultTheme={scheme ?? undefined}
-              config={tamaguiConfig}
-            >
-              <View style={{ flex: 1 }}>
-                <TerritoryGuestPage />
-              </View>
-              <ToastHost />
-            </TamaguiProvider>
+            <View style={{ flex: 1 }}>
+              <TerritoryGuestPage />
+            </View>
+            <ToastHost />
           </KeyboardProvider>
         </GestureHandlerRootView>
       </SafeAreaProvider>

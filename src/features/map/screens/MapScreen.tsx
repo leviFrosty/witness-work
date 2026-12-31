@@ -27,7 +27,6 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { Input, InputProps } from 'tamagui'
 import { BlurView } from '@/components/ui/BlurView'
 import {
   type GlassColorScheme,
@@ -1143,26 +1142,23 @@ const FullMapView = ({
                 ]}
                 pointerEvents={searchExpanded ? 'auto' : 'none'}
               >
-                <Input
-                  unstyled
+                <TextInput
                   ref={searchInputRef}
                   value={search}
                   onChangeText={setSearch}
                   onBlur={handleSearchBlur}
-                  disabled={!searchExpanded}
+                  editable={searchExpanded}
                   placeholder={i18n.t('map_searchContacts')}
-                  placeholderTextColor={
-                    theme.colors.textAlt as InputProps['placeholderTextColor']
-                  }
+                  placeholderTextColor={theme.colors.textAlt}
                   clearButtonMode='while-editing'
                   enterKeyHint='search'
                   style={{
                     color: theme.colors.text,
                     fontFamily: theme.fonts.regular,
                     fontSize: inputFontSize(theme.fontSize('md')),
-
                     textAlign: alignInput('start'),
                     padding: 0,
+                    ...(Platform.OS === 'web' && { outlineWidth: 0 }),
                   }}
                 />
               </Animated.View>

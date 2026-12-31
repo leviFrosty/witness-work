@@ -2,7 +2,6 @@ import useFormValidation from '@/hooks/useFormValidation'
 import { X as XIcon } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
-import { InputProps } from 'tamagui'
 
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
@@ -592,9 +591,7 @@ const ContactsFilterSheet: React.FC<ContactsFilterSheetProps> = ({
                   onChangeText={setValue}
                   placeholder={valueInputProps.placeholder}
                   inputMode={valueInputProps.inputMode}
-                  placeholderTextColor={
-                    theme.colors.textAlt as InputProps['placeholderTextColor']
-                  }
+                  placeholderTextColor={theme.colors.textAlt}
                   textAlign='start'
                 />
               </View>

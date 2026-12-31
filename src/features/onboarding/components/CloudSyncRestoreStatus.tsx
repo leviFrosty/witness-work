@@ -6,7 +6,7 @@ import {
   Save as SaveIcon,
 } from 'lucide-react-native'
 import { View } from 'react-native'
-import { Spinner } from 'tamagui'
+import Spinner from '@/components/ui/Spinner'
 import LucideIcon, { type AppIcon } from '@/components/ui/LucideIcon'
 import Text from '@/components/ui/MyText'
 import Card from '@/components/ui/Card'

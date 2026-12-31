@@ -19,9 +19,6 @@ vi.mock('expo-constants', () => ({
 vi.mock('react-native', () => ({
   View: 'View',
 }))
-vi.mock('tamagui', () => ({
-  XStack: 'XStack',
-}))
 vi.mock('lucide-react-native', () => ({
   Gift: 'Gift',
   X: 'X',

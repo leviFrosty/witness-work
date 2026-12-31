@@ -1,5 +1,4 @@
 import { X as XIcon } from 'lucide-react-native'
-import { XStack } from 'tamagui'
 import Sheet from '@/components/ui/Sheet'
 import { View } from 'react-native'
 import Text from '@/components/ui/MyText'
@@ -34,7 +33,16 @@ export default function QuickActionSheet({
 
   return (
     <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-      <XStack ai='center' jc='space-between' px={20} pt={20} pb={5}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 20,
+          paddingTop: 20,
+          paddingBottom: 5,
+        }}
+      >
         <Text
           style={{
             fontSize: theme.fontSize('xl'),
@@ -51,7 +59,7 @@ export default function QuickActionSheet({
           icon={XIcon}
           color={theme.colors.text}
         />
-      </XStack>
+      </View>
       <Sheet.ScrollView
         contentContainerStyle={{ paddingTop: 10, paddingBottom: 20 }}
       >

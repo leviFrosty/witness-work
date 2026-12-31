@@ -1,5 +1,5 @@
 import moment from 'moment'
-import i18n, { TranslationKey } from '@/lib/locales'
+import i18n, { _i18n } from '@/lib/locales'
 import { formatMinutes, formatMinutesCompact } from '@/lib/minutes'
 import { plannedMinutesThroughEachDayOfMonth } from '@/lib/recurrence'
 import { resolveMonthlyGoalHours } from '@/lib/monthlyGoals'
@@ -104,9 +104,7 @@ function watchStrings(platform: BuildWatchSnapshotArgs['platform']) {
   return Object.fromEntries(
     keys.map((key) => [
       key,
-      i18n.t(
-        (androidVariants.has(key) ? `${key}Android` : key) as TranslationKey
-      ),
+      _i18n.get(androidVariants.has(key) ? `${key}Android` : key),
     ])
   )
 }

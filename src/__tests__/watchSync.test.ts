@@ -137,7 +137,7 @@ vi.mock('@/stores/categories', () => ({
 }))
 vi.mock('@/lib/locales', () => ({
   default: { t: (key: string) => key },
-  _i18n: { locale: 'en-us' },
+  _i18n: { locale: 'en-us', get: (key: string) => key },
   DEFAULT_LOCALE: 'en-us',
 }))
 vi.mock('@/lib/nativeLocale', () => ({

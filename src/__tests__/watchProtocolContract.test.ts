@@ -1,18 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const units = vi.hoisted<Record<string, string>>(() => ({
-  hoursCompact: 'h',
-  minutesCompact: 'm',
-}))
-vi.mock('@/lib/locales', () => ({
-  default: {
-    t: (key: string, options?: { defaultValue?: string; count?: number }) =>
-      key === 'hoursShort'
-        ? `${options?.count} Hrs`
-        : (units[key] ?? options?.defaultValue ?? key),
-  },
-}))
+vi.mock('@/stores/bootPreferences', () => ({ readBootPreferences: () => null }))
 vi.mock('@/stores/preferences', () => ({
   usePreferences: () => ({ timeDisplayFormat: 'decimal' }),
 }))
@@ -158,6 +147,9 @@ describe('watch protocol contract', () => {
       expect(Object.keys(fixture.snapshot.strings).sort()).toEqual(
         expect.arrayContaining(Object.keys(snapshot.strings).sort())
       )
+      expect(snapshot.strings.hoursPerDayToGoalValue).toBe(
+        fixture.snapshot.strings.hoursPerDayToGoalValue
+      )
     }
   )
 
@@ -187,7 +179,7 @@ describe('watch protocol contract', () => {
     })
 
     expect(snapshot.categories).toEqual([
-      { id: LDC_BUILTIN_CATEGORY_ID, name: 'ldc', isCredit: true },
+      { id: LDC_BUILTIN_CATEGORY_ID, name: 'LDC', isCredit: true },
     ])
   })
 })

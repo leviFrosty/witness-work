@@ -35,6 +35,7 @@
     "test:release-tools": "node --test scripts/tests/release-tools.node.mjs scripts/tests/build-beta.node.mjs scripts/tests/sync-help-center.node.mjs scripts/tests/web-host.node.mjs scripts/tests/web-maps.node.mjs scripts/tests/web-verify.node.mjs",
     "test:calendar-native": "node --test scripts/tests/calendar-native.node.mjs",
     "test:buddies-alerts-native": "node --test scripts/tests/buddies-alerts.node.mjs",
+    "test:account-proofs-native": "node --test scripts/tests/account-proofs-native.node.mjs",
     "test:watch-native": "node --test scripts/tests/watch-*.node.mjs",
     "test:speech-android": "node --test scripts/tests/speech-android.node.mjs",
     "testFinal": "node scripts/verify/run.mjs --class test -- vitest run",

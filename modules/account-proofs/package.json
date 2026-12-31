@@ -1,0 +1,7 @@
+{
+  "name": "account-proofs",
+  "version": "0.1.0",
+  "description": "Local Expo module wrapping Apple CryptoKit ML-DSA-65 (iOS 26+) for WitnessWork post-quantum account proofs.",
+  "main": "index.ts",
+  "private": true
+}

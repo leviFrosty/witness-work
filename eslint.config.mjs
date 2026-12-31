@@ -229,7 +229,7 @@ export default tseslint.config(
           extensions: ['.js', '.jsx', '.ts', '.tsx'],
         },
       },
-      'boundaries/include': ['src/**/*'],
+      'boundaries/include': ['src/**/*', 'shared/**/*'],
       'boundaries/dependency-nodes': ['import'],
       'boundaries/elements': [
         {
@@ -260,6 +260,7 @@ export default tseslint.config(
           mode: 'full',
           type: 'shared',
           pattern: [
+            'shared/**/*',
             'src/components/**/*',
             'src/lib/**/*',
             'src/hooks/**/*',
@@ -515,7 +516,12 @@ export default tseslint.config(
     rules: { 'witnesswork/no-direct-linking-open-url': 'error' },
   },
   {
-    files: ['src/**/*.{js,jsx,ts,tsx}', 'App.tsx', 'env.ts'],
+    files: [
+      'src/**/*.{js,jsx,ts,tsx}',
+      'shared/**/*.{js,jsx,ts,tsx}',
+      'App.tsx',
+      'env.ts',
+    ],
     languageOptions: {
       globals: {
         ...globals.browser,

@@ -5,7 +5,8 @@
     "strict": true,
     "module": "ESNext",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@shared/*": ["./shared/*"]
     },
     "customConditions": ["react-native-legacy-deep-imports"]
   },

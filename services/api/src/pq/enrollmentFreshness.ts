@@ -8,11 +8,15 @@ import { isPlainObject } from '../buddies/contracts'
  * Final enrollment requires a fresh v1 session after the token drain.
  * On phones only an attested session open or renewal establishes freshness.
  * The server cannot verify local biometric user presence.
- * On web the opening ceremony or a subsequent assertion must have verified
- * a passkey that still belongs to this account. Approval and recovery opens
- * set step_up_at without a credential, so they require a later assertion.
- * Session refresh never counts. Evidence at the same millisecond as a rekey
- * cannot establish ordering, so require fresh evidence after the change.
+ * On web, opening a session (`passkey` ticket, `signup`, `approval`, or
+ * `recovery`) sets `step_up_at = created_at`. Because passkey tickets remain
+ * redeemable for up to 2 minutes after assertion (and can predate a rekey or
+ * push the assertion past 5 minutes), opening a web session never proves final
+ * enrollment freshness. Instead, web requires evidence of an explicit,
+ * session-bound passkey step-up strictly after open (`step_up_at > created_at`)
+ * using a passkey that still belongs to this account, within 5 minutes and
+ * strictly after any rekey (`key_changed_at < step_up_at`). Same-millisecond
+ * ambiguity against open or rekey is refused. Session refresh never counts.
  *
  * The caller must separately bind both ownership proofs, the non-recovery
  * attempt, the active rollout and the completed database-clock drain in the
@@ -138,7 +142,9 @@ const FAIL_CLOSED_SQL = sql`0`
  * trusted v1 `AccountAuth` names an active, uncommitted account and a live v1
  * session (`sessionMayAct`) at the exact bound account, session, platform, and
  * key epoch, with server-observed authentication freshness within
- * `FINAL_ENROLLMENT_FRESHNESS_WINDOW_MS` (`ACCOUNT_LIMITS.stepUpMs`, 5 minutes).
+ * `FINAL_ENROLLMENT_FRESHNESS_WINDOW_MS` (`ACCOUNT_LIMITS.stepUpMs`, 5 minutes)
+ * — attested open/renewal on phones, or an explicit post-open session-bound
+ * passkey step-up (`step_up_at > created_at`) on web.
  *
  * Compose the returned `SQL` directly into the `WHERE` clause of a guarded D1
  * write (`INSERT ... SELECT ... WHERE ...` or `UPDATE ... WHERE ...`). Never
@@ -168,7 +174,7 @@ export const freshFinalEnrollmentAuthSql = (
           AND fresh_sess.step_up_at > 0
           AND fresh_sess.step_up_at <= ${now}
           AND fresh_sess.step_up_at >= ${windowStart}
-          AND fresh_sess.step_up_at >= fresh_sess.created_at
+          AND fresh_sess.step_up_at > fresh_sess.created_at
           AND typeof(fresh_sess.step_up_credential_id) = 'text'
           AND length(fresh_sess.step_up_credential_id) > 0
           AND fresh_sess.step_up_credential_id NOT GLOB '*[^A-Za-z0-9_-]*'

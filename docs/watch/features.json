@@ -1110,8 +1110,9 @@
       "id": "l10n.strings",
       "area": "Localization",
       "title": "App language",
-      "description": "The phone sends the watch's strings in the app's chosen language; before the first snapshot, and for text the system shows, the watch uses bundled translations generated from src/locales (English where a language has none yet).",
+      "description": "The phone sends strings in the app's chosen language, keeping the daily pace placeholder intact so the watch can fill in the time as it changes. Before the first snapshot and for system text, the watch uses bundled translations generated from src/locales (English where a language has none yet).",
       "shared": [
+        "src/app/watch/buildWatchSnapshot.ts#watchStrings",
         "src/app/watch/watchStringKeys.json",
         "scripts/sync-widget-shared.mjs#wearStringResources"
       ],

@@ -7,8 +7,11 @@ import { buddiesErrorResponse } from '../buddies/errorResponse'
 import { verifyAccountEnvelope } from '../pq/accountEnvelope'
 import { loadCommittedAccountProof } from '../pq/committedAccount'
 import { bytesToBase64Url, sha256Bytes } from '../crypto'
-import { readPlainJson } from './auth'
-import { hasCommittedProof } from './proofPolicy'
+import { readPlainJson, type AccountAuth } from './auth'
+import { sessionMayAct } from './activity'
+import { accountsDb } from './store'
+import { envelopeNonce, findUsedToken } from './passkeyStore'
+import { accountWithProof } from './proofPolicy'
 import { verifyEnvelope, type VerifiedCall } from './signed'
 
 export interface AccountProofBinding {
@@ -27,7 +30,7 @@ export async function readAccountProof<K extends AccountProofOperation>(
   operation: K,
   body: unknown
 ): Promise<
-  | (VerifiedCall<K> & { proof: AccountProofBinding | null })
+  | (VerifiedCall<K> & { proof: AccountProofBinding | null; accountId?: string })
   | { refusal: Response }
 > {
   const d1 = c.env.ACCOUNTS_DB
@@ -40,16 +43,17 @@ export async function readAccountProof<K extends AccountProofOperation>(
     )
     if (!result.ok) return { refusal: buddiesErrorResponse(result.error) }
     const { payload, fields, accountId, keyEpoch, verifiedProof } = result
-    return { payload, fields, proof: { accountId, keyEpoch, ...verifiedProof } }
+    return { payload, fields, accountId, proof: { accountId, keyEpoch, ...verifiedProof } }
   }
   const legacy = await verifyEnvelope(
     operation,
     envelopeFromParts(body.payload ?? body.p, body.signature ?? body.s)
   )
   if ('refusal' in legacy) return legacy
-  if (await hasCommittedProof(d1, legacy.payload.accountPub))
+  const known = await accountWithProof(d1, legacy.payload.accountPub)
+  if (known?.minimum != null)
     return { refusal: buddiesErrorResponse('upgrade_required') }
-  return { ...legacy, proof: null }
+  return { ...legacy, proof: null, accountId: known?.id }
 }
 
 export const readSignInProof = async <
@@ -89,4 +93,29 @@ export const credentialStillCurrent = (
   return sql`EXISTS (SELECT 1 FROM accounts a
     LEFT JOIN account_proofs p ON a.id = p.account_id
     WHERE a.id = ${accountId} AND a.account_pub = ${accountPub} AND ${match})`
+}
+
+/** Caller authenticates a live bearer and handles any required step-up.
+ * Authorize again inside each statement of the write batch. */
+export async function signedForSession<
+  K extends Exclude<AccountProofOperation, 'session/open' | 'web/recovery'>,
+>(c: AppContext, operation: K, session: AccountAuth) {
+  const call = await readAccountProof(c, operation, await readPlainJson(c))
+  if ('refusal' in call) return call
+  const { accountId, sessionId } = session
+  const { proof, payload, fields } = call
+  if (!call.accountId)
+    return { refusal: buddiesErrorResponse('unknown_account') }
+  if (call.accountId !== accountId)
+    return { refusal: buddiesErrorResponse('forbidden') }
+  if ((session.proofVersion === 2) !== !!proof)
+    return { refusal: buddiesErrorResponse('upgrade_required') }
+  if (proof && proof.keyEpoch !== session.keyEpoch)
+    return { refusal: buddiesErrorResponse('unauthorized') }
+  const nonce = await envelopeNonce(payload)
+  if (await findUsedToken(accountsDb(c.env.ACCOUNTS_DB!), nonce.id))
+    return { refusal: buddiesErrorResponse('replay') }
+  const guard = sql`${credentialStillCurrent(accountId, payload.accountPub, proof)}
+    AND ${sessionMayAct(accountId, sessionId, Date.now())}`
+  return { fields, nonce, guard }
 }

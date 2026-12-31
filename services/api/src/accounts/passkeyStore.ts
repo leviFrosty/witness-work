@@ -151,7 +151,7 @@ export interface NewPasskey {
  * pass the cap between a count and an insert (it writes no row then; check
  * `changes`). A credential id already stored fails the statement.
  */
-export const passkeyInsert = (db: AccountsDb, passkey: NewPasskey, now: number) =>
+export const passkeyInsert = (db: AccountsDb, passkey: NewPasskey, now: number, guard: SQL = sql`1`) =>
   db.insert(passkeys).select(
     sql`SELECT ${passkey.credentialId}, ${passkey.accountId}, ${passkey.publicKey},
         ${passkey.counter},
@@ -159,7 +159,7 @@ export const passkeyInsert = (db: AccountsDb, passkey: NewPasskey, now: number) 
         ${passkey.deviceType}, ${passkey.backedUp ? 1 : 0}, ${passkey.aaguid},
         ${passkey.rpId}, ${passkey.createdPlatform}, ${passkey.label}, ${now}, NULL,
         NULL
-      WHERE (SELECT COUNT(*) FROM passkeys WHERE account_id = ${passkey.accountId})
+      WHERE ${guard} AND (SELECT COUNT(*) FROM passkeys WHERE account_id = ${passkey.accountId})
         < ${ACCOUNT_LIMITS.passkeysPerAccount}`
   )
 
@@ -266,12 +266,13 @@ export const wrapStatements = (
     keyEpoch: number
     wrap: string
   },
-  now: number
+  now: number,
+  guard: SQL = sql`1`
 ) => [
   db.insert(passkeyWraps).select(
     sql`SELECT ${wrap.wrapId}, ${wrap.credentialId}, ${wrap.accountId},
         ${wrap.keyEpoch}, ${wrap.wrap}, ${now}
-      WHERE EXISTS (SELECT 1 FROM accounts
+      WHERE ${guard} AND EXISTS (SELECT 1 FROM accounts
           WHERE id = ${wrap.accountId} AND key_epoch = ${wrap.keyEpoch})
         AND EXISTS (SELECT 1 FROM passkeys
           WHERE credential_id = ${wrap.credentialId}
@@ -279,7 +280,7 @@ export const wrapStatements = (
       ON CONFLICT DO NOTHING`
   ),
   db.delete(passkeyWraps).where(
-    sql`${passkeyWraps.credentialId} = ${wrap.credentialId}
+    sql`${guard} AND ${passkeyWraps.credentialId} = ${wrap.credentialId}
       AND ${passkeyWraps.wrapId} NOT IN (
         SELECT wrap_id FROM passkey_wraps WHERE credential_id = ${wrap.credentialId}
         ORDER BY created_at DESC, rowid DESC LIMIT ${ACCOUNT_LIMITS.wrapsPerCredential})`

@@ -7,7 +7,8 @@ import { buddiesErrorResponse } from '../buddies/errorResponse'
 import { buddiesCallerKey } from '../buddies/limits'
 import { parsePasskeyName, passkeyResponseTooLarge } from './contracts'
 import { authenticateAccount, readPlainJson, type AccountAuth } from './auth'
-import { guarded, refuseAtEdge, signedForToken } from './signed'
+import { guarded, refuseAtEdge } from './signed'
+import { signedForSession } from './proofReader'
 import { accountsDb, changes, type AccountsDb } from './store'
 import { activityInsert } from './activity'
 import { counterName, rateCounter, refuseOverRateCounter } from './rateCounter'
@@ -449,7 +450,7 @@ const handleAdd = guarded('passkeys/add', async (c) => {
   if (limited) return limited
   const auth = await authenticateAccount(c, { requireLiveSession: true })
   if (!auth.ok) return auth.response
-  const signed = await signedForToken(c, 'passkey/add', auth.account)
+  const signed = await signedForSession(c, 'passkey/add', auth.account)
   if ('refusal' in signed) return signed.refusal
   const { db, config } = setup
   const stepUpRefusal = await refuseWithoutStepUp(db, auth.account)
@@ -486,7 +487,7 @@ const handleAdd = guarded('passkeys/add', async (c) => {
   // The insert counts the account's passkeys itself (the cap); everything
   // after it in the batch writes only once it stored the passkey.
   const now = Date.now()
-  const stored = hasPasskey(verified.credentialId, accountId)
+  const stored = sql`${signed.guard} AND ${hasPasskey(verified.credentialId, accountId)}`
   const used = await batchUsing(db, [nonce.id, claims.id], () =>
     db.batch([
       passkeyInsert(
@@ -498,7 +499,8 @@ const handleAdd = guarded('passkeys/add', async (c) => {
           createdPlatform: platform,
           label: fields.label,
         },
-        now
+        now,
+        signed.guard
       ),
       usedTokenInsert(db, nonce, stored),
       usedTokenInsert(db, { id: claims.id, expiresAt: claims.expiresAt }, stored),
@@ -512,7 +514,8 @@ const handleAdd = guarded('passkeys/add', async (c) => {
               keyEpoch: account.keyEpoch,
               wrap: fields.wrap,
             },
-            now
+            now,
+            stored
           )
         : []),
       activityInsert(
@@ -537,7 +540,10 @@ const handleAdd = guarded('passkeys/add', async (c) => {
     return used.used === nonce.id
       ? buddiesErrorResponse('replay')
       : passkeyFailed('challenge')
-  if (changes(used.result[0]) !== 1) return buddiesErrorResponse('limit')
+  if (changes(used.result[0]) !== 1) {
+    const current = await db.get(sql`SELECT 1 WHERE ${signed.guard}`)
+    return buddiesErrorResponse(current ? 'limit' : 'unauthorized')
+  }
   return c.json({ ok: true, credentialId: verified.credentialId })
 })
 
@@ -556,7 +562,7 @@ const handleWrap = guarded('passkeys/wrap', async (c) => {
   if (limited) return limited
   const auth = await authenticateAccount(c, { requireLiveSession: true })
   if (!auth.ok) return auth.response
-  const signed = await signedForToken(c, 'passkey/wrap', auth.account)
+  const signed = await signedForSession(c, 'passkey/wrap', auth.account)
   if ('refusal' in signed) return signed.refusal
   const { fields, nonce } = signed
   const credentialId = parseCredentialId(fields.credentialId)
@@ -581,7 +587,7 @@ const handleWrap = guarded('passkeys/wrap', async (c) => {
   if (refused) return refused
   const used = await batchUsingToken(db, nonce.id, () =>
     db.batch([
-      usedTokenInsert(db, nonce),
+      usedTokenInsert(db, nonce, signed.guard),
       ...wrapStatements(
         db,
         {
@@ -591,11 +597,13 @@ const handleWrap = guarded('passkeys/wrap', async (c) => {
           keyEpoch: fields.keyEpoch,
           wrap: fields.wrap,
         },
-        Date.now()
+        Date.now(),
+        signed.guard
       ),
     ])
   )
   if ('used' in used) return buddiesErrorResponse('replay')
+  if (changes(used.result[0]) !== 1) return buddiesErrorResponse('unauthorized')
   if (changes(used.result[1]) === 1) return c.json({ ok: true })
   // Something changed between the reads and the write (the key epoch, or
   // the passkey was removed).
@@ -677,7 +685,7 @@ const handleRemove = guarded('passkeys/remove', async (c) => {
   if (limited) return limited
   const auth = await authenticateAccount(c, { requireLiveSession: true })
   if (!auth.ok) return auth.response
-  const signed = await signedForToken(c, 'passkey/remove', auth.account)
+  const signed = await signedForSession(c, 'passkey/remove', auth.account)
   if ('refusal' in signed) return signed.refusal
   const { db } = setup
   const stepUpRefusal = await refuseWithoutStepUp(db, auth.account)
@@ -688,16 +696,17 @@ const handleRemove = guarded('passkeys/remove', async (c) => {
   const { nonce } = signed
   const used = await batchUsingToken(db, nonce.id, () =>
     db.batch([
-      usedTokenInsert(db, nonce),
+      usedTokenInsert(db, nonce, signed.guard),
       activityInsert(
         db,
         { accountId, kind: 'passkey.removed', sessionId, credentialId },
-        { onlyIf: hasPasskey(credentialId, accountId) }
+        { onlyIf: and(signed.guard, hasPasskey(credentialId, accountId)) }
       ),
       db
         .delete(passkeys)
         .where(
           and(
+            signed.guard,
             eq(passkeys.credentialId, credentialId),
             eq(passkeys.accountId, accountId)
           )
@@ -705,6 +714,7 @@ const handleRemove = guarded('passkeys/remove', async (c) => {
     ])
   )
   if ('used' in used) return buddiesErrorResponse('replay')
+  if (changes(used.result[0]) !== 1) return buddiesErrorResponse('unauthorized')
   return c.json({ ok: true })
 })
 

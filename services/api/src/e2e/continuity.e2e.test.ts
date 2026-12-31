@@ -194,3 +194,32 @@ describe('/admin/continuity (isolated local worker)', () => {
     })
   })
 })
+
+describe('/accounts/v1/continuity/probe/* (default off on isolated local worker)', () => {
+  it('keeps probe put, get, delete, and report disabled by default with 503 no-store and documents report in OpenAPI', async () => {
+    for (const path of [
+      '/accounts/v1/continuity/probe/put',
+      '/accounts/v1/continuity/probe/get',
+      '/accounts/v1/continuity/probe/delete',
+      '/accounts/v1/continuity/probe/report',
+    ]) {
+      const res = await http('POST', path, { body: {} })
+      expect(res.status, path).toBe(503)
+      expect(res.body, path).toEqual({
+        ok: false,
+        error: 'disabled',
+        code: 'disabled',
+        retryAfter: 60,
+      })
+      expect(res.headers.get('retry-after'), path).toBe('60')
+      expect(res.headers.get('cache-control'), path).toBe('no-store')
+    }
+
+    const openapi = await http('GET', '/openapi.json')
+    expect(openapi.status).toBe(200)
+    const spec = openapi.body as {
+      paths?: Record<string, Record<string, unknown>>
+    }
+    expect(spec.paths?.['/accounts/v1/continuity/probe/report']?.post).toBeDefined()
+  })
+})

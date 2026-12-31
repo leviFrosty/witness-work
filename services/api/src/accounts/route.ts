@@ -61,6 +61,7 @@ import {
   continuityProbeGetDocs,
   continuityProbeHandlers,
   continuityProbePutDocs,
+  continuityProbeReportDocs,
 } from '../continuity'
 import {
   accountDeleteDocs,
@@ -312,6 +313,11 @@ export const createAccountsRoutes = () => {
     '/continuity/probe/delete',
     continuityProbeDeleteDocs,
     continuityProbeHandlers.delete
+  )
+  routes.post(
+    '/continuity/probe/report',
+    continuityProbeReportDocs,
+    continuityProbeHandlers.report
   )
   return routes
 }

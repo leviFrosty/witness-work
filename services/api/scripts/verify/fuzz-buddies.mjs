@@ -804,7 +804,8 @@ const GENERATORS = {
       '\udfff\ud800',
       'é'.repeat(50_000),
       '￿￾',
-      'x'.repeat(150_000),
+      // Even as a roster blob, this must exceed the decoded byte limit.
+      b64u(new Uint8Array(L.rosterBytes + 1)),
     ])
     if (rng.bool()) {
       // Unknown fields (including the reserved `attest`) are dropped: still valid.

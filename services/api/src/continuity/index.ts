@@ -2,7 +2,7 @@
  * Typed internal integration surface for post-quantum migration continuity
  * (migration version 2).
  *
- * The isolated HTTP probe routes (`POST /accounts/v1/continuity/probe/{put,get,delete}`)
+ * The isolated HTTP probe routes (`POST /accounts/v1/continuity/probe/{put,get,delete,report}`)
  * are mounted under `/accounts/v1` but stay disabled by default in every
  * environment unless `CONTINUITY_PROBE_ROUTES_ENABLED="true"`. Other migration
  * protocol endpoints integrate against these exports:
@@ -191,6 +191,16 @@ export {
 } from './probeStore'
 
 export {
+  CONTINUITY_PROBE_LOCAL_COMPARISONS,
+  isContinuityProbeLocalComparison,
+  reconcileContinuityProbe,
+  type ContinuityProbeLocalComparison,
+  type ReconcileContinuityProbeErrorCode,
+  type ReconcileContinuityProbeEvidence,
+  type ReconcileContinuityProbeResult,
+} from './probeReconciliation'
+
+export {
   continuityProbeHandlers,
   isContinuityProbeRoutesEnabled,
 } from './probeRoute'
@@ -199,4 +209,5 @@ export {
   continuityProbeDeleteDocs,
   continuityProbeGetDocs,
   continuityProbePutDocs,
+  continuityProbeReportDocs,
 } from './probeOpenapi'

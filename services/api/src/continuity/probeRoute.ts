@@ -13,6 +13,12 @@ import {
   type ContinuityProbePutWireResponse,
   type ContinuityProbeWireBinding,
 } from '@shared/continuity/probe'
+import {
+  CONTINUITY_PROBE_REPORT_LIMITS,
+  encodeContinuityProbeReportResponseJson,
+  parseContinuityProbeReportRequest,
+  type ContinuityProbeReportCodecFailureReason,
+} from '@shared/continuity/probeReport'
 import { decodeStrictBase64Url } from '@shared/pq/proofs'
 import {
   authenticateAccount,
@@ -38,6 +44,11 @@ import {
   readContinuityProbeReceipt,
   type ContinuityProbeStoreErrorCode,
 } from './probeStore'
+import {
+  reconcileContinuityProbe,
+  type ReconcileContinuityProbeErrorCode,
+  type ReconcileContinuityProbeEvidence,
+} from './probeReconciliation'
 import { continuityAssignments, continuityAttempts } from './schema'
 
 /**
@@ -45,6 +56,7 @@ import { continuityAssignments, continuityAttempts } from './schema'
  * - `POST /accounts/v1/continuity/probe/put`
  * - `POST /accounts/v1/continuity/probe/get`
  * - `POST /accounts/v1/continuity/probe/delete`
+ * - `POST /accounts/v1/continuity/probe/report`
  *
  * Security & privacy invariants:
  * - Disabled by default in every environment (including dev and Beta) unless
@@ -136,6 +148,60 @@ const codecErrorResponse = (
     ? buddiesErrorResponse('too_large')
     : buddiesErrorResponse('bad_request')
 
+const reportCodecErrorResponse = (
+  reason: ContinuityProbeReportCodecFailureReason
+): Response =>
+  reason === 'payload_too_large'
+    ? buddiesErrorResponse('too_large')
+    : buddiesErrorResponse('bad_request')
+
+/**
+ * Maps `reconcileContinuityProbe` error codes to redacted HTTP responses in the
+ * shared `{ ok: false, error, code }` envelope without leaking privileged
+ * rollout/attempt state, sub-field oracles, internal row IDs, or query details.
+ */
+const reconcileErrorResponse = (
+  code: ReconcileContinuityProbeErrorCode
+): Response => {
+  switch (code) {
+    case 'db_unavailable':
+      return buddiesErrorResponse('disabled')
+    case 'unsupported_migration_version':
+    case 'invalid_input':
+      return buddiesErrorResponse('bad_request')
+    case 'unauthorized':
+      return buddiesErrorResponse('unauthorized')
+    case 'upgrade_required':
+      return buddiesErrorResponse('upgrade_required')
+    case 'attempt_not_found':
+      return buddiesErrorResponse('not_found')
+    case 'invalid_challenge':
+    case 'probe_object_mismatch':
+      return buddiesErrorResponse('forbidden')
+    case 'epoch_mismatch':
+    case 'committed_generation_mismatch':
+    case 'generation_mismatch':
+    case 'probe_out_of_order':
+      return buddiesErrorResponse('conflict')
+    case 'stale_attempt':
+      return apiError(409, 'stale_attempt', { headers: NO_STORE_HEADERS })
+    case 'attempt_terminal':
+      return apiError(409, 'attempt_terminal', { headers: NO_STORE_HEADERS })
+    case 'incomplete_evidence':
+      return apiError(409, 'incomplete_evidence', { headers: NO_STORE_HEADERS })
+    case 'probe_cleanup_incomplete':
+      return apiError(409, 'probe_cleanup_incomplete', {
+        headers: NO_STORE_HEADERS,
+      })
+    case 'attempt_timed_out':
+      return apiError(410, 'attempt_timed_out', { headers: NO_STORE_HEADERS })
+    case 'probe_expired':
+      return buddiesErrorResponse('gone')
+    case 'guard_error':
+      return buddiesInternalError()
+  }
+}
+
 /**
  * Maps internal `probeStore` error codes to redacted HTTP responses in the
  * shared `{ ok: false, error, code }` envelope without leaking sub-field
@@ -211,7 +277,8 @@ const requireProbeCaller = async (
 }
 
 const readBoundedProbeJson = async (
-  c: AppContext
+  c: AppContext,
+  maxBytes: number = CONTINUITY_PROBE_LIMITS.maxRequestJsonBytes
 ): Promise<{ ok: true; raw: unknown } | { ok: false; response: Response }> => {
   if (!isJsonContentType(c.req.header('content-type'))) {
     return { ok: false, response: buddiesErrorResponse('bad_request') }
@@ -224,18 +291,12 @@ const readBoundedProbeJson = async (
       return { ok: false, response: buddiesErrorResponse('bad_request') }
     }
     const parsedLength = Number(trimmed)
-    if (
-      !Number.isSafeInteger(parsedLength) ||
-      parsedLength > CONTINUITY_PROBE_LIMITS.maxRequestJsonBytes
-    ) {
+    if (!Number.isSafeInteger(parsedLength) || parsedLength > maxBytes) {
       return { ok: false, response: buddiesErrorResponse('too_large') }
     }
   }
 
-  const body = await readBodyText(
-    c.req.raw,
-    CONTINUITY_PROBE_LIMITS.maxRequestJsonBytes
-  )
+  const body = await readBodyText(c.req.raw, maxBytes)
   if (!body.ok) {
     return { ok: false, response: buddiesErrorResponse(body.error) }
   }
@@ -574,8 +635,71 @@ const handleDelete = probeGuarded('continuity/probe/delete', async (c) => {
   return c.json(wire, 200, NO_STORE_HEADERS)
 })
 
+const handleReport = probeGuarded('continuity/probe/report', async (c) => {
+  const caller = await requireProbeCaller(c, 'blob/put')
+  if (!caller.ok) return caller.response
+
+  const body = await readBoundedProbeJson(
+    c,
+    CONTINUITY_PROBE_REPORT_LIMITS.maxRequestJsonBytes
+  )
+  if (!body.ok) return body.response
+
+  const parsed = parseContinuityProbeReportRequest(body.raw)
+  if (!parsed.ok) return reportCodecErrorResponse(parsed.reason)
+  if (!isCanonicalGeneratedBinding(parsed.request)) {
+    return buddiesErrorResponse('bad_request')
+  }
+
+  const evidence: ReconcileContinuityProbeEvidence =
+    parsed.request.localComparison === 'incomplete'
+      ? {
+          migrationVersion: parsed.request.migrationVersion,
+          attemptId: parsed.request.attemptId,
+          challenge: parsed.request.challenge,
+          probeObjectToken: parsed.request.probeObjectToken,
+          localComparison: 'incomplete',
+          ...(parsed.request.objectGeneration !== undefined
+            ? { objectGeneration: parsed.request.objectGeneration }
+            : {}),
+        }
+      : {
+          migrationVersion: parsed.request.migrationVersion,
+          attemptId: parsed.request.attemptId,
+          challenge: parsed.request.challenge,
+          probeObjectToken: parsed.request.probeObjectToken,
+          localComparison: parsed.request.localComparison,
+          objectGeneration: parsed.request.objectGeneration,
+        }
+
+  const result = await reconcileContinuityProbe(
+    c.env,
+    caller.account,
+    evidence,
+    { now: Date.now() }
+  )
+  if (!result.ok) return reconcileErrorResponse(result.code)
+
+  const encoded = encodeContinuityProbeReportResponseJson({
+    ok: true,
+    objectGeneration: result.objectGeneration,
+    outcome: result.outcome,
+    deduplicated: result.deduplicated,
+  })
+  if (!encoded.ok) return buddiesInternalError()
+
+  return new Response(encoded.json, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json; charset=UTF-8',
+      ...NO_STORE_HEADERS,
+    },
+  })
+})
+
 export const continuityProbeHandlers = {
   put: handlePut,
   get: handleGet,
   delete: handleDelete,
+  report: handleReport,
 }

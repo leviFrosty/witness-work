@@ -8,29 +8,51 @@ aggregate admin dashboard.
 ## Default state & module exports
 
 Rollout starts **disabled (default DENY)** in every environment. The isolated
-HTTP probe routes (`POST /accounts/v1/continuity/probe/{put,get,delete}`) are
-mounted under `/accounts/v1` but stay disabled (`503 disabled`) in every
+HTTP probe routes (`POST /accounts/v1/continuity/probe/{put,get,delete,report}`)
+are mounted under `/accounts/v1` but stay disabled (`503 disabled`) in every
 environment—including development and Beta—unless `CONTINUITY_PROBE_ROUTES_ENABLED="true"`
 and `ACCOUNTS_DB` is bound. No other user-facing continuity routes are mounted.
 
 ### Isolated HTTP probe routes (`services/api/src/continuity/probeRoute.ts`)
 
 - Mounted at `POST /accounts/v1/continuity/probe/put`,
-  `POST /accounts/v1/continuity/probe/get`, and
-  `POST /accounts/v1/continuity/probe/delete` only.
-- Live v2 bearer sessions only (`authenticateAccount(c, { requireLiveSession: true })`),
+  `POST /accounts/v1/continuity/probe/get`,
+  `POST /accounts/v1/continuity/probe/delete`, and
+  `POST /accounts/v1/continuity/probe/report` only.
+- Live committed v2 bearer sessions only (`authenticateAccount(c, { requireLiveSession: true })`),
   preserving `426 upgrade_required` for obsolete sessions below a committed
-  proof minimum and `401 unauthorized` for uncommitted v1 sessions.
+  proof minimum and `401 unauthorized` for uncommitted v1 sessions or
+  uncommitted accounts.
 - Remains available while continuity rollout is paused for in-flight
   verification, recovery, and crash cleanup.
-- Enforces bounded 8 KiB JSON request bodies (with or without
-  `Content-Length`), exact shared codec fields (`@shared/continuity/probe`),
-  canonical 16/24/16-byte base64url binding tokens, and `Cache-Control: no-store`.
+- Enforces bounded JSON request bodies (8 KiB for `{put,get,delete}`, 1 KiB for
+  `report`, with or without `Content-Length`), exact shared codec fields
+  (`@shared/continuity/probe` and `@shared/continuity/probeReport`), canonical
+  16/24/16-byte base64url binding tokens, and `Cache-Control: no-store`.
 - Uses the server's per-account `attempt_number` as the public
-  `objectGeneration`, translating generation-bound requests to the exact
-  internal `continuity_probes.object_generation` via `readContinuityProbeReceipt`
-  plus a current-attempt check before mutation, never exposing or trusting raw
-  D1 autoincrement IDs and never marking plaintext verification or ledger pass.
+  `objectGeneration`, translating generation-bound `{get,delete}` requests to
+  the exact internal `continuity_probes.object_generation` via
+  `readContinuityProbeReceipt` plus a current-attempt check before mutation,
+  never exposing or trusting raw D1 autoincrement IDs and never marking
+  plaintext verification or ledger pass from `{put,get,delete}`.
+- `POST /accounts/v1/continuity/probe/report` delegates exclusively to
+  `reconcileContinuityProbe` (`probeReconciliation.ts`) with the trusted live
+  `AccountAuth` and sanitized exact evidence (`migrationVersion: 2`,
+  `attemptId`, `challenge`, `probeObjectToken`, `localComparison: 'matched' |
+  'mismatch' | 'incomplete'`, and public `objectGeneration` required unless
+  `incomplete`).
+  - Returns exact `{ ok: true, objectGeneration, outcome: 'passed' |
+    'incident_recorded', deduplicated: boolean }` (strictly bounded to 1 KiB)
+    and never claims overall account verification or exposes privileged rollout
+    state, identifiers, or tokens.
+  - `matched` requires an objective distinct-session read, explicit deletion,
+    and post-delete absence confirmation; `incomplete` fails closed with
+    `409 incomplete_evidence` without marking passed or triggering incidents;
+    pending cleanup on `matched` returns `409 probe_cleanup_incomplete`.
+  - `mismatch` with an objective distinct-session read records a confirmed
+    `checksum_mismatch` incident with sticky automatic rollout pause and
+    sanitized owner alert enqueueing even while cleanup is pending; duplicate
+    retries return `200` with `deduplicated: true`.
 - A GET response of `{ "ok": true, "absent": true }` only reports that no
   blob was returned. A verification read by a third session racing a deletion
   and cleanup of a never-written probe both return absence without recording

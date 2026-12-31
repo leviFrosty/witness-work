@@ -113,6 +113,22 @@ export const readEnvelopeText = async (
   return text.ok ? text.value : null
 }
 
+const PQ_MARKER_KEYS = [
+  'protocolVersion',
+  'proof',
+  'keyGeneration',
+  'accountId',
+  'keyEpoch',
+] as const
+
+/**
+ * True when an outer JSON body carries any v2 proof envelope marker. Used to
+ * route v2 `inbox/sync` without fallback and to refuse mixed-version bodies on
+ * legacy and bearer paths.
+ */
+export const hasPqSyncMarker = (body: Record<string, unknown>): boolean =>
+  PQ_MARKER_KEYS.some((key) => key in body)
+
 /** Parses the envelope and its payload JSON. Null means `bad_request`. */
 export const parseEnvelope = (text: string): Envelope | null => {
   let body: unknown
@@ -123,7 +139,7 @@ export const parseEnvelope = (text: string): Envelope | null => {
     return null
   }
   // Never reinterpret a versioned proof as a legacy signature.
-  return isPlainObject(body) && !('protocolVersion' in body || 'proof' in body)
+  return isPlainObject(body) && !hasPqSyncMarker(body)
     ? envelopeFromParts(body.payload ?? body.p, body.signature ?? body.s)
     : null
 }

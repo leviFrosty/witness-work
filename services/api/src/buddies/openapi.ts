@@ -25,6 +25,10 @@ import {
   type BuddiesOp,
 } from './contracts'
 import { PQ_PROOF_PROTOCOL_VERSION, PQ_PROOF_SIZES } from '@shared/pq/proofs'
+import {
+  BUDDIES_INBOX_SYNC_PQ_OP,
+  BUDDIES_PQ_SYNC_MAX_PAYLOAD_BYTES,
+} from './pqOwnerSync'
 import { BUDDIES_ABUSE_LIMITS, type BuddiesEdgeTier } from './limits'
 
 /**
@@ -327,6 +331,49 @@ const writerRefusals = (extraRateLimit = '') => ({
 
 // --- Ops ------------------------------------------------------------------
 
+const pqOwnerSyncEnvelopeSchema = z
+  .object({
+    protocolVersion: z
+      .literal(2)
+      .meta({ description: 'Post-quantum proof protocol version (`2`).' }),
+    accountId: buddiesId('The linked account (canonical 16-byte base64url)'),
+    keyEpoch: z.number().int().min(0).meta({
+      description: 'Current account key epoch (`>= 0`).',
+    }),
+    keyGeneration: z.number().int().min(1).meta({
+      description: 'Current committed inbox owner key generation (`> 0`).',
+    }),
+    payload: b64u(
+      `Exact UTF-8 JSON \`{ inboxId, since, ts, nonce }\` bytes (\`InboxFetch.payload\`), ≤ ${kib(BUDDIES_PQ_SYNC_MAX_PAYLOAD_BYTES)} decoded`
+    ),
+    proof: b64u(
+      `ML-DSA-65 signature (3,309 bytes) by the inbox’s committed dedicated owner key over context \`{ operation: "${BUDDIES_INBOX_SYNC_PQ_OP}", subjectId: inboxId, peerId: accountId, keyEpoch, keyGeneration, payloadBytes }\``
+    ),
+  })
+  .strict()
+  .meta({
+    id: 'PqOwnerSyncEnvelope',
+    title: 'Notification Service Extension (v2 PQ)',
+  })
+
+const syncFields = {
+  inboxId,
+  since: z.number().int().min(0).meta({
+    description:
+      'The last `seq` this device has applied; `0` for everything.',
+  }),
+}
+
+const syncRequestBody = () =>
+  jsonBody(
+    z.union([
+      z.object(syncFields).meta({ title: 'Bearer' }),
+      signedEnvelopeSchema.meta({ title: 'Legacy envelope' }),
+      pqOwnerSyncEnvelopeSchema,
+    ]),
+    `**Bearer:** the fields as plain JSON, without \`ts\` or \`nonce\`; an envelope or v2 proof marker is \`bad_request\`.\n\n**Legacy:** the Ed25519 envelope, owner-signed (op \`inbox/sync\`); its decoded \`payload\` is the fields plus \`ts\` and \`nonce\`. Blocked with 426 \`upgrade_required\` once the inbox’s account or inbox DO has committed v2 proof state, regardless of \`auth:legacy\`.\n\n**Notification Service Extension (v2 PQ):** requires \`${BUDDIES_CLIENT_HEADER}: ${BUDDIES_NOTIFICATION_SERVICE_CLIENT}\` and no \`Authorization\` header. Exact JSON \`{ protocolVersion: 2, accountId, keyEpoch, keyGeneration, payload, proof }\` verified against the inbox DO’s committed dedicated ML-DSA-65 owner key (never taken from the request and never the account signing key) and authoritative matching committed account minimum and epoch in D1. Dormant until committed state exists (fails closed otherwise).\n\n**Fields (Bearer / decoded \`payload\`):**\n\n${fieldTable(ownerFields(syncFields))}`
+  )
+
 const syncSchema = z.object({
   ok: z.literal(true),
   seq: z.number().int().meta({
@@ -493,7 +540,7 @@ export const buddiesOpDocs: Record<BuddiesOp, MiddlewareHandler> = {
     description: paragraphs(
       'Returns everything with `seq > since` (cards, events, the roster) plus the complete slot list, and which optional relay features are on. Counts as owner activity for the 180-day retention.',
       SIGNED_BY.owner,
-      `**Notification Service Extension** (iOS): it fetches events too big for a push and can’t hold the session’s rotating refresh token, so it keeps sending the legacy owner-signed form with \`${BUDDIES_CLIENT_HEADER}: ${BUDDIES_NOTIFICATION_SERVICE_CLIENT}\`. That request is still served after the legacy switch is off, for an inbox with a confirmed account link (its owner registered it on a session): the signature, \`ts\`, nonce, and suspension are checked as ever. An inbox without one gets 426 \`upgrade_required\`, as does every other op with the header. While the switch is on, the header changes nothing.`,
+      `**Notification Service Extension** (iOS): it fetches events too big for a push and can’t hold the session’s rotating refresh token (and holds no account session, root, or account signing credentials). On unmigrated inboxes it sends the legacy Ed25519 owner-signed form with \`${BUDDIES_CLIENT_HEADER}: ${BUDDIES_NOTIFICATION_SERVICE_CLIENT}\`, which stays served after \`auth:legacy\` is off for an inbox with a confirmed account link. Once either the linked account (D1 \`account_proofs\`) or the inbox DO (\`owner_proof\`) has committed v2 state, legacy extension reads are refused with 426 \`upgrade_required\` regardless of \`auth:legacy\`, and only the v2 ML-DSA-65 dedicated-owner-key envelope (\`${BUDDIES_INBOX_SYNC_PQ_OP}\`) with \`${BUDDIES_CLIENT_HEADER}: ${BUDDIES_NOTIFICATION_SERVICE_CLIENT}\` is accepted (failing closed if committed DO or D1 state is missing, mismatched, revoked, or retired).`,
       tierLine('read'),
       KILL_SWITCH_OFF
     ),
@@ -506,21 +553,22 @@ export const buddiesOpDocs: Record<BuddiesOp, MiddlewareHandler> = {
           type: 'string' as const,
           enum: [BUDDIES_NOTIFICATION_SERVICE_CLIENT],
         },
-        description: `Only the iOS Notification Service Extension sends it, on its legacy owner-signed sync: \`${BUDDIES_NOTIFICATION_SERVICE_CLIENT}\`. Ignored on bearer requests and while the legacy switch is on.`,
+        description: `Required on the iOS Notification Service Extension’s v2 PQ sync (and on its legacy owner-signed sync after \`auth:legacy\` is off): \`${BUDDIES_NOTIFICATION_SERVICE_CLIENT}\`. Ignored on bearer requests.`,
       },
     ],
-    requestBody: ownerBody('inbox/sync', {
-        inboxId,
-        since: z.number().int().min(0).meta({
-          description:
-            'The last `seq` this device has applied; `0` for everything.',
-        }),
-      }),
+    requestBody: syncRequestBody(),
     responses: {
       200: jsonResponse('What changed since `since`.', syncSchema),
       ...refusals({
         ...ownerRefusals('read'),
-        upgrade_required: `${DEFAULT_REASONS.upgrade_required} Except the Notification Service Extension’s sync (\`${BUDDIES_CLIENT_HEADER}: ${BUDDIES_NOTIFICATION_SERVICE_CLIENT}\`) for an inbox with a confirmed account link; without one, it’s refused too.`,
+        bad_signature:
+          'Legacy or v2 PQ: signature missing, malformed, not by the current committed owner key, or committed D1/DO v2 proof state is missing, mismatched, or revoked.',
+        stale: `Legacy and v2 PQ. ${DEFAULT_REASONS.stale}`,
+        forbidden: `${DEFAULT_REASONS.forbidden} Also a v2 PQ sync sent without \`${BUDDIES_CLIENT_HEADER}: ${BUDDIES_NOTIFICATION_SERVICE_CLIENT}\` while \`auth:legacy\` is on.`,
+        replay: `Legacy and v2 PQ. ${DEFAULT_REASONS.replay}`,
+        upgrade_required: `${DEFAULT_REASONS.upgrade_required} Except the Notification Service Extension’s sync (\`${BUDDIES_CLIENT_HEADER}: ${BUDDIES_NOTIFICATION_SERVICE_CLIENT}\`) for an unmigrated inbox with a confirmed account link (or a v2 PQ sync for a committed inbox). Legacy sync is always refused once the inbox or its account has committed v2 state, regardless of \`auth:legacy\`.`,
+        unavailable:
+          'v2 PQ: the ML-DSA-65 WebCrypto provider is unavailable in this runtime. `Retry-After: 30`.',
       }),
     },
   }),

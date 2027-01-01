@@ -75,6 +75,8 @@ targets/*/Assets.xcassets/**/Contents.json
 
 # Cache
 .cache
+# Reused Beta runners still have this generated file from before Tamagui was removed.
+/.tamagui/tamagui.config.json
 
 # Agentic tools
 .cursor

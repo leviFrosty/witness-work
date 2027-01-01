@@ -407,7 +407,7 @@ const RecurringSaveScopeModal = (props: {
 type Props = {
   params: RootStackParamList['PlanDay']
 
-  source: 'plan_form' | 'day_sheet'
+  source: 'plan_form' | 'day_sheet' | 'day_timeline'
 
   onSaved: (target?: PlanDetailsTarget) => void
   onDeleted: () => void

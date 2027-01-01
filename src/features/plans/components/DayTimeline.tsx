@@ -1,5 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   useAnimatedStyle,
@@ -28,6 +28,7 @@ export const timelineOffset = (minutes: number) =>
 
 export default function DayTimeline({
   day,
+  onCreatePlan,
   onStep,
   scroll,
   entries,
@@ -35,6 +36,7 @@ export default function DayTimeline({
   bottomInset,
 }: {
   day: string
+  onCreatePlan: (minute: number) => void
   onStep: (days: number) => void
   scroll: RefObject<ScrollView | null>
   entries: CalendarEntry[]
@@ -67,6 +69,9 @@ export default function DayTimeline({
   const motion = useSharedValue(0)
   const reduceMotion = useReducedMotion()
   const direction = forwardSign()
+  const createPlan = Gesture.LongPress()
+    .runOnJS(true)
+    .onStart(({ y }) => onCreatePlan(y / SCALE))
   const swipe = Gesture.Pan()
     .activeOffsetX([-18, 18])
     .failOffsetY([-12, 12])
@@ -183,6 +188,9 @@ export default function DayTimeline({
                   borderColor: colors.border,
                 }}
               >
+                <GestureDetector gesture={createPlan} touchAction='pan-y'>
+                  <View style={StyleSheet.absoluteFill} />
+                </GestureDetector>
                 {blocks.map(({ entry, s, m, column, columns }) => (
                   <View
                     key={entry.key}

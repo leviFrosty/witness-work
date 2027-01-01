@@ -1,11 +1,32 @@
 import moment from 'moment'
+import { DAY_MINUTES } from '@/lib/layoutTimeBlocks'
 import {
+  atMinutesOfDay,
   localDayFromUtcCursor,
   momentStoredDate,
   normalizeDateForStorage,
   splitDateAndStartTime,
   storedDateToLocalDate,
 } from '@/lib/normalizeDate'
+import type { RootStackParamList } from '@/types/rootStack'
+
+const SLOT_MINUTES = 30
+
+export function timelinePlanDraft(
+  date: Date,
+  minute: number
+): RootStackParamList['PlanDay'] {
+  const slot = Math.floor(minute / SLOT_MINUTES) * SLOT_MINUTES
+  const start = Math.max(0, Math.min(slot, DAY_MINUTES - SLOT_MINUTES))
+  return {
+    source: 'day_timeline',
+    date: date.toISOString(),
+    prefill: {
+      startTime: atMinutesOfDay(date, start).toISOString(),
+      minutes: SLOT_MINUTES,
+    },
+  }
+}
 
 export const planDayFromRouteDate = (routeDate?: string): Date => {
   const m = moment(routeDate)

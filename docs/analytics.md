@@ -1125,6 +1125,7 @@ shows how people find the service year overview.
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schedule_day_view_opened`  | Calendar switched to Day. No date or calendar contents.                                                                                                    |
 | `schedule_day_entry_opened` | An entry opened from Day. `source` is `day`, `recurring`, `followUp`, `share` or `report`. No identifiers or times.                                        |
+| `schedule_day_plan_started` | Holding an empty time slot opened Create Plan. Compare with `plan_created` from `source: day_timeline` to measure completion. No date or time.             |
 | `schedule_year_view_opened` | The Year view opened. `source`: `toggle` (header switch), `pinch`, or `divider` (a Service Year divider in the weeks). Capped once per session and source. |
 
 Zooming back into a month, scrolling between months, and jumping to today send

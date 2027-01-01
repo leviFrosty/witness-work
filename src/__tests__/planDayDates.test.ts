@@ -28,6 +28,7 @@ import { RecurringPlanFrequencies } from '@/lib/serviceReport'
 import {
   planDayFromRouteDate,
   splitPlanDate,
+  timelinePlanDraft,
 } from '@/features/plans/lib/planDayDates'
 
 const originalTZ = process.env.TZ
@@ -65,6 +66,27 @@ const seededPickerValue = (day: string) =>
   )
 
 describe('PlanDay one-time plans', () => {
+  it.each([
+    [0, '00:00'],
+    [209.9, '03:00'],
+    [210, '03:30'],
+    [1439, '23:30'],
+    [1440, '23:30'],
+  ] as const)(
+    'starts a 30-minute draft in the slot at minute %s',
+    (minute, time) => {
+      for (const { tz, day } of tzs) {
+        setTZ(tz)
+        const draft = timelinePlanDraft(moment(day).toDate(), minute)
+        expect(moment(draft.date).format('YYYY-MM-DD')).toBe(day)
+        expect(draft.prefill?.minutes).toBe(30)
+        expect(
+          moment(draft.prefill?.startTime).format('YYYY-MM-DD HH:mm')
+        ).toBe(`${day} ${time}`)
+      }
+    }
+  )
+
   it('seeds the picker on the tapped calendar day', () => {
     for (const { tz, day } of tzs) {
       setTZ(tz)

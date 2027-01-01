@@ -108,7 +108,8 @@ const phoneSession = async (
 ): Promise<{ account: AccountAuth } | { refusal: Response }> => {
   const auth = await authenticateAccount(c, { requireLiveSession: true })
   if (!auth.ok) return { refusal: auth.response }
-  if (auth.account.platform === 'web') return { refusal: buddiesErrorResponse('forbidden') }
+  if (auth.account.platform === 'web' || auth.account.platform === 'android-turnstile')
+    return { refusal: buddiesErrorResponse('forbidden') }
   return { account: auth.account }
 }
 

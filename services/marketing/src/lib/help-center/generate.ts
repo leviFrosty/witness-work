@@ -61,7 +61,7 @@ const overview = () => `# WitnessWork
 
 > WitnessWork is a free field service assistant for Jehovah's Witnesses on iPhone, iPad, and Android. It helps publishers schedule service time toward their goals, track contacts and return visits, and see their progress without mental math.
 
-- Platforms: iOS and iPadOS (App Store), Android (web app in the United States, Google Play elsewhere) and the web. Companion apps for Apple Watch and Wear OS. Some features, such as iCloud Sync, widgets, Live Activities, and Siri, are iOS-only. The native Android app syncs with Google Drive.
+- Platforms: iOS and iPadOS (App Store), Android (download options vary by country) and the web. Companion apps for Apple Watch and Wear OS. Some features, such as iCloud Sync, widgets, Live Activities, and Siri, are iOS-only. The native Android app syncs with Google Drive.
 - Price: free, with no ads. An optional Supporter subscription funds development and adds extras such as Device Sync and custom accent colors; every core feature stays free.
 - Privacy: records stay on the device by default. Cloud Sync is end-to-end encrypted; iCloud and Google Drive sync use the person's own storage. Some features use a pseudonymous account with no name, email, or phone number. Details: ${SITE_URL}${PRIVACY_PATH}
 - Languages: 19 (Arabic, Bemba, Chinese Simplified and Traditional, Dutch, English, French, German, Italian, Japanese, Kinyarwanda, Korean, Portuguese Brazil and Portugal, Russian, Spanish, Swahili, Ukrainian, Vietnamese).

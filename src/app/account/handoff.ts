@@ -284,7 +284,10 @@ export async function completeClaimHandoff(
 
   let opened: DetachedSession
   try {
-    opened = await accountSessions.openDetached(newKey, { accountId })
+    opened = await accountSessions.openDetached(newKey, {
+      accountId,
+      interactive: true,
+    })
   } catch (error) {
     const reason = handoffFailureFor(error, 'session/open')
     if (RETRYABLE_OPEN_FAILURES.has(reason))

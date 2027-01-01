@@ -385,6 +385,34 @@ Record the source commit, artifact path and SHA-256; after upload compare with
 Play's [bundle resource](https://developers.google.com/android-publisher/api-ref/rest/v3/edits.bundles)
 and verify successful processing and compatibility checks in App bundle explorer.
 
+### Direct Android downloads
+
+Use the phone bundle’s Play version code. Wear OS shares the package and signing
+certificate but has its own version code. With the same Play API access as above,
+Fastlane on macOS and Android SDK Build Tools, download and inspect the signed
+universal APK locally. Replace `<versionCode>` with the phone build number.
+
+```bash
+GEM_PATH="$(brew --prefix fastlane)/libexec" /opt/homebrew/opt/ruby/bin/ruby scripts/download-play-apk.rb <versionCode>
+node scripts/android-release.mjs .asc/android/<versionCode>/WitnessWork.apk
+```
+
+The download uses `PLAY_STORE_JSON_KEY` or `~/.config/witnesswork/play-store.json`.
+It refuses an existing destination, multiple signing keys or evidence of Play
+installer protection. Confirm installer checks are off for the exported artifact
+and test installation outside Play before publication. The second command runs
+offline. It checks the Play signing certificate, phone activity, production
+package, ABI coverage and advancing release versions, then prints the SHA-256.
+
+**Publishing immediately distributes the APK to GitHub and Obtainium users.**
+Only after the user types the exact release keyword for the APK version, pass
+that value in `WW_RELEASE_CONFIRM` and append `--publish` to the second command.
+The helper requires the matching public, stable GitHub Release `vX.Y.Z` and
+never overwrites assets. If GitHub already has the same file, rerunning can
+finish verification. Only after GitHub reports the matching SHA-256 does the
+helper update `services/marketing/config/android.json` locally. Review and merge
+that change to enable the website download and update check.
+
 ### Shared App Store and Play release notes
 
 `/cut-release` uses the same finalized localized ASC `whatsNew` text for both

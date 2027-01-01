@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { ShieldCheck as ShieldCheckIcon } from 'lucide-react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'
 import { styles } from '@/features/onboarding/components/Onboarding.styles'
@@ -13,6 +13,7 @@ import Wrapper from '@/components/ui/layout/Wrapper'
 import ActionButton from '@/components/ui/ActionButton'
 import useTheme from '@/contexts/theme'
 import i18n from '@/lib/locales'
+import { deviceAttestation } from '@/lib/attestation'
 import { segmentBoldMarkup } from '@/lib/projectedTotalCopy'
 import { usePreferences } from '@/stores/preferences'
 
@@ -54,7 +55,11 @@ const CloudSync = ({ goBack, goNext }: Props) => {
     if (on) {
       setContinuing(true)
       try {
-        await prepareOnboardingCloudSyncAccount()
+        const interactive =
+          Platform.OS === 'android' &&
+          (await deviceAttestation.checkSupport().catch(() => 'unknown')) ===
+            'interactive'
+        await prepareOnboardingCloudSyncAccount(interactive)
       } finally {
         setContinuing(false)
       }

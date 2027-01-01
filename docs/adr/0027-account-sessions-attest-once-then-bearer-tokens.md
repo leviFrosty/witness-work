@@ -1,10 +1,12 @@
 ---
 status: accepted
 supersedes: [0007, 0017, 0025]
-superseded-by: [0038]
+superseded-by: [0038, 0074]
 ---
 
 # Account sessions: attest once, then bearer tokens
+
+> Partly superseded by [ADR 0074](./0074-android-distribution-and-verification.md). Android devices without Play services can open restricted sessions.
 
 > Amended by [ADR 0038](./0038-passkeys-and-web-accounts.md): browsers open sessions with a passkey or a device approval instead of attestation, and the legacy sign-in method is turned off.
 

@@ -55,7 +55,24 @@ export type PlayIntegrityNativeFailureCode =
   | 'internal'
   | 'unknown'
 
+class MissingPlayServices extends AttestationError {
+  constructor() {
+    super('playServicesUnavailable', { reason: 'play_services_missing' })
+  }
+}
+
+const missingPlay = (code: PlayIntegrityNativeFailureCode) =>
+  code === 'playStoreNotFound' || code === 'playServicesNotFound'
+
 export interface PlayIntegrityDependencies {
+  androidVerification?: (
+    accountPub: string,
+    signal?: AbortSignal
+  ) => Promise<{
+    provider: 'android-turnstile'
+    challenge: string
+    token: string
+  }>
   playIntegrity: {
     isSupported(): boolean
     prepare(cloudProjectNumber: string): Promise<void>
@@ -262,6 +279,7 @@ const toAuthError = (error: unknown): Error => {
 export const createPlayIntegrityAuthorizer = (
   dependencies: PlayIntegrityDependencies
 ): PlayIntegrityAuthorizer => {
+  let androidTurnstile = false
   let capabilityPromise: Promise<string> | null = null
   let negotiatedProtocolVersion: 1 | null = null
 
@@ -277,7 +295,14 @@ export const createPlayIntegrityAuthorizer = (
     if (capabilityPromise) return capabilityPromise
     const pending = dependencies.transport
       .getStatus()
-      .then(cloudProjectFromStatus)
+      .then((status) => {
+        const project = cloudProjectFromStatus(status)
+        androidTurnstile =
+          isRecord(status) &&
+          isRecord(status.capabilities) &&
+          status.capabilities.androidTurnstile === true
+        return project
+      })
       .then((value) => {
         negotiatedProtocolVersion = PROTOCOL_VERSION
         return value
@@ -325,6 +350,7 @@ export const createPlayIntegrityAuthorizer = (
       } catch (error) {
         const code =
           dependencies.playIntegrity.classifyError(error) ?? 'unknown'
+        if (missingPlay(code)) throw new MissingPlayServices()
         const delay = tokenRetryDelayMs(
           attempt,
           dependencies.random ?? Math.random
@@ -539,18 +565,35 @@ export const createPlayIntegrityAuthorizer = (
       }
       if (!supported()) throw new AttestationError('unsupported')
       const project = await waitForSignal(cloudProjectNumber(), signal)
-      return protectedPost<T>({
-        channel: {
-          challenge: request.challenge ?? postChallenge,
-          submit: (fields, attemptSignal) =>
-            request.submit({ kind: 'attestation', fields }, attemptSignal),
-        },
-        purpose,
-        contentHash,
-        requestHash,
-        project,
-        signal,
-      })
+      try {
+        return await protectedPost<T>({
+          channel: {
+            challenge: request.challenge ?? postChallenge,
+            submit: (fields, attemptSignal) =>
+              request.submit({ kind: 'attestation', fields }, attemptSignal),
+          },
+          purpose,
+          contentHash,
+          requestHash,
+          project,
+          signal,
+        })
+      } catch (error) {
+        if (
+          !(error instanceof MissingPlayServices) ||
+          !androidTurnstile ||
+          !dependencies.androidVerification ||
+          !request.interactiveAccountPub
+        )
+          throw error
+        throwIfAborted(signal)
+        const fields = await dependencies.androidVerification(
+          request.interactiveAccountPub,
+          signal
+        )
+        throwIfAborted(signal)
+        return request.submit({ kind: 'attestation', fields }, signal)
+      }
     },
     async checkSupport(): Promise<AttestationSupport> {
       if (dependencies.devBypass.enabled) return 'supported'
@@ -565,9 +608,15 @@ export const createPlayIntegrityAuthorizer = (
         await dependencies.playIntegrity.prepare(project)
         return 'supported'
       } catch (error) {
-        const code = nativeFailureToErrorCode(
+        const failure =
           dependencies.playIntegrity.classifyError(error) ?? 'unknown'
+        if (
+          missingPlay(failure) &&
+          androidTurnstile &&
+          dependencies.androidVerification
         )
+          return 'interactive'
+        const code = nativeFailureToErrorCode(failure)
         return code === 'unsupported' ||
           code === 'playServicesUnavailable' ||
           code === 'deviceIneligible'

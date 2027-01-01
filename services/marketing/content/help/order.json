@@ -267,6 +267,7 @@
     "notificationsTray",
     "shareApp",
     "androidWebApp",
+    "androidDownload",
     "android",
     "webApp",
     "webFiles",

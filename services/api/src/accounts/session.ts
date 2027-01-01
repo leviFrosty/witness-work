@@ -60,7 +60,8 @@ import {
   signAccessToken,
   type AccessTokenKeys,
 } from './tokens'
-import type { AccountStatus, SessionPlatform } from './schema'
+import { devicePlatform, type AccountStatus, type SessionPlatform } from './schema'
+import { verifyAndroidTurnstile } from './androidTurnstile'
 
 /**
  * Attested sessions (witness-work ADR 0027, `docs/accounts-protocol.md`,
@@ -185,7 +186,11 @@ const handleOpen = guarded('session/open', async (c) => {
   }
 
   let platform: SessionPlatform = 'dev'
-  if (!isSessionDevBypass(c)) {
+  if (attestation?.provider === 'android-turnstile') {
+    const refusal = await verifyAndroidTurnstile(c, db, accountPub, attestation)
+    if (refusal) return refusal
+    platform = 'android-turnstile'
+  } else if (!isSessionDevBypass(c)) {
     const attested = await verifySessionAttestation(c, attestation, accountPub)
     if (!attested.ok) return attested.response
     platform = attested.platform
@@ -202,7 +207,7 @@ const handleOpen = guarded('session/open', async (c) => {
     keyEpoch: account.keyEpoch,
     platform,
     device,
-    method: platform === 'dev' ? 'dev' : 'attestation',
+    method: platform === 'dev' || platform === 'android-turnstile' ? platform : 'attestation',
     appVersion: fields.appVersion,
     capabilities: fields.capabilities,
     renews: renewal?.sessionId ?? null,
@@ -260,7 +265,7 @@ export const opened = async (
       accountId: account.id,
       status: account.status,
       sessionId: issued.session.id,
-      platform: issued.session.platform,
+      platform: devicePlatform(issued.session.platform),
       ...(await issueTokens(keys, issued.session, issued.refreshToken)),
       ...extras,
     },
@@ -458,6 +463,7 @@ const handleList = guarded('session/list', async (c) => {
     ok: true,
     sessions: sessions.map((session) => ({
       ...session,
+      platform: devicePlatform(session.platform),
       current: session.sessionId === sessionId,
     })),
     now,

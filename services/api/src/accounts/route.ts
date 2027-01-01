@@ -21,6 +21,7 @@ import { callerQuotaName } from './rateCounter'
 import { refuseLegacyAuth } from './legacySwitch'
 import { handoffHandlers } from './handoff'
 import { backupHandlers } from './backup'
+import { handleAndroidChallenge } from './androidTurnstile'
 import { sessionHandlers } from './session'
 import { handleActivity } from './activityRoute'
 import { supporterHandlers } from './supporterRoute'
@@ -78,6 +79,7 @@ import {
   handoffStatusDocs,
   liveTicketDocs,
   sessionCloseDocs,
+  androidChallengeDocs,
   sessionOpenDocs,
   sessionListDocs,
   sessionRefreshDocs,
@@ -209,6 +211,7 @@ export const createAccountsRoutes = () => {
   const routes = new Hono<AppEnv>()
   // Sessions are resources. Backup and handoff stay `POST /{op}` (ids in
   // bodies, never URLs, as in Buddies); see their openapi.ts entries.
+  routes.post('/android/challenge', androidChallengeDocs, handleAndroidChallenge)
   routes.post('/sessions', sessionOpenDocs, sessionHandlers.open)
   routes.post('/sessions/refresh', sessionRefreshDocs, sessionHandlers.refresh)
   routes.delete('/sessions/current', sessionCloseDocs, sessionHandlers.close)

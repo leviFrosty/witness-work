@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { usePreferences } from '@/stores/preferences'
 import { effectiveAppUpdateStatus, useAppUpdate } from '@/stores/appUpdate'
-import { storeBuild } from '@/lib/appUpdate/iosRelease'
+import { storeBuild } from '@/lib/appUpdate/storeRelease'
 import usePublisher from '@/hooks/usePublisher'
 import useAdaptiveLayout from '@/hooks/useAdaptiveLayout'
 import { navigationRef } from '@/features/contacts/lib/linking'

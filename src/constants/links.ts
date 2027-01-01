@@ -21,6 +21,9 @@ export default {
 
   appStoreAnyStorefront: `https://apps.apple.com/app/id${itunesItemId}`,
   appStoreReview: `itms-apps://itunes.apple.com/app/viewContentsUserReviews/id${itunesItemId}?action=write-review`,
+  androidDownload: `${site}/get/android`,
+  androidDirect: `${site}/get/android?source=direct`,
+  androidVersion: `${site}/get/android/version.json`,
   playStore: `https://play.google.com/store/apps/details?id=${androidPackage}`,
 
   playStoreApp: `market://details?id=${androidPackage}`,

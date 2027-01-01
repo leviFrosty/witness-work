@@ -14,6 +14,7 @@ export class StepUpNotConfirmedError extends Error {
 }
 
 export type SensitiveCheckDeps = {
+  onServerRefusal?: (action: SensitiveAction) => Promise<StepUpResult>
   web: ((action: SensitiveAction) => Promise<StepUpResult>) | null
   confirmDeviceOwner: (promptMessage: string) => Promise<DeviceOwnerCheck>
 }
@@ -64,12 +65,13 @@ export function createSensitiveCheck(deps: SensitiveCheckDeps) {
     action: SensitiveAction,
     op: () => Promise<T>
   ): Promise<T> {
+    const verify = deps.onServerRefusal ?? deps.web
     try {
       return await op()
     } catch (error) {
-      if (!deps.web || !isStepUpRequired(error)) throw error
+      if (!verify || !isStepUpRequired(error)) throw error
     }
-    const check = stepUpCheck(await deps.web(action))
+    const check = stepUpCheck(await verify(action))
     if (check !== 'confirmed') throw new StepUpNotConfirmedError(check)
     return op()
   }

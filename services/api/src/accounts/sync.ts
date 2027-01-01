@@ -34,6 +34,7 @@ import {
 import { accountForKey, guarded, refuseAtEdge, verifyEnvelope } from './signed'
 import { admitLiveTicket } from './liveTickets'
 import { cachedSessionCapabilities, sessionStates } from './sessionStore'
+import { devicePlatform } from './schema'
 import { accountSupporterStatus } from './supporter'
 import { accountsDb, findKeyChangedAt } from './store'
 import {
@@ -422,7 +423,7 @@ const handlePut = guarded('sync/put', async (c) => {
     size,
     updatedAt,
     sessionId,
-    platform,
+    platform: devicePlatform(platform),
     reseal,
     coversSequence,
   })
@@ -470,7 +471,7 @@ const handleList = guarded('sync/list', async (c) => {
       const state = states?.get(sessionId)
       return {
         ...slot,
-        platform: platform ?? state?.platform ?? null,
+        platform: platform ?? (state ? devicePlatform(state.platform) : null),
         live: states ? (state?.live ?? false) : true,
       }
     }),
@@ -645,7 +646,7 @@ const readChangeBody = async (
 const changeCaller = (account: AccountAuth): SyncCaller => ({
   sessionId: account.sessionId,
   keyEpoch: account.keyEpoch ?? 0,
-  platform: account.platform,
+  platform: devicePlatform(account.platform),
 })
 
 const refusedChange = (result: SyncChangeFailure): Response =>

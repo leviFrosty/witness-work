@@ -100,7 +100,8 @@ function phoneFlow(): PhonePasskeySignIn {
       assert: (args) => finishPasskeySignIn(args, { baseUrl: apis.accounts }),
     },
     account: {
-      openDetached: (key, call) => accountSessions.openDetached(key, call),
+      openDetached: (key, call) =>
+        accountSessions.openDetached(key, { ...call, interactive: true }),
       current: () => accountKey.peek(),
       lastAccountId: () => serverAccount.lastAccountId(),
       lossIfReplaced: (key, call) => accountKey.lossIfReplaced(key, call),

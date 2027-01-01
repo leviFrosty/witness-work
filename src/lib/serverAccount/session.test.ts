@@ -2156,3 +2156,36 @@ describe('a session that could not open', () => {
     expect(failure.timedOut).toBe(timedOut)
   })
 })
+
+it('keeps background sessions silent while binding interactive opens to the right account', async () => {
+  const { sessions, attestation } = setup()
+  await sessions.ensure()
+  expect(attestation.requests[0].interactiveAccountPub).toBeUndefined()
+  await sessions.openDetached(KEY_B, { interactive: true })
+  expect(attestation.requests[1].interactiveAccountPub).toBe(PUB_B)
+  await sessions.close()
+  await sessions.ensure(KEY_A, { retry: true })
+  expect(attestation.requests.at(-1)?.interactiveAccountPub).toBe(PUB_A)
+})
+
+it('recovers when a user joins a silent session attempt on a phone without Play services', async () => {
+  const first = new AttestationError('playServicesUnavailable', {
+    reason: 'play_services_missing',
+  })
+  const attestation = fakeAttestation({
+    fail: vi
+      .fn<() => Error | null>()
+      .mockReturnValueOnce(first)
+      .mockReturnValue(null),
+  })
+  const { sessions } = setup({ attestation })
+  const silent = sessions.ensure(KEY_A)
+  const interactive = sessions.ensure(KEY_A, { retry: true })
+  await expect(silent).rejects.toMatchObject({
+    reason: 'play_services_missing',
+  })
+  await expect(interactive).resolves.toMatchObject({ sessionId: 'sid-1' })
+  expect(
+    attestation.requests.map((request) => request.interactiveAccountPub)
+  ).toEqual([undefined, PUB_A])
+})

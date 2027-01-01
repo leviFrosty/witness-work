@@ -159,6 +159,8 @@ export function createWebStepUp(deps: WebStepUpDeps) {
     return until > deps.elapsed() ? { until } : null
   }
 
+  const passkey = createPasskeyStepUp(deps)
+
   async function prepare(action: SensitiveAction): Promise<StepUpPrepared> {
     if (!deps.online()) return { status: 'offline' }
     if (!PASSKEY_ONLY.has(action)) {
@@ -170,6 +172,18 @@ export function createWebStepUp(deps: WebStepUpDeps) {
       }
       if (window) return { status: 'session', until: window.until }
     }
+    return passkey.prepare()
+  }
+  return { ...passkey, prepare }
+}
+
+export function createPasskeyStepUp(
+  deps: Omit<WebStepUpDeps, 'sessionWindow'>
+) {
+  async function prepare(): Promise<
+    Exclude<StepUpPrepared, { status: 'session' }>
+  > {
+    if (!deps.online()) return { status: 'offline' }
     const askedAt = deps.elapsed()
     let challenge: PasskeyChallenge
     try {

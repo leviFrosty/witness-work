@@ -7,6 +7,8 @@ const runtime = vi.hoisted(() => ({
   storage: new Map<string, string>(),
   country: vi.fn(),
 }))
+vi.mock('./androidSource', () => ({ androidUpdateSource: () => 'play' }))
+vi.mock('@/constants/links', () => ({ default: {} }))
 vi.mock('react-native', () => ({ Platform: runtime.platform }))
 vi.mock('expo-application', () => ({
   applicationId: 'com.leviwilkerson.jwtime',
@@ -32,7 +34,7 @@ vi.mock('@/stores/mmkv', () => ({
   },
 }))
 
-import { checkStoreRelease, dismissRelease, shouldRemind } from './iosRelease'
+import { checkStoreRelease, dismissRelease, shouldRemind } from './storeRelease'
 
 const day = 86_400_000
 const data = {

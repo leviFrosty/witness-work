@@ -334,6 +334,9 @@ export interface Environment {
    */
   WEB_SIGNUP?: string;
 
+  /** Opt-in for account-key-bound Android Turnstile sessions. */
+  ANDROID_TURNSTILE?: string;
+
   /** Web sign-ups per caller IP (IPv6 by /64) a rolling day. Default 3. */
   WEB_SIGNUP_PER_IP_DAY?: string;
 

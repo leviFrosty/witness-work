@@ -45,7 +45,7 @@ import {
   usedTokenInsert,
   wrapStatements,
 } from './passkeyStore'
-import { passkeys } from './schema'
+import { devicePlatform, passkeys } from './schema'
 import { stepUpUpdate } from './sessionStore'
 import { refuseWithoutStepUp } from './stepUp'
 import {
@@ -495,7 +495,7 @@ const handleAdd = guarded('passkeys/add', async (c) => {
           ...verified,
           accountId,
           rpId: claims.rpId,
-          createdPlatform: platform,
+          createdPlatform: devicePlatform(platform),
           label: fields.label,
         },
         now

@@ -169,6 +169,7 @@ export type AttestationProof =
   | { kind: 'devBypass'; token: string }
 
 export interface AttestedRequest<T> {
+  interactiveAccountPub?: string
   purpose: AttestationPurpose
 
   contentHash: string
@@ -183,7 +184,11 @@ export interface AttestedRequest<T> {
   signal?: AbortSignal
 }
 
-export type AttestationSupport = 'supported' | 'unsupported' | 'unknown'
+export type AttestationSupport =
+  | 'supported'
+  | 'interactive'
+  | 'unsupported'
+  | 'unknown'
 
 const SHA256_HEX = /^[a-f0-9]{64}$/
 

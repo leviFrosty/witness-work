@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import { androidUpdateSource } from '@/lib/appUpdate/androidSource'
 
 export type PlatformCapability =
   | 'homeScreenWidgets'
@@ -64,5 +65,7 @@ const capabilities: Record<PlatformCapability, readonly OS[]> = {
 }
 
 export function hasCapability(capability: PlatformCapability): boolean {
+  if (capability === 'storeReview' && Platform.OS === 'android')
+    return androidUpdateSource() === 'play'
   return capabilities[capability].includes(Platform.OS)
 }

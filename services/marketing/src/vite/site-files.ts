@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Plugin } from 'vite'
-import { androidRedirect } from '../worker.ts'
+import { androidResponse } from '../worker.ts'
 import { generateHelpCenterAssets } from '../lib/help-center/generate.ts'
 import { HELP_CONTENT_DIR } from '../lib/help-center/load.ts'
 import {
@@ -37,12 +37,12 @@ export function siteFiles(): Plugin {
       }
     },
     configureServer(server) {
-      server.middlewares.use((req, res, next) => {
+      server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith('/get/android')) return next()
-        const redirect = androidRedirect(new URL(req.url, 'http://localhost'))
-        if (!redirect) return next()
-        res.writeHead(redirect.status, Object.fromEntries(redirect.headers))
-        res.end()
+        const response = androidResponse(new URL(req.url, 'http://localhost'))
+        if (!response) return next()
+        res.writeHead(response.status, Object.fromEntries(response.headers))
+        res.end(await response.text())
       })
 
       const contentDir = path.resolve(HELP_CONTENT_DIR)

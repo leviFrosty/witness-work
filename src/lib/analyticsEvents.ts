@@ -109,6 +109,7 @@ export const analyticsEventNames = [
   'account_restore_offered',
   'account_session_failed',
   'account_session_opened',
+  'android_security_check',
   'announcement_dismissed',
   'announcement_link_opened',
   'app_launch_timed',
@@ -402,6 +403,9 @@ export const analyticsEventNames = [
   'web_update_prompted',
 
   'pending_update_applied',
+  'android_update_checked',
+  'android_update_opened',
+  'android_update_dismissed',
   'ios_update_checked',
   'ios_update_opened',
   'ios_update_dismissed',

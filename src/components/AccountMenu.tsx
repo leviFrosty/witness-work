@@ -18,7 +18,7 @@ import {
 } from '@/stores/appUpdate'
 import Avatar from '@/components/ui/Avatar'
 import { useStoreUpdate } from '@/stores/storeUpdate'
-import { storeBuild } from '@/lib/appUpdate/iosRelease'
+import { storeBuild } from '@/lib/appUpdate/storeRelease'
 import { useLocalOnly } from '@/lib/appUpdate/localOnly'
 import Text from '@/components/ui/MyText'
 import PullDownMenu from '@/components/ui/PullDownMenu'

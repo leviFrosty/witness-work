@@ -46,6 +46,11 @@ describe('prepareOnboardingCloudSyncAccount', () => {
     expect(mocks.ensure).toHaveBeenCalledTimes(1)
   })
 
+  it('allows an interactive open only when the user continues with Cloud Sync on a phone missing Play services', async () => {
+    await prepareOnboardingCloudSyncAccount(true)
+    expect(mocks.ensure).toHaveBeenCalledWith(NEW_KEY, { retry: true })
+  })
+
   it('keeps an existing account key locked behind auth instead of auto-revealing it', async () => {
     mocks.peek.mockResolvedValue(EXISTING_KEY)
 

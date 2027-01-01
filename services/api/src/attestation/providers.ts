@@ -2,8 +2,10 @@ import type { Environment } from '../types'
 import { APP_ATTEST_PROTOCOL_VERSION } from '../appAttest/protocol'
 import { playIntegrityConfig } from '../playIntegrity/config'
 import { PLAY_INTEGRITY_PROTOCOL_VERSION } from '../playIntegrity/protocol'
+import { androidTurnstileConfigured } from '../accounts/androidTurnstileConfig'
 
 export interface AttestationProviders {
+  androidTurnstile?: true
   appAttest: {
     protocolVersions: readonly [1, typeof APP_ATTEST_PROTOCOL_VERSION]
   }
@@ -24,6 +26,7 @@ export const attestationProviders = (
   const playIntegrity = playIntegrityConfig(env)
   return {
     appAttest: { protocolVersions: [1, APP_ATTEST_PROTOCOL_VERSION] },
+    ...(androidTurnstileConfigured(env) ? { androidTurnstile: true as const } : {}),
     ...(playIntegrity
       ? {
           playIntegrity: {

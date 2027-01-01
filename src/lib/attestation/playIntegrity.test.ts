@@ -772,3 +772,90 @@ describe('Play Integrity for other features (assert)', () => {
     ).not.toHaveBeenCalled()
   })
 })
+
+describe('interactive Android fallback', () => {
+  const status = {
+    capabilities: { ...STATUS.capabilities, androidTurnstile: true },
+  }
+  const proof = {
+    provider: 'android-turnstile' as const,
+    challenge: 'fresh',
+    token: 'answer',
+  }
+  const run = (harness: ReturnType<typeof createHarness>) =>
+    harness.module.assert({
+      purpose: 'account-session',
+      contentHash: SESSION_HASH,
+      requestHash: SESSION_HASH,
+      submit: harness.submit,
+      interactiveAccountPub: 'account-key',
+    })
+  it.each(['playStoreNotFound', 'playServicesNotFound'] as const)(
+    'uses an account-bound challenge only after %s and user action',
+    async (missing) => {
+      const harness = createHarness({
+        status,
+        requestToken: async () => {
+          throw new NativeError(missing)
+        },
+      })
+      harness.dependencies.androidVerification = vi.fn(async () => proof)
+      vi.mocked(harness.dependencies.playIntegrity.prepare).mockRejectedValue(
+        new NativeError(missing)
+      )
+      await expect(harness.module.checkSupport()).resolves.toBe('interactive')
+      await expect(attest(harness)).rejects.toMatchObject({
+        code: 'playServicesUnavailable',
+      })
+      expect(harness.dependencies.androidVerification).not.toHaveBeenCalled()
+      await expect(run(harness)).resolves.toEqual({ ok: true })
+      expect(harness.dependencies.androidVerification).toHaveBeenCalledWith(
+        'account-key',
+        undefined
+      )
+      expect(harness.posts.filter((p) => p.endpoint === 'submit')).toEqual([
+        { endpoint: 'submit', body: proof },
+      ])
+    }
+  )
+  it.each([
+    'appUidMismatch',
+    'appNotInstalled',
+    'apiNotAvailable',
+    'playStoreOutdated',
+    'cannotBindToService',
+  ] as const)('never downgrades %s', async (failure) => {
+    const harness = createHarness({
+      status,
+      requestToken: async () => {
+        throw new NativeError(failure)
+      },
+    })
+    harness.dependencies.androidVerification = vi.fn(async () => proof)
+    await expect(run(harness)).rejects.toBeInstanceOf(AttestationError)
+    expect(harness.dependencies.androidVerification).not.toHaveBeenCalled()
+  })
+  it('does not override a rejected Play verdict', async () => {
+    const harness = createHarness({ status })
+    harness.dependencies.androidVerification = vi.fn(async () => proof)
+    harness.submit = async () => {
+      throw httpError(403, 'device_integrity_failed')
+    }
+    await expect(run(harness)).rejects.toMatchObject({
+      code: 'deviceIneligible',
+    })
+    expect(harness.dependencies.androidVerification).not.toHaveBeenCalled()
+  })
+  it('keeps the fallback off without a server capability', async () => {
+    const harness = createHarness({
+      requestToken: async () => {
+        throw new NativeError('playServicesNotFound')
+      },
+    })
+    harness.dependencies.androidVerification = vi.fn(async () => proof)
+    await expect(run(harness)).rejects.toMatchObject({
+      code: 'playServicesUnavailable',
+    })
+    expect(harness.dependencies.androidVerification).not.toHaveBeenCalled()
+  })
+})

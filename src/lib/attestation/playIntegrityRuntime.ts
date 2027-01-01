@@ -10,6 +10,12 @@ import {
 import * as PlayIntegrity from '../../../modules/play-integrity'
 
 export const playIntegrityAuthorizer = createPlayIntegrityAuthorizer({
+  androidVerification: async (accountPub, signal) => {
+    const { androidVerification } = await import(
+      '@/lib/attestation/androidVerificationRuntime'
+    )
+    return androidVerification(accountPub, signal)
+  },
   playIntegrity: {
     isSupported: PlayIntegrity.isSupported,
     prepare: PlayIntegrity.prepare,

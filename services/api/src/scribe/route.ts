@@ -1,3 +1,4 @@
+import { devicePlatform } from '../accounts/schema'
 import type { AppContext, Environment } from '../types'
 import { Sentry } from '../sentry'
 import {
@@ -219,7 +220,7 @@ const emptyStepLog = (account: AccountAuth): StepLogFields => ({
   protocol: null,
   step: null,
   plan: null,
-  platform: account.platform,
+  platform: devicePlatform(account.platform),
   appVersion: null,
   conversationId: null,
   turnId: null,
@@ -530,7 +531,7 @@ export async function handleScribeTranscribeRequest(ctx: AppContext) {
   const distinctId = await analyticsDistinctId(account.accountId)
   const log: TranscribeLogFields = {
     plan: null,
-    platform: account.platform,
+    platform: devicePlatform(account.platform),
     mimeType: null,
     bytes: null,
     textChars: 0,
@@ -681,7 +682,7 @@ export async function handleScribeTerritoryNotesRequest(ctx: AppContext) {
   const distinctId = await analyticsDistinctId(account.accountId)
   const log: TerritoryNotesLogFields = {
     plan: null,
-    platform: account.platform,
+    platform: devicePlatform(account.platform),
     lines: 0,
     notesChars: 0,
     streets: 0,

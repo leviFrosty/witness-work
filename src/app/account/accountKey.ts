@@ -35,7 +35,8 @@ export const accountKey = createAccountKeyService({
     changeKey: serverAccount.changeKey,
     lastAccountId: serverAccount.lastAccountId,
     rekeyed: serverAccount.rekeyed,
-    openDetached: (key, call) => accountSessions.openDetached(key, call),
+    openDetached: (key, call) =>
+      accountSessions.openDetached(key, { ...call, interactive: true }),
     signedInElsewhere: async () => {
       const key = await accountKey.peek()
       if (!key) throw new Error('No account key on this device')

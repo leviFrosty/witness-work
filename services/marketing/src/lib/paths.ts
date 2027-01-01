@@ -15,6 +15,8 @@ const localized = (locale: HelpLocale, path: string) =>
 
 export const landingPath = (locale: HelpLocale) => localized(locale, '')
 
+export const androidPath = (locale: HelpLocale) => localized(locale, '/android')
+
 export const supportPath = (locale: HelpLocale) => localized(locale, '/support')
 
 export const absoluteUrl = (path: string) => new URL(path, SITE_ORIGIN).href

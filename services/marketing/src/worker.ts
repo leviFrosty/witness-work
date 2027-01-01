@@ -1,11 +1,20 @@
 import { googlePlayUrl } from './components/landing/store.ts'
+import { ANDROID_RELEASE } from './lib/android-release.ts'
+import { androidPath } from './lib/paths.ts'
 import { DEFAULT_LOCALE, isHelpLocale } from './lib/help-center/locales.ts'
 import { helpPageUrl } from './lib/help-center/paths.ts'
 
 type EdgeRequest = Request & { cf?: { country?: string | null } }
 type Env = { ASSETS: { fetch(request: Request): Promise<Response> } }
 
-export function androidRedirect(url: URL, country?: string | null) {
+export function androidResponse(
+  url: URL,
+  country?: string | null,
+  release = ANDROID_RELEASE
+) {
+  if (url.pathname === '/get/android/version.json') {
+    return Response.json(release, { headers: { 'Cache-Control': 'no-store' } })
+  }
   if (url.pathname !== '/get/android' && url.pathname !== '/get/android/') {
     return
   }
@@ -13,10 +22,12 @@ export function androidRedirect(url: URL, country?: string | null) {
   const lang = url.searchParams.get('lang')
   const locale = lang && isHelpLocale(lang) ? lang : DEFAULT_LOCALE
 
-  const useWeb = !country || ['US', 'XX', 'T1'].includes(country)
-  const location = useWeb
-    ? helpPageUrl(locale, 'general', 'android-web-app')
-    : googlePlayUrl(locale)
+  const direct = url.searchParams.get('source') === 'direct'
+  const usePlay = country && !['US', 'XX', 'T1'].includes(country)
+  let location = androidPath(locale)
+  if (!direct && usePlay) location = googlePlayUrl(locale)
+  else if (!direct && !release.version)
+    location = helpPageUrl(locale, 'general', 'android-web-app')
 
   return new Response(null, {
     status: 302,
@@ -27,7 +38,7 @@ export function androidRedirect(url: URL, country?: string | null) {
 export default {
   fetch(request: EdgeRequest, env: Env) {
     return (
-      androidRedirect(new URL(request.url), request.cf?.country) ??
+      androidResponse(new URL(request.url), request.cf?.country) ??
       env.ASSETS.fetch(request)
     )
   },

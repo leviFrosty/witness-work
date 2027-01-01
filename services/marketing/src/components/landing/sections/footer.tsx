@@ -1,6 +1,7 @@
 import { GithubIcon } from '../brand-icons'
 import { GITHUB } from '@/lib/links'
-import { PRIVACY_PATH, supportPath, TERMS_PATH } from '@/lib/paths'
+import { ANDROID_RELEASE } from '@/lib/android-release'
+import { androidPath, PRIVACY_PATH, supportPath, TERMS_PATH } from '@/lib/paths'
 import type { HelpLocale } from '@/lib/help-center/locales'
 import { helpPageUrl } from '@/lib/help-center/paths'
 import type { LandingLocale, LandingMessages } from '../i18n'
@@ -22,6 +23,9 @@ export function LandingFooter({
   const f = t.footer
   const links = [
     { href: helpPageUrl(locale), label: t.nav.help },
+    ...(ANDROID_RELEASE.version
+      ? [{ href: androidPath(locale), label: 'Android (APK)' }]
+      : []),
     { href: supportPath(locale), label: f.contact },
     { href: PRIVACY_PATH, label: f.privacy },
     { href: TERMS_PATH, label: f.terms },

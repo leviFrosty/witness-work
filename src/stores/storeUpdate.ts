@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { StoreCheck } from '@/lib/appUpdate/iosRelease'
+import type { StoreCheck } from '@/lib/appUpdate/storeRelease'
 
 export type StoreRelease = Extract<StoreCheck, { kind: 'available' }>
 export type UpdateResult = { store: StoreCheck; ready: boolean }

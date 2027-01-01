@@ -50,6 +50,7 @@ import ToastHost from '@/components/toast/ToastHost'
 import WebStorageNotices from '@/app/launch/WebStorageNotices'
 import AppLockGate from '@/app/app-lock/AppLockGate'
 import StepUpSheet from '@/app/step-up/StepUpSheet'
+import AndroidSecurityCheck from '@/app/account/AndroidSecurityCheck'
 import UpdateRequiredGate from '@/app/update-required/UpdateRequiredGate'
 import { StoreUpdateSheet } from '@/features/updates/components/StoreUpdate'
 
@@ -140,8 +141,11 @@ export default function UnlockedApp() {
                               <PointerTooltipLayer />
                               <WebFocusStyles />
                               <SubmitShortcut />
-                              {Platform.OS === 'ios' && <StoreUpdateSheet />}
+                              {!isWeb && <StoreUpdateSheet />}
                               <UpdateRequiredGate />
+                              {Platform.OS === 'android' && (
+                                <AndroidSecurityCheck />
+                              )}
                               {}
                               {isWeb && <StepUpSheet />}
                               {}

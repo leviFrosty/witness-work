@@ -1,3 +1,5 @@
+import type { AndroidRelease } from '../../lib/android-release.ts'
+import { GITHUB } from '../../lib/links.ts'
 import type { LandingLocale } from './i18n'
 
 const APP_ID = '6469723047'
@@ -33,5 +35,24 @@ export function storeLinks(locale: LandingLocale) {
   return {
     appStore: `https://apps.apple.com/app/witnesswork/id${APP_ID}`,
     android: `/get/android?lang=${locale}`,
+  }
+}
+
+export function androidDownloads({ version }: AndroidRelease) {
+  const config = encodeURIComponent(
+    JSON.stringify({
+      id: PACKAGE,
+      url: GITHUB,
+      author: 'leviFrosty',
+      name: 'WitnessWork',
+    })
+  )
+  return {
+    apk: version
+      ? `${GITHUB}/releases/download/v${version}/WitnessWork.apk`
+      : null,
+    obtainium: version
+      ? `https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/${config}`
+      : null,
   }
 }

@@ -1,4 +1,4 @@
-# The web's Turnstile frame
+# The Turnstile verification frame
 
 Cloudflare Turnstile checks that a person is behind web sign-up and recovery-key
 sign-in (ADR 0038, [`passkeys-protocol.md`](./passkeys-protocol.md#web-sign-up)).
@@ -57,8 +57,8 @@ version: 1, action, type, … }` with exactly the fields its type allows. The
   draws a new frame. An expired token draws a new check too. ww-api being
   unreachable (no site key) keeps the screens' own offline or unreachable
   message.
-- **The frame** (`web/verify-frame/src`) does nothing as a top window or
-  without valid parameters. It takes `init` only from `window.parent` at one of
+- **The web frame** (`web/verify-frame/src`) runs only as a child window with
+  valid parameters. It takes `init` only from `window.parent` at one of
   its environment's app origins, locks onto that origin, and posts only there,
   never to `*`. Events from before the `init` wait, the latest eight at most.
 - **Events:** `ready` once `render` returns a widget id; `token`; `expired`
@@ -66,6 +66,36 @@ version: 1, action, type, … }` with exactly the fields its type allows. The
   app clears the token and calls `onError('check')`); and `error` with
   `reason: 'script'` when `api.js` didn't load or `render` drew nothing
   (`onError('script')`).
+
+## Android verification
+
+Android can use the same host in an isolated, top-level WebView. It requires
+the native bridge, the `android-session` action, a site key and a server challenge
+in the URL fragment. The Widget sends the challenge as `cData`. No account
+identifier or key enters the page. The app checks the message origin and
+challenge before submitting the token inside the signed session open. The API
+verifies the token and binding and consumes the challenge once.
+
+Deploy the frame before enabling `ANDROID_TURNSTILE` on the corresponding
+API. Check that `GET /attestation/v1/status` advertises `capabilities.playIntegrity`
+first. The Android client needs its project number to ask the native Play
+library for a verdict. After enabling the flag, check for both `playIntegrity`
+and `androidTurnstile`. Android builds using the Beta profile target the
+production API, so use a development build for isolated testing.
+
+The app only offers the check after the native Play library reports
+a missing Play Store or Play services and the user starts a sign-in, accepts
+Cloud Sync during onboarding, or retries account verification. Background
+opens and rejected Play verdicts never launch the WebView.
+
+For a local end-to-end check, run `node scripts/web-verify.mjs serve beta --port 18891`
+beside the Android verification loop. The emulator reaches the frame through
+its host alias, only for the development widget key. Run
+`wwv eval '__WW_DEV__.androidVerification.prove()'` and check
+`wwv eval '__WW_DEV__.androidVerification.status()'` for `opened_and_closed`.
+This signs a session with a fresh test key and closes it without replacing the
+app's account. The development worker uses Cloudflare test keys. This probe
+starts at the Turnstile challenge and does not exercise Play Integrity.
 
 ## Headers
 

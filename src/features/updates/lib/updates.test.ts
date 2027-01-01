@@ -15,7 +15,7 @@ const runtime = vi.hoisted(() => ({
   appStateListeners: [] as ((state: string) => void)[],
   launchRead: Promise.resolve(),
 }))
-vi.mock('@/lib/appUpdate/iosRelease', () => ({
+vi.mock('@/lib/appUpdate/storeRelease', () => ({
   storeBuild: () => runtime.storeBuild,
   checkStoreRelease: runtime.store,
   shouldRemind: () => true,

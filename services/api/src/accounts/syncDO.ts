@@ -387,7 +387,7 @@ const ADDED_COLUMNS = [
 ] as const
 
 /** Sessions that can switch to Cloud Sync when the account asks. */
-const PHONE_PLATFORMS: ReadonlySet<string> = new Set(['ios', 'android', 'dev'])
+const PHONE_PLATFORMS: ReadonlySet<string> = new Set(['ios', 'android', 'android-turnstile', 'dev'])
 
 const DAY_MS = 24 * 60 * 60_000
 

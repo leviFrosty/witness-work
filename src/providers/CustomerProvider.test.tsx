@@ -196,7 +196,24 @@ it("configures the web as the account with RevenueCat Billing's key, keeping not
   expect(runtime.context).toEqual({ ready: true, unavailable: false })
 })
 
-it('still configures a phone anonymously, then logs in', async () => {
+it('starts Android with the account ID so login needs no anonymous Block Store cleanup', async () => {
+  runtime.os = 'android'
+  vi.stubEnv('EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY', 'goog_test')
+  vi.mocked(Purchases.logIn).mockResolvedValueOnce({
+    customerInfo: supporter,
+    created: false,
+  } as never)
+  await mount()
+  expect(Purchases.configure).toHaveBeenCalledWith({
+    apiKey: 'goog_test',
+    appUserID: 'install-a',
+  })
+  expect(Purchases.logIn).toHaveBeenCalledWith('install-a')
+  expect(runtime.customer).toEqual(supporter)
+  expect(runtime.context).toEqual({ ready: true, unavailable: false })
+})
+
+it('still configures iOS anonymously, then logs in', async () => {
   await mount()
   expect(Purchases.configure).toHaveBeenCalledWith({ apiKey: 'appl_test' })
   expect(Purchases.logIn).toHaveBeenCalledWith('install-a')

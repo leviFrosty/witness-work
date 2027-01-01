@@ -30,7 +30,7 @@ const PlanDayScreen = ({ route, navigation }: PlanDayScreenProps) => {
     <Wrapper insets='none' style={{ flex: 1 }}>
       <PlanDayForm
         params={params}
-        source='plan_form'
+        source={params.source ?? 'plan_form'}
         onSaved={(detailsTarget) => {
           const { routes } = navigation.getState()
           const opener = routes[routes.length - 2]

@@ -215,6 +215,7 @@ export type RootStackParamList = {
   }
   PlanDay: {
     date?: string
+    source?: 'day_timeline'
 
     existingDayPlanId?: string
     inviteBuddyIds?: string[]

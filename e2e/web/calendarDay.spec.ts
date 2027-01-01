@@ -134,6 +134,38 @@ test('Calendar Day scrolls independently, keeps the date and opens the overlappi
   await expect(app.getByTestId('plan-row-cart')).toBeVisible()
 })
 
+test('holding an empty half hour opens an editable plan for the selected day', async ({
+  app,
+}) => {
+  await app
+    .getByRole('button', { name: 'Calendar', exact: true })
+    .first()
+    .click()
+  await app.getByRole('radio', { name: 'Day', exact: true }).click()
+  await selectUpcomingDate(app, key)
+
+  const hours = app.getByTestId('calendar-hours')
+  const hour = hours.getByText('3 PM', { exact: true })
+  await hour.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const grid = (await hours.boundingBox())!
+  const label = (await hour.boundingBox())!
+  const x = grid.x + grid.width / 2
+  const y = label.y + label.height / 2 + 45
+  await app.mouse.click(x, y, { delay: 700 })
+  await expect(app.getByTestId('plan-start-row')).toContainText(
+    '3:30 PM – 4:00 PM'
+  )
+  await app.getByTestId('plan-title-input').fill('Afternoon visits')
+  await app.getByTestId('plan-save').click()
+  await expect(app.getByTestId('calendar-date-' + key)).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(
+    hours.getByRole('button', { name: 'Afternoon visits, 3:30 PM – 4:00 PM' })
+  ).toBeVisible()
+})
+
 test('Calendar Day opens the occurrence, untimed plan and follow-up', async ({
   app,
 }) => {

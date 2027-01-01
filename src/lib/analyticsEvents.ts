@@ -271,6 +271,7 @@ export const analyticsEventNames = [
   'saved_view_created',
   'schedule_cards_customized',
   'schedule_day_entry_opened',
+  'schedule_day_plan_started',
   'schedule_day_view_opened',
   'schedule_year_view_opened',
 

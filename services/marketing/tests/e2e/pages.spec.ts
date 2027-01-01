@@ -251,9 +251,33 @@ test('/get uses the same regional redirect for Android QR scans @android', async
   expect(response.headers()['cache-control']).toContain('no-store')
   const target = new URL(response.headers().location!, response.url())
   expect(target.pathname).toMatch(
-    /^\/(help\/general\/android-web-app|store\/apps\/details)$/
+    /^\/(help\/general\/android-web-app|android|store\/apps\/details)$/
   )
   await expect(page).toHaveURL(target.href)
+})
+
+test('direct Android downloads match the live version check @android', async ({
+  page,
+}) => {
+  const response = await page.request.get('/get/android/version.json')
+  expect(response.ok()).toBe(true)
+  const { version } = await response.json()
+  await page.goto('/get/android?source=direct')
+  await expect(page).toHaveURL(/\/android$/)
+  await expect(page.locator(`a[href="${WEB_APP}"]`)).toBeVisible()
+  await expect(page.locator('a[href*="play.google.com"]')).toHaveCount(0)
+  await expect(page.locator('a[href$=".apk"]')).toHaveCount(version ? 1 : 0)
+  await expect(page.getByRole('link', { name: 'Obtainium' })).toHaveCount(
+    version ? 1 : 0
+  )
+  if (version) {
+    await expect(page.locator('a[href$=".apk"]')).toHaveAttribute(
+      'href',
+      `https://github.com/leviFrosty/witness-work/releases/download/v${version}/WitnessWork.apk`
+    )
+  }
+  await page.locator('main a[href^="/help/"]').click()
+  await expect(page).toHaveURL(/\/help\/general\/android-(download|web-app)$/)
 })
 
 test('the install guide links straight to the web app @desktop', async ({

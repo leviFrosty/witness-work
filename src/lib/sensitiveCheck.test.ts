@@ -130,3 +130,23 @@ describe('the shared check on the web', () => {
     })
   })
 })
+
+it('keeps Android owner confirmation and retries a server refusal once after passkey verification', async () => {
+  const confirmDeviceOwner = vi.fn(async () => 'confirmed' as const)
+  const onServerRefusal = vi.fn(async () => passkey)
+  const check = createSensitiveCheck({
+    web: null,
+    confirmDeviceOwner,
+    onServerRefusal,
+  })
+  await check.confirm('delete_data', 'confirm')
+  expect(confirmDeviceOwner).toHaveBeenCalledOnce()
+  expect(onServerRefusal).not.toHaveBeenCalled()
+  const op = vi
+    .fn<() => Promise<string>>()
+    .mockRejectedValueOnce(stepUpRequired())
+    .mockResolvedValueOnce('done')
+  await expect(check.withStepUp('delete_data', op)).resolves.toBe('done')
+  expect(onServerRefusal).toHaveBeenCalledExactlyOnceWith('delete_data')
+  expect(op).toHaveBeenCalledTimes(2)
+})

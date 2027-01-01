@@ -1,6 +1,7 @@
 import { and, desc, eq, lt, sql, type SQL } from 'drizzle-orm'
 import {
   accountActivity,
+  devicePlatform,
   accountSessions,
   type ActivityKind,
   type SessionMethod,
@@ -153,7 +154,7 @@ const sessionView = (
     ? undefined
     : {
         sessionId,
-        ...(platform != null ? { platform } : {}),
+        ...(platform != null ? { platform: devicePlatform(platform) } : {}),
         ...(device != null ? { device } : {}),
       }
 

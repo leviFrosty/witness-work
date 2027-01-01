@@ -456,6 +456,9 @@ export function installDevHarness() {
 
     appUpdate: appUpdateHarness,
 
+    androidVerification: require('@/app/dev-harness/androidVerification')
+      .androidVerificationHarness,
+
     session: sessionHarness,
 
     pet: petHarness,

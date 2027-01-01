@@ -55,7 +55,7 @@ const ShareAppScreen = () => {
           }}
         >
           <StoreQrCode
-            url={store === 'android' ? links.playStore : links.appStore}
+            url={store === 'android' ? links.androidDownload : links.appStore}
             size={QR_SIZE}
             accessibilityLabel={i18n.t(
               store === 'android' ? 'shareApp_qrAndroid' : 'shareApp_qrIos'
@@ -69,7 +69,7 @@ const ShareAppScreen = () => {
             }}
           >
             {i18n.t(
-              store === 'android' ? 'shareApp_googlePlay' : 'shareApp_appStore'
+              store === 'android' ? 'shareApp_android' : 'shareApp_appStore'
             )}
           </Text>
         </View>

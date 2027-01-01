@@ -3,7 +3,7 @@ import { getLocales } from 'expo-localization'
 import { Platform } from 'react-native'
 import { z } from 'zod'
 import apis from '@/constants/apis'
-import { BUILD_ENVIRONMENT } from '@/constants/buildVariant'
+import type { StoreCheck } from './storeRelease'
 import { compareVersions } from '@/lib/appUpdate/compareVersions'
 import { listing, resolveListing } from '@/lib/appUpdate/appleListing'
 import { request } from '@/lib/http/request'
@@ -12,35 +12,12 @@ import { mmkvStorage } from '@/stores/mmkv'
 
 const DAY = 86_400_000
 const CACHE_KEY = 'iosRelease.cache'
-const DISMISSED_KEY = 'iosRelease.dismissed'
 const version = z.string().regex(/^\d{1,9}(?:\.\d{1,9}){0,2}$/)
 const cache = z.object({
   country: z.string(),
   checkedAt: z.number(),
   data: listing,
 })
-
-export type StoreCheck =
-  | { kind: 'disabled' | 'failed' | 'current' }
-  | {
-      kind: 'available'
-      version: string
-      installed: string
-      releasedAt: number
-    }
-
-export function shouldRemind(
-  release: Extract<StoreCheck, { kind: 'available' }>
-) {
-  return (
-    Date.now() - release.releasedAt >= 3 * DAY &&
-    mmkvStorage.getString(DISMISSED_KEY) !== release.version
-  )
-}
-
-export function dismissRelease(releaseVersion: string) {
-  mmkvStorage.set(DISMISSED_KEY, releaseVersion)
-}
 
 async function storefront() {
   const purchases = getPurchasesSync()?.default
@@ -74,7 +51,7 @@ async function lookup(country: string, manual: boolean) {
   return data
 }
 
-async function readRelease(manual: boolean): Promise<StoreCheck> {
+export async function readAppleRelease(manual: boolean): Promise<StoreCheck> {
   const installed = Application.nativeApplicationVersion
   if (!installed || !version.safeParse(installed).success)
     return { kind: 'failed' }
@@ -96,31 +73,5 @@ async function readRelease(manual: boolean): Promise<StoreCheck> {
     version: data.version,
     installed,
     releasedAt: Date.parse(data.releasedAt),
-  }
-}
-
-export function storeBuild() {
-  return (
-    Platform.OS === 'ios' &&
-    !__DEV__ &&
-    BUILD_ENVIRONMENT === 'production' &&
-    Application.applicationId === 'com.leviwilkerson.jwtime'
-  )
-}
-
-export async function checkStoreRelease(manual: boolean): Promise<StoreCheck> {
-  if (!storeBuild()) return { kind: 'disabled' }
-  let timeout: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      readRelease(manual),
-      new Promise<StoreCheck>((resolve) => {
-        timeout = setTimeout(() => resolve({ kind: 'failed' }), 9000)
-      }),
-    ])
-  } catch {
-    return { kind: 'failed' }
-  } finally {
-    clearTimeout(timeout)
   }
 }

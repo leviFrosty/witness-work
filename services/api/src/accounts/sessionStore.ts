@@ -267,6 +267,10 @@ export const prepareSession = async (
 ) => {
   const id = bytesToBase64Url(randomBytes(16))
   const web = input.platform === 'web'
+  // Fresh Android checks and web recovery both require a signed account
+  // proof and Turnstile. Give either the same brief enrollment window.
+  // Never extend it during a background renewal or token rotation.
+  const steppedUp = web || (input.platform === 'android-turnstile' && input.renews == null)
   const refresh = await firstRefreshToken(keys, id, web)
   const expiresAt = now + (web ? webSessionMs : sessionMs)
   // Every live session of the same kind but the newest `cap` (this one
@@ -315,7 +319,7 @@ export const prepareSession = async (
         COALESCE(${input.capabilities ? JSON.stringify(input.capabilities) : null},
           ${carried('capabilities')}),
         ${input.method}, ${input.keyEpoch},
-        ${web ? now : null}, ${input.stepUpCredentialId ?? null}, NULL
+        ${steppedUp ? now : null}, ${input.stepUpCredentialId ?? null}, NULL
       WHERE EXISTS (SELECT 1 FROM accounts
           WHERE id = ${input.accountId}
             AND account_pub = ${input.accountPub}

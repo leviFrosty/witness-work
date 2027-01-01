@@ -11,7 +11,7 @@ export const shareApp = async (source: ShareAppSource) => {
   try {
     const result = await Share.share({
       message: i18n.t('shareApp_message', {
-        androidUrl: links.playStore,
+        androidUrl: links.androidDownload,
         iosUrl: links.appStore,
       }),
     })

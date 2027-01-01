@@ -190,7 +190,7 @@ const canonicalBytes = (value: unknown, size: number): string | null => {
 }
 
 /** Canonical b64u of exactly 32 bytes, or null. */
-const publicKey = (value: unknown): string | null => canonicalBytes(value, 32)
+export const publicKey = (value: unknown): string | null => canonicalBytes(value, 32)
 
 /** A 16-byte id (channel, slot, claim token) in its one canonical spelling. */
 const id16 = (value: unknown): string | null => {

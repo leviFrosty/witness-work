@@ -117,7 +117,7 @@ const CustomerProvider: React.FC<PropsWithChildren<Props>> = ({ children }) => {
         if (__DEV__) Purchases.setLogLevel(mod.LOG_LEVEL.DEBUG)
 
         Purchases.configure(
-          Platform.OS === 'web' && accountId
+          (Platform.OS === 'android' || Platform.OS === 'web') && accountId
             ? { apiKey, appUserID: accountId }
             : { apiKey }
         )

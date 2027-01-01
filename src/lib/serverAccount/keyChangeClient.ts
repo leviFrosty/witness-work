@@ -10,6 +10,7 @@ import { deriveAccountSigningKey } from '@/lib/serverAccount/keys'
 export type KeyChangeClientOptions = {
   baseUrl: string
   authorize: AccountAuthorize
+  confirmPasskey?: () => Promise<boolean>
 
   now: () => number
   randomBytes: (length: number) => Uint8Array
@@ -143,6 +144,12 @@ export async function rekeyAccount(
     )
   } catch (error) {
     const refusal = rekeyRefusal(error)
+    if (
+      refusal?.outcome === 'stepUpRequired' &&
+      (await options.confirmPasskey?.())
+    ) {
+      return rekeyAccount(request, { ...options, confirmPasskey: undefined })
+    }
     if (refusal) return refusal
     throw error
   }

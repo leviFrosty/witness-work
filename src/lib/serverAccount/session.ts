@@ -217,7 +217,7 @@ function fromHttp(
     return new AccountSessionError('unavailable', details)
   if (serverCode === 'key_retired')
     return new AccountSessionError('keyRetired', details)
-  if (serverCode === 'attestation_failed')
+  if (serverCode === 'attestation_failed' || serverCode === 'turnstile_failed')
     return new AccountSessionError('attestation', {
       ...details,
       attestation: attestationProblemFor(null, details.reason),
@@ -552,6 +552,7 @@ function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
 export type RekeyedTokens = { accessToken: string; accessExpiresAt: number }
 
 type OpenCall = {
+  interactive?: boolean
   signal?: AbortSignal
   current?: () => boolean
 
@@ -825,6 +826,7 @@ export function createAccountSessions(deps: AccountSessionDeps) {
       () =>
         deps.attestation.assert<OpenedSession>({
           purpose: 'account-session',
+          ...(call.interactive && { interactiveAccountPub: key.publicKey }),
           contentHash: hash,
           requestHash: hash,
           submit: async (proof, attemptSignal) => {
@@ -1187,7 +1189,19 @@ export function createAccountSessions(deps: AccountSessionDeps) {
         return live
       if (flight?.pub === pub) {
         const pending = flight.promise
-        const joined = await raceSignal(pending, call.signal)
+        let joined: Live
+        try {
+          joined = await raceSignal(pending, call.signal)
+        } catch (error) {
+          if (
+            !call.retry ||
+            !(error instanceof AccountSessionError) ||
+            error.reason !== 'play_services_missing'
+          )
+            throw error
+          if (flight?.promise === pending) flight = null
+          continue
+        }
         if (flight?.promise === pending) flight = null
         if (joined.accountPub === pub && accessUsable(joined, call.rejected))
           return joined
@@ -1273,6 +1287,7 @@ export function createAccountSessions(deps: AccountSessionDeps) {
         try {
           opened = await open(accountKey, key, reason, {
             current: unchanged,
+            interactive: call.retry,
             accountId: knownAccount,
           })
         } catch (error) {
@@ -1283,7 +1298,10 @@ export function createAccountSessions(deps: AccountSessionDeps) {
             error.serverCode !== 'unknown_account'
           )
             throw error
-          opened = await open(accountKey, key, reason, { current: unchanged })
+          opened = await open(accountKey, key, reason, {
+            current: unchanged,
+            interactive: call.retry,
+          })
         }
       } catch (error) {
         const failure = toAccountSessionError(error)
@@ -1469,11 +1487,16 @@ export function createAccountSessions(deps: AccountSessionDeps) {
 
   async function openDetached(
     accountKey: Uint8Array,
-    call: { signal?: AbortSignal; accountId?: string } = {}
+    call: {
+      signal?: AbortSignal
+      accountId?: string
+      interactive?: boolean
+    } = {}
   ): Promise<DetachedSession> {
     refuseWhilePaused()
     const key = deriveAccountSigningKey(accountKey)
     const opened = await open(accountKey, key, 'handoff', {
+      interactive: call.interactive,
       signal: call.signal,
       accountId: call.accountId,
     })

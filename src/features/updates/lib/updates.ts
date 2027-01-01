@@ -25,7 +25,7 @@ import {
   shouldRemind,
   storeBuild,
   type StoreCheck,
-} from '@/lib/appUpdate/iosRelease'
+} from '@/lib/appUpdate/storeRelease'
 import { useStoreUpdate } from '@/stores/storeUpdate'
 
 export type UpdateCheckOutcome =
@@ -219,10 +219,16 @@ export function presentUpdateResult(
     else toast.info(i18n.t('noUpdateAvailable'), { key: UPDATE_TOAST_KEY })
   } else {
     toast.dismissKey(UPDATE_TOAST_KEY)
-    analytics.capture('ios_update_checked', {
-      result: store.kind,
-      in_app_ready: ready,
-    })
+    analytics.capture(
+      Platform.select({
+        android: 'android_update_checked',
+        default: 'ios_update_checked',
+      } as const),
+      {
+        result: store.kind,
+        in_app_ready: ready,
+      }
+    )
     useStoreUpdate.setState({ result: { store, ready } })
   }
   if (ready || store.kind === 'available') return 'available'

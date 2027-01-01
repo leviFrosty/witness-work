@@ -518,6 +518,9 @@ export const attestationProvidersShape = {
       description: 'App Attest protocol versions accepted: `[1, 2]`.',
     }),
   }),
+  androidTurnstile: z.literal(true).optional().meta({
+    description: 'Android may request a restricted account session via /accounts/v1/android/challenge.',
+  }),
   playIntegrity: z
     .object({
       protocolVersions: z.array(z.number().int()).meta({

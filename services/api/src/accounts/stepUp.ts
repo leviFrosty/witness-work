@@ -13,10 +13,10 @@ import type { SessionPlatform } from './schema'
 export const STEP_UP_EXEMPT: readonly SessionPlatform[] = ['ios', 'android', 'dev']
 
 /**
- * Step-up on the web (witness-work `docs/passkeys-protocol.md`): adding or
+ * Step-up on the web and restricted Android sessions (witness-work `docs/passkeys-protocol.md`): adding or
  * removing a passkey, deleting backups, and changing the account key need a
- * web session to have passed a server-checked passkey tap (or opened) in the
- * last 5 minutes. Phone sessions are exempt (`STEP_UP_EXEMPT`): they
+ * session to have passed a server-checked passkey tap (or fresh sign-in) in the
+ * last 5 minutes. Attested phones are exempt (`STEP_UP_EXEMPT`): they
  * attested, and check Face ID on the device.
  *
  * Null when the session may go ahead; else 403 `step_up_required`.

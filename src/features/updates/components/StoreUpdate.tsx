@@ -1,4 +1,4 @@
-import { Image, View } from 'react-native'
+import { Image, Platform, View } from 'react-native'
 import { nativeApplicationVersion } from 'expo-application'
 import ActionButton from '@/components/ui/ActionButton'
 import Button from '@/components/ui/Button'
@@ -11,10 +11,11 @@ import i18n from '@/lib/locales'
 import { openStoreListing } from '@/lib/storeListing'
 import { useAppLockSession, useAppLockSettings } from '@/stores/appLock'
 import { runAppUpdateAction } from '@/stores/appUpdate'
-import { dismissRelease } from '@/lib/appUpdate/iosRelease'
+import { dismissRelease } from '@/lib/appUpdate/storeRelease'
 import { applyPendingUpdate } from '../lib/updates'
 import { useStoreUpdate, type UpdateResult } from '@/stores/storeUpdate'
 
+const android = Platform.OS === 'android'
 const icon = require('@/assets/icon.png')
 
 function close() {
@@ -23,13 +24,18 @@ function close() {
 
 function dismiss(version: string, source: 'home' | 'manual') {
   dismissRelease(version)
-  analytics.capture('ios_update_dismissed', { source })
+  analytics.capture(
+    android ? 'android_update_dismissed' : 'ios_update_dismissed',
+    { source }
+  )
   useStoreUpdate.setState({ reminder: null, result: null })
 }
 
 async function openStore(source: 'home' | 'manual') {
   if (await openStoreListing()) {
-    analytics.capture('ios_update_opened', { source })
+    analytics.capture(android ? 'android_update_opened' : 'ios_update_opened', {
+      source,
+    })
     close()
   }
 }
@@ -46,7 +52,11 @@ function LinkButton({
     <Button
       accessibilityRole='button'
       onPress={onPress}
-      style={{ minHeight: 44, justifyContent: 'center', flexShrink: 1 }}
+      style={{
+        minHeight: android ? 48 : 44,
+        justifyContent: 'center',
+        flexShrink: 1,
+      }}
     >
       <Text
         style={{
@@ -103,11 +113,13 @@ export function StoreUpdateCard() {
             fontSize: theme.fontSize('md'),
           }}
         >
-          {i18n.t('iosUpdate_reminder', { version: release.version })}
+          {i18n.t(android ? 'androidUpdate_reminder' : 'iosUpdate_reminder', {
+            version: release.version,
+          })}
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 }}>
           <LinkButton
-            label={i18n.t('shareApp_appStore')}
+            label={i18n.t(android ? 'androidUpdate_open' : 'shareApp_appStore')}
             onPress={() => void openStore('home')}
           />
           <LinkButton
@@ -124,26 +136,32 @@ function presentation({ store, ready }: UpdateResult) {
   if (store.kind === 'available')
     return {
       title: i18n.t('iosUpdate_title'),
-      body: i18n.t('iosUpdate_body', {
+      body: i18n.t(android ? 'androidUpdate_body' : 'iosUpdate_body', {
         version: store.version,
         installed: store.installed,
       }),
-      primary: i18n.t('iosUpdate_open'),
+      primary: i18n.t(android ? 'androidUpdate_open' : 'iosUpdate_open'),
       action: () => void openStore('manual'),
     }
   if (ready)
     return {
       title: i18n.t('pendingUpdateCard_title'),
       body: i18n.t(
-        store.kind === 'failed' ? 'iosUpdate_partial' : 'pendingUpdateCard_body'
+        store.kind === 'failed'
+          ? android
+            ? 'androidUpdate_partial'
+            : 'iosUpdate_partial'
+          : 'pendingUpdateCard_body'
       ),
       primary: i18n.t('pendingUpdateCard_cta'),
       action: restart,
     }
   if (store.kind === 'failed')
     return {
-      title: i18n.t('iosUpdate_failed'),
-      body: i18n.t('iosUpdate_failedBody'),
+      title: i18n.t(android ? 'androidUpdate_failed' : 'iosUpdate_failed'),
+      body: i18n.t(
+        android ? 'androidUpdate_failedBody' : 'iosUpdate_failedBody'
+      ),
       primary: i18n.t('common_tryAgain'),
       action: () => {
         close()

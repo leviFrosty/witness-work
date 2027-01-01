@@ -194,6 +194,14 @@ export const keyChange = createKeyChangeEngine({
     rekey: (request) =>
       rekeyAccount(request, {
         baseUrl: apis.accounts,
+        ...(Platform.OS === 'android' && {
+          confirmPasskey: async () => {
+            const { requestAndroidStepUp } = await import(
+              '@/lib/serverAccount/androidStepUp'
+            )
+            return (await requestAndroidStepUp()).status === 'confirmed'
+          },
+        }),
         authorize: (run) =>
           accountSessions.withSession(run, {
             accountKey: request.oldKey,

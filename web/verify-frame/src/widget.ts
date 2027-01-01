@@ -3,12 +3,18 @@ import type {
   FrameParams,
 } from '../../../src/lib/turnstileFrame/protocol'
 
+import {
+  ANDROID_ACTION,
+  type AndroidChallenge,
+} from '../../../src/lib/turnstileFrame/android'
+
 export type TurnstileApi = {
   render: (
     container: HTMLElement,
     options: {
       sitekey: string
       action: string
+      cData?: string
       callback: (token: string) => void
       'expired-callback': () => void
       'error-callback': () => void
@@ -28,7 +34,7 @@ export async function renderWidget({
 }: {
   load: () => Promise<TurnstileApi>
   element: HTMLElement
-  params: FrameParams
+  params: FrameParams | AndroidChallenge
   emit: (event: FrameEvent) => void
 }): Promise<void> {
   let id: string | null | undefined
@@ -36,7 +42,9 @@ export async function renderWidget({
     const turnstile = await load()
     id = turnstile.render(element, {
       sitekey: params.siteKey,
-      action: params.action,
+      ...('challenge' in params
+        ? { action: ANDROID_ACTION, cData: params.challenge }
+        : { action: params.action }),
       callback: (token) => emit({ type: 'token', token }),
       'expired-callback': () => emit({ type: 'expired' }),
       'error-callback': () => emit({ type: 'error', reason: 'check' }),

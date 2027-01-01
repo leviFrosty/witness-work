@@ -14,12 +14,18 @@ export const forgetOnboardingAccountState = (): void => {
   revealedKey = null
 }
 
-export async function prepareOnboardingCloudSyncAccount(): Promise<void> {
+export async function prepareOnboardingCloudSyncAccount(
+  interactive = false
+): Promise<void> {
   if (!accountKeyAvailable()) return
   try {
     const existing = await accountKey.peek()
     const key = existing ?? (await accountKey.getOrCreate())
     if (!existing) revealedKey = key
+    if (interactive) {
+      await accountSessions.ensure(key, { retry: true })
+      return
+    }
     void accountSessions.ensure().catch((error) => {
       logger.debug('[onboarding] cloud sync session warmup failed', error)
     })

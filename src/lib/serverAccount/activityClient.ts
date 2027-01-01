@@ -21,6 +21,7 @@ const isPlatform = (value: unknown): value is SessionPlatform =>
 
 const METHODS = [
   'attestation',
+  'android-turnstile',
   'dev',
   'passkey',
   'approval',

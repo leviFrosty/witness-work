@@ -77,7 +77,9 @@ const oldPhone = <K extends OldPhoneOp>(
   accountCall(
     c,
     {
-      bearer: async () => {
+      bearer: async (account) => {
+        if (account.platform === 'android-turnstile')
+          return { refusal: buddiesErrorResponse('forbidden') }
         const body = parseJsonOrNull(text)
         if (handoffBlobTooLarge(body))
           return { refusal: buddiesErrorResponse('too_large') }

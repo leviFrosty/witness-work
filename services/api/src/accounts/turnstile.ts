@@ -31,7 +31,7 @@ import { isTurnstileToken } from './contracts'
  * Privacy: never log the token, the secret, or the IP.
  */
 
-export const TURNSTILE_ACTIONS = ['web-signup', 'web-recovery'] as const
+export const TURNSTILE_ACTIONS = ['web-signup', 'web-recovery', 'android-session'] as const
 export type TurnstileAction = (typeof TURNSTILE_ACTIONS)[number]
 
 export const SITEVERIFY_URL =
@@ -141,6 +141,7 @@ interface SiteverifyAnswer {
   'error-codes'?: unknown
   action?: unknown
   hostname?: unknown
+  cdata?: unknown
 }
 
 const post = async (body: Record<string, string>): Promise<SiteverifyAnswer> => {
@@ -160,7 +161,10 @@ const post = async (body: Record<string, string>): Promise<SiteverifyAnswer> => 
  */
 export const verifyTurnstile = async (
   env: TurnstileEnv,
-  input: { token: unknown; action: TurnstileAction }
+  input: { token: unknown } & (
+    | { action: 'android-session'; challenge: string }
+    | { action: Exclude<TurnstileAction, 'android-session'> }
+  )
 ): Promise<TurnstileOutcome> => {
   const secret = turnstileSecret(env)
   if (!secret) return { ok: false, unavailable: true }
@@ -168,7 +172,7 @@ export const verifyTurnstile = async (
   if (!isTurnstileToken(input.token))
     return { ok: false, reason: 'invalid-input-response' }
   const qaToken = turnstileQaBypassToken(env)
-  if (qaToken && timingSafeEqual(input.token, qaToken)) {
+  if (input.action !== 'android-session' && qaToken && timingSafeEqual(input.token, qaToken)) {
     console.info('accounts: Turnstile QA bypass', { action: input.action })
     return { ok: true }
   }
@@ -199,5 +203,7 @@ export const verifyTurnstile = async (
   if (answer.action !== input.action) return { ok: false, reason: 'action-mismatch' }
   if (typeof answer.hostname !== 'string' || !turnstileHosts(env).has(answer.hostname.toLowerCase()))
     return { ok: false, reason: 'hostname-mismatch' }
+  if (input.action === 'android-session' && answer.cdata !== input.challenge)
+    return { ok: false, reason: 'challenge-mismatch' }
   return { ok: true }
 }

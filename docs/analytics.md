@@ -1612,6 +1612,7 @@ and why they can't. A device opens one when its account first connects, after
 
 | Event                    | When                                                                                                                          | Properties                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `android_security_check` | Android requests a security check when Google services are missing. The session events record server acceptance or refusal.   | `stage` is `started`, `answered`, `cancelled`, `widget_failed` or `failed`. Never include challenge data, URLs, credentials or tokens.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `account_session_opened` | A session opened.                                                                                                             | `reason: new \| expired \| ended \| unsaved \| handoff \| renewed` (`expired`: the last one reached 90 days; `ended`: the server ended it, so refreshing it failed; `unsaved`: the keystore couldn't save a refreshed token, so the stored one was stale; `handoff`: the new phone in Set Up Another Device; `renewed`: it replaced this device's live session in its last 30 days).                                                                                                                                                                                                    |
 | `account_session_failed` | Opening one failed. Once per UTC day per reason. Cancelled attempts, and offline attempts that didn't time out, send nothing. | `reason: timeout \| attestation_device \| attestation_temporary \| attestation_failed \| unavailable \| upgrade \| rateLimited \| server` (`timeout`: a request while opening it, App Attest registration included, ran out of time; `attestation_device`: this device or app can't be verified; `attestation_temporary`: Apple, Google, or the server couldn't check it just then), `server_reason`: ww-api's stable reason, such as `device_integrity_failed`, when it gave one; `source: renewal` when renewing a live session failed (the device keeps that session until it ends). |
 
@@ -2074,6 +2075,14 @@ the queue first so the restart doesn't drop it. It answers whether people take
 an update right away instead of on the next cold launch: compare it with Hot
 Updater Insights' downloaded-bundle reports. Dismissing the item sends nothing
 of its own.
+
+### Optional Android downloads
+
+For direct Android downloads, `android_update_checked` reports the manual
+check result and `in_app_ready`. `android_update_opened` and
+`android_update_dismissed` include the source (home or manual). Opening the
+download page does not confirm installation. No installer name or device
+identifier is collected, and background checks send no events.
 
 ### Optional App Store updates
 

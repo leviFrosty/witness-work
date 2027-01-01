@@ -43,6 +43,7 @@ describe('health and status', () => {
       reason: 'upgrade_required',
       capabilities: {
         appAttest: { protocolVersions: [1, 2] },
+        androidTurnstile: true,
       },
     })
   })

@@ -2,6 +2,10 @@ import {
   parseFrameParams,
   type FrameParams,
 } from '../../../src/lib/turnstileFrame/protocol'
+import {
+  ANDROID_ACTION,
+  parseAndroidFragment,
+} from '../../../src/lib/turnstileFrame/android'
 import { TURNSTILE_ORIGIN } from './headers'
 import { createVerifyController } from './controller'
 import { renderWidget, type TurnstileApi } from './widget'
@@ -49,4 +53,30 @@ export function startFrame(
   return controller
 }
 
-if (typeof WW_VERIFY_APP_ORIGINS !== 'undefined') startFrame()
+function startAndroidCheck() {
+  const bridge = (
+    window as unknown as {
+      ReactNativeWebView?: { postMessage(message: string): void }
+    }
+  ).ReactNativeWebView
+  const params = parseAndroidFragment(location.hash)
+  if (!bridge || !params) return
+  void renderWidget({
+    load: loadTurnstile,
+    element: document.getElementById('widget')!,
+    params,
+    emit: (event) =>
+      bridge.postMessage(
+        JSON.stringify({
+          action: ANDROID_ACTION,
+          challenge: params.challenge,
+          ...event,
+        })
+      ),
+  })
+}
+
+if (typeof WW_VERIFY_APP_ORIGINS !== 'undefined') {
+  if (window.parent === window) startAndroidCheck()
+  else startFrame()
+}

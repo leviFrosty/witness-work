@@ -160,6 +160,21 @@ describe('account/rekey', () => {
     expect(payload).not.toHaveProperty('device')
   })
 
+  it('retries at most once after an explicit passkey confirmation', async () => {
+    const { seen, options } = fakeWorker(() =>
+      json(403, { ok: false, error: 'step_up_required' })
+    )
+    const confirmPasskey = vi.fn(async () => true)
+    await expect(
+      rekeyAccount(request, { ...options, confirmPasskey })
+    ).resolves.toEqual({ outcome: 'stepUpRequired' })
+    expect(confirmPasskey).toHaveBeenCalledTimes(1)
+    expect(seen).toHaveLength(2)
+    confirmPasskey.mockResolvedValue(false)
+    await rekeyAccount(request, { ...options, confirmPasskey })
+    expect(seen).toHaveLength(3)
+  })
+
   it('answers the refusals a key change expects as outcomes', async () => {
     const cases: [number, unknown, unknown][] = [
       [

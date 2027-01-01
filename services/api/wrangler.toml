@@ -143,6 +143,7 @@ PASSKEY_ORIGINS = '''{"beta.app.witnesswork.app":["https://beta.app.witnesswork.
 # the Beta widget's site key (its only hostname is verify-beta.witnesswork.app);
 # its secret is TURNSTILE_SECRET_KEY.
 WEB_SIGNUP = "on"
+ANDROID_TURNSTILE = "off"
 WEB_SIGNUP_PER_IP_DAY = "3"
 WEB_SIGNUP_PER_ASN_HOUR = "30"
 WEB_RECOVERY_PER_IP_DAY = "10"
@@ -510,6 +511,7 @@ PASSKEY_ORIGINS = '''{"beta.app.witnesswork.app":["https://beta.app.witnesswork.
 # TURNSTILE_HOSTNAMES: where a token may be solved, the web app's Turnstile
 # frame (witness-work docs/web-turnstile.md); checked under a real secret only.
 WEB_SIGNUP = "on"
+ANDROID_TURNSTILE = "on"
 WEB_SIGNUP_PER_IP_DAY = "3"
 WEB_SIGNUP_PER_ASN_HOUR = "30"
 WEB_RECOVERY_PER_IP_DAY = "10"
@@ -862,6 +864,7 @@ PASSKEY_ORIGINS = '''{"app.witnesswork.app":["https://app.witnesswork.app","andr
 # passkey secrets PASSKEY_CHALLENGE_SECRET and ACCOUNT_TICKET_SECRET.
 # Repeated under [env.beta] and [env.dev.vars].
 WEB_SIGNUP = "on"
+ANDROID_TURNSTILE = "off"
 WEB_SIGNUP_PER_IP_DAY = "3"
 WEB_SIGNUP_PER_ASN_HOUR = "30"
 WEB_RECOVERY_PER_IP_DAY = "10"

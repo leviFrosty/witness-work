@@ -24,7 +24,7 @@ import {
   ACCOUNT_STATUSES,
   ACTIVITY_KINDS,
   SESSION_METHODS,
-  SESSION_PLATFORMS,
+  DEVICE_PLATFORMS,
 } from "./schema";
 import { REFRESH_REFUSALS } from "./sessionStore";
 
@@ -878,10 +878,32 @@ const playIntegritySessionAttestation = z
     ...sessionAttestationBinding,
   })
   .meta({ title: "Play Integrity (Android)" });
+const androidSessionProof = z.object({
+  provider: z.literal("android-turnstile"),
+  challenge: z.string().meta({ description: "The opaque Android challenge passed to Turnstile as cData." }),
+  token: z.string().meta({ description: "The single-use Turnstile token (action android-session)." }),
+});
+
+export const androidChallengeDocs = describeRoute({
+  tags: ["Accounts"],
+  summary: "Start an Android security check without Play services",
+  description: "When capabilities.androidTurnstile is set, use the account public key to request a five-minute challenge. Pass it as Turnstile cData, action android-session. No device integrity or account rights are granted by this challenge.",
+  requestBody: jsonBody(z.object({ accountPub: keyPayloadShape.accountPub })),
+  responses: {
+    200: jsonResponse("The site's widget key and single-use challenge.", z.object({
+      ok: z.literal(true), siteKey: z.string(), challenge: z.string(),
+    })),
+    400: errorResponse("Malformed public key.", ["bad_request"]),
+    429: errorResponse("Over the register tier.", ["rate_limited"]),
+    503: errorResponse("Android Turnstile is disabled.", ["disabled"]),
+    ...internal,
+  },
+});
+
 const sessionOpenPayload = z.object({
   ...keyPayloadShape,
   attestation: z
-    .union([appAttestSessionAttestation, playIntegritySessionAttestation])
+    .union([appAttestSessionAttestation, playIntegritySessionAttestation, androidSessionProof])
     .optional()
     .meta({
       description:
@@ -948,9 +970,9 @@ export const tokenPair = {
   ),
 };
 
-export const sessionPlatformOf = z.enum(SESSION_PLATFORMS).meta({
+export const sessionPlatformOf = z.enum(DEVICE_PLATFORMS).meta({
   description:
-    "The session’s platform (the access token’s `platform` claim): `ios`, `android`, `dev`, or `web`.",
+    "The session’s device platform: `ios`, `android`, `dev`, or `web`.",
 });
 
 const sessionDevBypassHeader = {
@@ -991,7 +1013,11 @@ ${fieldTable(appAttestSessionAttestation)}
 
 **\`attestation\`, Play Integrity (Android):**
 
-${fieldTable(playIntegritySessionAttestation)}`,
+${fieldTable(playIntegritySessionAttestation)}
+
+**Android without Play services**: Request a challenge from POST /accounts/v1/android/challenge. Send this explicit alternative proof inside the signed envelope. It shares the web sign-up and recovery caps. It grants no phone approvals or handoff authority. Only a fresh open counts as stepped up for five minutes, as on web recovery. Renewal and refresh never extend that window.
+
+${fieldTable(androidSessionProof)}`,
   ),
   responses: {
     201: {
@@ -1024,8 +1050,8 @@ ${fieldTable(playIntegritySessionAttestation)}`,
       staleErrorSchema,
     ),
     403: errorResponse(
-      `The attestation was refused (there’s no fallback: no attestation, no session), or a browser’s ticket is malformed, expired, used, or for another account (\`ticket_invalid\`). ${KEY_RETIRED}`,
-      ["attestation_failed", "ticket_invalid", "key_retired"],
+      `The device attestation or Android security check was refused, or a browser’s ticket is malformed, expired, used, or for another account (\`ticket_invalid\`). ${KEY_RETIRED}`,
+      ["attestation_failed", "ticket_invalid", "key_retired", "turnstile_failed"],
       sessionAttestationErrorSchema.extend({
         changedAt: epochMs(
           "`key_retired`: when the key was retired",
@@ -1043,7 +1069,10 @@ ${fieldTable(playIntegritySessionAttestation)}`,
       sessionAttestationErrorSchema,
     ),
     ...internal,
-    ...sessionsOff,
+    503: errorResponse(
+      "The session provider is disabled, or the security check or quota service is unavailable.",
+      ["disabled", "unavailable"],
+    ),
   },
 });
 
@@ -1268,9 +1297,9 @@ const bearerReadErrors = {
   ...sessionsOff,
 };
 
-const sessionPlatform = z.enum(SESSION_PLATFORMS).meta({
+const sessionPlatform = z.enum(DEVICE_PLATFORMS).meta({
   description:
-    "What attested the session (`ios`, `android`; `dev` is the development bypass), or `web` for a browser’s session opened with a ticket.",
+    "Device platform. Check the method for how the session opened, including restricted Android sessions.",
 });
 const sealedDevice = b64u(
   "The session’s sealed device label, exactly as `POST /accounts/v1/sessions` received it. Only the account’s devices can open it (see that route)",
@@ -1292,7 +1321,7 @@ const liveSessionSchema = z.object({
   ),
   method: z.enum(SESSION_METHODS).meta({
     description:
-      "How it opened: `attestation`, `dev`, or for `web` the ticket’s kind (`passkey`, `approval`, `recovery`) or `signup`.",
+      "How it opened: `android-turnstile`, `attestation`, `dev`, or for `web` the ticket’s kind (`passkey`, `approval`, `recovery`) or `signup`.",
   }),
   appVersion: z.string().optional().meta({
     description:
@@ -1376,7 +1405,7 @@ const activityEntrySchema = z
     }),
     method: z.enum(SESSION_METHODS).optional().meta({
       description:
-        "`session.opened` and `session.renewed`: how it opened (`attestation`, `dev`, `passkey`, `approval`, `recovery`, `signup`). Absent on entries from before passkeys.",
+        "`session.opened` and `session.renewed`: how it opened (`android-turnstile`, `attestation`, `dev`, `passkey`, `approval`, `recovery`, `signup`). Absent on entries from before passkeys.",
     }),
     credentialId: z.string().optional().meta({
       description:

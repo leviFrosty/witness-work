@@ -9,6 +9,14 @@ import { requestStepUp } from '@/lib/serverAccount/stepUpPrompt'
 
 const sensitiveCheck = createSensitiveCheck({
   web: Platform.OS === 'web' ? requestStepUp : null,
+  ...(Platform.OS === 'android' && {
+    onServerRefusal: async () => {
+      const { requestAndroidStepUp } = await import(
+        '@/lib/serverAccount/androidStepUp'
+      )
+      return requestAndroidStepUp()
+    },
+  }),
   confirmDeviceOwner,
 })
 

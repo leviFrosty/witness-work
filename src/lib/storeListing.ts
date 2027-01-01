@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import { androidUpdateSource } from '@/lib/appUpdate/androidSource'
 import links from '@/constants/links'
 import { openURL } from '@/lib/links'
 import i18n from '@/lib/locales'
@@ -10,6 +11,11 @@ export const openStoreListing = (options?: {
 
   title?: string
 }) => {
+  if (androidUpdateSource() === 'direct') {
+    return openURL(links.androidDirect, {
+      alert: { title: options?.title },
+    })
+  }
   const android = Platform.OS === 'android'
   const url = android
     ? links.playStoreApp

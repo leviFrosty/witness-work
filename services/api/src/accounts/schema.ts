@@ -112,15 +112,21 @@ export const accountStatusEvents = sqliteTable(
   (t) => [index('account_status_events_account_idx').on(t.accountId)]
 )
 
-export const SESSION_PLATFORMS = ['ios', 'android', 'dev', 'web'] as const
+// The restricted value follows the session through D1, access tokens,
+// refreshes and key changes. Older workers reject that token on rollback.
+export const DEVICE_PLATFORMS = ['ios', 'android', 'dev', 'web'] as const
+export const SESSION_PLATFORMS = [...DEVICE_PLATFORMS, 'android-turnstile'] as const
+export const devicePlatform = (platform: SessionPlatform) =>
+  platform === 'android-turnstile' ? 'android' : platform
 export type SessionPlatform = (typeof SESSION_PLATFORMS)[number]
 
 /**
- * How a session opened: an attested phone, the development bypass, or a
+ * How a session opened: a phone with attestation or a security check, the development bypass, or a
  * browser with a ticket from a passkey, a phone's approval, a recovery key,
  * or web sign-up (witness-work `docs/passkeys-protocol.md`).
  */
 export const SESSION_METHODS = [
+  'android-turnstile',
   'attestation',
   'dev',
   'passkey',
@@ -402,7 +408,7 @@ export const revenueCatWebhookEvents = sqliteTable(
 )
 
 /** The platform a passkey was created from (the session's). */
-export const PASSKEY_PLATFORMS = SESSION_PLATFORMS
+export const PASSKEY_PLATFORMS = DEVICE_PLATFORMS
 
 /**
  * Passkeys (witness-work ADR 0038, `docs/passkeys-protocol.md`): WebAuthn

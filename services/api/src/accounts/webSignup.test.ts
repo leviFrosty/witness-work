@@ -14,7 +14,8 @@ import type { AppEnv } from '../types'
 import { createAccountsRoutes } from './route'
 import { resetAccountStatusCache } from './auth'
 import { SITEVERIFY_URL } from './turnstile'
-import { WEB_SIGNUP_KEY, capsShardName, isWebSignupOn } from './webSignup'
+import { capsShardName } from './turnstileCaps'
+import { WEB_SIGNUP_KEY, isWebSignupOn } from './webSignup'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
